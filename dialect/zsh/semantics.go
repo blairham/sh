@@ -4183,6 +4183,9 @@ func Semantics() interp.Semantics {
 	s.ReturnOutsideAFunctionIsRefused = interp.No
 	s.SubshellPassesAnInheritedIgnoreOn = interp.No // #7088
 	s.FailingReturnIsJudgedInItsFrame = interp.Yes  // #7083
+	s.ProgramIsHandedItsPathAsUnderscore = interp.Yes
+	s.ProgramUnderscoreCarriesTheShellsPID = interp.No
+	s.ExecReplacementIsHandedItsPathAsUnderscore = interp.Yes
 	// And typed at a prompt it costs the line and not the session: measured
 	// 2026-10-16 through a pseudo-terminal, `return 4; echo n2` writes
 	// nothing, and the next line reads `$?` as 4 and runs (#6717).

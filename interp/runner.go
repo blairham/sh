@@ -12008,6 +12008,7 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 	// below that fall back to running the file another way are handed the
 	// same environment this one is.
 	name, env := r.namedByTheEnvironment(argv[0], env)
+	env = r.underscoreForAProgram(path, env, false)
 	cmd := exec.CommandContext(ctx, path, argv[1:]...)
 	cmd.Args[0] = r.dashed(name)
 	// Started by the spelling and not by the path that was looked up, set

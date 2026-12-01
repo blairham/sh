@@ -36759,6 +36759,34 @@ type Semantics struct {
 	// split and still matched. Yes in ksh93. See
 	// interp/quotedsubscriptfield.go (#7209).
 	QuotedSubscriptKeepsTheField Answer
+
+	// ProgramIsHandedItsPathAsUnderscore is whether a program this shell
+	// starts finds `_` in its environment set to the path it was started
+	// from, whatever `_` held in the shell. Yes in bash, zsh and ksh93; dash
+	// and BusyBox ash hand on `_` only where the script exported one.
+	//
+	// Measured 2026-12-01 with `env | grep ^_=`, run plainly, in a pipeline,
+	// in a function, through `command`, with `_=zz` as a prefix and after
+	// `export _=ex`: bash 5.3 and zsh 5.9.2 print `_=/usr/bin/env` on every
+	// row, ksh93u+ prints the same path tagged with the shell's process id
+	// (ProgramUnderscoreCarriesTheShellsPID), and dash prints nothing until
+	// `_` is assigned and then the assigned value. Neither the prefix nor
+	// the export reaches the program in the first three.
+	ProgramIsHandedItsPathAsUnderscore Answer
+
+	// ProgramUnderscoreCarriesTheShellsPID is whether the `_` a program is
+	// handed (ProgramIsHandedItsPathAsUnderscore) leads with `*N*`, N being
+	// `$$`. Yes in ksh93 alone: `_=*40024*/usr/bin/env`, the same number in
+	// a subshell, measured 2026-12-01. Asked only where the path is handed.
+	ProgramUnderscoreCarriesTheShellsPID Answer
+
+	// ExecReplacementIsHandedItsPathAsUnderscore is whether a program `exec`
+	// starts — replacing the shell, or as the child a subshell's `exec`
+	// becomes — is handed its path as `_` too. Asked only where
+	// ProgramIsHandedItsPathAsUnderscore is Yes. Measured 2026-12-01,
+	// `(exec env) | grep ^_=`: zsh 5.9.2 and ksh93u+ print the path as they
+	// do for any program, and bash 5.3 prints nothing at all.
+	ExecReplacementIsHandedItsPathAsUnderscore Answer
 }
 
 // SystemStartupFiles are the startup files a shell reads out of a directory
@@ -39699,6 +39727,11 @@ func PosixSemantics() Semantics {
 		// The brackets' quoting is the subscript's own, which is bash's and
 		// zsh's.
 		QuotedSubscriptKeepsTheField: No,
+		// The standard says nothing of `_`, and the two shells that follow it
+		// most closely hand on only what the script exported.
+		ProgramIsHandedItsPathAsUnderscore:         No,
+		ProgramUnderscoreCarriesTheShellsPID:       No,
+		ExecReplacementIsHandedItsPathAsUnderscore: No,
 	}
 }
 

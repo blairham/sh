@@ -243,6 +243,7 @@ func (r *Runner) becomeTheProgram(ctx context.Context, path, run string, argv, e
 	}
 	releaseMask := r.holdMaskForFork()
 	name, env := r.namedByTheEnvironment(argv[0], env)
+	env = r.underscoreForAProgram(path, env, false)
 	args := append([]string{r.dashed(name)}, argv[1:]...)
 	env = r.lowerShellLevelIn(env)
 	files := r.replacementFiles()

@@ -36919,6 +36919,25 @@ type Semantics struct {
 	// ${a[0]:=x}` lists `typeset -a a=(x)`. bash 5.3.20 lists `declare -a
 	// a=([0]="x")` for the first row (#7212).
 	ExpansionStoreAtTheBaseOfNoArrayIsAScalarStore Answer
+
+	// ReadExactCountShortAtTheEndKeepsWhatItTook is whether a `read -N`
+	// that comes up short at the end of its input gives back what it took,
+	// so that the next read of the same number has those bytes. Yes puts
+	// them back: a regular file is moved back to where the read began, so
+	// every later reader of the file sees them, and on any other stream the
+	// number keeps them for its next `read`, as Semantics.
+	// ReadExactCountGivenUpKeepsWhatItTook does for a read a signal gave up.
+	// No drops them with the read. Either way the name is what
+	// Semantics.ReadExactCountKeepsPartial says.
+	//
+	// Measured 2026-12-01 on ksh93u+ 2012-08-01, `-c`, with `ab` and then
+	// the end: `read -r -N 4 l; read -r m` leaves l empty and m `ab`, at
+	// status 1 both times, over a pipe and over `exec 3<f` with `-u3`. Over
+	// the file, `cat <&3`, `read m <&3`, a copy `exec 4<&3` and an append
+	// read after it (`abcd`) all see the bytes. Over a pipe, a `cat` after
+	// it sees nothing, and the next `read` has them. bash 5.3.20 assigns
+	// `ab` to l and leaves nothing (#7220).
+	ReadExactCountShortAtTheEndKeepsWhatItTook Answer
 }
 
 // SystemStartupFiles are the startup files a shell reads out of a directory
@@ -39886,6 +39905,8 @@ func PosixSemantics() Semantics {
 		SubscriptedOperandLocalStartsFresh: No,
 		// The element is written, which is bash's.
 		ExpansionStoreAtTheBaseOfNoArrayIsAScalarStore: No,
+		// What a short `-N` read took goes with it, which is bash's.
+		ReadExactCountShortAtTheEndKeepsWhatItTook: No,
 	}
 }
 

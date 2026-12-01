@@ -191,3 +191,20 @@ func (k *keptFirst) read() (byte, int) {
 
 // rest is what the read did not take of kept, still the number's.
 func (k *keptFirst) rest() string { return k.kept[k.at:] }
+
+// giveBackAShortExactRead gives back what a `read -N` that came up short at
+// the end of its input took, in the dialect that does. A regular file is
+// moved back by the bytes taken, so that every later reader of the file has
+// them. Any other stream keeps them on the number for its next read, as keepRead does for a read a signal
+// gave up. See Semantics.ReadExactCountShortAtTheEndKeepsWhatItTook.
+func (r *Runner) giveBackAShortExactRead(in io.Reader, fd int, stream io.Reader, text, left string) {
+	if !r.ask(r.sem().ReadExactCountShortAtTheEndKeepsWhatItTook,
+		"a short `read -N` at the end giving back what it took") {
+		return
+	}
+	if f, ok := rewindableFile(in); ok {
+		_, _ = f.Seek(-int64(len(text)), io.SeekCurrent)
+		return
+	}
+	r.keepRead(fd, stream, text+left)
+}

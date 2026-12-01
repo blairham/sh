@@ -194,7 +194,7 @@ func (r *Runner) frozenPrefixNames(assigns []*syntax.Assign) []string {
 // ordinary name), `path=(a b) true` (a container), `foo=(x) /bin/echo` over a
 // tie's array half, and `private -a v; v=(x) true` (#6485).
 func (r *Runner) prefixEntryIsFrozen(a *syntax.Assign) bool {
-	if r.attrHas(a.Name, attrReadonly) {
+	if r.attrHas(a.Name, attrReadonly) && !r.prefixMakesAFreshCell {
 		return true
 	}
 	return a.IsArray && a.Index == nil && len(a.Members) == 0 &&
@@ -268,6 +268,13 @@ func (f FrozenPrefixCheckOrder) String() string {
 // command with a prefix is a minority of a script's lines, and one with a
 // frozen name in it a minority of those.
 func (r *Runner) refusePrefixesEarly(assigns []*syntax.Assign, argv []string) bool {
+	if len(argv) > 0 && r.prefixScopedToAKeywordCall(argv) {
+		// The call makes a cell of its own for the prefix, which a readonly
+		// name outside it does not freeze (#6969). See prefixEntryIsFrozen.
+		saved := r.prefixMakesAFreshCell
+		r.prefixMakesAFreshCell = true
+		defer func() { r.prefixMakesAFreshCell = saved }()
+	}
 	if len(argv) == 0 || len(r.frozenPrefixNames(assigns)) == 0 {
 		return false
 	}
@@ -634,4 +641,25 @@ func (r *Runner) prefixPersistsAtThisBuiltin(word string, kind prefixCommand) bo
 	}
 	return r.ask(r.sem().CommandKeepsASpecialBuiltinsPrefix,
 		"`command` in front of a special builtin keeping its prefix")
+}
+
+// prefixScopedToAKeywordCall reports whether argv calls a `function`-form
+// function in the dialect that scopes the prefix in front of one to the call.
+// Such a prefix makes a fresh cell, exported and writable, over a readonly
+// name too, and leaves the frozen name as it was. Measured 2026-10-27 and
+// 2026-12-01 on ksh93u+ 2012-08-01, after `typeset -r v=x`:
+//
+//	function g { typeset -p v; echo $v; }; v=ab g   typeset -x v=ab, ab, then
+//	                                                typeset -r v=x outside
+//	function g { v=cd; echo $v; }; v=ab g; echo $v  cd, then x
+//	function g { unset v; ... }; v=ab g             unset inside, x outside
+//	g() { :; }; v=ab g                              v: is read only
+//
+// where this shell refused every one of them (#6969).
+func (r *Runner) prefixScopedToAKeywordCall(argv []string) bool {
+	if r.prefixCommandOf(argv).kind != prefixBeforeFunction {
+		return false
+	}
+	fn := r.funcs[argv[0]]
+	return fn != nil && fn.Keyword && r.sem().PrefixToAKeywordFunctionIsScopedToTheCall == Yes
 }

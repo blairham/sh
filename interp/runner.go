@@ -2487,7 +2487,11 @@ type Runner struct {
 	// storingForPrint marks a `printf -v` that zsh's `print -v` stores
 	// through. See StoreAsPrint.
 	storingForPrint bool
-	expandingSpan   int
+	// prefixMakesAFreshCell says the prefix being refused is one a
+	// `function`-form call scopes to itself, in a cell of its own that a
+	// readonly name outside it does not freeze (#6969).
+	prefixMakesAFreshCell bool
+	expandingSpan         int
 	// expandingOuterWord is the *outermost* word of that nesting: the word
 	// the command line holds, before any operand of an expansion inside it
 	// took over expandingWord.
@@ -10827,6 +10831,11 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		// Put back once the refusal is made, which is what lets a refusal
 		// that ends the shell leave the entries in front of it. See
 		// interp/prefixentriesstay.go.
+		// A prefix scoped to a `function`-form call makes a cell of its own,
+		// so a readonly name outside it does not freeze it. See
+		// prefixEntryIsFrozen.
+		savedFresh := r.prefixMakesAFreshCell
+		r.prefixMakesAFreshCell = fn != nil && fn.Keyword && r.sem().PrefixToAKeywordFunctionIsScopedToTheCall == Yes
 		frozenHeld := heldPrefix{route: heldExportRoute{set: true, kind: prefixCommand{kind: prefixBeforeFunction}}}
 		if !r.prefixCheckedFirst && r.expandThePrefixUpToTheFrozenName(c.Assigns, nil, false, &frozenHeld,
 			prefixCommand{kind: prefixBeforeFunction}) {
@@ -10840,6 +10849,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 			return nil
 		}
 		refused, stop := r.refusePrefixes(c.Assigns, prefixCommand{kind: prefixBeforeFunction}, !r.expandErr)
+		r.prefixMakesAFreshCell = savedFresh
 		frozenHeld.release(r)
 		if stop {
 			return nil
@@ -14128,6 +14138,13 @@ func (r *Runner) applyTheFunctionPrefix(
 				// `typeset -u v=x` is `typeset -x v=abc` (#6750). Not
 				// one of the shell's own, whose type is the shell's:
 				// `OPTIND=x` reads 0 in the body.
+				if r.attrHas(held, attrReadonly) {
+					// A fresh cell over a frozen name: writable, and only what
+					// the prefix gives it. The undo puts the frozen one back
+					// (#6969). See prefixScopedToAKeywordCall.
+					r.dropNameAttributes(held)
+					r.setAttrs(held, attrReadonly, 0)
+				}
 				if !r.shellKeepsTheType(held) {
 					r.emptyPrefixEntry(held)
 				}

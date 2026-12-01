@@ -174,6 +174,7 @@ func (r *Runner) enterTrapBody(cond string) func() {
 	base, pin, command, inTrap := r.lineBase, r.linePin, r.inCommandTrap, r.inTrapBody
 	pinEnds, pinFunc := r.linePinEndsAtACall, r.linePinFuncLine
 	trapCond := r.trapBodyCond
+	evalHeld := r.evalOffsetHeld
 	text := r.runText
 	indirection := r.indirection
 	// A trap body is text read again, and the one dialect that counts levels
@@ -222,11 +223,21 @@ func (r *Runner) enterTrapBody(cond string) func() {
 		r.lineBase, r.linePin, r.inCommandTrap, r.inTrapBody = base, pin, command, inTrap
 		r.linePinEndsAtACall, r.linePinFuncLine = pinEnds, pinFunc
 		r.trapBodyCond = trapCond
+		r.evalOffsetHeld = evalHeld
 		r.runText = text
 		r.line, r.indirection = line, indirection
 		r.inBuiltin = speaking
 	}
 	switch r.bodyLineStyle() {
+	case TrapBodyLineWithin:
+		// From the body's own first line, which is not an offset into the
+		// `eval` text it may have fired in. See Runner.evalOffsetHeld.
+		if r.evalOffsetHeld {
+			r.lineBase = r.evalOuterLineBase
+		}
+		// And the body is outside that text, so an `eval` it runs is the
+		// outermost again. Put back by restore.
+		r.evalOffsetHeld = false
 	case TrapBodyLineOffsetFromWhereItFired:
 		r.lineBase = r.firedAt() - 1
 	case TrapBodyLineWhereItFired:

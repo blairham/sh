@@ -6189,6 +6189,16 @@ type Runner struct {
 	//
 	// Saved and restored beside the floor, for the floor's reasons.
 	evalTextNumbersFromItself bool
+	// evalOffsetHeld says the line numbering in force is an `eval` text's
+	// offset into its caller's — Semantics.EvalTextContinuesTheCallersLines —
+	// and evalOuterLineBase is the numbering outside the outermost such text.
+	// A trap body numbered from its own first line goes back to that base when
+	// it fires in there, as it would anywhere else: measured 2026-12-01, bash
+	// 5.3.20 prints `U=2` for a two-line body fired inside `eval` text at the
+	// top level, in a function and in an `eval` inside an `eval`, and this
+	// shell numbered it on from the `eval`'s line (#7131).
+	evalOffsetHeld    bool
+	evalOuterLineBase int
 	// evalUnits are the texts handed to `eval` that the shell is inside and
 	// that are places of their own, each with the number of frames that
 	// stood when it was entered. They are not frames — nothing else in the

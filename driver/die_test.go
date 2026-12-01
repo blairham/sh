@@ -65,6 +65,10 @@ const dyingExitHook = "SH_TEST_DYING_EXIT_HOOK"
 // rather than fork it, as bash 5.3 does with a lone simple command there.
 const dyingTailExec = "SH_TEST_DYING_TAIL_EXEC"
 
+// dyingExitPastTheByte answers Semantics.ExitPastTheByteDiesBySignal yes in
+// the shell half: `exit 256+N` ends it by signal N.
+const dyingExitPastTheByte = "SH_TEST_DYING_EXIT_PAST_THE_BYTE"
+
 // dyingInteractiveAlarm answers Semantics.InteractiveAlarm in the shell half,
 // as the number of an interp.InteractiveAlarmAnswer, and answers
 // Semantics.InteractiveIgnoresResourceLimitSignals yes beside it where the
@@ -196,6 +200,12 @@ func dieRunningAsAShell() {
 	}
 	if os.Getenv(dyingTailExec) != "" {
 		sh.Semantics.TailExec = interp.TailExecPlainTopLevel
+	}
+	if os.Getenv(dyingExitPastTheByte) != "" {
+		sh.Semantics.ExitPastTheByteDiesBySignal = interp.Yes
+		// And how a status operand past 255 is read, which the core leaves
+		// open — the reading of the one shell that answers yes above.
+		sh.Semantics.StatusArgument = interp.StatusArgLeadingDigits
 	}
 	if os.Getenv(dyingHeldWatch) != "" {
 		driver.HoldTheWatchForTest(heldWatch)

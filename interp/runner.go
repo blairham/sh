@@ -1911,6 +1911,9 @@ type Runner struct {
 	// expandingCondOperand says a `[[ ]]` operand is being expanded. See
 	// Runner.unsetOperandFinishesTheCondition.
 	expandingCondOperand bool
+	// exitStatusDeath is the signal an `exit` given 256 + N leaves the shell
+	// by. See Runner.recordExitStatusDeath.
+	exitStatusDeath syscall.Signal
 
 	// signalEnds and stopEnds count the foreground commands a signal ended
 	// and a stop suspended, which are the ones whose terminal settings a
@@ -7963,6 +7966,9 @@ func (r *Runner) Finish(ctx context.Context) int {
 			r.diagf("kill: %v\n", err)
 		}
 	}
+	// And an `exit` given 256 + N, in the dialect that dies of it. Last for
+	// the same reason. See exitstatussignal.go.
+	r.dieOfTheExitStatus()
 	return r.status
 }
 

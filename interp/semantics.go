@@ -36938,6 +36938,27 @@ type Semantics struct {
 	// it sees nothing, and the next `read` has them. bash 5.3.20 assigns
 	// `ab` to l and leaves nothing (#7220).
 	ReadExactCountShortAtTheEndKeepsWhatItTook Answer
+
+	// WaitIsQuietForADeathAForegroundReapSaw is whether a `wait` that names
+	// a job a signal ended says nothing when a program the shell ran in the
+	// foreground was reaped after the death. The notice is the `wait`'s only
+	// where the `wait` is the first to see the death. Yes keeps it quiet
+	// then; No says it either way.
+	//
+	// Measured 2026-12-01 on ksh93u+ 2012-08-01 and dash, each in a process
+	// group of its own, `/bin/sleep 1 & /bin/sleep 0.3; kill -USR1 $!; <x>;
+	// wait $!`, the status the signal's in every row. Both are quiet for
+	// `<x>` of `/bin/sleep 0.2`, `/usr/bin/true` and `x=$(/usr/bin/true)`, and
+	// both write their notice for `:` and `read v </dev/null`, which reap
+	// nothing. bash 5.3.20 writes the notice in every row. zsh writes none for
+	// a `wait` at all (#7249).
+	//
+	// Not modeled: what else counts as the reap. dash is quiet after `( : )`,
+	// `x=$(:)` and `x=$(/usr/bin/true)`, and both are quiet after `{ :; } |
+	// :`, while ksh93 writes the notice after `( : )` and `x=$(:)`. Those are
+	// the children each shell forks, and this shell does not know that a
+	// subshell, a substitution or a pipeline of builtins was one.
+	WaitIsQuietForADeathAForegroundReapSaw Answer
 }
 
 // SystemStartupFiles are the startup files a shell reads out of a directory
@@ -39907,6 +39928,8 @@ func PosixSemantics() Semantics {
 		ExpansionStoreAtTheBaseOfNoArrayIsAScalarStore: No,
 		// What a short `-N` read took goes with it, which is bash's.
 		ReadExactCountShortAtTheEndKeepsWhatItTook: No,
+		// A `wait` says what it reaps whatever came before it, which is bash's.
+		WaitIsQuietForADeathAForegroundReapSaw: No,
 	}
 }
 

@@ -88,6 +88,13 @@ type Job struct {
 	// and says that it may only because its one dialect encodes with 256.
 	EndSig int
 
+	// endSeenByAForegroundReap says the job had already been ended by a
+	// signal when a foreground command of the shell's was reaped, so a later
+	// `wait` for it is not the first to see the death. Written and read only
+	// by the shell's own goroutine, after the job has finished. See
+	// Semantics.WaitIsQuietForADeathAForegroundReapSaw.
+	endSeenByAForegroundReap bool
+
 	// Command is what was typed, for a `jobs` listing to show. Empty where
 	// the shell had nothing to record — a job with no process of its own.
 	Command string
@@ -1625,7 +1632,24 @@ func (r *Runner) waitOutPolledJob(j *Job) {
 // ambiguity is not reachable. If one ever gains one, the signal wants carrying
 // on the Job instead.
 func (r *Runner) noticeWaitedSignal(j *Job, status int) {
+	if j.endSeenByAForegroundReap && r.sem().WaitIsQuietForADeathAForegroundReapSaw == Yes {
+		// A foreground command's reap got to the death first, and this
+		// `wait` is not the one to say it. See
+		// Semantics.WaitIsQuietForADeathAForegroundReapSaw.
+		return
+	}
 	r.noticeWaitedSignalIn(j, status, r.diag().WaitSignalNotice)
+}
+
+// markSignalDeathsSeenByAForegroundReap records, on each job a signal has
+// already ended, that a program the shell ran in the foreground was reaped
+// after it. See Semantics.WaitIsQuietForADeathAForegroundReapSaw.
+func (r *Runner) markSignalDeathsSeenByAForegroundReap() {
+	for _, j := range r.jobs {
+		if j != nil && j.Finished() && j.EndSig != 0 {
+			j.endSeenByAForegroundReap = true
+		}
+	}
 }
 
 // noticeWaitedSignalIn is noticeWaitedSignal with the dialect's sentence for

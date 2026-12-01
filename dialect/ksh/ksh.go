@@ -4641,6 +4641,7 @@ func Semantics() interp.Semantics {
 	s.BadSetOptionNameAtInvocationExitsZero = interp.No
 	s.UnknownConditionOptionIsAStatus = interp.No
 	s.ReturnOutsideAFunctionIsRefused = interp.No
+	s.WaitIsQuietForADeathAForegroundReapSaw = interp.Yes
 	s.QuotedSubscriptKeepsTheField = interp.Yes
 	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088
 	s.FailingReturnIsJudgedInItsFrame = interp.No    // #7083

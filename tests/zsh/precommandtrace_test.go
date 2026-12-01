@@ -52,6 +52,15 @@ func TestAPrecommandModifierIsLeftOutOfTheTrace(t *testing.T) {
 		{"a prefix through exec to a program", `x=1 exec /usr/bin/true`, "+zsh:1> x=1 /usr/bin/true\n"},
 		{"a prefix through builtin and command", `x=1 builtin command true`, "+zsh:1> x=1 true\n"},
 		{"a prefix through exec -a", `x=1 exec -a zz /bin/echo hi`, "+zsh:1> x=1 zz hi\nhi\n"},
+		// The name ARGV0 gives a program, prefixed or exported, and nothing
+		// for a builtin or a function (#7120).
+		{"ARGV0 as a prefix", `ARGV0=zz /bin/echo hi`, "+zsh:1> ARGV0=zz zz hi\nhi\n"},
+		{"ARGV0 exported", `export ARGV0=zz; /bin/echo hi`, "+zsh:1> export ARGV0=zz\n+zsh:1> zz hi\nhi\n"},
+		{"ARGV0, the last prefix", `ARGV0=a ARGV0=b /bin/echo hi`, "+zsh:1> ARGV0=a ARGV0=b b hi\nhi\n"},
+		{"ARGV0 through command", `export ARGV0=zz; command /bin/echo hi`, "+zsh:1> export ARGV0=zz\n+zsh:1> zz hi\nhi\n"},
+		{"exec -a over ARGV0", `export ARGV0=zz; exec -a yy /bin/echo hi`, "+zsh:1> export ARGV0=zz\n+zsh:1> yy hi\nhi\n"},
+		{"ARGV0 to a builtin", `ARGV0=zz echo hi`, "+zsh:1> ARGV0=zz +zsh:1> echo hi\nhi\n"},
+		{"ARGV0 not exported", `ARGV0=zz; /bin/echo hi`, "+zsh:1> ARGV0=zz \n+zsh:1> /bin/echo hi\nhi\n"},
 		// Controls.
 		{"command -v", `command -v true`, "+zsh:1> command -v true\ntrue\n"},
 		{"a word command does not take", `command -x true`, "+zsh:1> -x true\nzsh:1: command not found: -x\n"},

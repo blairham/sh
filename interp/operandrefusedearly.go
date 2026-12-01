@@ -206,13 +206,25 @@ func (r *Runner) refuseFrozenOperandValuesEarly(argv []string) bool {
 	}
 	if frozen == "" {
 		options := true
-		for _, w := range argv[1:] {
+		for i, w := range argv[1:] {
 			if options && len(w) > 1 && (w[0] == '-' || w[0] == '+') {
 				continue
 			}
 			options = false
 			eq := strings.IndexByte(w, '=')
 			if eq <= 0 {
+				continue
+			}
+			if !r.declarationOperandIndex(i + 1) {
+				// A word the utility reads itself — quoted, or produced by an
+				// expansion — is the utility's to refuse, under its
+				// redirections, after its trace line and naming it. Measured
+				// 2026-12-01 on ksh93u+ 2012-08-01, `-c`, `readonly b=1`:
+				// `typeset 'b=2'` is `typeset: b: is read only`, and so are
+				// `export`, `readonly`, `integer`, `typeset $x`, `'b+=2'` and
+				// `typeset +r` over a frozen name; `typeset 'q=4' 2>/dev/null`
+				// writes nothing; the unquoted `typeset b=2` is `b: is read
+				// only` on the shell's own standard error (#7205).
 				continue
 			}
 			name := strings.TrimSuffix(w[:eq], "+")

@@ -1074,7 +1074,7 @@ func (r *Runner) spanLineBase(span syntax.Span) int {
 // on the line above its opener, never below 0 —
 // Diagnostics.BackquotedBodyIsNumberedFromTheLineAbove (#6716).
 func (r *Runner) substTextBase(span syntax.Span) int {
-	base := r.spanLineBase(span)
+	base := r.spanLineBase(span) - r.continuationsBeforeASubstitution(span)
 	if !span.Backquoted {
 		return base
 	}

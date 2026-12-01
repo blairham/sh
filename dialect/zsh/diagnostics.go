@@ -19,6 +19,9 @@ func ownDiagnostics() *interp.Diagnostics {
 
 func Diagnostics() interp.Diagnostics {
 	return interp.Diagnostics{
+		// A substitution's body is numbered without its command's line
+		// continuations. See the field (#7105).
+		SubstitutionBodySkipsTheCommandsContinuations: true,
 		// What it says instead of leaving under `setopt ignoreeof`, measured
 		// 2026-10-06 through a pseudo-terminal. See
 		// Diagnostics.EndOfInputRefused (#6239).

@@ -4856,6 +4856,30 @@ type Diagnostics struct {
 	// answer it would have to refuse to report the line at all.
 	BackquotedSubstitutionRestartsLines bool
 
+	// SubstitutionBodySkipsTheCommandsContinuations numbers a substitution's
+	// body without the line continuations its command was written with
+	// before the opener, so the body's `$LINENO` and every location in it is
+	// one line earlier for each. The count is back in step once the command
+	// is over. Measured 2026-12-01 from script files, `echo L=$LINENO >&2` on
+	// physical line 4 of each:
+	//
+	//	:⏎echo a \⏎$(⏎…⏎) >/dev/null          zsh 5.9.2 -f, ksh93u+: L=3
+	//	                                       dash, BusyBox ash: L=4
+	//	:⏎echo a \⏎b \⏎$(⏎…                   zsh, ksh93: L=3; dash, ash: L=5
+	//	a backquoted body in place of $(       zsh, ksh93: L=3
+	//	:⏎echo a\⏎$(⏎… (inside one word)       zsh, ksh93: L=3
+	//
+	// bash numbers the body from where its reader was and has an answer of
+	// its own on every row — see SubstitutionBodyIsNumberedFromWhereTheShellWasReading
+	// (#7105).
+	SubstitutionBodySkipsTheCommandsContinuations bool
+
+	// SubstitutionBodyCountsAnAssignmentsContinuations keeps, among those, a
+	// continuation that stands inside the value of a prefix assignment:
+	// `:⏎x=\⏎$(⏎…⏎) :` is `L=4` in ksh93u+ and `L=3` in zsh 5.9.2, where
+	// `x=1 \⏎y=$(…` and `typeset x=\⏎$(…` are `L=3` in both (#7105).
+	SubstitutionBodyCountsAnAssignmentsContinuations bool
+
 	// BackquotedBodyIsNumberedFromTheLineAbove numbers a backquoted
 	// substitution's body with its first line at the line *above* the one
 	// it opens on — never below 0 — and its later lines counting up from

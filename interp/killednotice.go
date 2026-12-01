@@ -186,6 +186,7 @@ func (r *Runner) killedNotice(sig syscall.Signal, pid int, command string) {
 // not (#7310). A `$( … )` and a pipeline element are copies too and are left
 // as they were.
 func (r *Runner) recordKilled(c syntax.Command) {
+	r.killedNoticed = false
 	switch {
 	case !r.inSubshell || r.forkedForABackgroundJob:
 		r.killed = c
@@ -224,6 +225,11 @@ func (r *Runner) recordKilled(c syntax.Command) {
 // (`{ prog; } &` is the body's notice, naming the program). Those rows are
 // answered as they were.
 func (r *Runner) diedAsTheJob(st *syntax.Stmt) bool {
+	if r.killedNoticed && r.killedBySig == 0 {
+		// A program the body ran as a child, whose own notice is written:
+		// see jobbodykilled.go.
+		return false
+	}
 	if _, parens := r.killed.(*syntax.Subshell); !parens || r.killedBySig != 0 {
 		return true
 	}

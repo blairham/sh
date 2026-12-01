@@ -5134,6 +5134,13 @@ type Runner struct {
 	// exec'd (see bodyInbox.reachedATail), and for a shell that may become
 	// its last command (see tailexec.go).
 	runningSimple *syntax.SimpleCmd
+	// jobTails are the commands the fork running this job's body would
+	// exec, at the call depth this runner is at, or nil outside a job's
+	// body. killedNoticed says the last command was a program the body ran
+	// as a child, killed by a signal, whose own notice is written. See
+	// jobbodykilled.go.
+	jobTails      map[*syntax.SimpleCmd]bool
+	killedNoticed bool
 	// inboxGoesToTheParentheses says this body's statement is a `( … )` that
 	// is the fork itself, so the inbox belongs to the subshell the
 	// parentheses make rather than to this runner. See
@@ -12057,7 +12064,16 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 		r.bg.settleStartedPID(cmd.Process.Pid, ownGroup)
 		r.tookJobProcess(cmd.Process.Pid, ownGroup)
 		r.programOfAJobStarted(cmd.Process.Pid)
+		// The signal that ended this program, apart from one an earlier
+		// command left: the notice below is about this one alone.
+		priorSig := r.diedOfSig
+		r.diedOfSig = 0
 		r.status = r.waitForBackgroundProcess(cmd)
+		if r.diedOfSig == 0 {
+			r.diedOfSig = priorSig
+		} else {
+			r.reportAProgramTheJobRan(r.diedOfSig, cmd.Process.Pid)
+		}
 		r.releasedJobProcess(cmd.Process.Pid)
 		r.emit(ctx, Event{Kind: EventCommandEnd, Action: action, Status: r.status})
 		return nil

@@ -133,8 +133,56 @@ jobs:
       os: '["ubuntu-latest","macos-latest"]'
       golangci-lint-hook: false
       test-command: >-
-        if [ "$RUNNER_OS" = Linux ]; then go test -race -vet=off -timeout 30m ./...; else go test -skip='^TestNoDialectCombinationPanics$' ./...; fi
+        pkgs="$(.github/scripts/test-packages rest)"
+        && if [ "$RUNNER_OS" = Linux ]; then go test -race -vet=off -timeout 30m $pkgs; else go test -skip='^TestNoDialectCombinationPanics$' $pkgs; fi
         && make sandbox
+
+  # The module's tests, split. Both legs above are CPU-bound for nearly the
+  # whole Test step -- four cores busy 80-100% on Linux under -race, three
+  # cores 92-97% on macOS -- so no ordering or `-p` inside one runner made it
+  # faster (#7290 has the runs). What is left is more runners. `Build and test`
+  # runs every package but these parts, and each part here runs its packages
+  # on a runner of its own, with the same command per platform.
+  #
+  # The split is `.github/scripts/test-packages`: `rest` is computed as the
+  # complement of the named parts, and refuses to run at all unless the
+  # `part:` matrix below names every one of them, so dropping a part from
+  # this matrix fails `Build and test` rather than leaving its packages
+  # tested by nobody.
+  #
+  # interp alone is ~4-5 minutes of one leg, and tests/ (six shells' front
+  # ends and the cross-dialect signal tests) is the next largest block.
+  #
+  # Gated per step on `changes`, for the reason every required job here is.
+  test-part:
+    name: Test part (${{ matrix.part }}, ${{ matrix.os }})
+    needs: changes
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        part: [interp, tests]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.changes.outputs.code == 'true'
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        if: needs.changes.outputs.code == 'true'
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+      - name: Test
+        if: needs.changes.outputs.code == 'true'
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          pkgs="$(.github/scripts/test-packages "$PART")"
+          if [ "$RUNNER_OS" = Linux ]; then
+            go test -race -vet=off -timeout 30m $pkgs
+          else
+            go test $pkgs
+          fi
 
   # Change detection alone, for the jobs below. `code` is go-ci's own answer
   # (anything but prose, and everything outside a pull request). `packaging`

@@ -1,0 +1,66 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Blair Hamilton
+# SPDX-License-Identifier: Apache-2.0
+#
+# Prints the packages one part of CI's `go test` runs, one per line.
+#
+#   test-packages interp   the interp package
+#   test-packages tests    everything under tests/
+#   test-packages rest     every other package in the module
+#
+# Both Build-and-test legs are CPU-bound (#7290), so the module's tests are
+# split across jobs that each get a runner of their own: `rest` runs in
+# go-ci's `Build and test (<os>)`, and the named parts run in ci.yml's
+# `Test part (<part>, <os>)`.
+#
+# `rest` is worked out as the complement of the named parts, never listed, so
+# a new package lands in some part without anyone writing it down. What can
+# still go wrong is the other direction: a part named here that no job runs
+# is tested by nobody while every check stays green. So `rest`, which runs on
+# every Build-and-test leg, refuses to print anything unless ci.yml's part
+# matrix names every part below.
+#
+# POSIX sh rather than bash: a macOS runner's bash can be 3.2.
+set -eu
+
+parts='interp tests'
+
+pattern() {
+  case "$1" in
+  interp) echo ./interp/... ;;
+  tests) echo ./tests/... ;;
+  *) return 1 ;;
+  esac
+}
+
+cd "$(dirname "$0")/../.."
+
+part="${1:?usage: test-packages interp|tests|rest}"
+
+if [ "$part" != rest ]; then
+  if ! p="$(pattern "$part")"; then
+    echo "test-packages: no part named '$part' (have: $parts rest)" >&2
+    exit 2
+  fi
+  go list "$p"
+  exit 0
+fi
+
+matrix="$(grep -E '^[[:space:]]*part:[[:space:]]*\[' .github/workflows/ci.yml || true)"
+if [ -z "$matrix" ]; then
+  echo "test-packages: ci.yml has no 'part: [...]' matrix, so the named parts run nowhere" >&2
+  exit 1
+fi
+
+split="${TMPDIR:-/tmp}/test-packages.$$"
+trap 'rm -f "$split"' EXIT
+: >"$split"
+for name in $parts; do
+  if ! printf '%s\n' "$matrix" | grep -qE "[[:space:],[]${name}[],[:space:]]"; then
+    echo "test-packages: ci.yml's part matrix ($matrix) does not run '$name', so $(pattern "$name") would be tested by nobody" >&2
+    exit 1
+  fi
+  go list "$(pattern "$name")" >>"$split"
+done
+
+go list ./... | grep -vxF -f "$split"

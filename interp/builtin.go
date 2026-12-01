@@ -436,7 +436,15 @@ func (r *Runner) loopControlFloor(want int) int {
 // missing rather than a different wording. Refusing the place first left the
 // operand unread in every column, and the status agreed in all seven, which
 // is why nothing in the tree noticed (#2762).
-func biReturn(r *Runner, _ context.Context, args []string) int {
+func biReturn(r *Runner, ctx context.Context, args []string) int {
+	st := biReturnStatus(r, ctx, args)
+	r.judgeAFailingReturnInItsFrame(st)
+	return st
+}
+
+// biReturnStatus is `return` itself: where the transfer goes and the status
+// it hands back. biReturn adds the one judgement made of that status.
+func biReturnStatus(r *Runner, _ context.Context, args []string) int {
 	// What `$?` was as `return` began, which is what the RETURN trap's
 	// action sees — the operand below is for the caller, not the trap. Read
 	// here rather than where it is stored, because the operand is an

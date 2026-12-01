@@ -289,7 +289,7 @@ var theRoadToAPlainBuiltin = []string{
 	"commandWordWasWritten", "compoundOperandUnset", "compoundOperands",
 	"compoundOperandsHoldingNothing", "containerByThisLinesLetter", "containerLetterOverALiteral",
 	"ctl", "dashPrecommand", "declarationArgvLen", "declarationCommand", "declarationNameSplit",
-	"declarationOperands", "declarationWithAssignmentWords", "declinesRmStar", "diag", "diagf",
+	"declarationArgv", "declarationOperands", "declarationWithAssignmentWords", "declinesRmStar", "diag", "diagf",
 	"disarmProgramGlob", "dropHeldCommandTrace", "endsTheShellOverABadTarget",
 	"equalsOpensATildeContextFor", "equalsTildeContextWord", "execOptionWordsAhead", "exitWaived",
 	"expandADeclarationsAssignArg", "expandArrayOperands", "expandAssignArg", "expandEquals",

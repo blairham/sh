@@ -164,6 +164,7 @@ func seedStacks(r *Runner) {
 	r.dialectCompgenAfter = append(make([][2]string, 0, 4), [2]string{"seed", "seed"})
 	r.prefixTraceAssigns = append(make([]*syntax.Assign, 0, 4), nil)
 	r.declarationOperands = append(make([]int, 0, 4), 0)
+	r.declarationArgv = append(make([]string, 0, 4), "seed")
 	r.arrayOperands = append(make([]arrayOperand, 0, 4), arrayOperand{})
 	r.lexedSubscriptOperands = append(make([]string, 0, 4), "seed")
 	r.sourceClosedSubscriptOperands = append(make([]string, 0, 4), "seed")

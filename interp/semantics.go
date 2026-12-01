@@ -36874,6 +36874,18 @@ type Semantics struct {
 	// the unquoted `export x+=5` (`x+: is not an identifier`), so it is the
 	// one column the two spellings split (#7202).
 	DeclarationTakesAnAppendOperandItReads Answer
+
+	// NamerefSubscriptedNameIsTheArrays is whether a reference declaration
+	// whose name carries a subscript — `typeset -n a[k]=v` — is refused as the
+	// **array's**: named by its base, and refused as frozen first where the
+	// base is. Yes in ksh93; bash names the operand and asks nothing else.
+	//
+	// Measured 2026-12-01 under `-c`: `typeset -A a; nameref 'a[k]=1'` is
+	// `typeset: a: reference variable cannot be an array` in ksh93u+ and
+	// `declare -n 'x[k]=y'` is `declare: x[k]: …` in bash 5.3.20; after
+	// `readonly a`, ksh93 answers `typeset: a: is read only` and bash keeps
+	// the array sentence (#7204).
+	NamerefSubscriptedNameIsTheArrays Answer
 }
 
 // SystemStartupFiles are the startup files a shell reads out of a directory
@@ -39835,6 +39847,8 @@ func PosixSemantics() Semantics {
 		ExpansionStoreRefusalGivesUpAtTwo: No,
 		// The other columns answer as they do for the assignment word.
 		DeclarationTakesAnAppendOperandItReads: No,
+		// The operand's own refusal, which is bash's.
+		NamerefSubscriptedNameIsTheArrays: No,
 	}
 }
 

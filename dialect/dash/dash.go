@@ -1331,6 +1331,7 @@ func Semantics() interp.Semantics {
 	// /bin/sleep 2; echo in )` kills dash at once with no trap run, the
 	// parentheses writing `in` at 2 s (#7068).
 	s.SignalDeathWaitsForAnUnforkedSubshell = interp.No
+	s.SubshellDeclarationLeavesAnEmptyLocal = interp.No
 	// Nor a status to show for a death during a pipeline: measured 2026-11-01,
 	// TERM during `/bin/sleep 2 | /bin/cat` kills dash with nothing run
 	// (#7160).

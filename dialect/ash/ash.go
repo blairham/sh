@@ -2158,6 +2158,7 @@ func Semantics() interp.Semantics {
 	s.SignalDeathEndsAtAKeywordFunctionCall = interp.No
 	// Nor a subshell to wait out, for the same reason (#7068).
 	s.SignalDeathWaitsForAnUnforkedSubshell = interp.No
+	s.SubshellDeclarationLeavesAnEmptyLocal = interp.No
 	// Nor a status to show for a death during a pipeline, for the same reason
 	// (#7160).
 	s.DeathDuringAPipelineShowsTheStatusBeforeIt = interp.No

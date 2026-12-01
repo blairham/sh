@@ -3071,6 +3071,7 @@ func Semantics() interp.Semantics {
 	// and dies of TERM at 2 s. Measured 2026-10-31 on ksh93u+ 2012-08-01,
 	// alone in the panel (#7068).
 	s.SignalDeathWaitsForAnUnforkedSubshell = interp.Yes
+	s.SubshellDeclarationLeavesAnEmptyLocal = interp.Yes
 	// And a death that lands while the shell waits for a pipeline shows the
 	// EXIT trap 0, which is what it holds while one runs: `trap 'echo "bye
 	// $?"' EXIT; (exit 7); (exit 5); /bin/sleep 2 | /bin/cat` with TERM from

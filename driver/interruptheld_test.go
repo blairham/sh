@@ -86,7 +86,12 @@ func TestAnInterruptWaitsForTheForegroundProgram(t *testing.T) {
 		{"in a function", `f() { /bin/sh -c "kill -INT \$PPID; sleep 0.1"; echo inf; }; f`, interp.InterruptWaitsForAnyProgram, "inf\n"},
 		{"in a pipeline, by any program", `/bin/sh -c "kill -INT \$PPID; sleep 0.1" | cat; echo survived`, interp.InterruptWaitsForAnyProgram, "survived\n"},
 		{"not in a pipeline, for a lone program", `/bin/sh -c "kill -INT \$PPID; sleep 0.1" | cat; echo survived`, interp.InterruptWaitsForALoneProgram, ""},
-		{"not in a substitution", `x=$(/bin/sh -c "kill -INT \$PPID; sleep 0.1"); echo survived`, interp.InterruptWaitsForAnyProgram, ""},
+		// A substitution is waited for as a whole and then dies of it,
+		// before the command it is a word of runs (#7090).
+		{"a substitution dies of it", `x=$(/bin/sh -c "kill -INT \$PPID; sleep 0.1"); echo survived`, interp.InterruptWaitsForAnyProgram, ""},
+		{"a substitution's body runs to its end", `x=$(/bin/sh -c "kill -INT \$PPID; sleep 0.1"; echo in >&2); echo survived`, interp.InterruptWaitsForAnyProgram, "in\n" + diesMark},
+		{"a substitution's builtin is waited for too", `x=$(/bin/sh -c "kill -INT \$PPID"; i=0; while [ $i -lt 20000 ]; do i=$((i+1)); done; echo in >&2); echo survived`, interp.InterruptWaitsForAnyProgram, "in\n" + diesMark},
+		{"a substitution's command never runs", `echo "got $(/bin/sh -c "kill -INT \$PPID; sleep 0.1"; echo in)"; echo survived`, interp.InterruptWaitsForAnyProgram, ""},
 		// Nor in a `<(…)` body, which nothing waits for: the shell is in a
 		// builtin, and every reference dies there at once.
 		{"not in a <(…) body", `read x < <(/bin/sh -c "kill -INT \$PPID; sleep 0.2"); echo survived`, interp.InterruptWaitsForAnyProgram, ""},

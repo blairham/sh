@@ -192,6 +192,10 @@ func (r *Runner) runCommandSubst(ctx context.Context, span syntax.Span) string {
 	// And one a fatal signal from outside waits for, in the dialect that runs
 	// it in its own process. See unforkeddeath.go.
 	defer r.enterAnUnforkedSubshell(sub)()
+	// And, in the dialect that waits for any program, an interrupt from
+	// outside waits for the whole substitution. See
+	// Runner.holdInterruptsForASubstitution.
+	defer r.holdInterruptsForASubstitution()()
 	// **Whether the body's shell holds `set -e`** — the one option a
 	// substitution does not simply inherit, and a disagreement rather than a
 	// gap. See Semantics.ErrExitEntersACommandSubstitution for the panel.

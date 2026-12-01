@@ -1641,7 +1641,7 @@ func (r *Runner) visibleWord(s string) string {
 		}
 		if chars {
 			if u, n := utf8.DecodeRuneInString(s[i:]); u != utf8.RuneError || n > 1 {
-				b.WriteString(niceRangeChar(u))
+				b.WriteString(visibleRune(u))
 				i += n
 				continue
 			}

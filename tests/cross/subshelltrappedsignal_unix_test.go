@@ -343,3 +343,34 @@ func TestASignalFromAnotherProcessIsAnsweredAsThePipelineEnds(t *testing.T) {
 		}
 	}
 }
+
+// A background job's `kill $$` is a signal from another process — a job is a
+// fork in every shell this one models — so it lands where one sent by
+// `/bin/kill` would, and in ksh93 that is on the builtin the unforked `( … )`
+// in the foreground is running, which ends there with no EXIT trap of its own
+// and the shell dies with its own (#7260). Here the job's kill was taken as a
+// copy's self-signal and the parentheses ran on to their end.
+//
+// Measured 2026-11-30 under `-c`, each shell in a process group of its own,
+// against ksh93u+ 2012-08-01: every row writes `bye` alone and dies of the
+// signal, the `{ … } &` sender and the control without parentheses included.
+// bash and zsh, whose `( … )` is a child, die at the same moment and leave the
+// child to write `s2` later; this shell's answer for those is the one it gives
+// a real outside signal, which the job's kill now gives too.
+func TestABackgroundJobsKillOfTheShellIsASignalFromOutside(t *testing.T) {
+	const bye = `trap 'echo bye' EXIT; p=$$; `
+	for _, c := range []struct {
+		src string
+		sig syscall.Signal
+	}{
+		{bye + `(sleep 0.3; kill -TERM $p) & (trap 'echo sub' EXIT; sleep 5; echo s2); echo after`, syscall.SIGTERM},
+		{bye + `(sleep 0.3; kill -USR1 $p) & (sleep 5; echo s2); echo after`, syscall.SIGUSR1},
+		{bye + `{ sleep 0.3; kill -TERM $p; } & (sleep 5; echo s2); echo after`, syscall.SIGTERM},
+		{bye + `(sleep 0.3; kill -TERM $p) & sleep 5; echo s2; echo after`, syscall.SIGTERM},
+	} {
+		ws, out := endsOnItsOwn(t, "ksh", c.src)
+		if got := strings.Join(strings.Fields(out), " "); got != "bye" || !ws.Signaled() || ws.Signal() != c.sig {
+			t.Errorf("ksh: %s\n got %q, ended %v\nwant %q, killed by %v", c.src, got, ws, "bye", c.sig)
+		}
+	}
+}

@@ -218,6 +218,7 @@ func (r *Runner) runCommandSubst(ctx context.Context, span syntax.Span) string {
 	// measured, `set -x; echo $(:)` traces the body at `++ ` in the one
 	// dialect that counts them. See Runner.tracePrefixDepth.
 	sub.indirection = r.indirection + 1
+	sub.substOuterLineBase = r.lineBase
 	sub.lineBase = base
 	// The body is not the shell's own input, which one line counter asks
 	// about — see Runner.commandLine.
@@ -352,6 +353,9 @@ func (r *Runner) runCommandSubst(ctx context.Context, span syntax.Span) string {
 func (r *Runner) currentShellSubst(ctx context.Context, f *syntax.File, base int, span syntax.Span) string {
 	var out bytes.Buffer
 	savedOut, savedBase := r.Stdout, r.lineBase
+	savedSubstOuter := r.substOuterLineBase
+	r.substOuterLineBase = savedBase
+	defer func() { r.substOuterLineBase = savedSubstOuter }()
 	// Same fact the subshell form gets on its clone, and saved because this
 	// spelling runs on the runner it was written in — see Runner.commandLine.
 	savedInBody := r.inSubstBody

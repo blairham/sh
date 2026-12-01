@@ -2317,6 +2317,10 @@ type Runner struct {
 	// A flag rather than a count because the question is which text this is,
 	// not how deep it is, and a clone carries it over the boundary.
 	inSubstBody bool
+	// substOuterLineBase is the line offset in force where the command
+	// substitution being run was written, which a trap body numbered from its
+	// own lines goes back to. See Runner.enterTrapBody.
+	substOuterLineBase int
 	// shellInputClosed says this shell runs in the fork a process
 	// substitution's body is, which has closed the descriptor the shell reads
 	// its program from. Only the zsh allocation base reads it — see

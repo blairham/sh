@@ -4640,6 +4640,7 @@ func Semantics() interp.Semantics {
 	s.BadSetOptionNameAtInvocationExitsZero = interp.No
 	s.UnknownConditionOptionIsAStatus = interp.No
 	s.ReturnOutsideAFunctionIsRefused = interp.No
+	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088
 	// And a `break` with no loop around it is ignored, silently: measured on
 	// 93u+ 2012-08-01, `echo t; break; echo after` prints both and ends at
 	// 0. No wording goes with it, which is dash's answer too.

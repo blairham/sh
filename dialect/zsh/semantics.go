@@ -4181,6 +4181,7 @@ func Semantics() interp.Semantics {
 	// it — with the option off both readings answer 1 (#4436).
 	s.ConditionOptionTakesAnOptionLetter = interp.Yes
 	s.ReturnOutsideAFunctionIsRefused = interp.No
+	s.SubshellPassesAnInheritedIgnoreOn = interp.No // #7088
 	// And typed at a prompt it costs the line and not the session: measured
 	// 2026-10-16 through a pseudo-terminal, `return 4; echo n2` writes
 	// nothing, and the next line reads `$?` as 4 and runs (#6717).

@@ -3922,6 +3922,7 @@ func Semantics() interp.Semantics {
 	s.BadSetOptionNameAtInvocationExitsZero = interp.No
 	s.UnknownConditionOptionIsAStatus = interp.No
 	s.ReturnOutsideAFunctionIsRefused = interp.Yes
+	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088
 	// `break` with no loop around it is reported and then ignored here: the
 	// next command on the line runs and the status stays 0. Measured with
 	// `echo t; break; echo after` — `after` prints and `$?` is 0.

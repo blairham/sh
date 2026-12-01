@@ -2487,6 +2487,7 @@ func Semantics() interp.Semantics {
 	// `Illegal number: abc`, measured in the pinned alpine image.
 	s.LoopControlPlaceIsJudgedBeforeTheCount = interp.No
 	s.ReturnOutsideAFunctionIsRefused = interp.No
+	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088
 	s.StartupFileReturnCarriesItsArgument = interp.Yes
 	// A startup file that runs no command keeps the status before it: measured,
 	// an empty `$ENV` after a `.profile` of `false` leaves 1 (#5883).

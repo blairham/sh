@@ -34,7 +34,7 @@ func (r *Runner) continuationsBeforeASubstitution(span syntax.Span) int {
 			i++ // an escaped character, the backslash's own included
 			continue
 		}
-		if !(d.SubstitutionBodyCountsAnAssignmentsContinuations && inAPrefixValue(c, i)) {
+		if !d.SubstitutionBodyCountsAnAssignmentsContinuations || !inAPrefixValue(c, i) {
 			n++
 		}
 		i++

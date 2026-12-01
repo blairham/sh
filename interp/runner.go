@@ -9353,12 +9353,6 @@ func (r *Runner) simple(ctx context.Context, c *syntax.SimpleCmd, fired bool) er
 		r.reservedCommand = r.declaresByReservedWord(c)
 		defer func() { r.reservedCommand = saved }()
 	}
-	if savedSimple := r.expandingSimple; r.diag().SubstitutionBodySkipsTheCommandsContinuations {
-		// The command a substitution in its words belongs to. See
-		// Runner.continuationsBeforeASubstitution.
-		r.expandingSimple = c
-		defer func() { r.expandingSimple = savedSimple }()
-	}
 	if r.inbox != nil || r.tailCmd != nil {
 		// And where this shell has a last command, which it may become
 		// rather than fork. See tailexec.go.
@@ -9431,7 +9425,15 @@ func (r *Runner) simple(ctx context.Context, c *syntax.SimpleCmd, fired bool) er
 	// interp/commandrecords.go (#6989).
 	outerRecords := r.commandRecords
 	r.commandRecords = commandRecords{}
+	// And the command a substitution in its words belongs to, put back by the
+	// same deferred call: one more defer here takes simple past what the
+	// compiler inlines. See Runner.continuationsBeforeASubstitution.
+	savedSimple := r.expandingSimple
+	if r.diag().SubstitutionBodySkipsTheCommandsContinuations {
+		r.expandingSimple = c
+	}
 	defer func() {
+		r.expandingSimple = savedSimple
 		r.dashPrecommand = savedDash
 		r.declarationOperands = savedOperands
 		r.lexedSubscriptOperands = savedLexed

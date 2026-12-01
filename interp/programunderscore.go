@@ -14,15 +14,21 @@ import (
 // prefix — because the shells that set it set it over both. replacing says
 // the program takes this shell's place through `exec`, which one column
 // answers differently. See Semantics.ProgramIsHandedItsPathAsUnderscore.
+//
+// The three axes are read rather than asked: this runs at every program
+// start, and a vector that leaves them unanswered is one that hands on only
+// what the script exported — the standard's reading — not a run that should
+// stop to say the shells disagree.
 func (r *Runner) underscoreForAProgram(path string, env []string, replacing bool) []string {
-	if !r.ask(r.sem().ProgramIsHandedItsPathAsUnderscore, "a program handed its path as `_`") {
+	sem := r.sem()
+	if sem.ProgramIsHandedItsPathAsUnderscore != Yes {
 		return env
 	}
-	if replacing && !r.ask(r.sem().ExecReplacementIsHandedItsPathAsUnderscore, "`exec` handing its program its path as `_`") {
+	if replacing && sem.ExecReplacementIsHandedItsPathAsUnderscore != Yes {
 		return env
 	}
 	value := path
-	if r.ask(r.sem().ProgramUnderscoreCarriesTheShellsPID, "a program's `_` tagged with the shell's process id") {
+	if sem.ProgramUnderscoreCarriesTheShellsPID == Yes {
 		value = "*" + itoa(os.Getpid()) + "*" + path
 	}
 	kept := make([]string, 0, len(env)+1)

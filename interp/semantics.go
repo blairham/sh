@@ -7331,6 +7331,42 @@ type Semantics struct {
 	// unpinned ash: never asked, for the same reason.
 	SignalDeathWaitsForAnUnforkedSubshell Answer
 
+	// SubshellDeclarationLeavesAnEmptyLocal says a declaration inside a
+	// `( … )` or `$( … )` the shell runs in its own process, inside a
+	// `function`-keyword call, leaves an empty, unfrozen local of that name
+	// in the call: the value and the attributes stay in the subshell, the
+	// binding does not. Measured 2026-12-01 under `-c` against ksh93u+
+	// 2012-08-01, `x=0` at the top level, each row the body of `function f`:
+	//
+	//	(typeset x=9); echo "${x-u}"             u, and top=0 after the call
+	//	(typeset -r x); echo "${x-u}"; x=1       u, then 1, and top=0
+	//	(readonly x) / : $(typeset x=9)          the same
+	//	(typeset y=9); y=2                       y stays local: top=u
+	//	typeset x=9 | cat                        0: the element is forked
+	//	(x=9) / (export x=9)                     0: no local is declared
+	//	f() { (typeset x=9) }; at the top level  0: no keyword call
+	//
+	// where this shell left nothing behind, so `x=1` after `(readonly x)`
+	// wrote the global (#6489). bash, zsh, dash and BusyBox ash run every
+	// subshell in a child of its own and nothing of it reaches the caller.
+	//
+	// unpinned bash: no corpus row declares inside a subshell in a function
+	// and reads the name after; pinned by
+	// TestADeclarationInAnUnforkedSubshellLeavesAnEmptyLocal.
+	//
+	// unpinned zsh: the same reach, pinned by
+	// TestADeclarationInAnUnforkedSubshellLeavesAnEmptyLocal.
+	//
+	// unpinned ksh: the same reach, pinned by
+	// TestADeclarationInAnUnforkedSubshellLeavesAnEmptyLocal.
+	//
+	// unpinned dash: no `function` keyword and no `typeset`; pinned by
+	// TestADeclarationInAnUnforkedSubshellLeavesAnEmptyLocal.
+	//
+	// unpinned ash: the same, pinned by
+	// TestADeclarationInAnUnforkedSubshellLeavesAnEmptyLocal.
+	SubshellDeclarationLeavesAnEmptyLocal Answer
+
 	// DeathDuringAPipelineShowsTheStatusBeforeIt shows the EXIT trap of a
 	// fatal signal from outside that landed while the shell waited for a
 	// pipeline the `$?` the pipeline began with. No shows it 0.

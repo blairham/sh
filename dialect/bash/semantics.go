@@ -2451,6 +2451,7 @@ func Semantics() interp.Semantics {
 	// dies at once, the parentheses writing `in` at 2 s. Measured 2026-10-31 on
 	// bash 5.3.20; bash 3.2.57 waits for a substitution (#7068).
 	s.SignalDeathWaitsForAnUnforkedSubshell = interp.No
+	s.SubshellDeclarationLeavesAnEmptyLocal = interp.No
 	// And a death that lands while the shell waits for a pipeline shows the
 	// EXIT trap the status the pipeline began with: `trap 'echo "bye $?"'
 	// EXIT; (exit 7); /bin/sleep 2 | /bin/cat` with TERM from another process

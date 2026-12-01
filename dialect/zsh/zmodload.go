@@ -1183,6 +1183,20 @@ const (
 
 func registerZmodload(r *interp.Runner) {
 	r.Register("zmodload", zmodloadBuiltin)
+	// `-regex-match` is zsh/regex's, and present only while that module is
+	// loaded with the condition on; `=~` loads the module on first use.
+	// Measured on zsh 5.9.2, 2026-12-01: `[[ x -regex-match x ]]` is `unknown
+	// condition: -regex-match` at 2 in a fresh `zsh -f`, 0 after `zmodload
+	// zsh/regex` or after any `=~`, and `zmodload -e zsh/regex` is 0 once an
+	// `=~` has run (#7140).
+	r.SetInfixConditionLoaded(func(r *interp.Runner, op string) bool {
+		return slices.Contains(zmodloadEnabled(r, "zsh/regex"), "C:"+strings.TrimPrefix(op, "-"))
+	})
+	r.SetRegexOperatorLoads(func(r *interp.Runner) {
+		if !slices.Contains(zmodloadLoaded(r), "zsh/regex") {
+			zmodloadSetLoaded(r, "zsh/regex", true)
+		}
+	})
 }
 
 func zmodloadBuiltin(r *interp.Runner, _ context.Context, args []string) int {

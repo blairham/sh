@@ -944,6 +944,11 @@ type Runner struct {
 	// shell marks a name to be defined later. Nil in a shell with no such
 	// thing — see SetFunctionMarkedUndefined.
 	markUndefinedFunctions func(r *Runner, names []string, letters string, remove bool) int
+	// infixConditionLoaded and regexOperatorLoads are the dialect's module
+	// load state for an infix condition, asked and moved. See
+	// SetInfixConditionLoaded.
+	infixConditionLoaded func(r *Runner, op string) bool
+	regexOperatorLoads   func(r *Runner)
 	// markedFunctions is the third of the same seam: which names hold the
 	// marks a set of letters spells, which is what narrows a listing that
 	// carried them and no operands. Nil in a shell with no such thing — see

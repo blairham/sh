@@ -29,3 +29,18 @@ func (r *Runner) BuiltinWriteFailed(err error) {
 		r.writeFailedAfter(0, err)
 	}
 }
+
+// BuiltinWritesToItsOwnDescriptor says the running builtin writes to a
+// descriptor it was told to use by number, as `print -u4` is, so a write of
+// its that fails draws the builtin's own sentence and not the stream sentence
+// (Diagnostics.InheritedClosedStreamWriteError), which is about the standard
+// output a builtin finds. Called before the write rather than at the failure,
+// because a write to the standard output can be held and fail only once the
+// builtin has returned; the mark lasts until the builtin's status is decided. Measured 2026-12-01 on zsh 5.9.2 with XFSZ
+// ignored under `ulimit -f 1`: `print -u4` after `exec 4>f`, `print -u4` with
+// `4>f` on the command and `print -u1` after `exec 1>f` each write only
+// `zsh:print:1: write error: file too large`, where a plain `print` after
+// `exec 1>f` writes that and then `zsh:1: write error: file too large` (#7229).
+func (r *Runner) BuiltinWritesToItsOwnDescriptor() {
+	r.writeFailedOnItsOwnDescriptor = true
+}

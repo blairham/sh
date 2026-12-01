@@ -3460,6 +3460,11 @@ type Runner struct {
 	// command: a group's close does not travel to the commands in its body,
 	// because each of those reaches applyRedirs of its own.
 	outputClosedByThisCommand bool
+	// writeFailedOnItsOwnDescriptor says the running builtin writes to a
+	// descriptor it was given by number, so a failed write of its draws no
+	// stream sentence. Cleared when builtinWriteStatus reads it. See
+	// Runner.BuiltinWritesToItsOwnDescriptor.
+	writeFailedOnItsOwnDescriptor bool
 	// openedName is the name the redirection just applied opened, as the
 	// script named it rather than as the filesystem was asked for it — the
 	// join with the working directory is not what a shell prints. Written by

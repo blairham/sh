@@ -296,6 +296,10 @@ func printBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
 			r.Diagnosef("bad mode on fd %d\n", printDuplicateNumber(r))
 			return 1
 		}
+		// A descriptor the script named is not the stream the shell's
+		// sentence for a failed write is about. See
+		// interp.Runner.BuiltinWritesToItsOwnDescriptor.
+		r.BuiltinWritesToItsOwnDescriptor()
 	} else if !ok {
 		r.Diagnosef("bad file number: %d\n", opts.fd)
 		return 1

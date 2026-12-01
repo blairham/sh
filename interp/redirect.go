@@ -2842,6 +2842,8 @@ func (r *Runner) redirectStdout(w io.Writer) {
 func (r *Runner) builtinWriteStatus(name string, st int) int {
 	err, copies := r.writeFailed, r.writePipeCopies
 	r.writeFailed, r.writePipeCopies = nil, 0
+	ownDescriptor := r.writeFailedOnItsOwnDescriptor
+	r.writeFailedOnItsOwnDescriptor = false
 	if err == nil || r.unspecified {
 		return st
 	}
@@ -2949,7 +2951,7 @@ func (r *Runner) builtinWriteStatus(name string, st int) int {
 	// draw both. See Diagnostics.InheritedClosedStreamWriteError for the
 	// measurements and TestTheSilenceIsForTheOwnerOfTheRedirectionNotTheErrno
 	// for the pair that tells the two keys apart.
-	if w := r.diag().InheritedClosedStreamWriteError; w != "" && !r.outputClosedByThisCommand {
+	if w := r.diag().InheritedClosedStreamWriteError; w != "" && !r.outputClosedByThisCommand && !ownDescriptor {
 		// Not the builtin's own complaint, and the dialect that has this
 		// sentence says so by leaving the builtin out of the location:
 		// `exec 1>&-; echo hi` is `zsh:1: write error: …` where echo's own

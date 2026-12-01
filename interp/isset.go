@@ -101,7 +101,8 @@ func (r *Runner) elementIsSet(base, sub string, subscripted bool) bool {
 	// it — measured, `[[ -v x ]]` fires no `.get` where `${x}` fires one.
 	// See Runner.askTheStoreOnly (#3121).
 	defer r.askTheStoreOnly()()
-	if subscripted && !wholeArraySubscript(sub) && r.scalarHasNoElements(base) {
+	if subscripted && !wholeArraySubscript(sub) && r.scalarHasNoElements(base) &&
+		!r.absentNameSubscriptIsRead(base) {
 		// A scalar has no elements to name, so a subscript that names one
 		// finds nothing however well it indexes the characters. See
 		// Runner.scalarHasNoElements.
@@ -498,4 +499,20 @@ func (r *Runner) scalarHasNoElements(name string) bool {
 		return false
 	}
 	return true
+}
+
+// absentNameSubscriptIsRead reports a name holding nothing at all, in the
+// dialect whose set-ness test still reads its subscript: the lookup then goes
+// through the expansion, whose absent-name path evaluates the subscript and
+// answers unset, rather than stopping at scalarHasNoElements before anything
+// is read. See Semantics.SetTestReadsAnAbsentNamesSubscript.
+//
+// Read rather than asked: the question is reached by every subscripted `-v`
+// on a scalar, and a vector that leaves it open keeps the answer it had.
+func (r *Runner) absentNameSubscriptIsRead(name string) bool {
+	if r.sem().SetTestReadsAnAbsentNamesSubscript != Yes {
+		return false
+	}
+	set, _ := r.parameterIsSet(name)
+	return !set
 }

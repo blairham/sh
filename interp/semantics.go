@@ -36831,6 +36831,18 @@ type Semantics struct {
 	// function, a subshell and a substitution ksh93 reads 258 already by the
 	// rules for those (#7152).
 	SelfSentInterruptShowsItsDeath Answer
+
+	// SetTestReadsAnAbsentNamesSubscript is whether `[[ -v x[sub] ]]` and
+	// `test -v 'x[sub]'`, on a name that holds nothing at all, still evaluate
+	// the subscript — its side effects happen and its refusals are said —
+	// before answering unset. Yes in bash and ksh93, no in zsh.
+	//
+	// Measured 2026-12-01 under `-c`, `x` never created: `i=0; [[ -v x[i++]
+	// ]]; echo "st=$? i=$i"` is `st=1 i=1` in bash 5.3.20 and ksh93u+ and
+	// `st=1 i=0` in zsh 5.9.2; `test -v "x[i++]"` and `[[ -v x[i++,1] ]]` the
+	// same; and `[[ -v x[1/0] ]]` is the division refusal in bash and ksh93
+	// and a quiet unset in zsh (#7196).
+	SetTestReadsAnAbsentNamesSubscript Answer
 }
 
 // SystemStartupFiles are the startup files a shell reads out of a directory
@@ -39783,6 +39795,9 @@ func PosixSemantics() Semantics {
 		ExitPastTheByteDiesBySignal: No,
 		// The status before the `kill`, as every column but one reads it.
 		SelfSentInterruptShowsItsDeath: No,
+		// The standard has no `-v`; the answer that reads nothing it was
+		// not asked to is the neutral one.
+		SetTestReadsAnAbsentNamesSubscript: No,
 	}
 }
 

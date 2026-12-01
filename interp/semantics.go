@@ -36804,6 +36804,20 @@ type Semantics struct {
 	// route split #7134 holds, so its preset stays No. zsh runs the trap inside
 	// the text and reads the file's operands that way (#7135).
 	ExitLeavesASourcedFilesOperands Answer
+
+	// ExitPastTheByteDiesBySignal is whether `exit N`, for N of 256 plus a
+	// signal's number, ends the shell by that signal rather than with N's low
+	// eight bits. Yes in ksh93 alone, where 256 + N is how a command a signal
+	// killed reports (SignalDeathStatusIsTwoFiftySix) and is read back that way
+	// on the way out.
+	//
+	// Measured 2026-12-01, each shell in a session of its own under `-c`:
+	// ksh93u+ 2012-08-01 dies of TERM on `exit 271`, of HUP on 257, KILL on
+	// 265, USR2 on 287, XCPU on 280, and of TERM on `trap "exit 271" EXIT;
+	// true`; 256 is 0 and 288 is 32, past the table. bash 5.3.20 exits 15, 1,
+	// 9 and so on for every one of them. A `( exit 271 )` and a `return 271`
+	// are statuses in ksh93 rather than deaths (#7142).
+	ExitPastTheByteDiesBySignal Answer
 }
 
 // SystemStartupFiles are the startup files a shell reads out of a directory
@@ -39752,6 +39766,8 @@ func PosixSemantics() Semantics {
 		// The caller's parameters come back however the file is left; one
 		// column keeps the file's own when `exit` is what left it.
 		ExitLeavesASourcedFilesOperands: No,
+		// The process's eight bits, as every column but one leaves with.
+		ExitPastTheByteDiesBySignal: No,
 	}
 }
 

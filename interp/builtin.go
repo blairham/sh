@@ -9557,6 +9557,9 @@ func biExit(r *Runner, ctx context.Context, args []string) int {
 			// through `return`, since a shell that has exited has no `$?`
 			// left to read.
 			r.status = mask8(n)
+			// Unless the dialect reads 256 + N as a death by signal N on the
+			// way out. See Runner.recordExitStatusDeath.
+			r.recordExitStatusDeath(args[0])
 			// And in the EXIT trap of a death, the status may be what the
 			// shell leaves with in place of the death. See
 			// Semantics.ExitInTheExitTrapOverridesASignalDeath.

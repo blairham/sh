@@ -34,6 +34,7 @@ import "github.com/blairham/sh/syntax"
 // `([3]=(p) )`, replaced and not written over in place as a table's key is —
 // and asks nothing. Otherwise the axis says where the words go.
 func (r *Runner) readArrayIntoAnIndexedElement(array string, elems []string, gaveUp *int) bool {
+	array = r.readArrayElementThroughAReference(array)
 	base, _, sub, ok := r.subscriptOperandParts(array, r.outputOperandBracketsAreLexed(array))
 	if !ok || !isPlainName(base) {
 		return false
@@ -219,4 +220,36 @@ func (r *Runner) readArraySplicedIntoAnElement(base, sub string, elems []string)
 func (r *Runner) wholeArrayOperandTakesTheWords(sub string) bool {
 	return wholeArraySubscript(sub) &&
 		r.sem().StoreOperandWholeArraySubscript == StoreOperandWholeArraySubscriptNamesEveryElement
+}
+
+// readArrayElementThroughAReference is the element a `read -A` operand names
+// once a reference in it is followed: a reference to an element, written bare,
+// and an element of a reference to an array. Either way the store is the one
+// the direct spelling makes, and the reference stays as it was.
+//
+// Measured 2026-10-28 on ksh93u+ 2012-08-01, `-c`, after `b=(x y z)`:
+// `typeset -n r=b; read -A 'r[1]' <<< p` and `typeset -n r='b[1]'; read -A r
+// <<< p` each leave `typeset -a b=([0]=p [2]=z)`, as `read -A 'b[1]' <<< p`
+// does, where this stored nothing at 0 (#6993). A reference to the whole array
+// is not this and is left alone: `typeset -n r=b; read -A r <<< 'p q'` is
+// `(p q)`.
+func (r *Runner) readArrayElementThroughAReference(array string) string {
+	if base, sub, ok := r.indirectElement(array); ok {
+		if !r.isNameref(base) {
+			return array
+		}
+		target, aimed := r.namerefTarget(base)
+		if !aimed || !isNameLike(target) {
+			return array
+		}
+		return target + "[" + sub + "]"
+	}
+	if !isNameLike(array) || !r.isNameref(array) {
+		return array
+	}
+	target, aimed := r.namerefTarget(array)
+	if _, _, element := r.indirectElement(target); aimed && element {
+		return target
+	}
+	return array
 }

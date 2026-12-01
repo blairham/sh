@@ -129,6 +129,10 @@ func (r *Runner) readArrayIntoATableKey(array string, elems []string) bool {
 	if r.sem().SubscriptedArrayLiteral != SubscriptedArrayLiteralNests {
 		return false
 	}
+	// Through a reference as by name: `typeset -n r=m; read -A 'r[k]'` and
+	// `typeset -n r='m[k]'; read -A r` each nest `(p q)` under `k` in ksh93u+
+	// (#6993). See Runner.readArrayElementThroughAReference.
+	array = r.readArrayElementThroughAReference(array)
 	base, _, key, ok := r.subscriptOperandParts(array, r.outputOperandBracketsAreLexed(array))
 	if !ok || !isPlainName(base) || !r.assocDeclared(base) {
 		return false

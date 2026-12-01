@@ -317,7 +317,7 @@ func (r *Runner) expandPrefixTraceValuesHolding(
 			// Runner.tracesItsPrefix.
 			continue
 		}
-		if r.attrHas(a.Name, attrReadonly) {
+		if r.attrHas(a.Name, attrReadonly) && !r.prefixMakesAFreshCell {
 			// A frozen name is refused, and no column in the panel writes a
 			// trace line for a prefix that did not happen. Measured
 			// 2026-09-16 with `readonly x=1; set -x; x=2 /usr/bin/env true`:

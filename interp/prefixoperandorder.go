@@ -125,6 +125,20 @@ func (r *Runner) prefixBeforeADeclarationsOperand(assigns []*syntax.Assign, argv
 	if !answered {
 		return false
 	}
+	if local != "" {
+		// The local is a fresh cell, which a readonly name outside it does
+		// not freeze: the walk below expands, holds and traces it like any
+		// other entry, and the early refusal is not asked. Measured
+		// 2026-12-01 on ksh93u+ 2012-08-01, `-c`, after `readonly v=old`:
+		// `function f { v=new typeset y=1; echo "in v=$v"; }; f; echo "out
+		// v=$v"` is `in v=new` and `out v=old`, `typeset y=$v` behind it sees
+		// `new`, and under `set -x` it writes `+ v=new` first; `v=new export
+		// y=1` and the POSIX-form `f() { v=new typeset y=1; }` are refused
+		// (#7010). See interp/prefixdeclarationlocal.go.
+		saved := r.prefixMakesAFreshCell
+		r.prefixMakesAFreshCell = true
+		defer func() { r.prefixMakesAFreshCell = saved }()
+	}
 	// **A frozen entry is refused where this walk reaches it**, so nothing
 	// behind it, and no operand, is expanded. The early check's own walk and
 	// its own refusal, asked here rather than behind the operands: it stops at

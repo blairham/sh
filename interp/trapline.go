@@ -234,6 +234,15 @@ func (r *Runner) enterTrapBody(cond string) func() {
 		// `eval` text it may have fired in. See Runner.evalOffsetHeld.
 		if r.evalOffsetHeld {
 			r.lineBase = r.evalOuterLineBase
+		} else if r.inSubstBody {
+			// A body set inside `$( )` counts from its own lines as it would
+			// where the substitution was written, not from the substitution's
+			// offset: measured 2026-12-01 on bash 5.3.20 from a script file,
+			// `x=$(trap '…' EXIT` ⏎ `exit 0)` numbers a three-line body's
+			// second line 2, with the `x=$(` on line 1 or on line 3, and with
+			// `eval 'exit 0'` closing it — as at the top level and in `( )`
+			// (#7136).
+			r.lineBase = r.substOuterLineBase
 		}
 		// And the body is outside that text, so an `eval` it runs is the
 		// outermost again. Put back by restore.

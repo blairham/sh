@@ -7052,7 +7052,7 @@ func Apply(r *interp.Runner) {
 			// at 1; the status is the shell's and the words are not, so this
 			// says the library is not found in the voice this command
 			// already uses for a name it cannot find.
-			_, _ = fmt.Fprintf(rr.Stderr, "builtin: %s: not found\n", optArg['f'])
+			_, _ = fmt.Fprintf(rr.Stderr, "%sbuiltin: %s: not found\n", rr.LocationOutsideTheFunction(), optArg['f'])
 			return 1
 		}
 		if len(args) == 0 {
@@ -7067,7 +7067,7 @@ func Apply(r *interp.Runner) {
 		status := 0
 		for _, name := range args {
 			if _, ok := rr.Builtin(name); !ok {
-				_, _ = fmt.Fprintf(rr.Stderr, "builtin: %s: not found\n", name)
+				_, _ = fmt.Fprintf(rr.Stderr, "%sbuiltin: %s: not found\n", rr.LocationOutsideTheFunction(), name)
 				status = 1
 				continue
 			}
@@ -7079,7 +7079,7 @@ func Apply(r *interp.Runner) {
 				// `return`, `set`, `trap`, `typeset`, `unset` and `alias`
 				// are each `builtin: NAME: restricted name` at 1, where
 				// `cd`, `echo`, `wait` and `read` are silent at 0 (#5722).
-				_, _ = fmt.Fprintf(rr.Stderr, "builtin: %s: restricted name\n", name)
+				_, _ = fmt.Fprintf(rr.Stderr, "%sbuiltin: %s: restricted name\n", rr.LocationOutsideTheFunction(), name)
 				status = 1
 			}
 		}

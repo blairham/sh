@@ -4442,6 +4442,8 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 			// subscript it belongs to the *element*. Assigning to the name
 			// would replace the whole array with one string, which is worse
 			// than the nothing this used to do.
+			r.storingThroughExpansion = true
+			defer func() { r.storingThroughExpansion = false }()
 			if subscript {
 				r.assignSubscript(e, v)
 				return v

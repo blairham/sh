@@ -36855,6 +36855,13 @@ type Semantics struct {
 	// — `x=()` included — reads its subscript in all of them (#7195).
 	// `${#x[$(echo 1)]}` runs nothing in bash or ksh93 either way.
 	LengthOfAnUnsetNameReadsNoSubscript Answer
+
+	// ExpansionStoreRefusalGivesUpAtTwo is whether a refused store made by
+	// `${name=word}` or `${name:=word}` leaves 2, rather than the refusal's
+	// own 1, where the give-up is settled: at the input the shell reads from
+	// a script file or standard input, and at the end of a `( )` subshell
+	// on every route. Yes in bash. See interp/expansionstoregiveup.go.
+	ExpansionStoreRefusalGivesUpAtTwo Answer
 }
 
 // SystemStartupFiles are the startup files a shell reads out of a directory
@@ -39812,6 +39819,8 @@ func PosixSemantics() Semantics {
 		SetTestReadsAnAbsentNamesSubscript: No,
 		// Every column but one reads the subscript first.
 		LengthOfAnUnsetNameReadsNoSubscript: No,
+		// The other columns end the script there, so nothing settles.
+		ExpansionStoreRefusalGivesUpAtTwo: No,
 	}
 }
 

@@ -24,6 +24,7 @@ import "github.com/blairham/sh/syntax"
 func (r *Runner) abandonTheCommand() {
 	r.ctl, r.abandonLine = controlAbandon, r.giveUpLine()
 	r.abandonPassesBorrowedText = false
+	r.takeAStoreRefusal()
 }
 
 // giveUpPastBorrowedText is abandonTheCommand for the give-ups that do not

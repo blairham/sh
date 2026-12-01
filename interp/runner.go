@@ -9349,10 +9349,17 @@ func (r *Runner) underRuntime(ctx context.Context, key string, c syntax.Command)
 // `-p` and `--` that `command` takes for itself. Measured on zsh 5.9.2,
 // `v=1 command -p` and `v=1 command --` leave `$_` and drop the value as `v=1
 // command` does, where `command -v` is a lookup of nothing and sets `$_`.
+//
+// A word behind `--` is the command and never an option, whatever it is
+// spelled: `command -- -p` runs `-p` and is `command not found: -p` at 127
+// in zsh 5.9.2, as in bash 5.3, ksh93 and dash (#7122).
 func onlyCommandsOwnOptions(rest []string, stoppedAtCommand bool) bool {
-	for _, w := range rest {
+	for i, w := range rest {
 		if !stoppedAtCommand || (w != "-p" && w != "--") {
 			return false
+		}
+		if w == "--" {
+			return i == len(rest)-1
 		}
 	}
 	return true

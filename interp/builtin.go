@@ -6997,6 +6997,17 @@ func biRead(r *Runner, ctx context.Context, args []string) int {
 					return 2
 				}
 			}
+			// Short at the end of the input, what it took may be given
+			// back, in the dialect that does: a regular file moves back to
+			// where the read began, and any other stream keeps the bytes
+			// on the number for its next read (#7220). See
+			// Runner.giveBackAShortExactRead.
+			if !givenUp && text != "" && coprocSource < 0 && !readsKeys && !buffered {
+				r.giveBackAShortExactRead(in, readFd, stream, text, left)
+				if r.unspecified {
+					return 2
+				}
+			}
 			// Both shells with the letter report the short read; whether
 			// the partial text survives into the variable splits them.
 			if text != "" && !r.ask(r.sem().ReadExactCountKeepsPartial,

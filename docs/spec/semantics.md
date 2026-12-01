@@ -36458,11 +36458,17 @@ fifo's answer in ten runs of ten. An INT sent to the writer's process group as
 well ends the pipe instead, and that is `T`, `st=1 l=[]`, next `ab` in five runs
 of five — which is the other half of what `-N` keeps:
 
-**Not modeled.** A short `-N` at the end keeps what it took the same way:
-`printf ab | ksh -c 'read -r -N 4 l; read -r m'` is `st=1 l=[]` and then
-`m=ab`, where this shell drops it (`ReadExactCountKeepsPartial` models only the
-empty name; #7220). And what opening the number again does to kept bytes was not
-measured; this shell drops them there.
+- **Short at the end — `ReadExactCountShortAtTheEndKeepsWhatItTook`** (#7220).
+  A short `-N` at the end gives back what it took too: `printf ab | ksh -c
+  'read -r -N 4 l; read -r m'` is `st=1 l=[]` and then `m=ab`
+  (`ReadExactCountKeepsPartial` is the empty name). On a regular file the bytes
+  go back to the file rather than to the shell. Over `exec 3<f` holding `ab`,
+  `cat <&3` after the short read prints `ab`, as do `read m <&3` and a copy
+  `exec 4<&3`, and an append read after it has `abcd`. So this shell moves the
+  file back by what was taken. On a pipe a `cat` after it sees nothing and the
+  next `read` has `ab`, which is the mark above. Measured 2026-12-01, 18 rows
+  agreeing. What opening the number again does to kept bytes on a pipe was not
+  measured; this shell drops them there.
 
 #### What a read that ends short keeps
 

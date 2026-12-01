@@ -49,6 +49,9 @@ func (r *Runner) operatorDeclaresTheKey(e *syntax.ParamExpr, key string) bool {
 	// asked about a write: measured, `typeset -A a; readonly a; : ${a[k]=x}`
 	// is 0 there and lists `typeset -r -A a=([k]=)`.
 	r.declareAssocKey(e.Name, key)
+	if key == "" {
+		r.emptyKeyDeclaredBy = e
+	}
 	return true
 }
 
@@ -67,6 +70,47 @@ func operatorReachesAPlace(e *syntax.ParamExpr) bool {
 	case e.Op == syntax.ParamError:
 	case e.Op == syntax.ParamAssign && (!e.Colon || e.Indirect):
 	default:
+		return false
+	}
+	return !e.Length && !e.HasFlags
+}
+
+// operatorReachesAPresentEmptyKey writes the traced empty-key warning where
+// e's operator reaches a table's **empty** key that is already there, in the
+// dialect whose operator reaches the element as a place: the place is reached
+// either way, and that column warns each time it reaches the empty one, as its
+// arithmetic read does (#6779).
+//
+// Not where `:=` is about to store into the key, since the store warns for
+// itself and the column warns once there and not twice. Measured 2026-12-01 on
+// ksh93u+ 2012-08-01, `-c`, under `set -x` after `typeset -A a; a[""]=v`:
+// `${a[""]?x}`, `${a[""]=x}`, `${a[""]:=x}` and `${a[""]:?x}` each write
+// `warning: adding empty subscript` before `+ : v`; `${a[""]=x} ${a[""]=y}`
+// over no key writes it twice; after `a[""]=` the storing `${a[""]:=x}` writes
+// it once; `${a[""]}`, `-`, `+` and `:-` write nothing (#7211).
+func (r *Runner) operatorReachesAPresentEmptyKey(e *syntax.ParamExpr, key, value string) {
+	if key != "" || !operatorReachesAPlaceOrStores(e) {
+		return
+	}
+	if r.emptyKeyDeclaredBy == e {
+		// The same expansion made the key a moment ago and warned then.
+		r.emptyKeyDeclaredBy = nil
+		return
+	}
+	if r.sem().AssignOrErrorOperatorDeclaresTheKey != Yes {
+		return
+	}
+	if e.Op == syntax.ParamAssign && e.Colon && !e.Indirect && value == "" {
+		return
+	}
+	r.warnEmptyTableKeyTraced()
+}
+
+// operatorReachesAPlaceOrStores is operatorReachesAPlace with `:=` on the
+// element itself let back in: on a key that is there and set, that spelling
+// stores nothing and reaches the place as the other three do.
+func operatorReachesAPlaceOrStores(e *syntax.ParamExpr) bool {
+	if e.Op != syntax.ParamAssign && e.Op != syntax.ParamError {
 		return false
 	}
 	return !e.Length && !e.HasFlags

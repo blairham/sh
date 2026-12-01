@@ -209,3 +209,42 @@ func (r *Runner) interruptAtParenthesesEnd() bool {
 	box.pending.Store(false)
 	return true
 }
+
+// holdInterruptsForASubstitution holds an interrupt from outside for the
+// length of a `$( … )` the shell at the top is waiting for, in the dialect
+// whose interrupt waits for any program, and hands back the end of the hold:
+// an interrupt that arrived during it ends the shell there and then, before
+// the command the substitution was a word of runs.
+//
+// The whole body is what is waited for, and not only the programs in it: the
+// reference runs the body in a child and is waiting for that child. Measured
+// 2026-12-01 on bash 5.3.20 under `-c`, in a session of its own with SIGINT
+// sent to the shell's pid alone 0.4 s in (#7090):
+//
+//	x=$(/bin/sleep 1.5; echo in >&2); echo after     `in`, killed at 1.5 s
+//	x=$(/bin/sleep 1.5; /bin/sleep 0.5; echo in >&2) `in`, killed at 2.0 s
+//	x=$(read -t 2 y </dev/zero; echo in >&2)         `in`, killed at 2.0 s
+//	echo "$(/bin/sleep 1.5; echo in)"; echo after    nothing, killed at 1.5 s
+//	/bin/sleep 1.5; echo after                       `after`, 0: not a death
+//
+// where this shell died at 0.4 s on the first four. bash 3.2.57 and ksh93u+
+// die at 0.4 s, and nothing models that answer. Only the outermost
+// substitution holds: one inside it is the child's, already held.
+func (r *Runner) holdInterruptsForASubstitution() (end func()) {
+	if r.interrupts == nil || r.HoldInterrupts == nil || r.Interactive || r.bg != nil ||
+		r.pipeEnd != nil || r.inCommandSubst || r.inSubshell ||
+		r.sem().InterruptWaitsForTheProgram != InterruptWaitsForAnyProgram {
+		return func() {}
+	}
+	box := r.interrupts
+	r.HoldInterrupts()
+	box.waits.Add(1)
+	return func() {
+		box.waits.Add(-1)
+		if !box.pending.Load() {
+			return
+		}
+		box.pending.Store(false)
+		r.signalDeath("INT", syscall.SIGINT)
+	}
+}

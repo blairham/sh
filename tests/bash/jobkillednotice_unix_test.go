@@ -109,6 +109,31 @@ func TestAJobKilledFromInsideGetsOneNoticeNamingWhatRan(t *testing.T) {
 			`f() { /bin/sh -c 'kill -USR1 $$'; }; f & wait $!; echo st=$?`,
 			`f`, "st=" + usr1 + "\n",
 		},
+		// A program the body ran as a child, where the fork would not have
+		// exec'd it, is a foreground program's death: its own notice, as it
+		// ends, and nothing from the job (#7430). Measured 2026-11-30 against
+		// GNU bash 5.3.20; dash and ksh93 write their own notice on the first
+		// two as well.
+		{
+			"a program a group job runs before more",
+			`{ /bin/sh -c 'kill -USR1 $$'; echo x; } & wait $!; echo st=$?`,
+			`/bin/sh -c 'kill -USR1 $$'`, "x\nst=0\n",
+		},
+		{
+			"a program a function job runs before more",
+			`f() { /bin/sh -c 'kill -USR1 $$'; echo y; }; f & wait $!; echo st=$?`,
+			`/bin/sh -c 'kill -USR1 $$'`, "y\nst=0\n",
+		},
+		{
+			"a program on the left of an and-or job",
+			`/bin/sh -c 'kill -USR1 $$' && : & wait $!; echo st=$?`,
+			`/bin/sh -c 'kill -USR1 $$'`, "st=" + usr1 + "\n",
+		},
+		{
+			"a program parentheses in a job run before more",
+			`( /bin/sh -c 'kill -USR1 $$'; echo x ) & wait $!; echo st=$?`,
+			`/bin/sh -c 'kill -USR1 $$'`, "x\nst=0\n",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out, errs := runBashCWithin(t, tc.src)

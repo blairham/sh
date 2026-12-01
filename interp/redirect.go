@@ -656,6 +656,14 @@ func (r *Runner) applyRedirList(
 		// Rebinding the operator rather than copying the open is the whole of
 		// it — a second copy is a second place to forget noclobber.
 		op := rd.Op
+		// `<>;` is the `<>` open in every respect but its close, which cuts
+		// the file at the offset the command left when it succeeded. So the
+		// operator is rebound here, as `>&word` is below, and the close is
+		// the one thing that remembers. See truncateOnSuccess.
+		truncateAtEnd := op == syntax.TokLessGreatSemi
+		if truncateAtEnd {
+			op = syntax.TokLessGreat
+		}
 		// And whether the redirection wrote a descriptor of its own, which
 		// one dialect allows and which changes what the spelling means: see
 		// cshOnANumber, read below where the descriptor is settled.
@@ -1351,6 +1359,10 @@ func (r *Runner) applyRedirList(
 				return closers, nil
 			}
 			switch {
+			case truncateAtEnd && !persists:
+				// The cut is the close, for the reason the rename below is:
+				// one closer, so the file is closed once.
+				closers = append(closers, truncateOnSuccess{r: r, f: f, serial: r.stmtSerial})
 			case renameTo != "":
 				// The rename is the close, and it has to be *this* closer
 				// rather than an extra one beside it: closing the file twice
@@ -3769,6 +3781,34 @@ func (t renameOnSuccess) Close() error {
 	return err
 }
 
+// truncateOnSuccess is the close of a `<>;` redirection: when the command
+// ended at status 0 the file is cut at the offset its descriptor reached, and
+// otherwise it is left as the command left it. The offset is the open file's
+// own, which a child that wrote through the descriptor moved too.
+//
+// A simple command that is itself an external program cuts nothing: the
+// redirection went to the child, and the shell never returns to it. serial
+// is the statement the redirection belongs to, and exec records the
+// statement it ran in, so a program reached through a function body, a
+// compound command or a subshell is a later statement and the cut still
+// happens. A pipeline element other than the last is a subshell of its own
+// and cuts after its program too. See syntax.Dialect.TruncateOnSuccessRedirect.
+type truncateOnSuccess struct {
+	r      *Runner
+	f      *os.File
+	serial uint64
+}
+
+func (t truncateOnSuccess) Close() error {
+	ranTheProgram := t.r.execSerial == t.serial && !t.r.midPipeline
+	if t.r.status == 0 && !ranTheProgram {
+		if off, err := t.f.Seek(0, io.SeekCurrent); err == nil {
+			_ = t.f.Truncate(off)
+		}
+	}
+	return t.f.Close()
+}
+
 // renameOnSuccessTemp names the file a `>;` writes into: a hidden name in the
 // target's **own directory**, because a rename across filesystems is not a
 // rename — it would be a copy with a window in the middle, which is the one
@@ -3895,7 +3935,8 @@ func (m *joinModes) mismatch(rd *syntax.Redirect, fd int) bool {
 	var input bool
 	fds := []int{fd}
 	switch rd.Op {
-	case syntax.TokLess, syntax.TokLessGreat, syntax.TokDLess, syntax.TokDLessDash, syntax.TokTLess, syntax.TokLessAmp:
+	case syntax.TokLess, syntax.TokLessGreat, syntax.TokLessGreatSemi, syntax.TokDLess, syntax.TokDLessDash,
+		syntax.TokTLess, syntax.TokLessAmp:
 		input = true
 		if rd.N == nil {
 			fds[0] = 0

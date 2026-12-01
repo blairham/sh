@@ -43,6 +43,7 @@ func TestOperatorScanAgreesWithTheTable(t *testing.T) {
 	all.CasePatternListPipeIsOnlyASeparator = true
 	all.ClobberOverrideMarker = true
 	all.RenameOnSuccessRedirect = true
+	all.TruncateOnSuccessRedirect = true
 	all.SeekRedirect = true
 	all.ReversedAmpersandRedirect = true
 	dialects := map[string]Dialect{"core": Core(), "posix": POSIX(), "every family": all}

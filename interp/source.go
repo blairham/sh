@@ -714,6 +714,14 @@ func (r *Runner) runSourcedText(ctx context.Context, src string, s sourced) int 
 		// Measured 2026-09-17 in the digest-pinned alpine image: `ash -c
 		// $'echo one\neval "echo )"'` is `eval: line 1` there.
 		if r.ask(r.sem().EvalTextContinuesTheCallersLines, evalLinesAxis) {
+			// The numbering outside every such text, kept for a trap body
+			// fired in here: it numbers from its own first line, and the
+			// offset is this text's and not the body's. See
+			// Runner.evalOuterLineBase.
+			if !r.evalOffsetHeld {
+				r.evalOffsetHeld, r.evalOuterLineBase = true, outerBase
+				defer func() { r.evalOffsetHeld = false }()
+			}
 			// In the route's own numbering, since lineOrigin is added again
 			// by everything that renders a line out of this offset. Without
 			// the subtraction a zero-based route counts its origin twice.

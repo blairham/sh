@@ -3175,6 +3175,28 @@ type Dialect struct {
 	// was the clue: the `<` had already taken its operand.
 	RenameOnSuccessRedirect bool
 
+	// TruncateOnSuccessRedirect reads `<>;`, the same open as `<>` except
+	// that when the command ends at status 0 the file is cut at the offset
+	// its descriptor reached. At any other status the file is left as the
+	// command left it.
+	//
+	// Measured 2026-12-01 on ksh93u+ 2012-08-01, `-c`, over `f` holding
+	// `abcdef\n`: `echo hi <>;f` leaves `hi\n`, written at 0 and then cut;
+	// `false 1<>;f` leaves the file untouched at status 1; `{ echo ab;
+	// false; } 1<>;f` leaves `ab\ndef\n`; `read -r -n 2 x 0<>;f` leaves
+	// `ab`; and `echo hi 3<>;f` empties it. A bare `<>;` is standard output
+	// there, as a bare `<>` is. The `;` must be tight against the `>` (`<>
+	// ;f` is a syntax error), and a space may follow it. A simple command
+	// that is an external program cuts nothing: `cat <>;f` and `/bin/echo
+	// z 1<>;f` leave the rest of the file, as do `command` and `time` in
+	// front of one. The same program inside `{ }`, `( )`, a function or a
+	// pipeline element other than the last is cut. `exec <>;f` is a
+	// syntax error in ksh93; this shell has no parse rule keyed on a
+	// command's name, so under `exec` it is the plain `<>` open and nothing
+	// is cut, there being no end for the command. bash, zsh and dash read
+	// `<>` then `;`. The manual names it as one of the redirections (#7218).
+	TruncateOnSuccessRedirect bool
+
 	// SeekRedirect reads `<#` and `>#`, one dialect's **file-position**
 	// redirections. They move where a descriptor next reads or writes rather
 	// than deciding what it is aimed at, so `exec 3<#((0))` rewinds

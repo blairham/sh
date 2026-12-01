@@ -82,3 +82,35 @@ func TestTheOperatorIsPrintedBack(t *testing.T) {
 		t.Errorf("printed %q, want %q", got, "echo a >; b")
 	}
 }
+
+// `<>;` is the second of the dialect's operators, behind a flag of its own:
+// with it off the bytes are `<>` and `;`, a redirection with no target, which
+// is the syntax error bash, zsh and dash report. A space between `<>` and `;`
+// is that error in ksh93 too, and the operator is printed back as read
+// (#7218).
+func TestTheTruncateOnSuccessOperatorIsBehindItsFlag(t *testing.T) {
+	t.Parallel()
+	const src = "echo x <>; f"
+	if p := syntax.NewParser(src, syntax.Core()); p.Parse() != nil && p.Err() == nil {
+		t.Error("accepted `<>;` without the flag; it is `<>` and `;` there")
+	}
+	d := syntax.Core()
+	d.TruncateOnSuccessRedirect = true
+	f, err := syntax.Parse(src, d)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	sc := f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd)
+	if len(sc.Redirs) != 1 || sc.Redirs[0].Op != syntax.TokLessGreatSemi {
+		t.Fatalf("redirections = %v, want one <>;", sc.Redirs)
+	}
+	if got := sc.Redirs[0].Word.Literal(); got != "f" {
+		t.Errorf("target = %q, want f", got)
+	}
+	if got := syntax.Print(f); got != src {
+		t.Errorf("printed %q, want %q", got, src)
+	}
+	if p := syntax.NewParser("echo x <> ;f", d); p.Parse() != nil && p.Err() == nil {
+		t.Error("accepted `<> ;f`; the `;` must be tight against the `>`")
+	}
+}

@@ -596,6 +596,7 @@ func Dialect() syntax.Dialect {
 	// `echo <->; echo done` therefore runs nothing and reaches nothing after
 	// it (#918).
 	d.RenameOnSuccessRedirect = true
+	d.TruncateOnSuccessRedirect = true
 	// `<#((expr))` and `>#((expr))`, the file-position redirections — the
 	// other half of what this shell alone does to a descriptor. Measured
 	// 2026-09-16 on ksh93u+ 2012-08-01 (#3034).

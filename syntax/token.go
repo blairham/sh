@@ -96,6 +96,10 @@ const (
 	// a syntax error where `>; f` is not. See
 	// [Dialect.RenameOnSuccessRedirect].
 	TokGreatSemi // >;
+	// TokLessGreatSemi is `<>;`, the same dialect's read-and-write open
+	// whose file is cut at the descriptor's offset when the command
+	// succeeds. See [Dialect.TruncateOnSuccessRedirect].
+	TokLessGreatSemi // <>;
 	// TokLessHash and TokGreatHash are `<#` and `>#`, one dialect's
 	// **file-position** redirections: they move where a descriptor next
 	// reads or writes rather than deciding what it is aimed at. The operand
@@ -125,8 +129,8 @@ var text = map[Kind]string{
 	TokDGreatAmpClobber: ">>&|", TokDGreatAmpBang: ">>&!",
 	TokDLess: "<<", TokDLessDash: "<<-",
 	TokTLess: "<<<", TokAmpGreat: "&>", TokAmpDGreat: "&>>",
-	TokGreatSemi: ">;",
-	TokLessHash:  "<#", TokGreatHash: ">#",
+	TokGreatSemi: ">;", TokLessGreatSemi: "<>;",
+	TokLessHash: "<#", TokGreatHash: ">#",
 }
 
 // String returns the operator's spelling, or a name for the non-operators.
@@ -161,7 +165,7 @@ func (k Kind) IsRedirect() bool {
 		TokDGreatAmp, TokGreatAmpClobber, TokGreatAmpBang,
 		TokDGreatAmpClobber, TokDGreatAmpBang,
 		TokDLess, TokDLessDash, TokTLess, TokAmpGreat, TokAmpDGreat,
-		TokGreatSemi, TokLessHash, TokGreatHash:
+		TokGreatSemi, TokLessGreatSemi, TokLessHash, TokGreatHash:
 		return true
 	}
 	return false

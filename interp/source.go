@@ -1977,7 +1977,7 @@ func (r *Runner) runDotText(ctx context.Context, args []string, display, path st
 			outerReplaced := r.paramsReplacedBySet
 			r.paramsReplacedBySet = false
 			defer func() {
-				if restoreParams {
+				if restoreParams && !r.exitKeepsTheFilesOperands() {
 					r.Params = saved
 				}
 				r.paramsReplacedBySet = outerReplaced

@@ -5137,6 +5137,11 @@ type Runner struct {
 	// exec'd (see bodyInbox.reachedATail), and for a shell that may become
 	// its last command (see tailexec.go).
 	runningSimple *syntax.SimpleCmd
+	// expandingSimple is the simple command whose words are being expanded,
+	// in the dialect that numbers a substitution's body without the
+	// command's line continuations. See
+	// Runner.continuationsBeforeASubstitution.
+	expandingSimple *syntax.SimpleCmd
 	// jobTails are the commands the fork running this job's body would
 	// exec, at the call depth this runner is at, or nil outside a job's
 	// body. killedNoticed says the last command was a program the body ran
@@ -9347,6 +9352,12 @@ func (r *Runner) simple(ctx context.Context, c *syntax.SimpleCmd, fired bool) er
 		saved := r.reservedCommand
 		r.reservedCommand = r.declaresByReservedWord(c)
 		defer func() { r.reservedCommand = saved }()
+	}
+	if savedSimple := r.expandingSimple; r.diag().SubstitutionBodySkipsTheCommandsContinuations {
+		// The command a substitution in its words belongs to. See
+		// Runner.continuationsBeforeASubstitution.
+		r.expandingSimple = c
+		defer func() { r.expandingSimple = savedSimple }()
 	}
 	if r.inbox != nil || r.tailCmd != nil {
 		// And where this shell has a last command, which it may become

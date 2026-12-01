@@ -5166,6 +5166,11 @@ const kshKillUsage = "Usage: kill [-lL] [-n signum] [-s signame] job ...\n" +
 
 func Diagnostics() interp.Diagnostics {
 	d := interp.Diagnostics{
+		// A substitution's body is numbered without its command's line
+		// continuations, except one inside a prefix assignment's value. See
+		// the two fields (#7105).
+		SubstitutionBodySkipsTheCommandsContinuations:    true,
+		SubstitutionBodyCountsAnAssignmentsContinuations: true,
 		// `eval`'s text at a prompt is located by its own line, as under
 		// `-c` (#6074).
 		EvalTextAtAPromptKeepsItsLocation: true,

@@ -733,6 +733,12 @@ func condOpReadsArithmetic(op string) bool {
 // evalCondBinary reads it with patternOf, which is what keeps this exception
 // off the one side the manual says it does not apply to.
 func (r *Runner) condOperand(w *syntax.Word) string {
+	// Marked as a condition's operand for the length of its expansion, so a
+	// `set -u` refusal inside it can take the door every other failed
+	// operand takes. See Runner.unsetOperandFinishesTheCondition.
+	outer := r.expandingCondOperand
+	r.expandingCondOperand = true
+	defer func() { r.expandingCondOperand = outer }()
 	if r.condWordQualifies(w) {
 		return r.condGlobbedOperand(w)
 	}

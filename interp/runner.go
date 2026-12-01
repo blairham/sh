@@ -1903,6 +1903,9 @@ type Runner struct {
 	// Cleared at the top of every command, so it can only ever describe the
 	// command the status describes.
 	diedOfSig syscall.Signal
+	// expandingCondOperand says a `[[ ]]` operand is being expanded. See
+	// Runner.unsetOperandFinishesTheCondition.
+	expandingCondOperand bool
 
 	// signalEnds and stopEnds count the foreground commands a signal ended
 	// and a stop suspended, which are the ones whose terminal settings a
@@ -7400,6 +7403,10 @@ func (r *Runner) fatalExpansion(format string, args ...any) {
 // other errors in the one dialect that lets it through. See
 // HandlerErrorEndsTheHandlerUnlessAParameterIsUnset.
 func (r *Runner) fatalUnsetParameter(format string, args ...any) {
+	if r.unsetOperandFinishesTheCondition() {
+		r.diagf(format, args...)
+		return
+	}
 	r.fatalExpansion(format, args...)
 	r.gaveUpOverAnUnsetParameter = true
 }

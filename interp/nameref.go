@@ -936,7 +936,7 @@ func (r *Runner) declareNameref(builtin, name, target string, df declareFlags,
 	// See #3146. Every row below is a reference this shell made frozen
 	// itself, so this shell's own record is what it consults.
 	refuseFrozen := func() bool {
-		if !frozen || !r.isNameref(name) {
+		if !frozen {
 			return false
 		}
 		r.refuseReadonly(name, assignedByDeclaration)
@@ -952,9 +952,6 @@ func (r *Runner) declareNameref(builtin, name, target string, df declareFlags,
 			if r.namerefArrayAttribute(name) {
 				return refuse(Wording(r.diag().NamerefCannotBeAnArray,
 					"%[1]s: reference variable cannot be an array", name))
-			}
-			if refuseFrozen() {
-				return 1
 			}
 			// **A value the name already holds aims the reference.** The
 			// letter on its own does not always leave a reference with
@@ -981,14 +978,23 @@ func (r *Runner) declareNameref(builtin, name, target string, df declareFlags,
 			// and warns `circular name reference` at the first read. So the
 			// value route goes through the target's validity and nothing
 			// else.
-			if held, set := r.getVar(name); set && adopts {
-				if !r.namerefTargetIsAName(held) {
-					// A value the name was already holding takes the
-					// `n` letter's sentence whatever it is, the empty
-					// string included — the written route's exception is
-					// the written route's. See namerefBadTargetWording.
-					return refuse(r.namerefBadTargetWording(held, false))
-				}
+			held, set := r.getVar(name)
+			if set && adopts && !r.namerefTargetIsAName(held) {
+				// A value the name was already holding takes the `n`
+				// letter's sentence whatever it is, the empty string
+				// included — the written route's exception is the written
+				// route's. See namerefBadTargetWording.
+				return refuse(r.namerefBadTargetWording(held, false))
+			}
+			// And a frozen name takes no reference, behind the bad target:
+			// measured 2026-12-01, `readonly b=1; typeset -n b` is the bad
+			// target `1` in ksh93u+ and bash 5.3.20 alike, and `x=1;
+			// readonly b=x; typeset -n b` and `readonly b; typeset -n b` are
+			// the freeze in both (#7203).
+			if refuseFrozen() {
+				return 1
+			}
+			if set && adopts {
 				r.namerefEmptiesTheCell(name, df)
 				r.setNameref(name, held)
 				return 0

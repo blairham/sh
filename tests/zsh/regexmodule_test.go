@@ -44,7 +44,9 @@ func TestTheRegexConditionIsTheRegexOperatorUnderAnotherName(t *testing.T) {
 	} {
 		t.Run(expr, func(t *testing.T) {
 			const report = `; print "r=$? M=[$MATCH] m=[${(j:,:)match}] MB=$MBEGIN ME=$MEND"`
-			out, _ := runRegex(t, "[[ abc -regex-match '"+expr+"' ]]"+report+"\n"+
+			// Loaded first: the condition is the module's, and a fresh shell
+			// has not loaded it (#7140).
+			out, _ := runRegex(t, "zmodload zsh/regex\n[[ abc -regex-match '"+expr+"' ]]"+report+"\n"+
 				"[[ abc =~ '"+expr+"' ]]"+report)
 			lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
 			if len(lines) != 2 {
@@ -80,7 +82,7 @@ func TestWhatTheRegexConditionAnswers(t *testing.T) {
 		{`a.c`, "r=0 M=[abc] m=[] MB=1 ME=3\n"},
 	} {
 		t.Run(c.expr, func(t *testing.T) {
-			out, _ := runRegex(t, "[[ abc -regex-match '"+c.expr+
+			out, _ := runRegex(t, "zmodload zsh/regex\n[[ abc -regex-match '"+c.expr+
 				`' ]]; print "r=$? M=[$MATCH] m=[${(j:,:)match}] MB=$MBEGIN ME=$MEND"`)
 			if out != c.want {
 				t.Errorf("out = %q, want %q", out, c.want)

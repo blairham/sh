@@ -244,6 +244,11 @@ func (r *Runner) namedCondition(x *syntax.CondUnknown) (ok, answered bool, err e
 	if r.unspecified {
 		return false, true, condStatus{code: r.status}
 	}
+	if !r.infixConditionPresent(x.Op) {
+		// The dialect has it and has not loaded it: the same refusal as a
+		// condition it never had. See SetInfixConditionLoaded.
+		return false, false, nil
+	}
 	// Both operands before either is expanded, which is the rule every other
 	// primary here follows: the command a refused process substitution holds
 	// is never started.
@@ -507,6 +512,11 @@ func (r *Runner) evalCondBinary(x *syntax.CondBinary) (bool, error) {
 	}
 	left := syntax.UnmarkArithValue(leftMarked)
 
+	if x.Op == "=~" {
+		// A use loads the module the operator lives in, in the dialect that
+		// keeps one. See SetRegexOperatorLoads.
+		r.regexOperatorUsed()
+	}
 	if x.Op == "=~" && r.condFinishing {
 		// An expression read after a failure matches nothing, whichever
 		// side failed: `[[ ${(P)'a b'} =~ '' ]]` is 1 in the reference. See

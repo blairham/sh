@@ -1800,11 +1800,23 @@ func (r *Runner) selfNamerefStored(name, value string) bool {
 // The subscript is never evaluated, which `var[@]` is what says: this shell
 // read it as arithmetic and reported `@` as a syntax error.
 func (r *Runner) namerefNameCannotBeSubscripted(builtin, name string) bool {
-	if _, _, subscripted := r.operandSubscripts(r.inBuiltin, name); !subscripted {
+	base, _, subscripted := r.operandSubscripts(r.inBuiltin, name)
+	if !subscripted {
 		return false
 	}
+	named := name
+	if r.sem().NamerefSubscriptedNameIsTheArrays == Yes {
+		// The array's refusal rather than the operand's: its freeze first,
+		// and its name in the sentence. See
+		// Semantics.NamerefSubscriptedNameIsTheArrays.
+		if r.attrHas(base, attrReadonly) {
+			r.refuseReadonly(base, assignedByDeclaration)
+			return true
+		}
+		named = base
+	}
 	r.refuseNameref(builtin, Wording(r.diag().NamerefCannotBeAnArray,
-		"%[1]s: reference variable cannot be an array", name))
+		"%[1]s: reference variable cannot be an array", named))
 	return true
 }
 

@@ -1,0 +1,61 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+package cross_test
+
+import (
+	"testing"
+
+	"github.com/blairham/sh/internal/dialecttest"
+)
+
+// **A program finds its own path in `_`, in bash, zsh and ksh93** —
+// Semantics.ProgramIsHandedItsPathAsUnderscore. Measured 2026-12-01 under
+// `-c`: bash 5.3.20 and zsh 5.9.2 hand `env` `_=/usr/bin/env` run plainly,
+// with a `_=zz` prefix, after `export _=ex`, in a function and through
+// `command`; ksh93u+ hands the same path tagged `*$$*`; dash 0.5.12 and
+// BusyBox ash hand nothing until `_` is set and then what it was set to
+// (#7123). The path is replaced by P and the number by N, so the rows read
+// the same on any machine.
+func TestAProgramIsHandedItsPathAsUnderscore(t *testing.T) {
+	src := "PATH=/usr/bin:/bin\np=$(command -v env)\nshow() { grep '^_=' | sed -e \"s|$p|P|\" -e 's/[0-9][0-9]*/N/'; }\n" +
+		"env | show\n_=zz env | show\nexport _=ex\nenv | show\nf() { env | show; }\nf\ncommand env | show\n"
+	path := "_=P\n_=P\n_=P\n_=P\n_=P\n"
+	assigned := "_=zz\n_=ex\n_=ex\n_=ex\n"
+	for name, want := range map[string]string{
+		"bash": path,
+		"zsh":  path,
+		"ksh":  "_=*N*P\n_=*N*P\n_=*N*P\n_=*N*P\n_=*N*P\n",
+		"dash": assigned,
+		"ash":  assigned,
+	} {
+		out, _, err := presets[name].Combined(t, dialecttest.Base{Dir: t.TempDir()}, src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out != want {
+			t.Errorf("%s: got %q, want %q", name, out, want)
+		}
+	}
+}
+
+// **`exec` hands its program its path as `_` in zsh and ksh93, and bash
+// hands it nothing** — Semantics.ExecReplacementIsHandedItsPathAsUnderscore.
+// Measured 2026-12-01, `(exec env) | grep ^_=`: zsh 5.9.2 prints the path,
+// ksh93u+ the tagged path, and bash 5.3.20 prints nothing (#7123).
+func TestExecHandsItsProgramItsPathAsUnderscore(t *testing.T) {
+	src := "PATH=/usr/bin:/bin\np=$(command -v env)\n(exec env) | grep '^_=' | sed -e \"s|$p|P|\" -e 's/[0-9][0-9]*/N/'\necho done\n"
+	for name, want := range map[string]string{
+		"bash": "done\n",
+		"zsh":  "_=P\ndone\n",
+		"ksh":  "_=*N*P\ndone\n",
+	} {
+		out, _, err := presets[name].Combined(t, dialecttest.Base{Dir: t.TempDir()}, src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out != want {
+			t.Errorf("%s: got %q, want %q", name, out, want)
+		}
+	}
+}

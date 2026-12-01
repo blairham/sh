@@ -143,7 +143,7 @@ func TestACommandOfAssignmentsAloneAnswersAsSimpleCommandDoes(t *testing.T) {
 // assignmentsAloneCommand if so, and then update the list.
 var theRoadToNoWords = []string{
 	"arrayOperandName", "arrayOperands", "beginGlobUnit",
-	"ctl", "dashPrecommand", "declarationOperands", "declinesRmStar", "expandErr",
+	"ctl", "dashPrecommand", "declarationArgv", "declarationOperands", "declinesRmStar", "expandErr",
 	"failedExpansion", "failedExpansionStatus", "fatal", "diag", "lastArg", "lastArgSet",
 	"lexedSubscriptOperands", "noteInputLevelArgument", "nullCommand", "operandWasRejoined",
 	"precommands", "rejoinedArrayOperand", "rejoinsArrayOperand", "scopeProcSubs", "sem",

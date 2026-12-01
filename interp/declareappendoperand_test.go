@@ -175,6 +175,9 @@ func TestAnUnansweredAppendOperandAxisIsRefused(t *testing.T) {
 func withAppendOperand(answer Answer) func(*Semantics) {
 	return func(s *Semantics) {
 		s.DeclarationTakesAnAppendOperand = answer
+		// And the same answer for an operand the utility reads itself, as
+		// the one column that takes both gives it.
+		s.DeclarationTakesAnAppendOperandItReads = answer
 		s.TypesetLocalNeedsKeywordFunction = No
 		s.ScalarAppendedToAnArrayBecomesANewElement = No
 		s.BadNameToDeclarationFatal = No

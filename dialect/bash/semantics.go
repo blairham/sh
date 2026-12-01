@@ -3930,6 +3930,7 @@ func Semantics() interp.Semantics {
 	s.SetTestReadsAnAbsentNamesSubscript = interp.Yes
 	s.LengthOfAnUnsetNameReadsNoSubscript = interp.Yes
 	s.ExpansionStoreRefusalGivesUpAtTwo = interp.Yes
+	s.DeclarationTakesAnAppendOperandItReads = interp.Yes
 	// `break` with no loop around it is reported and then ignored here: the
 	// next command on the line runs and the status stays 0. Measured with
 	// `echo t; break; echo after` — `after` prints and `$?` is 0.

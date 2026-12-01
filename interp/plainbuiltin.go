@@ -302,7 +302,7 @@ func (r *Runner) plainBuiltinCommand(ctx context.Context, c *syntax.SimpleCmd, f
 	r.arrayOperands, r.operandWasRejoined = nil, false
 	// A declaration's `name=$param` operands, recorded as simpleCommand
 	// records the assignment operands it expands.
-	r.declarationOperands = valuedAt
+	r.declarationOperands, r.declarationArgv = valuedAt, argv
 	// `$_` moves to the last word before the command runs, or, behind a
 	// declaration the reserved word runs, to the word in front of its first
 	// assignment operand. See simpleCommand.

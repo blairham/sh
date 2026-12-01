@@ -842,6 +842,10 @@ states none survives every review there is.
     CI / Detect changed files
     CI / Build and test (ubuntu-latest)
     CI / Build and test (macos-latest)
+    Test part (interp, ubuntu-latest)
+    Test part (interp, macos-latest)
+    Test part (tests, ubuntu-latest)
+    Test part (tests, macos-latest)
     Changes / Detect changed files
     Lint
     Corpus and suite guards

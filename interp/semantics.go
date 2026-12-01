@@ -36843,6 +36843,18 @@ type Semantics struct {
 	// same; and `[[ -v x[1/0] ]]` is the division refusal in bash and ksh93
 	// and a quiet unset in zsh (#7196).
 	SetTestReadsAnAbsentNamesSubscript Answer
+
+	// LengthOfAnUnsetNameReadsNoSubscript is whether `${#x[sub]}` on a name
+	// with no value answers 0 without evaluating the subscript, so its side
+	// effects never happen and its refusals are never said. Yes in bash.
+	//
+	// Measured 2026-12-01 under `-c`: `i=0; : ${#x[i++]}; echo $i` with `x`
+	// never created, or only `declare -a x`, is 0 in bash 5.3.20 and bash
+	// 3.2.57 and 1 in ksh93u+ and zsh 5.9.2, and `${#x[1/0]}` is quiet in
+	// bash and the division refusal in the other two. A name holding a value
+	// — `x=()` included — reads its subscript in all of them (#7195).
+	// `${#x[$(echo 1)]}` runs nothing in bash or ksh93 either way.
+	LengthOfAnUnsetNameReadsNoSubscript Answer
 }
 
 // SystemStartupFiles are the startup files a shell reads out of a directory
@@ -39798,6 +39810,8 @@ func PosixSemantics() Semantics {
 		// The standard has no `-v`; the answer that reads nothing it was
 		// not asked to is the neutral one.
 		SetTestReadsAnAbsentNamesSubscript: No,
+		// Every column but one reads the subscript first.
+		LengthOfAnUnsetNameReadsNoSubscript: No,
 	}
 }
 

@@ -388,6 +388,7 @@ func (r *Runner) assocSubscript(a AssocArray, e *syntax.ParamExpr) []string {
 		return nil
 	}
 	if v, ok := a[key]; ok {
+		r.operatorReachesAPresentEmptyKey(e, key, r.elemText(v))
 		// The key is the subscript a discipline is entered with, exactly as
 		// a number is for an indexed array. See interp/discipline.go.
 		return []string{r.disciplinedElement(e.Name, key, r.elemText(v))}

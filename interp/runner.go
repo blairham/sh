@@ -2502,6 +2502,11 @@ type Runner struct {
 	// storingForPrint marks a `printf -v` that zsh's `print -v` stores
 	// through. See StoreAsPrint.
 	storingForPrint bool
+	// emptyKeyDeclaredBy is the expansion whose operator has just made the
+	// empty key of a table, so the read of the same element that follows in
+	// that one expansion finds the key present without warning a second time.
+	// See operatorReachesAPresentEmptyKey.
+	emptyKeyDeclaredBy *syntax.ParamExpr
 	// prefixMakesAFreshCell says the prefix being refused is one a
 	// `function`-form call scopes to itself, in a cell of its own that a
 	// readonly name outside it does not freeze (#6969).

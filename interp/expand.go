@@ -2577,6 +2577,10 @@ func (r *Runner) expandAtList(s syntax.Span, sp splitPolicy, head bool) ([]strin
 				// element rather than slicing the list — see
 				// Runner.modifiedElements for the measurement.
 				elems = out
+			} else if r.emptyArraySliceReadsNothing(e, elems) {
+				// Nothing to slice and nothing read to slice it with. See
+				// Runner.emptyArraySliceReadsNothing.
+				elems = nil
 			} else {
 				elems = r.positionalSliceElems(e, elems)
 				elems = sliceElems(elems, r.numOf(e.Arg, e, e.Arg2), e, r)

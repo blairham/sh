@@ -2649,6 +2649,13 @@ func (r *Runner) readArraySubscript(e *syntax.ParamExpr) ([]string, bool) {
 		// refusal is not something the name's absence excuses. Read here
 		// rather than above, so the text is expanded once on this path and
 		// once on the other.
+		//
+		// Unless the expansion is a length, in the dialect that answers the
+		// length of a name with no value before it looks at the subscript.
+		// See Semantics.LengthOfAnUnsetNameReadsNoSubscript.
+		if e.Length && r.sem().LengthOfAnUnsetNameReadsNoSubscript == Yes {
+			return nil, true
+		}
 		written := r.subscriptTextAsWritten(e.Subscript())
 		if r.refusesEmptySubscriptText(trimSubscript(written)) {
 			return nil, true

@@ -201,8 +201,16 @@ var errAbandonedForADeath = errors.New("abandoned for a fatal signal from outsid
 // IgnoresUntrapped's are: an unanswered one is no, which leaves the signal to
 // end the process as it did before.
 func (r *Runner) TakesAFatalSignal() func(syscall.Signal) (claimed <-chan struct{}, revoke func() bool, taken bool) {
+	r.sigs().outside.heard.Store(true)
+	return r.fatalSignalTaker()
+}
+
+// fatalSignalTaker is TakesAFatalSignal's closure, without announcing that a
+// front end is listening: a background job's `kill $$` hands its signal to
+// the same closure, and must not be the thing that arms it. See
+// aJobsSignalComesFromOutside.
+func (r *Runner) fatalSignalTaker() func(syscall.Signal) (claimed <-chan struct{}, revoke func() bool, taken bool) {
 	s, interactive := r.sigs(), r.Interactive
-	s.outside.heard.Store(true)
 	runsOnADeath := r.sem().ExitTrapRunsOnSignalDeath == Yes
 	hangupExits := r.sem().HangupIsAnOrderlyExit == Yes
 	endsTheTrap := r.sem().FatalSignalInTheExitTrapEndsOnlyTheTrap == Yes

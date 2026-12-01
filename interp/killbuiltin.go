@@ -1349,7 +1349,12 @@ func (r *Runner) sendSignal(pid int, name string, sig syscall.Signal) error {
 			// *parent's* table decided trapped above, which is the same
 			// boundary: a trap the subshell set for itself catches nothing
 			// aimed at a pid it does not have.
-			r.recordSharedDeathBy(name, sig, true)
+			//
+			// A background job's is a signal from another process instead,
+			// where a front end takes one: see jobkillsshell.go.
+			if !r.aJobsSignalComesFromOutside(sig) {
+				r.recordSharedDeathBy(name, sig, true)
+			}
 			// And whether the subshell has anything left to do is the
 			// dialect's. Five of the six run the rest of the body, because
 			// five of the six gave the subshell a process of its own and the

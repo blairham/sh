@@ -11810,7 +11810,9 @@ func (r *Runner) prefixJoined(a *syntax.Assign, value string) string {
 func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 	r.execSerial = r.stmtSerial
 	if r.inbox != nil {
+		wasTheProgram := r.inbox.isTheProgram()
 		r.inbox.reachedATail(r.runningSimple, r.exitTrap != nil, r.inheritedIgnored)
+		r.becameItsProgram(wasTheProgram)
 	}
 	if r.timedElemDirect {
 		r.timedElem.forked = true

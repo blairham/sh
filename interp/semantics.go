@@ -36818,6 +36818,19 @@ type Semantics struct {
 	// 9 and so on for every one of them. A `( exit 271 )` and a `return 271`
 	// are statuses in ksh93 rather than deaths (#7142).
 	ExitPastTheByteDiesBySignal Answer
+
+	// SelfSentInterruptShowsItsDeath is whether the EXIT trap of a shell that
+	// sent itself INT reads the status of a command INT killed, rather than
+	// what the shell held as `kill` ran (SelfAimedDeathIsTakenAtTheNextCommand).
+	// Yes in ksh93 alone, and for INT alone.
+	//
+	// Measured 2026-12-01 on ksh93u+ 2012-08-01, each shell in a session of
+	// its own, `trap 'echo "bye $?"' EXIT; (exit 7); LINE; echo after`: `kill
+	// -INT $$` and `! kill -INT $$` read `bye 258`, where TERM, QUIT and every
+	// other fatal signal read `bye 7`; bash 5.3.20 reads `bye 0`. Inside a
+	// function, a subshell and a substitution ksh93 reads 258 already by the
+	// rules for those (#7152).
+	SelfSentInterruptShowsItsDeath Answer
 }
 
 // SystemStartupFiles are the startup files a shell reads out of a directory
@@ -39768,6 +39781,8 @@ func PosixSemantics() Semantics {
 		ExitLeavesASourcedFilesOperands: No,
 		// The process's eight bits, as every column but one leaves with.
 		ExitPastTheByteDiesBySignal: No,
+		// The status before the `kill`, as every column but one reads it.
+		SelfSentInterruptShowsItsDeath: No,
 	}
 }
 

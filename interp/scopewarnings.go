@@ -73,12 +73,8 @@ import (
 // element *arithmetic* writes is an assignment to the array, see
 // scopeWarningNumeric.
 //
-// An arithmetic element write to an **associative** array is measured and
-// not modeled either: the reference names the *key* rather than the table —
-// `typeset -A h; f() { (( h[zz]=3 )) }` draws `numeric parameter zz set in
-// enclosing scope` with no `zz` set anywhere, and a `local k` does not
-// silence `(( h[k]=3 ))` — which is not a sentence about any parameter this
-// shell could name.
+// An arithmetic element write to an **associative** array is its own row,
+// and it names the *key* rather than the table. See warnAboutAnAssocKey.
 
 // scopeWarningKind is the word the sentence uses for what the name holds.
 type scopeWarningKind string
@@ -216,6 +212,42 @@ func (r *Runner) warnAboutTheScope(name string, kind scopeWarningKind) {
 	if r.warnsGlobalCreatedInAFunction && d.GlobalCreatedInAFunction != "" {
 		r.diagf(d.GlobalCreatedInAFunction+"\n", kind, name, r.inFunc)
 	}
+}
+
+// warnAboutAnAssocKey is the sentence an arithmetic write to an associative
+// array's element draws, and it is about the key as though the key were a
+// parameter. Measured 2026-10-15 and again 2026-12-01 on zsh 5.9.2 under
+// `-f`, each row the body of `f() { setopt localoptions warn_nested_var; …
+// }; f` after `typeset -A h; h=(k 1)`:
+//
+//	(( h[k]=3 )) / (( h[zz]=3 ))           numeric parameter k (zz) set in
+//	                                       enclosing scope in function f
+//	(( h[k]+=1 )) / (( h[k]++ ))           the same, a compound one too
+//	(( h[(e)k]=3 )) / let / $(( ))         the same, naming k
+//	local k; (( h[k]=3 ))                  the same: a local does not silence it
+//	typeset -A h inside f, or in a caller  the same: the table's scope is not
+//	                                       read either
+//	warn_create_global alone               nothing
+//	at the top level                       nothing
+//	h[k]=3 (the plain route)               nothing
+//
+// So nothing about any parameter decides it — not whether the key is set,
+// not whether it is local, not where the table lives — only that a function
+// is running with the nested-set lint on, which is warnsNestedSetHere. This
+// shell said nothing for every row (#6480).
+func (r *Runner) warnAboutAnAssocKey(key string) {
+	if !r.warnsNestedSetHere() || r.inFunc == "" || r.writingADeclarationsOperand {
+		return
+	}
+	if !r.insideFunctionCall() || !r.locationIsInsideAFunctionBody() {
+		return
+	}
+	d := r.diag()
+	if d.EnclosingScopeSetInAFunction == "" {
+		return
+	}
+	defer r.scopeWarningSpeaksForTheShell()()
+	r.diagf(d.EnclosingScopeSetInAFunction+"\n", scopeWarningNumeric, key, r.inFunc)
 }
 
 // scopeWarningSpeaksForTheShell takes the speaking builtin out of the

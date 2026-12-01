@@ -1578,6 +1578,9 @@ func (r *Runner) storePlace(p arithPlace, v arithNum, from syntax.ArithExpr) err
 	}
 	if r.assocDeclared(p.name) {
 		key := r.arithAssocKey(r.arithSubscriptRead(p.subMarked, subscriptAsKey))
+		if !r.scopeWarningsAreOff() {
+			r.warnAboutAnAssocKey(key)
+		}
 		// Marked for the freeze, which one dialect does not ask of this store.
 		// See Semantics.ArithStoreIntoAFrozenTableIsTaken.
 		r.arithStoringAnElement = true

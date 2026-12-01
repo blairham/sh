@@ -2427,6 +2427,7 @@ func Semantics() interp.Semantics {
 	// question can be put, and no pattern match has one to write. The line above is the same absence at the
 	// construct that would hold the operator.
 	s.ReturnOutsideAFunctionIsRefused = interp.No
+	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088
 	// `break` with no loop around it is ignored here, silently: measured,
 	// `echo t; break; echo after` prints both and ends at 0, with no
 	// wording to go with it.

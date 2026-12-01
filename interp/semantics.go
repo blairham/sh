@@ -34006,6 +34006,28 @@ type Semantics struct {
 	// current trap. An ignore the child sets itself is listed everywhere.
 	SubshellHidesInheritedIgnoredTraps Answer
 
+	// SubshellPassesAnInheritedIgnoreOn makes an ignore a subshell only
+	// inherited reach the commands it starts, as its own ignore does. No is
+	// the shell that keeps the inherited ignore for the subshell and gives
+	// its children the default.
+	//
+	// Measured 2026-10-30 and 2026-12-01 from `-c` and script files, with a
+	// child raising the signal at itself:
+	//
+	//	trap '' USR1; (/bin/sh -c 'kill -USR1 $$; echo survived'; echo st=$?)
+	//	    bash 5.3.20, bash 3.2.57, ksh93u+, dash, BusyBox ash: survived
+	//	    zsh 5.9.2: st=158
+	//	trap '' TERM; x=$(/bin/sh -c 'kill -TERM $$; echo survived')
+	//	    the same split: x=survived, and zsh x= with the child killed
+	//	trap '' USR1; /bin/sh -c '…'                      every column: survived
+	//	(trap '' INT; /bin/sh -c 'kill -INT $$; echo survived')
+	//	                                                  every column: survived
+	//
+	// So the top level passes its ignore on everywhere, and a subshell passes
+	// on the ignore it set itself everywhere; only the inherited one parts
+	// the panel (#7088).
+	SubshellPassesAnInheritedIgnoreOn Answer
+
 	// LocalOutsideAFunctionIsAnError refuses `local x=2` written where there
 	// is no function to be local to.
 	//
@@ -37722,6 +37744,11 @@ const (
 // wrong one for a runtime.
 func PosixSemantics() Semantics {
 	return Semantics{
+		// A subshell's inherited ignore reaches what it starts: the standard
+		// carries an ignored signal across a subshell and into the commands
+		// it executes, and five of the six columns do. See
+		// Semantics.SubshellPassesAnInheritedIgnoreOn.
+		SubshellPassesAnInheritedIgnoreOn: Yes,
 		// A `..` is canceled against the component in front of it without
 		// either being looked at. XCU's own algorithm for `cd` builds
 		// `curpath` and then removes each `..` together with the component

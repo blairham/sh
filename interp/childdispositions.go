@@ -176,13 +176,26 @@ func (r *Runner) owedDispositions() (ignore, reset []syscall.Signal) {
 	if table == nil {
 		table = s.traps
 	}
+	var withheld map[string]bool
 	for name, action := range table {
 		if action != "" {
 			continue
 		}
-		if sig := trapConditionSignal(name); sig != 0 && catchableSignal(sig) {
-			ignore = append(ignore, sig)
+		sig := trapConditionSignal(name)
+		if sig == 0 || !catchableSignal(sig) {
+			continue
 		}
+		if r.traps != nil && r.inheritedIgnored[name] && !r.passesAnInheritedIgnoreOn(sig) {
+			// Kept for the subshell and not handed on: the reset below
+			// gives its children the default. See
+			// Semantics.SubshellPassesAnInheritedIgnoreOn.
+			if withheld == nil {
+				withheld = map[string]bool{}
+			}
+			withheld[name] = true
+			continue
+		}
+		ignore = append(ignore, sig)
 	}
 	if r.traps == nil {
 		return ignore, nil
@@ -191,7 +204,7 @@ func (r *Runner) owedDispositions() (ignore, reset []syscall.Signal) {
 		if action != "" {
 			continue
 		}
-		if own, ok := r.traps[name]; ok && own == "" {
+		if own, ok := r.traps[name]; ok && own == "" && !withheld[name] {
 			continue
 		}
 		sig := trapConditionSignal(name)
@@ -209,4 +222,15 @@ func (r *Runner) owedDispositions() (ignore, reset []syscall.Signal) {
 		reset = append(reset, sig)
 	}
 	return ignore, reset
+}
+
+// passesAnInheritedIgnoreOn asks whether an ignore this subshell only
+// inherited reaches the commands it starts. The keyboard signals an
+// asynchronous list ignores are that list's own rule and are not asked about.
+func (r *Runner) passesAnInheritedIgnoreOn(sig syscall.Signal) bool {
+	if r.asyncIgnoresInterrupts && (sig == syscall.SIGINT || sig == syscall.SIGQUIT) {
+		return true
+	}
+	return r.ask(r.sem().SubshellPassesAnInheritedIgnoreOn,
+		"an ignore a subshell only inherited reaching the commands it starts")
 }

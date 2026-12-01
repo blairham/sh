@@ -528,6 +528,12 @@ func (r *Runner) declarationAppendOperandAxis(builtin, base string) (Answer, str
 		return r.sem().DeclarationTakesASubscriptedAppendOperand,
 			"a declaration taking a `name[i]+=value` operand"
 	}
+	if !r.operandWasAnAssignmentWord(base + "+=") {
+		// Written so that the utility reads it rather than the shell. See
+		// Semantics.DeclarationTakesAnAppendOperandItReads.
+		return r.sem().DeclarationTakesAnAppendOperandItReads,
+			"a declaration taking a `name+=value` operand it reads itself"
+	}
 	return r.sem().DeclarationTakesAnAppendOperand,
 		"a declaration taking a `name+=value` operand"
 }

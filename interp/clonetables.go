@@ -455,6 +455,7 @@ func (c *Runner) ownTables(r *Runner) {
 	// inherits for exactly as long as it takes to run a command of its own —
 	// the same reading, and cloned for the same reason.
 	c.declarationOperands = slices.Clone(r.declarationOperands)
+	c.declarationArgv = r.declarationArgv
 	// And its array-literal operands, for the same reason and with the same
 	// reading — a clone appending into the parent's slice is exactly what this
 	// file exists to prevent.

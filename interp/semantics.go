@@ -36862,6 +36862,18 @@ type Semantics struct {
 	// a script file or standard input, and at the end of a `( )` subshell
 	// on every route. Yes in bash. See interp/expansionstoregiveup.go.
 	ExpansionStoreRefusalGivesUpAtTwo Answer
+
+	// DeclarationTakesAnAppendOperandItReads is DeclarationTakesAnAppendOperand
+	// for an operand the utility reads itself — quoted, or produced by an
+	// expansion — rather than one the shell read as an assignment word.
+	//
+	// Measured 2026-12-01 from a script file, `x=0; typeset 'x+=5'; echo
+	// "st=$? x=$x"` and the same with `export`: `st=0 x=05` in ksh93u+ and
+	// bash 5.3.20, `not valid in this context: x+` in zsh 5.9.2, and dash and
+	// BusyBox ash refuse `export 'x+=5'` as a bad variable name. ksh93 refuses
+	// the unquoted `export x+=5` (`x+: is not an identifier`), so it is the
+	// one column the two spellings split (#7202).
+	DeclarationTakesAnAppendOperandItReads Answer
 }
 
 // SystemStartupFiles are the startup files a shell reads out of a directory
@@ -39821,6 +39833,8 @@ func PosixSemantics() Semantics {
 		LengthOfAnUnsetNameReadsNoSubscript: No,
 		// The other columns end the script there, so nothing settles.
 		ExpansionStoreRefusalGivesUpAtTwo: No,
+		// The other columns answer as they do for the assignment word.
+		DeclarationTakesAnAppendOperandItReads: No,
 	}
 }
 

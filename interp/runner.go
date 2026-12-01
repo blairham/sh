@@ -5727,6 +5727,10 @@ type Runner struct {
 	// and restored behind it, so a command inside this one's expansion
 	// answers for itself. See interp/xtracedeclaration.go.
 	declarationOperands []int
+	// declarationArgv is the argv declarationOperands indexes, kept beside
+	// it so an operand's text can be matched to its word. See
+	// Runner.operandWasAnAssignmentWord.
+	declarationArgv []string
 	// arrayOperands is this command's `name=( … )` operands, each with the
 	// position of the bare name it leaves in argv and, while tracing, the
 	// element list expanded ahead of the command's own line. Set for the
@@ -9483,7 +9487,7 @@ func (r *Runner) simple(ctx context.Context, c *syntax.SimpleCmd, fired bool) er
 	// call rather than one each, because a defer is a cost every command
 	// pays and the six are independent fields restored in any order (#6353).
 	savedDash := r.dashPrecommand
-	savedOperands := r.declarationOperands
+	savedOperands, savedDeclArgv := r.declarationOperands, r.declarationArgv
 	savedLexed := r.lexedSubscriptOperands
 	savedSourceClosed := r.sourceClosedSubscriptOperands
 	savedArrayOperands := r.arrayOperands
@@ -9506,7 +9510,7 @@ func (r *Runner) simple(ctx context.Context, c *syntax.SimpleCmd, fired bool) er
 	defer func() {
 		r.expandingSimple = savedSimple
 		r.dashPrecommand = savedDash
-		r.declarationOperands = savedOperands
+		r.declarationOperands, r.declarationArgv = savedOperands, savedDeclArgv
 		r.lexedSubscriptOperands = savedLexed
 		r.sourceClosedSubscriptOperands = savedSourceClosed
 		r.arrayOperands = savedArrayOperands
@@ -10166,7 +10170,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	}
 	// Put back by Runner.simple when the command is over.
 	r.dashPrecommand = dash
-	r.declarationOperands = operandAt
+	r.declarationOperands, r.declarationArgv = operandAt, argv
 	r.lexedSubscriptOperands = lexedAt
 	r.sourceClosedSubscriptOperands = sourceClosedAt
 	if len(promoted) > 0 {
@@ -17986,6 +17990,7 @@ func (r *Runner) assignmentsAloneCommand(ctx context.Context, c *syntax.SimpleCm
 	defer r.scopeProcSubs()()
 	r.dashPrecommand = false
 	r.declarationOperands, r.lexedSubscriptOperands, r.sourceClosedSubscriptOperands = nil, nil, nil
+	r.declarationArgv = nil
 	r.arrayOperands, r.operandWasRejoined = nil, false
 	r.operandsTracedInTurn, r.emptyKeyWarningsOwed = false, 0
 	if r.ctl == controlExit || r.ctl == controlAbandon {

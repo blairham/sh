@@ -36727,6 +36727,16 @@ type Semantics struct {
 	// standing where one element's value goes. The panel disagrees about it
 	// completely; see SubscriptedArrayLiteralPolicy.
 	SubscriptedArrayLiteral SubscriptedArrayLiteralPolicy
+
+	// QuotedSubscriptKeepsTheField is whether quoting written inside an
+	// unquoted expansion's subscript — `${a["k"]}`, `${a['k']}`,
+	// `${a["$k"]}` — counts as quoting in the word for the empty-field rule,
+	// as a quoted null written in front of the expansion would: an empty
+	// result is kept as one empty field rather than removed, and a leading
+	// separator in the value opens a field of its own. The value is still
+	// split and still matched. Yes in ksh93. See
+	// interp/quotedsubscriptfield.go (#7209).
+	QuotedSubscriptKeepsTheField Answer
 }
 
 // SystemStartupFiles are the startup files a shell reads out of a directory
@@ -39664,6 +39674,9 @@ func PosixSemantics() Semantics {
 		// columns follow it, bash's POSIX mode joins them, and the two that do
 		// not are the columns that override this.
 		RedirectTargetTakesPathnameExpansion: No,
+		// The brackets' quoting is the subscript's own, which is bash's and
+		// zsh's.
+		QuotedSubscriptKeepsTheField: No,
 	}
 }
 

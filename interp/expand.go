@@ -278,6 +278,13 @@ func (r *Runner) expandWordFieldsTracked(w *syntax.Word, track bool) ([]string, 
 		}
 		r.expandingSpan = i
 		r.braceStopsGlob = stopsGlob != nil && stopsGlob[i]
+		if r.quotedSubscriptKeepsTheField(s) {
+			// The subscript's quoting counts for the word, as a quoted null
+			// written in front of the expansion would. See
+			// Runner.quotedSubscriptKeepsTheField.
+			b.reached(true)
+			b.keepOpen()
+		}
 		// The head of the word, for the `${~spec}` flag: nothing has been
 		// accumulated in front of this span. An empty span in front of it
 		// leaves the head where it was, which is measured — `${empty}${~t}`

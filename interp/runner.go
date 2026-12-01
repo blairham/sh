@@ -2479,7 +2479,10 @@ type Runner struct {
 	// time anything has failed the word is a list of spans. Nil where an
 	// expansion was reached from something that is not a word.
 	expandingWord *syntax.Word
-	expandingSpan int
+	// storingForPrint marks a `printf -v` that zsh's `print -v` stores
+	// through. See StoreAsPrint.
+	storingForPrint bool
+	expandingSpan   int
 	// expandingOuterWord is the *outermost* word of that nesting: the word
 	// the command line holds, before any operand of an expansion inside it
 	// took over expandingWord.

@@ -36886,6 +36886,21 @@ type Semantics struct {
 	// `readonly a`, ksh93 answers `typeset: a: is read only` and bash keeps
 	// the array sentence (#7204).
 	NamerefSubscriptedNameIsTheArrays Answer
+
+	// SubscriptedOperandLocalStartsFresh is whether a declaration's
+	// subscripted operand that makes a local — `typeset a[k]=1` in a body
+	// where the word localizes — makes it **before** it reads the name, so
+	// the element lands in a fresh cell: an indexed array, with none of the
+	// outer name's kind, value or freeze. Yes in ksh93. bash asks about the
+	// outer name first, which is what refuses `local q[0]=v` over a frozen
+	// global there (#4163).
+	//
+	// Measured 2026-12-01 on ksh93u+ 2012-08-01, `-c`, in a `function`-form
+	// body: over `typeset -A a=([j]=1)`, `typeset a[k]=1` lists the local as
+	// `typeset -a a=(1)`; over a frozen table or array it is taken at 0; over
+	// `b=1`, `typeset b[1]=2` lists `typeset -a b=([1]=2)`; and `typeset
+	// a[""]=1` over a table writes no empty-subscript warning (#7206).
+	SubscriptedOperandLocalStartsFresh Answer
 }
 
 // SystemStartupFiles are the startup files a shell reads out of a directory
@@ -39849,6 +39864,8 @@ func PosixSemantics() Semantics {
 		DeclarationTakesAnAppendOperandItReads: No,
 		// The operand's own refusal, which is bash's.
 		NamerefSubscriptedNameIsTheArrays: No,
+		// The outer name is read first, which is bash's.
+		SubscriptedOperandLocalStartsFresh: No,
 	}
 }
 

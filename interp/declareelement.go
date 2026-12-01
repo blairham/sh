@@ -66,6 +66,21 @@ func (r *Runner) declareElement(
 	if r.unspecified || r.ctl == controlExit {
 		return
 	}
+	// In the dialect whose local starts fresh, the shadow comes first, so
+	// that everything below asks about the new cell rather than the outer
+	// one: its kind, its value and its freeze are none of them the outer
+	// name's. See Semantics.SubscriptedOperandLocalStartsFresh.
+	fresh, shadowed := false, false
+	if shadows && !f.global && r.sem().SubscriptedOperandLocalStartsFresh == Yes {
+		fresh, _ = r.shadowTypeset(base)
+		if r.unspecified {
+			return
+		}
+		shadowed = true
+		if fresh {
+			r.startTheLocalFresh(base)
+		}
+	}
 	// In front of everything else, because what the subscript *is* decides
 	// which element the refusals below are about: a text that a second round
 	// turns into `x y` names that key everywhere after this line, the store's
@@ -122,8 +137,7 @@ func (r *Runner) declareElement(
 		// By the base's name, which is the same rule `unset a[0]` follows.
 		return
 	}
-	fresh := false
-	if shadows && !f.global {
+	if shadows && !f.global && !shadowed {
 		// The array the element belongs to is what becomes local, and it has
 		// to become local before the element is written or the write lands
 		// on the caller's array and the shadow puts an empty one over it.

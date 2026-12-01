@@ -368,6 +368,12 @@ func (r *Runner) storeOperandInTurn(
 	if !subscripted {
 		base = name
 	}
+	if subscripted && r.elementLandsInAFreshLocal(base, argv) {
+		// Nothing of the outer name is read or written: the utility makes
+		// the local and stores the element there. See
+		// Runner.elementLandsInAFreshLocal.
+		return r.traceAFreshLocalsElement(argv, base, sub, value, appends)
+	}
 	if r.nameIsFrozen(base) && !r.declarationWouldShadow(base) {
 		// Refused at the store, as the bare assignment is, and the walk
 		// ends: measured, `+ x=1` and then `r: is read only`, with no line

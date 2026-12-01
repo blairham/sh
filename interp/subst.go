@@ -151,7 +151,7 @@ func (r *Runner) runCommandSubst(ctx context.Context, span syntax.Span) string {
 	// `$?` as the substitution found it, for a handler that runs as it ends.
 	// See Runner.runHandlersAsASubstitutionEnds.
 	before := r.status
-	var out bytes.Buffer
+	var out substOutput
 	sub := r.clone()
 	// Deferred first so that it runs last, once nothing below reads the
 	// clone's tables: a finished substitution gives back its hold on the
@@ -319,7 +319,7 @@ func (r *Runner) runCommandSubst(ctx context.Context, span syntax.Span) string {
 		// subshelltrappedsignal.go.
 		return ""
 	}
-	v := r.substitutedValue(out.String())
+	v := r.substitutedValue(out.value())
 	// A trapped signal another process sent while the body ran is handled
 	// here in the dialects that handle it before the rest of the command's
 	// words. After the value is taken, which the handler cannot reach: what

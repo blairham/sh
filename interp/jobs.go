@@ -173,7 +173,10 @@ type Job struct {
 	// the goroutine has nothing left to do but finish. depthAtStart is the
 	// call depth the job started at, so a program a function in the body
 	// runs is not taken for the body's own. See Runner.noticeFinishedJobs.
-	oneProgram    bool
+	oneProgram bool
+	// substHolds is what the job holds of the command substitutions it was
+	// started inside: their values wait for it. See substholders.go.
+	substHolds    *substHolds
 	depthAtStart  int
 	programReaped chan struct{}
 	reapedOnce    sync.Once
@@ -1005,6 +1008,9 @@ func (r *Runner) background(ctx context.Context, st *syntax.Stmt) error {
 	// both read the same stream, and os/exec copies from a caller's io.Reader
 	// on a goroutine of its own.
 	sub.Stdin = r.backgroundStdin()
+	// Its descriptors as it starts are what it holds of any substitution
+	// it is inside; the value waits for it (#7425).
+	job.substHolds = sub.holdSubstOutputs()
 	// And the hook the front end wants poking when this job ends, read here
 	// on the shell's own goroutine and carried into the finalizer rather than
 	// read from it.
@@ -1115,6 +1121,7 @@ func (r *Runner) background(ctx context.Context, st *syntax.Stmt) error {
 		// ended, which a fatal signal can reach before the body is done. See
 		// Runner.notifyJobEnded and abandonOnDeath.
 		ended(status, endSig)
+		job.substHolds.letGo()
 		// After the job is finished rather than before it, so nothing can
 		// observe a pipe that has ended while the job that was writing to
 		// it is still marked as running.

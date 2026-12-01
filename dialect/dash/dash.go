@@ -2428,6 +2428,7 @@ func Semantics() interp.Semantics {
 	// construct that would hold the operator.
 	s.ReturnOutsideAFunctionIsRefused = interp.No
 	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088
+	s.FailingReturnIsJudgedInItsFrame = interp.Yes   // #7083
 	// `break` with no loop around it is ignored here, silently: measured,
 	// `echo t; break; echo after` prints both and ends at 0, with no
 	// wording to go with it.

@@ -13567,6 +13567,28 @@ type Semantics struct {
 	// about the one case they split on.
 	ReturnOutsideAFunctionIsRefused Answer
 
+	// FailingReturnIsJudgedInItsFrame makes a `return` with a non-zero status
+	// a failing command in the frame it returns from, so a `set -e` in force
+	// there ends the shell — where No judges only the call, after the
+	// function's local options are already put back.
+	//
+	// Measured 2026-12-01, script files under `env -i PATH=/usr/bin:/bin`,
+	// with the option set inside the body (`local -; set -e` in dash, ash and
+	// bash, `setopt localoptions errexit` in zsh -f):
+	//
+	//	f() { …; return 1; }; f; echo after     dash, ash, zsh: nothing, 1
+	//	                                        bash 5.3.20: after, 0
+	//	… false || return; …                    the same split
+	//	… if f; then :; fi; echo after          every column: after, 0
+	//	… f || echo caught; echo after          every column: caught, after
+	//	… ! f; echo after / f && :              every column: after, 0
+	//	trap 'echo T' EXIT; … f; echo after     dash, ash: T, 1; bash: after, T
+	//
+	// and ksh93u+ writes `after` for `function f { set -e; return 1; }; f`
+	// (#7083). So the tested contexts that exempt the call exempt the
+	// `return` too, and an EXIT trap runs as for any `set -e`.
+	FailingReturnIsJudgedInItsFrame Answer
+
 	// ReturnAtThePromptEndsTheSession makes a `return` with nothing to return
 	// from, typed at a prompt, end the session at the status it names — with
 	// the EXIT trap run — instead of costing the rest of that line and

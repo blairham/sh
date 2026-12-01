@@ -36787,6 +36787,23 @@ type Semantics struct {
 	// `(exec env) | grep ^_=`: zsh 5.9.2 and ksh93u+ print the path as they
 	// do for any program, and bash 5.3 prints nothing at all.
 	ExecReplacementIsHandedItsPathAsUnderscore Answer
+
+	// ExitLeavesASourcedFilesOperands is whether an `exit` that ends the shell
+	// inside a file `.` gave operands of its own leaves those operands as the
+	// positional parameters, where the EXIT trap then reads them, rather than
+	// putting the caller's back on the way out. Yes in BusyBox ash.
+	//
+	// Measured 2026-12-01, a script file holding `trap "echo 1=\$1" EXIT`,
+	// `set -- top` and `. ./incP.sh inner`, the file being `echo in=$1` and
+	// `exit 0`: BusyBox v1.37.0 prints `1=inner` on a script file and under
+	// `-c`, and ksh93u+ prints `1=top`. ash's trap does not run inside the
+	// file — a redirection around the `.` is already undone by then — so
+	// this is not Semantics.ExitTrapRunsInsideTheExitingText. dash's `.`
+	// takes no operands, so it has nothing to ask. bash 5.3.20 answers yes on
+	// a script file and on standard input and no under `-c`, which is the
+	// route split #7134 holds, so its preset stays No. zsh runs the trap inside
+	// the text and reads the file's operands that way (#7135).
+	ExitLeavesASourcedFilesOperands Answer
 }
 
 // SystemStartupFiles are the startup files a shell reads out of a directory
@@ -39732,6 +39749,9 @@ func PosixSemantics() Semantics {
 		ProgramIsHandedItsPathAsUnderscore:         No,
 		ProgramUnderscoreCarriesTheShellsPID:       No,
 		ExecReplacementIsHandedItsPathAsUnderscore: No,
+		// The caller's parameters come back however the file is left; one
+		// column keeps the file's own when `exit` is what left it.
+		ExitLeavesASourcedFilesOperands: No,
 	}
 }
 

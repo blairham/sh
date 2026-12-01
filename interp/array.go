@@ -3159,12 +3159,19 @@ func (r *Runner) subscriptTarget(e *syntax.ParamExpr) (elems []string, scalar, o
 // anything. A name holding anything at all was already `1`, because that
 // read goes through subscriptOver and evaluates once (#7189).
 func (r *Runner) absentNameSubscriptEvaluates(e *syntax.ParamExpr, written string) (absentNamePosition, bool) {
-	if e.IndexRange != nil || r.wholeArrayIndex(e) {
+	if e.IndexRange != nil {
+		// A pair the parser separated: its ends still run. See
+		// absentNameRangeEvaluates.
+		r.absentNameRangeEvaluates(e.IndexRange)
+		return absentNamePosition{}, !r.expansionHasFailed()
+	}
+	if r.wholeArrayIndex(e) {
 		return absentNamePosition{}, true
 	}
 	idx := trimSubscript(written)
-	if _, _, isRange := splitSubscriptRange(idx); isRange {
-		return absentNamePosition{}, true
+	if lo, hi, isRange := splitSubscriptRange(idx); isRange {
+		r.absentNamePairEvaluates(e, idx, lo, hi)
+		return absentNamePosition{}, !r.expansionHasFailed()
 	}
 	n, ok := r.subscriptIndexAsWritten(r.writtenSubscript(e, idx), written)
 	return absentNamePosition{at: n, evaluated: ok}, ok

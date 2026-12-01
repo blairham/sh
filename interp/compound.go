@@ -244,6 +244,12 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		// own EXIT trap runs here, before the status is read, so a handler
 		// that exits with one of its own is the status these parentheses
 		// report. See Runner.endSubshell.
+		//
+		// A give-up ending them over a refused store in an expansion settles
+		// first, so the trap reads what the parentheses report.
+		if sub.ctl == controlAbandon || sub.ctl == controlExit {
+			sub.settleAnExpansionStoreGiveUp(true)
+		}
 		sub.endSubshell(ctx)
 		// The status and what produced it travel together: a subshell whose
 		// last command a signal killed is a signal death out here too, and

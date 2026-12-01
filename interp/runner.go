@@ -4541,6 +4541,16 @@ type Runner struct {
 	// See Runner.giveUpPastBorrowedText.
 	abandonPassesBorrowedText bool
 
+	// storingThroughExpansion is set while `${name=word}` or `${name:=word}`
+	// stores its word, and storeRefusalGaveUp records that the give-up now
+	// unwinding is a refusal that store met. See expansionstoregiveup.go.
+	storingThroughExpansion, storeRefusalGaveUp bool
+
+	// storeRefusalPending is a refusal met by such a store, waiting for the
+	// give-up it costs: storeRefusalGaveUp takes it when the give-up is
+	// raised, and every other give-up finds it clear.
+	storeRefusalPending bool
+
 	// inputLine is the last line of the top-level statement being run — the
 	// line a give-up anywhere inside it takes with it. Set by the two
 	// statement loops that read a shell's input, RunPart and the borrowed
@@ -7775,6 +7785,8 @@ func (r *Runner) RunPart(ctx context.Context, f *syntax.File) error {
 			// The statement gave up; the shell has not. This is the one
 			// place that consumes it, which is what keeps the give-up from
 			// reaching Run the way a fatal error does.
+			r.settleAnExpansionStoreGiveUp(!r.inCommandSubst &&
+				(r.Route == RouteScriptFile || r.Route == RouteStandardInput))
 			r.ctl, abandoned = controlNone, r.abandonLine
 			continue
 		}
@@ -13307,6 +13319,7 @@ func (r *Runner) fatalAtStatus(status int) {
 
 // fatalQuiet is fatal for a failure that has already reported itself.
 func (r *Runner) fatalQuiet() {
+	r.takeAStoreRefusal()
 	r.setFatalStatus()
 	// An error rather than a request to stop, which is what lets a boundary
 	// reading a file of its own give up that file and carry on. Set here for
@@ -15046,6 +15059,9 @@ func (r *Runner) reportFreezeRefusal(name string, form assignForm, fatal bool, s
 		r.inBuiltin = ""
 		defer func() { r.inBuiltin = outer }()
 	}
+	// Noted for the status the give-up it costs settles at. See
+	// expansionstoregiveup.go.
+	r.storeRefusalPending = r.storingThroughExpansion
 	if fatal {
 		r.fatal("%s\n", msg)
 		if r.producedFreezeUnderALocalEndsAtZero(name, form) {

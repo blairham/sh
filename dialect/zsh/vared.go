@@ -453,7 +453,9 @@ func varedNameIsSet(r *interp.Runner, name string) bool {
 		return false
 	}
 	if strings.TrimLeft(name, "0123456789") == "" {
-		// A positional parameter, set by being spellable.
+		// A positional parameter, set by being spellable — after the
+		// warning an index too wide for the integer draws (#6808).
+		r.WarnATruncatedPosition(name)
 		return true
 	}
 	if len(name) == 1 && !isVaredNameRune(rune(name[0])) {

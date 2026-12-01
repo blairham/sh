@@ -8125,7 +8125,9 @@ func (r *Runner) specialParam(e *syntax.ParamExpr) (string, bool) {
 	}
 	if n, ok := positionalIndex(e.Name); ok {
 		if n < 0 {
-			// Too wide for any list. See positionalIndex.
+			// Too wide for any list. See positionalIndex. Read as unset,
+			// with the warning the dialect gives a read of one.
+			r.warnATruncatedPositionRead(e)
 			return "", false
 		}
 		if n == 0 {

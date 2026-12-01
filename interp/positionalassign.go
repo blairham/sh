@@ -6,6 +6,7 @@ package interp
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"github.com/blairham/sh/syntax"
 )
@@ -97,20 +98,21 @@ func positionalAssignIndex(name string) (int, bool) {
 //
 // The length less one, which was the reading before, is right for the first
 // five rows and wrong for the fifth and seventh (#6743).
+//
+// The rows are truncatedNumeral's, and that is the whole of the rule: the
+// count is the number reader's, read in an unsigned word that stops where a
+// digit fails to make it larger. The reading above it — one past the digit
+// that went over the *signed* word — agreed on every row of that table and
+// was wrong on `1234567890123456789012`, which zsh 5.9.2 reads as 21 digits
+// in a store and a read alike where it said 20: the run goes past the signed
+// word at the twentieth digit and past the unsigned one only after the last,
+// so every digit is read and one is dropped. Measured 2026-12-01 (#6808).
 func truncatedPositionDigits(digits string) (int, bool) {
-	const limit = uint64(1<<63 - 1)
-	var v uint64
-	for i := 0; i < len(digits); i++ {
-		d := uint64(digits[i] - '0')
-		if v > (limit-d)/10 {
-			if i < len(digits)-1 {
-				return i + 1, true
-			}
-			return i, true
-		}
-		v = v*10 + d
+	_, read, cut := truncatedNumeral(digits, 10)
+	if !cut {
+		return 0, false
 	}
-	return 0, false
+	return read, true
 }
 
 // warnATruncatedPosition says so where a store names a position too wide for
@@ -456,4 +458,62 @@ func (r *Runner) setLoopName(name, value string) {
 	r.setVar(name, value)
 	end()
 	r.markAFilledNameForAllexport(name)
+}
+
+// warnATruncatedPositionRead is warnATruncatedPosition for a read: the same
+// count, and what is quoted back is the rest of the word as it was written,
+// from the first digit — a closing brace or quote and whatever follows the
+// digits in the word included. Measured 2026-10-16 and 2026-12-01 on zsh
+// 5.9.2, `-f`, after `set -- a b`:
+//
+//	echo $99999999999999999999 x       ... after 19 digits: 99999999999999999999
+//	echo ${999999999999999999999} x    ... after 19 digits: 999999999999999999999}
+//	echo "$99999999999999999999" x     ... after 19 digits: 99999999999999999999"
+//	echo ${99999999999999999999:-d}    ... after 19 digits: 99999999999999999999:-d}
+//	echo $1234567890123456789012abc    ... after 21 digits: 1234567890123456789012abc
+//
+// and the value is empty, as a position past the end reads. This shell said
+// nothing (#6808).
+func (r *Runner) warnATruncatedPositionRead(e *syntax.ParamExpr) {
+	name := e.Name
+	wording := r.diag().PositionTruncated
+	if wording == "" {
+		return
+	}
+	read, cut := truncatedPositionDigits(name)
+	if !cut {
+		return
+	}
+	quoted := name
+	if r.expandingWord != nil {
+		printed := syntax.PrintWord(r.expandingWord)
+		if i := strings.Index(printed, name); i >= 0 {
+			quoted = printed[i:]
+			if e.Bare {
+				// The printer writes a bare `$N` back braced; what the
+				// shell quotes is the word as written.
+				quoted = name + strings.TrimPrefix(quoted[len(name):], "}")
+			}
+		}
+	}
+	r.diagf("%s\n", Wording(wording, "", read, quoted))
+}
+
+// WarnATruncatedPosition is warnATruncatedPosition for a dialect's builtin
+// that reads a positional name itself: zsh's `vared`, which warns about an
+// index too wide for its integer before it says it cannot reach a terminal.
+// Measured 2026-12-01 on zsh 5.9.2: `vared 99999999999999999999 </dev/null`
+// writes the warning and then `can't access terminal` (#6808).
+func (r *Runner) WarnATruncatedPosition(name string) { r.warnATruncatedPosition(name) }
+
+// StoreAsPrint runs fn — a `printf -v` the dialect's `print -v` stores
+// through — with the store marked as print's. `printf -v` asks whether a
+// positional name is an array and warns about an index too wide there as
+// well as at the store, where `print -v` with the same name warns once:
+// measured 2026-10-16 and 2026-12-01 on zsh 5.9.2 (#6808).
+func (r *Runner) StoreAsPrint(fn func() int) int {
+	saved := r.storingForPrint
+	r.storingForPrint = true
+	defer func() { r.storingForPrint = saved }()
+	return fn()
 }

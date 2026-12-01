@@ -128,6 +128,8 @@ func TestAPositionTooWideWarnsAtEveryStore(t *testing.T) {
 		{"set -- a b; " + n + "=x " + n + "=y", 2},
 		{"set -- a b; " + n + "=x /usr/bin/true", 1},
 		{"set -- a b; zparseopts -a " + n + " a", 1},
+		// print -v stores through printf -v and warns once (#6808).
+		{"set -- a b; print -v " + n + " x", 1},
 	} {
 		out, st := runZshOnPath(t, t.TempDir(), tc.src+`; echo $? "[$*]"`)
 		if want := strings.Repeat(warn, tc.warns) + "0 [a b]\n"; out != want || st != 0 {
@@ -158,6 +160,10 @@ func TestTheTruncatedDigitCountIsTheShells(t *testing.T) {
 		{"9223372036854775808", 18},
 		{"9999999999999999999", 18},
 		{"10000000000000000000", 19},
+		// Past the signed word at the twentieth digit and past the unsigned
+		// one only after the last: every digit read, one dropped (#6808).
+		{"1234567890123456789012", 21},
+		{"123456789012345678901", 20},
 		{"92233720368547758070", 19},
 		{"99999999999999999999", 19},
 		{"999999999999999999999", 19},
@@ -186,6 +192,32 @@ func TestTheTruncatedDigitCountIsTheShells(t *testing.T) {
 			prefix,
 		) {
 			t.Errorf("%s = %q, want it to begin %q", tilde, out, prefix)
+		}
+	}
+}
+
+// A read of a position too wide warns as a store does, quoting the rest of
+// the word as it was written from the first digit, and reads as unset.
+// Measured 2026-12-01 against zsh 5.9.2, `-f`, `env -i PATH=/usr/bin:/bin`
+// (#6808).
+func TestAPositionTooWideWarnsWhereItIsRead(t *testing.T) {
+	t.Parallel()
+	const n = "99999999999999999999"
+	const pre = "zsh:1: number truncated after 19 digits: "
+	for _, tc := range []struct{ src, want string }{
+		{"set -- a b; echo $" + n + " x", pre + n + "\nx\n"},
+		{"set -- a b; echo ${" + n + "} x", pre + n + "}\nx\n"},
+		{"set -- a b; echo \"$" + n + "\" x", pre + n + "\"\n x\n"},
+		{"set -- a b; echo ${" + n + ":-d} x", pre + n + ":-d}\nd x\n"},
+		{"set -- a b; echo ${#" + n + "} x", pre + n + "}\n0 x\n"},
+		{
+			"set -- a b; echo $1234567890123456789012abc x",
+			"zsh:1: number truncated after 21 digits: 1234567890123456789012abc\nabc x\n",
+		},
+		{"set -- a b; : ${(A)" + n + "::=x}", pre + n + "::=x}\n" + pre + n + "\n"},
+	} {
+		if out, _ := runZshOnPath(t, t.TempDir(), tc.src); out != tc.want {
+			t.Errorf("%s\n got %q\nwant %q", tc.src, out, tc.want)
 		}
 	}
 }

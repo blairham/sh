@@ -360,7 +360,8 @@ func printAssigned(r *interp.Runner, ctx context.Context, opts printOptions, res
 	if !found {
 		return 1
 	}
-	if code := printf(r, ctx, []string{"-v", opts.assign, "%s", text}); code != 0 || !refused {
+	code := r.StoreAsPrint(func() int { return printf(r, ctx, []string{"-v", opts.assign, "%s", text}) })
+	if code != 0 || !refused {
 		return code
 	}
 	return r.ExitStatus()

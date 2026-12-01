@@ -320,6 +320,11 @@ func (r *Runner) placePrefixSubscript(a *syntax.Assign, storedHere bool) bool {
 			return false
 		}
 		s.idx = idx
+		if r.prefixElementIsBeforeTheFront(a.Name, idx) {
+			r.failedSubscript("%s\n", Wording(r.diag().BadArraySubscript,
+				"%[1]s[%[2]s]: bad array subscript", a.Name, s.text))
+			return false
+		}
 	}
 	s.placed = true
 	if !s.keyed || s.text != "" || r.diag().EmptyTableKeyTraced == "" || !r.tracing() {
@@ -458,4 +463,33 @@ func (r *Runner) takeThePrefixWalkFrom(ex *Runner) {
 	r.prefixTraceJoins, r.prefixGlobMatches = ex.prefixTraceJoins, ex.prefixGlobMatches
 	r.prefixSubscripts = ex.prefixSubscripts
 	r.takeThePrefixChildsFailure(ex)
+}
+
+// prefixElementIsBeforeTheFront reports whether an indexed entry's position
+// counts back past the first element of the array the store will write, which
+// the store refuses. The walk refuses it instead, where it places the
+// subscript, so the refusal comes ahead of the entry's trace line and ahead of
+// a program the prefix is in front of.
+//
+// Measured 2026-12-01 on ksh93u+ 2012-08-01 (`/bin/ksh`), script files under
+// `env -i PATH=/usr/bin:/bin` with `b=(x y z)` first: `set -x; b[-9]=Q :` is
+// `S: line 2: b: subscript out of range` with no trace line and the script
+// ended at 1, and `b[-9]=Q /bin/echo ran; echo st=$?` is the same sentence and
+// `st=1`, with `ran` never written. `b[-1]=Q` places, as before (#6990).
+//
+// Only the shape the store would refuse, read from the elements the store
+// starts from (Runner.elementsOfName): an array, a scalar the write promotes
+// and an unset name alike, so `s=str; s[-1]=Q /usr/bin/true` and `unset n;
+// n[-1]=Q /usr/bin/true` are refused as they are at a special builtin. Not in
+// a dialect that places such an element in front, and not for a string whose
+// subscript names a character — those stay the store's.
+func (r *Runner) prefixElementIsBeforeTheFront(name string, idx int) bool {
+	if idx >= 0 || r.subscriptSplicesCharacters(name) {
+		return false
+	}
+	if _, ok := r.elemPos(r.elementsOfName(name, idx), idx); ok || r.unspecified {
+		return false
+	}
+	return !r.ask(r.sem().NegativeSubscriptPastTheStartInserts,
+		"a negative subscript past the first element placing one in front of it")
 }

@@ -4224,6 +4224,11 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 			// Ahead of the axis below because it is not that question: this
 			// is the same answer in the dialect that reads `${!x}` as the
 			// name and in the one that reads it as an indirection.
+			if e.Op == syntax.ParamAlternate {
+				// The answer is a name, set and never empty, so `+` and
+				// `:+` give the word. See interp/indirectalternate.go.
+				return r.joinWord(e.Arg)
+			}
 			return target
 		}
 		// A reference with **nothing to point at** is the one state neither
@@ -4314,6 +4319,15 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 				// Measured 2026-09-16, ksh93u+ under `set -u` refuses
 				// `${!v}` with `v: parameter not set`.
 				r.checkNounset(e)
+				if r.indirectNameRefusedUnderNounset(e) {
+					return ""
+				}
+			}
+			if e.Op == syntax.ParamAlternate {
+				// The operator acts on what the expansion yields, which is a
+				// name: always set and never empty, so `+` and `:+` give the
+				// word. See interp/indirectalternate.go.
+				return r.joinWord(e.Arg)
 			}
 			// The name *with its subscript*, which is what was written and
 			// what that shell answers: measured 2026-09-14, ksh93u+ gives

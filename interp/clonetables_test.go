@@ -30,6 +30,7 @@ var sharedTables = map[string]string{
 	"equalsTildeBuiltins": "the builtins a dialect says read an argument's `=` as an assignment's, marked at setup by MarkBuiltinWhoseEqualsOpensATildeContext and never written again",
 	"localKeepsOuter":     "the names a dialect says keep their outer value in a valueless local, marked at setup by MarkLocalKeepsTheOuterValue and never written again",
 	"preludeCommands":     "the commands a dialect gave its prelude, registered by RegisterPreludeCommand at setup and never written again — a script cannot add, replace or remove one",
+	"jobTails":            "the commands a job's fork would exec, built whole at the job's start or a call's entry and never written after — a call replaces the field with a map of its own and puts the caller's back, so a subshell sharing the set can only read it",
 	"noticedJobs":         "never written, only replaced whole by noticeFinishedJobs — so a subshell that shares its parent's set and then notices a job gets a set of its own, and neither runner ever sees the other's notices",
 	// Copied on write rather than at the clone. The test for these is
 	// TestASubshellWriteToASharedTableStaysInTheSubshell, which writes each
@@ -611,6 +612,7 @@ func seedTables(r *Runner) {
 	r.floatExact = map[string]storedFloat{"seed": {text: "1.500", value: 1.5}}
 	r.capitalized = map[string]bool{"seed": true}
 	r.subshellWroteArrays = map[string]bool{"seed": true}
+	r.jobTails = map[*syntax.SimpleCmd]bool{{}: true}
 }
 
 // TestACloneOwnsEveryTable is the check behind ownTables, and it is a check

@@ -3935,7 +3935,8 @@ func (m *joinModes) mismatch(rd *syntax.Redirect, fd int) bool {
 	var input bool
 	fds := []int{fd}
 	switch rd.Op {
-	case syntax.TokLess, syntax.TokLessGreat, syntax.TokLessGreatSemi, syntax.TokDLess, syntax.TokDLessDash, syntax.TokTLess, syntax.TokLessAmp:
+	case syntax.TokLess, syntax.TokLessGreat, syntax.TokLessGreatSemi, syntax.TokDLess, syntax.TokDLessDash,
+		syntax.TokTLess, syntax.TokLessAmp:
 		input = true
 		if rd.N == nil {
 			fds[0] = 0

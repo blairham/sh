@@ -3,11 +3,13 @@
 #
 # Redirection operators and file descriptors in ksh93 — #2308.
 #
-# Three operators here belong to this shell alone, and all three are about a
+# Four operators here belong to this shell alone, and all four are about a
 # descriptor's *position* in a file rather than about where its bytes go.
 #
 #	cmd >; file      run with the output held aside, and replace `file`
 #	                 with it only if the command succeeded
+#	cmd <>; file     open for reading and writing, and cut `file` at the
+#	                 offset reached only if the command succeeded
 #	exec n<#((expr)) move the read position of descriptor n to that offset
 #	exec n>#((expr)) the same for a write position
 #
@@ -68,6 +70,16 @@ printf -- '--- >; on a file that did not exist ---\n'
   rm -f made
   printf 'fresh\n' >; made
   printf 'the write -> %s, file is [%s]\n' "$?" "$(tr '\n' ',' < made)"
+)
+
+printf -- '--- <>; cuts the file at the offset when the command succeeds ---\n'
+(
+  printf 'abcdef\n' > cut
+  echo hi 1<>; cut
+  printf 'the write -> %s, file is [%s]\n' "$?" "$(tr '\n' ',' < cut)"
+  printf 'abcdef\n' > cut
+  { echo ab; false; } 1<>; cut
+  printf 'the failed write -> %s, file is [%s]\n' "$?" "$(tr '\n' ',' < cut)"
 )
 
 printf -- '--- <#((expr)) moves a read position ---\n'

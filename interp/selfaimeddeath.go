@@ -124,6 +124,11 @@ func (r *Runner) takeTheSelfAimedDeath() bool {
 	}
 	r.selfAimedDeath = heldDeath{}
 	shown := r.status
+	if d.sig == syscall.SIGINT && r.sem().SelfSentInterruptShowsItsDeath == Yes {
+		// The status of a command the interrupt killed, in the one column
+		// that reads it so. See Semantics.SelfSentInterruptShowsItsDeath.
+		shown = r.signalDeathStatus(d.sig)
+	}
 	r.signalDeath(d.name, d.sig)
 	r.showTheExitTrap(shown, d.name, d.sig)
 	return r.ctl != controlNone

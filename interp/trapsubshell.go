@@ -402,9 +402,11 @@ func (r *Runner) endSubshell(ctx context.Context) {
 	// Read before the trap runs, because runExitTrap forces the flag to
 	// controlExit on its way out and there would be nothing left to read.
 	exited := r.ctl == controlExit
+	withheld, exitBefore := exited && r.errexitStopped, r.exitRan
 	if r.runExitTrap(ctx) {
 		exited = true
 	}
+	r.withholdTheExitHook(withheld, exitBefore)
 	if exited {
 		r.fireExitHook(ctx)
 	}

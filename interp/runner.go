@@ -1937,6 +1937,11 @@ type Runner struct {
 	// cleanup halves it unwinds through, which is what a site that has not
 	// thought about it should get.
 	errexitStopped bool
+	// exitHookWithheld records that `set -e` is what is ending the shell,
+	// read before the EXIT trap runs and clears it, so the exit hook that
+	// runs after the trap still knows to run nothing. See
+	// Runner.withholdTheExitHook.
+	exitHookWithheld bool
 
 	// exitFoundStatus is the status the last `exit` found, and logoutByExit
 	// says the logout file being read is read from inside one. See
@@ -7853,9 +7858,11 @@ func (r *Runner) Finish(ctx context.Context) int {
 	if hangupFirst {
 		r.hangUpJobsIfAsked()
 	}
+	withheld, exitBefore := r.ctl == controlExit && r.errexitStopped, r.exitRan
 	if !skipExitTrap {
 		r.runExitTrap(ctx)
 	}
+	r.withholdTheExitHook(withheld, exitBefore)
 	r.runExitHook(ctx)
 	if !hangupFirst {
 		r.hangUpJobsIfAsked()
@@ -8175,6 +8182,19 @@ func (r *Runner) runExitHook(ctx context.Context) {
 func (r *Runner) fireExitHook(ctx context.Context) {
 	name := r.sem().ExitHook
 	if name == "" || r.diedOfItsOwnSignal() {
+		return
+	}
+	if r.errexitStopped || r.exitHookWithheld {
+		// A shell `set -e` ended runs no hook, where the EXIT trap still
+		// runs. Measured 2026-12-01 on zsh 5.9.2 -f, after `zshexit() {
+		// echo H; }`: `set -e; false`, `set -e; f() { false; }; f` and
+		// `set -e; false | true; false` write nothing at 1, `trap 'echo T'
+		// EXIT; set -e; false` writes `T` alone, and `( set -e; false );
+		// echo st=$?` writes `st=1` and the outer shell's `H` — the
+		// subshell's stop runs none either. `false`, `exit 3` and a failed
+		// expansion still run it (#7084). The EXIT trap runs first and
+		// clears the stop on its way, so the caller records it before the
+		// trap in exitHookWithheld.
 		return
 	}
 	// The status the shell is leaving with. FireChain hands it to every item

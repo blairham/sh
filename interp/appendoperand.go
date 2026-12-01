@@ -217,6 +217,15 @@ func (r *Runner) appendedScalar(name, value string, fresh bool) (string, bool) {
 // declarationAppend stores a declaration's `name+=value`, and reports whether
 // it could. A refused join has already said so.
 func (r *Runner) declarationAppend(name, value string, global, fresh bool) bool {
+	// A frozen table or array is refused as the declaration's, as a frozen
+	// scalar is by the store below: named by the builtin, and at the
+	// declaration's cost. Measured 2026-12-01 on ksh93u+ 2012-08-01, `-c`:
+	// `typeset -A m; readonly m; typeset 'm+=x'` is `typeset: m: is read
+	// only` and ends the script, as `readonly v=1; typeset 'v+=x'` does
+	// (#7205).
+	if r.refuseReadonly(name, assignedByDeclaration) {
+		return true
+	}
 	if r.appendOverCompound(name, value) {
 		return true
 	}

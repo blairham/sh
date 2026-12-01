@@ -4887,7 +4887,21 @@ func (r *Runner) assignSubscript(e *syntax.ParamExpr, v string) {
 	if !ok {
 		return
 	}
+	if r.expansionStoreAtTheBaseIsAScalarStore(e.Name, n) {
+		r.storeThroughExpansion(e.Name, v)
+		return
+	}
 	r.setArrayElem(e.Name, n, subscriptSubject(e.IndexText, idx), v)
+}
+
+// expansionStoreAtTheBaseIsAScalarStore reports whether `${a[n]=v}` stores
+// the whole name as a scalar rather than writing the element, which it does
+// when n is the array's base. Over an array that holds an element, or held
+// one once, the scalar store itself writes the element and leaves the name
+// an array, so that case needs no test here: see scalarOverCompound and
+// Semantics.ExpansionStoreAtTheBaseOfNoArrayIsAScalarStore.
+func (r *Runner) expansionStoreAtTheBaseIsAScalarStore(name string, n int) bool {
+	return n == r.arrayBase() && r.sem().ExpansionStoreAtTheBaseOfNoArrayIsAScalarStore == Yes
 }
 
 // wholeArraySubscript reports whether a subscript names the whole array rather

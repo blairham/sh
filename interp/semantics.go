@@ -36901,6 +36901,24 @@ type Semantics struct {
 	// `b=1`, `typeset b[1]=2` lists `typeset -a b=([1]=2)`; and `typeset
 	// a[""]=1` over a table writes no empty-subscript warning (#7206).
 	SubscriptedOperandLocalStartsFresh Answer
+
+	// ExpansionStoreAtTheBaseOfNoArrayIsAScalarStore is whether `${a[0]=x}`
+	// or `${a[0]:=x}` on a name that holds no array, or holds an indexed
+	// array that has never had an element, stores the whole name as a
+	// scalar. Yes lists the result as `a=x`, or as `typeset -a a=x` under a
+	// declared `-a`, exactly as `a=x` would. No stores the element, so the
+	// listing is `typeset -a a=(x)`. A plain `a[0]=x` writes the element
+	// either way.
+	//
+	// Measured 2026-12-01 on ksh93u+ 2012-08-01, `-c`: `unset a; :
+	// ${a[0]=x}; typeset -p a` is `a=x`, as are `:=`, `${a[k]=x}` with `k`
+	// unset, `${a[i]=x}` with `i=0` and `a=; : ${a[0]:=x}`; `typeset -a a; :
+	// ${a[0]=x}` and the same over `typeset -a a=()` or in a `function` body
+	// list `typeset -a a=x`; a later `a+=y` lists `a=xy`. An array that once
+	// held an element is written at the element: `typeset -a a; a[0]=; :
+	// ${a[0]:=x}` lists `typeset -a a=(x)`. bash 5.3.20 lists `declare -a
+	// a=([0]="x")` for the first row (#7212).
+	ExpansionStoreAtTheBaseOfNoArrayIsAScalarStore Answer
 }
 
 // SystemStartupFiles are the startup files a shell reads out of a directory
@@ -39866,6 +39884,8 @@ func PosixSemantics() Semantics {
 		NamerefSubscriptedNameIsTheArrays: No,
 		// The outer name is read first, which is bash's.
 		SubscriptedOperandLocalStartsFresh: No,
+		// The element is written, which is bash's.
+		ExpansionStoreAtTheBaseOfNoArrayIsAScalarStore: No,
 	}
 }
 

@@ -60,10 +60,10 @@ import "strings"
 //	x=1 builtin nosuch                 the refusal alone, and no `x=1`
 //
 // bash 5.3 and ksh93 have no modifier class and write `exec` and `builtin
-// nosuch` as any other command. Not modeled here: a program is traced under
-// the name ARGV0 gives it too (#7120), and the name `exec -a` gives reaches
-// the programs a function it names or a substitution among its words starts
-// (#7121).
+// nosuch` as any other command. A program is traced under the name ARGV0
+// gives it too — see Runner.argv0TraceName (#7120). Not modeled here: the name
+// `exec -a` gives reaches the programs a function it names or a substitution
+// among its words starts (#7121).
 
 // precommandTrace is what the precommand scan made of a traced command's
 // leading words.

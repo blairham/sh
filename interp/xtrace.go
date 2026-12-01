@@ -519,10 +519,18 @@ func (r *Runner) traceCommandWords(words []string, d *Diagnostics) []string {
 	}
 	// And the modifier words out of the line, in the dialect that writes the
 	// command the scan left. See interp/xtraceprecommand.go.
-	if t := r.precommandTraceScan(words); t.out > 0 || t.named {
+	t := r.precommandTraceScan(words)
+	if t.out > 0 || t.named {
 		quoted = quoted[t.out:]
 		if t.named && len(quoted) > 0 {
 			quoted[0] = r.traceQuote(t.name, d.TraceQuoting, d.TraceMetacharacters)
+		}
+	}
+	if !t.named && t.out < len(words) && len(quoted) > 0 && d.TraceLeavesOutPrecommandModifiers {
+		// And the name ARGV0 gives a program, in the dialect where an
+		// exported one names it. See Runner.argv0TraceName.
+		if name, ok := r.argv0TraceName(words[t.out], t.throughCommand); ok {
+			quoted[0] = r.traceQuote(name, d.TraceQuoting, d.TraceMetacharacters)
 		}
 	}
 	return quoted

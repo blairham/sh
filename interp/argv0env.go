@@ -90,3 +90,41 @@ func splitArgv0(env []string) (value string, kept []string, found bool) {
 	}
 	return value, kept, true
 }
+
+// argv0TraceName is the name `set -x` writes a program under where ARGV0 is
+// what names it: the value of the last ARGV0 in the command's prefix, or of an
+// exported ARGV0 the shell holds. A builtin and a function take no name, as
+// for `exec -a`. Measured 2026-12-01 on zsh 5.9.2 under `-f -c` (#7120):
+//
+//	set -x; ARGV0=zz /bin/echo hi            +zsh:1> ARGV0=zz zz hi
+//	set -x; export ARGV0=zz; /bin/echo hi    +zsh:1> zz hi
+//	set -x; ARGV0=zz echo hi                 +zsh:1> ARGV0=zz echo hi
+//
+// Read without asking, as the trace asks nothing of its own: a dialect that
+// never answered ExportedArgv0NamesTheCommand writes the word as typed.
+func (r *Runner) argv0TraceName(cmd string, throughCommand bool) (string, bool) {
+	if r.sem().ExportedArgv0NamesTheCommand != Yes {
+		return "", false
+	}
+	if !throughCommand {
+		if _, ok := r.funcs[cmd]; ok {
+			return "", false
+		}
+	}
+	if _, ok := r.lookupBuiltin(cmd); ok {
+		return "", false
+	}
+	value, found := "", false
+	for i, a := range r.prefixTraceAssigns {
+		if a.Name == Argv0Name && !a.Append && a.Subscript() == nil {
+			value, found = r.prefixTraceValues[i], true
+		}
+	}
+	if found {
+		return value, true
+	}
+	if !r.isExported(Argv0Name) {
+		return "", false
+	}
+	return r.getVar(Argv0Name)
+}

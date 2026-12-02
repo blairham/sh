@@ -166,12 +166,34 @@ func TestASubshellThatSignalsItsOwnGroupDiesOfIt(t *testing.T) {
 			},
 		},
 		{
-			"a pipeline element around it", trapped + `: | { (kill -USR1 0; echo in2); echo in1; }; echo out=$?`, "",
+			// bash names the pipeline, the job the element was part of
+			// (#7311).
+			"a pipeline element around it", trapped + `: | { (kill -USR1 0; echo in2); echo in1; }; echo out=$?`,
+			": | { ( kill -USR1 0; echo in2 ); echo in1; }",
 			map[string]want{
-				"bash": {"T\n" + died, unchecked},
+				"bash": {"T\n" + died, "bare"},
 				"zsh":  {"T\nin1\nout=0\n", ""},
-				"dash": {"T\n" + died, unchecked},
+				"dash": {"T\n" + died, "words"},
 				"ksh":  {"T\nin1\nout=0\n", ""},
+			},
+		},
+		{
+			// The element signals the group itself, and the shell reports it
+			// as it reports parentheses that do (#7311).
+			"the last element of a pipeline", trapped + `: | { kill -USR1 0; echo in1; }; echo out=$?`,
+			": | { kill -USR1 0; echo in1; }",
+			map[string]want{
+				"bash": {"T\n" + died, "bare"},
+				"dash": {"T\n" + died, "words"},
+			},
+		},
+		{
+			// An element that is not the last: bash remarks on none, dash on
+			// every one (#7311). Semantics.ReportsAnyKilledPipelineElement.
+			"an element that is not the last", trapped + `{ kill -USR1 0; echo in1; } | /bin/cat; echo out=$?`, "",
+			map[string]want{
+				"bash": {"T\nout=0\n", ""},
+				"dash": {"T\nout=0\n", "words"},
 			},
 		},
 	} {

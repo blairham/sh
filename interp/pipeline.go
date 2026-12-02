@@ -993,6 +993,11 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 	// rather than where each element is reaped: those run on the elements'
 	// goroutines and the set is the shell's. See Runner.noticeFinishedJobs.
 	r.noticeFinishedJobs()
+	// And a forked element that died of a signal it sent itself, which the
+	// shell reports as it reports such parentheses. See reportKilledElements.
+	if !left {
+		r.reportKilledElements(p, subs[:last], n)
+	}
 
 	for _, err := range errs {
 		if err != nil {

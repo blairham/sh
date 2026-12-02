@@ -974,6 +974,7 @@ func (r *Runner) background(ctx context.Context, st *syntax.Stmt) error {
 	sub.inbox = job.inbox
 	sub.jobTails = job.inbox.tails
 	sub.inboxGoesToTheParentheses = theForkIsTheParentheses(st)
+	job.inbox.parentheses = sub.inboxGoesToTheParentheses
 	// Every process this shell and anything it clones starts is a process of
 	// this job. Wider than bg on purpose: a pipeline clears bg on all but its
 	// last element so that one pid is settled once, and inJob is what keeps

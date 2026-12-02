@@ -5252,6 +5252,10 @@ type Runner struct {
 	// subshell boundary rather than being set inside it, because one
 	// dialect lists an ignore it set and not one it inherited.
 	inheritedIgnored map[string]bool
+	// ownsItsInterruptIgnores says this runner is a background job's body
+	// whose INT and QUIT ignores are trap entries of its own. See
+	// Semantics.BackgroundJobListsItsInterruptIgnores.
+	ownsItsInterruptIgnores bool
 	// asyncIgnoresInterrupts says this runner is an asynchronous list of a
 	// shell without job control, whose children start with SIGINT and
 	// SIGQUIT ignored. See interp/childdispositions.go.

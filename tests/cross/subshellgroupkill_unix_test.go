@@ -381,6 +381,9 @@ func TestACommandKilledByASignalTheShellTrapsIsReportedBare(t *testing.T) {
 //	        the bare notice for the outer parentheses, out=158, no T
 //	set -m; trap 'echo T' USR1; (kill -USR1 0; echo in) & wait $!
 //	        out=158, nothing else; here, before: T as well
+//	set -m; trap 'echo T' USR1; : | (kill -USR1 0; echo in); echo out=$?
+//	        the pipeline's bare notice, out=158, no T; here, before: the
+//	        located notice for the parentheses (#7527)
 //	set -m; (kill -USR1 0; echo in); echo out=$?   and TERM
 //	        the notice, out=158 (143); here, before: nothing, the whole
 //	        shell killed
@@ -428,6 +431,26 @@ func TestAJobForkedUnderTheMonitorIsAGroupOfItsOwn(t *testing.T) {
 		{
 			"bash/untrapped TERM", "bash", `set -m; (kill -TERM 0; echo in); echo out=$?`,
 			"out=143\n", unchecked, "",
+		},
+		{
+			// Parentheses that are a pipeline element are its process, and
+			// the shell reports the job, which is the pipeline, bare: as it
+			// does without the monitor (#7311). Measured 2026-12-02 on bash
+			// 5.3.20; here, before: the located notice for the parentheses
+			// (#7527).
+			"bash/a pipeline element", "bash", trapped + `: | (kill -USR1 0; echo in); echo out=$?`,
+			died, "bare", ": | ( kill -USR1 0; echo in )",
+		},
+		{
+			"bash/a pipeline element with TERM", "bash", `set -m; : | (kill -TERM 0; echo in); echo out=$?`,
+			"out=143\n", unchecked, "",
+		},
+		{
+			// The control: a handler of the parentheses' own keeps them
+			// alive, and nothing is reported.
+			"bash/a pipeline element with a handler of its own", "bash",
+			`set -m; : | (trap 'echo S' USR1; kill -USR1 0; echo in); echo out=$?`,
+			"S\nin\nout=0\n", "", "",
 		},
 		{
 			"ksh/to group 0", "ksh", trapped + `(kill -USR1 0; echo in); echo out=$?`,

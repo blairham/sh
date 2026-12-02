@@ -351,6 +351,21 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		// settled here, before anything else of this body's runs, rather
 		// than at its next command.
 		dying := r.settleCopiesSignals()
+		if !dying && r.elementCmd == syntax.Command(c) && sub.diedOfItsOwnSignal() && !sub.diedAsAJob {
+			// Parentheses that are a pipeline element are the element's own
+			// process, so a signal they died of is the element's death, and
+			// the shell reports the element as the pipeline's — which it
+			// already did without the monitor, where the group kill reached
+			// the element too. Under the monitor the element is a job of its
+			// own and nothing else carried the death across. Measured
+			// 2026-12-02 on bash 5.3.20, `set -m; trap 'echo T' USR1; : |
+			// (kill -USR1 0; echo in)` writes the pipeline bare, where this
+			// wrote the located notice for the parentheses (#7527).
+			if name, ok := signalName(sub.diedOfSig); ok {
+				r.signalDeath(name, sub.diedOfSig)
+				dying = true
+			}
+		}
 		theJob := r.inboxGoesToTheParentheses
 		if sub.diedOfItsOwnSignal() && !sub.diedAsAJob && !theJob && !r.dyingOfASubshellsSignal() && !dying {
 			// The group the body leads is its process id as far as anything

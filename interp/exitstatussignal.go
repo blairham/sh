@@ -25,31 +25,68 @@ import (
 func (r *Runner) recordExitStatusDeath(operand string) {
 	r.exitStatusDeath = 0
 	n, err := strconv.Atoi(operand)
-	if err != nil || n <= 256 || r.sem().ExitPastTheByteDiesBySignal != Yes {
+	if err != nil {
 		return
+	}
+	r.exitStatusDeath = r.statusDeathSignal(n)
+}
+
+// statusDeathSignal is the signal a process ending on status n dies of, in
+// the dialect that reads 256 + N on the way out as signal N, and 0 where n is
+// no such status or the signal is one this shell does not end by.
+func (r *Runner) statusDeathSignal(n int) syscall.Signal {
+	if n <= 256 || r.sem().ExitPastTheByteDiesBySignal != Yes {
+		return 0
 	}
 	sig := syscall.Signal(n - 256)
 	if signalStops(sig) {
-		return
+		return 0
 	}
 	for _, k := range knownSignals {
 		if k.Sig == sig {
 			if k.Fatal {
-				r.exitStatusDeath = sig
+				return sig
 			}
-			return
+			return 0
 		}
 	}
+	return 0
 }
 
 // dieOfTheExitStatus ends the process by the signal recordExitStatusDeath
 // noted, for the shell at the top only: a subshell's `exit 271` is a status
 // its parent reads, as it is in the reference.
+//
+// And where no `exit` operand decided it, by the signal the status the shell
+// ends on stands for: a script whose last command left 256 + N dies of N.
+// Measured 2026-12-02 on ksh93u+ with `-c`, each shell in a session of its
+// own (#7512):
+//
+//	function f { return 258; }; f                      killed by INT
+//	trap 'echo t' TERM; function f { kill -TERM $$; }; f   killed by TERM
+//	sleep 5 & kill $!; wait $!                         killed by TERM
+//	(exit 271)    function g { return 271; }; (g)      exit 143
+//	function f { return 288; }; f                      exit 32
+//
+// A status a `( … )` left is that subshell's own death, which its parent
+// reads as a killed child and ends on with 128 + N rather than dying. See
+// Runner.subshellDeathStatus.
 func (r *Runner) dieOfTheExitStatus() {
-	if r.exitStatusDeath == 0 || r.inSubshell || r.DieBySignal == nil {
+	if r.inSubshell || r.DieBySignal == nil {
 		return
 	}
-	if err := r.DieBySignal(r.exitStatusDeath); err != nil {
+	sig := r.exitStatusDeath
+	if sig == 0 {
+		if r.subshellDeathStatus != 0 && r.status == r.subshellDeathStatus {
+			r.status = 128 + r.status - 256
+			return
+		}
+		sig = r.statusDeathSignal(r.status)
+	}
+	if sig == 0 {
+		return
+	}
+	if err := r.DieBySignal(sig); err != nil {
 		r.diagf("kill: %v\n", err)
 	}
 }

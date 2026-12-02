@@ -2335,6 +2335,18 @@ func (r *Runner) modifiedElements(words []string, e *syntax.ParamExpr) ([]string
 	if !ok {
 		return nil, false
 	}
+	if len(sliced) == 0 {
+		// No element to apply the list to, and the list is still read: an
+		// unknown modifier is refused over an empty array as it is over a
+		// full one. Measured 2026-12-02 on zsh 5.9.2, `x=(); : ${x[@]:i}`
+		// is `unrecognized modifier `i'` and ends the line, as `x=(a b)` is,
+		// while `${x[@]:h}` and `${x[@]:1}` over the empty array are quiet
+		// (#7477). An empty value stands in for the missing element; nothing
+		// in the chain writes, so only the refusal is kept.
+		if _, applied := r.applyModifiers("", segs, e); !applied {
+			return nil, true
+		}
+	}
 	out := make([]string, 0, len(sliced))
 	savedHead := r.liveMarksAtHead
 	defer func() { r.liveMarksAtHead = savedHead }()

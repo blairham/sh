@@ -598,6 +598,9 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 			// the none a forked body has. See Runner.monitorInherited
 			// (#7329).
 			sub.monitorInherited = r.monitorInherited
+			// And it is that fork for the group it is in, too: see
+			// Process.isTheElement (#7332).
+			sub.elementIsTheParentheses = true
 		}
 		release := releaseFds[i]
 		// And its hold on the tables it shares with this shell, which the

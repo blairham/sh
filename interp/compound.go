@@ -216,7 +216,17 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		// by a group kill under the monitor. See jobgroupsignal.go.
 		if !sub.subshellUnforked || r.sem().SubshellRunsOnAfterSignalingTheShell != No {
 			sub.process.job = aJob
+			if r.elementIsTheParentheses {
+				// Unless these parentheses are a pipeline element's whole
+				// command, which are the element's fork and in the
+				// pipeline's group as it is: a later element leads none.
+				// Measured 2026-12-01 on bash 5.3.20, `set -m; : | (
+				// p=$BASHPID; kill -0 -- -$p )` is `No such process`, as
+				// the braces are (#7332).
+				sub.process.job, sub.process.isTheElement = r.process.job, true
+			}
 		}
+		sub.elementIsTheParentheses = false
 		sub.inParensBody = true
 		err := sub.runList(ctx, c.List)
 		if sub.tailReached {

@@ -2820,6 +2820,10 @@ type Runner struct {
 	// and cleared by `set -m` and `set +m`; the shell's own is never set.
 	// Read only there, for Process.monitored.
 	monitorInherited bool
+	// elementIsTheParentheses says this runner is a pipeline element whose
+	// whole command is a `( … )`, which the parentheses' clone reads to stand
+	// for the element. Cleared on that clone. See Process.isTheElement.
+	elementIsTheParentheses bool
 	// tracksCommands is command tracking — the option bash lists as hashall
 	// and ksh93 as trackall, `set -h` in both. It is permission to remember
 	// where commands were found, and since #2554 there is a table behind it:

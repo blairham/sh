@@ -207,6 +207,53 @@ func TestAFatalSignalFromOutsideEndsAKeywordCallInOneDialect(t *testing.T) {
 	}
 }
 
+// An INT from another process inside a `function name { … }` call whose caller
+// has no handler for it ends the shell, and the shell runs its EXIT trap first
+// (#7513).
+//
+// Measured 2026-12-02 on ksh93u+ 2012-08-01, `-c`, each shell in a session of
+// its own, INT from another process 0.4 s in while the body loops in builtins:
+//
+//	trap 'echo x' EXIT; function f { while :; do :; done; }; f      x, killed by INT
+//	the same with f() { … }                                          x, killed by INT
+//	trap 'echo i' INT; trap 'echo x' EXIT; function f { … }; f; echo "after $?"
+//	                                                                 i, after 258, x, exit 0
+//
+// The call holds the caller's EXIT trap in the table it took, so none stood
+// on the runner and the watch was armed for the call alone, which INT does not
+// end without a handler outside it: nothing was handed over, and the shell
+// died where the signal landed with the trap unrun. The `$?` the trap reads
+// there is #7569's, so these rows write no status.
+func TestAnInterruptFromOutsideInAKeywordCallRunsTheExitTrap(t *testing.T) {
+	const loop = `printf r >"$READY"; while :; do :; done`
+	for _, c := range []struct {
+		name, script string
+		sig          syscall.Signal
+		out          string
+	}{
+		{"the issue's row", `trap 'echo x' EXIT; function f { ` + loop + `; }; f`, syscall.SIGINT, "x\n"},
+		{"a command after the call", `trap 'echo x' EXIT; function f { ` + loop + `; }; f; echo "after $?"`, syscall.SIGINT, "x\n"},
+		{"the POSIX form", `trap 'echo x' EXIT; f() { ` + loop + `; }; f`, syscall.SIGINT, "x\n"},
+		{
+			"a handler standing", `trap 'echo i' INT; trap 'echo x' EXIT; function f { ` + loop + `; }; f; echo "after $?"`,
+			0, "i\nafter 258\nx\n",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ws, out := diesFromOutside(t, "ksh", syscall.SIGINT, c.script)
+			switch {
+			case c.sig != 0 && (!ws.Signaled() || ws.Signal() != c.sig):
+				t.Errorf("ended %v, want killed by %v", ws, c.sig)
+			case c.sig == 0 && (ws.Signaled() || ws.ExitStatus() != 0):
+				t.Errorf("ended %v, want an exit at 0", ws)
+			}
+			if out != c.out {
+				t.Errorf("wrote %q, want %q", out, c.out)
+			}
+		})
+	}
+}
+
 // What each dialect does with a fatal signal from another process while a
 // `function name { … }` call waits, with a trap on that signal set before the
 // call and no EXIT trap anywhere (#7156, #7157).

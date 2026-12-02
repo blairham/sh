@@ -2304,6 +2304,13 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	// the two records above rather than inside the walk: the value to put
 	// back is already on the stack. See localtraps.go.
 	r.takeTheTrapTable(sc)
+	// Whether the call is holding the shell's EXIT trap off to one side,
+	// which the shell still runs at its end if a death goes on past the
+	// call. See Runner.exitTrapsHeldByCalls.
+	holdsAnExitTrap := sc.trapTableWasTaken && outerTrap != nil
+	if holdsAnExitTrap {
+		r.exitTrapsHeldByCalls++
+	}
 	if sc.trapTableWasTaken {
 		r.exitTrap, r.trapDepth, r.exitTrapLocal = nil, 0, Unspecified
 	} else if enteredHoldingTheTrap && (outerTrap != nil || outerTrapFn != "") {
@@ -2469,6 +2476,9 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	// where the signal landed. The call's status is the signal's, once that
 	// trap has run. See keywordcalldeath.go.
 	var endedBy syscall.Signal
+	if holdsAnExitTrap {
+		r.exitTrapsHeldByCalls--
+	}
 	if fn.Keyword {
 		r.keywordCalls--
 		endedBy = r.endTheCallOnADeath(r.depth)

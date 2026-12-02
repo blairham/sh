@@ -4891,6 +4891,9 @@ type Runner struct {
 	// in its own right; this is the one that needs carrying. Measured on zsh
 	// 5.9.2: `! true` reads back `! true`, and `! { print x }` keeps its `!`.
 	negatedSole *syntax.Pipeline
+	// selfHandlersAfterTheNegation says the negated `kill` left what it sent
+	// the shell for after the `!`. See Runner.killIsTheNegatedCommand.
+	selfHandlersAfterTheNegation bool
 	// negatedSoleCalled says that sole element was a function call or an
 	// `eval`. See Runner.judgeANegatedCall.
 	negatedSoleCalled bool
@@ -9040,6 +9043,12 @@ func (r *Runner) pipeline(ctx context.Context, p *syntax.Pipeline) error {
 	}
 	if afterTheNegation {
 		r.answerArrivalsAsThePipelineEnds(ctx)
+	}
+	if r.selfHandlersAfterTheNegation {
+		// What the negated `kill` sent the shell. See
+		// Runner.killIsTheNegatedCommand.
+		r.selfHandlersAfterTheNegation = false
+		r.runPendingTraps(ctx)
 	}
 	return nil
 }

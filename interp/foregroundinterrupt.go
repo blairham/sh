@@ -210,6 +210,41 @@ func (r *Runner) interruptAtParenthesesEnd() bool {
 	return true
 }
 
+// holdInterruptsForParentheses holds an interrupt from outside for the length
+// of a `( … )` body the shell at the top runs, in the dialect whose interrupt
+// waits for any program, and hands back the end of the hold, told whether the
+// body died of an interrupt itself.
+//
+// The reference runs the body in a child and is waiting for that child, which
+// the signal never reached — so it is dropped as the child exits normally,
+// whatever the body was doing when it arrived. Measured 2026-12-02 on bash
+// 5.3.20 under `-c`, in a session of its own with SIGINT sent to the shell's
+// pid alone 0.4 s in (#7458):
+//
+//	( x=$(/bin/sleep 1.5; echo in >&2); echo sub ); echo after
+//	                                    in, sub, after, 0 at 1.5 s
+//	( x=$( ( /bin/sleep 1.5 ); echo in >&2); echo sub ); echo after
+//	                                    the same
+//	( read -t 1.5 y </dev/zero; echo sub ); echo after
+//	                                    sub, after, 0 at 1.5 s
+//	( /bin/sleep 1.5; echo sub ); echo after     sub, after, 0
+//
+// where this shell died of the interrupt on the first three: a substitution
+// inside the copy held nothing, and neither did a builtin, so the interrupt
+// had nobody waiting for it and was taken. The program-by-program count goes
+// on inside, so a program the body waits for still answers for itself; the
+// hold only keeps the interrupt from being taken between them.
+func (r *Runner) holdInterruptsForParentheses() (end func(diedOfInterrupt bool)) {
+	if r.interrupts == nil || r.HoldInterrupts == nil || r.Interactive || r.bg != nil ||
+		r.pipeEnd != nil || r.inCommandSubst || r.inSubshell ||
+		r.sem().InterruptWaitsForTheProgram != InterruptWaitsForAnyProgram {
+		return func(bool) {}
+	}
+	r.HoldInterrupts()
+	r.interrupts.waits.Add(1)
+	return r.foregroundProgramEnded
+}
+
 // holdInterruptsForASubstitution holds an interrupt from outside for the
 // length of a `$( … )` the shell at the top is waiting for, in the dialect
 // whose interrupt waits for any program, and hands back the end of the hold:

@@ -228,7 +228,11 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		}
 		sub.elementIsTheParentheses = false
 		sub.inParensBody = true
+		// An interrupt from outside waits for the whole body, as for the
+		// child it stands for. See Runner.holdInterruptsForParentheses.
+		endTheHold := r.holdInterruptsForParentheses()
 		err := sub.runList(ctx, c.List)
+		endTheHold(sub.diedOfSig == syscall.SIGINT)
 		if sub.tailReached {
 			// The program the parentheses came to is the shell's. See
 			// Runner.TailReached.

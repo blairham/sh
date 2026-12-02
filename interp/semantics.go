@@ -37171,6 +37171,23 @@ type Semantics struct {
 	// INT trap beside the QUIT ignore. Measured 2026-12-02 under `-c`, in a
 	// process group of its own: zsh yes; bash, ksh93 and dash no (#7505).
 	BackgroundJobListsItsInterruptIgnores Answer
+
+	// BackgroundBodyExecsPastAHandlerItSet is whether a background body
+	// that set a handler of its own still execs its last program, so the job
+	// becomes the program and a signal aimed at it reaches the program with
+	// its default disposition. The handler half of
+	// BackgroundBodyExecsPastAnIgnoreItSet.
+	//
+	//	{ trap 'echo h' USR1; perl-reset; } & sleep 0.3; kill -USR1 $!; wait $!
+	//
+	// with perl-reset a program that puts USR1 back to its default and
+	// sleeps: ksh93u+ reports the job killed by USR1 at 286, where dash, zsh
+	// 5.9.2 and bash 5.3.20 print the program's `woke`, then `h`, at 0; and
+	// `{ trap 'echo h' USR2; perl -e 'sleep 1'; } & … kill -TERM $!` is 271
+	// with nothing left running in ksh93 and 143 with the program still
+	// running in the others. Measured 2026-12-01, each shell in a process
+	// group of its own: ksh93 yes; bash, zsh and dash no (#7507).
+	BackgroundBodyExecsPastAHandlerItSet Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -40207,6 +40224,7 @@ func PosixSemantics() Semantics {
 		SetTestReadsAScalarAsElementZero:            No,
 		ExpansionStoreToTheWholeArrayIsRefused:      No,
 		BackgroundJobListsItsInterruptIgnores:       No,
+		BackgroundBodyExecsPastAHandlerItSet:        No,
 	}
 }
 

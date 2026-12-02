@@ -236,14 +236,20 @@ func tailOfList(list []*syntax.Stmt, into map[*syntax.SimpleCmd]bool) {
 // Semantics.BackgroundBodyExecsPastAnIgnoreItSet. inherited is the runner's
 // own record of which entries crossed the boundary; see
 // Runner.inheritedIgnored.
-func (b *bodyInbox) reachedATail(c *syntax.SimpleCmd, exitTrap bool, inherited map[string]bool, ownIgnoreExecs bool) {
+func (b *bodyInbox) reachedATail(c *syntax.SimpleCmd, exitTrap bool, inherited map[string]bool, ownIgnoreExecs, handlerExecs bool) {
 	if c == nil || !b.tails[c] || exitTrap {
 		return
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for name, action := range b.traps {
-		if action != "" || (!inherited[name] && !ownIgnoreExecs) {
+		if action != "" {
+			if !handlerExecs {
+				return
+			}
+			continue
+		}
+		if !inherited[name] && !ownIgnoreExecs {
 			return
 		}
 	}
@@ -259,6 +265,17 @@ func (r *Runner) bodyExecsPastAnIgnoreItSet() bool {
 		return true
 	case BodyExecsPastAnIgnoreItSetInParentheses:
 		return r.inbox.parentheses
+	}
+	return false
+}
+
+// bodyExecsPastAHandlerItSet is Semantics.BackgroundBodyExecsPastAHandlerItSet,
+// asked only where the body holds a handler of its own.
+func (r *Runner) bodyExecsPastAHandlerItSet() bool {
+	for _, action := range r.inbox.traps {
+		if action != "" {
+			return r.sem().BackgroundBodyExecsPastAHandlerItSet == Yes
+		}
 	}
 	return false
 }

@@ -2438,6 +2438,7 @@ func Semantics() interp.Semantics {
 	s.SetTestReadsAScalarAsElementZero = interp.No
 	s.ExpansionStoreToTheWholeArrayIsRefused = interp.No
 	s.BackgroundJobListsItsInterruptIgnores = interp.No
+	s.BackgroundBodyExecsPastAHandlerItSet = interp.No
 	s.WaitIsQuietForADeathAForegroundReapSaw = interp.Yes
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetAlways
 	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088

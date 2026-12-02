@@ -200,6 +200,28 @@ func TestASubshellThatSignalsItsOwnGroupDiesOfIt(t *testing.T) {
 				"dash": {"T\nout=0\n", "words"},
 			},
 		},
+		{
+			// A command substitution: dash and ash remark on it as on
+			// parentheses, bash, ksh93 and zsh do not (#7522).
+			// Semantics.ReportsAKilledCommandSubstitution.
+			"a command substitution", trapped + `x=$(kill -USR1 0; echo in1); echo "x=$x $?"`, "",
+			map[string]want{
+				"bash": {"T\nx= " + strconv.Itoa(128+usr1) + "\n", ""},
+				"zsh":  {"T\nx= " + strconv.Itoa(128+usr1) + "\n", ""},
+				"dash": {"T\nx= " + strconv.Itoa(128+usr1) + "\n", "words"},
+				"ksh":  {"T\nx= " + strconv.Itoa(256+usr1) + "\n", ""},
+			},
+		},
+		{
+			// The body around it dies of the same signal while it waits, so
+			// only the shell at the top says anything, once (#7522).
+			"a command substitution around it",
+			trapped + `x=$(x=$(kill -USR1 0; echo in2); echo in1); echo "x=$x $?"`, "",
+			map[string]want{
+				"bash": {"T\nx= " + strconv.Itoa(128+usr1) + "\n", ""},
+				"dash": {"T\nx= " + strconv.Itoa(128+usr1) + "\n", "words"},
+			},
+		},
 	} {
 		for dialect, w := range c.want {
 			t.Run(dialect+"/"+c.name, func(t *testing.T) {

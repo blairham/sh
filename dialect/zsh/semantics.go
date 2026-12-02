@@ -4193,6 +4193,7 @@ func Semantics() interp.Semantics {
 	s.ExpansionStoreToTheWholeArrayIsRefused = interp.No
 	s.BackgroundJobListsItsInterruptIgnores = interp.Yes
 	s.BackgroundBodyExecsPastAHandlerItSet = interp.No
+	s.ReportsAKilledCommandSubstitution = interp.No
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetAlways
 	s.SubshellPassesAnInheritedIgnoreOn = interp.No // #7088
 	s.FailingReturnIsJudgedInItsFrame = interp.Yes  // #7083

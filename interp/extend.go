@@ -519,6 +519,12 @@ func (r *Runner) DynamicParameter(name string) bool {
 // says that the script thinks otherwise.
 func (r *Runner) InSubshell() bool { return r.inSubshell }
 
+// SubshellIsTheShell reports whether this runner is a `( … )` the dialect
+// runs as the shell itself rather than forking, because nothing follows it:
+// it is the shell's process, so what a fork would answer with a process of
+// its own it answers with the shell's. See unforkedtail.go (#7307).
+func (r *Runner) SubshellIsTheShell() bool { return r.unforkedSelf }
+
 func (r *Runner) SetVar(name, value string) { r.setVar(name, value) }
 
 // SetOperandVar is SetVar for a name a builtin was **given as an operand**,

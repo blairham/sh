@@ -180,7 +180,18 @@ func TestAWholeReadDeadlineStopsAStreamThatNeverPauses(t *testing.T) {
 	// stream and not all of it — how much is the machine's speed. Reading
 	// all of it inside ten milliseconds would take a system call every
 	// nineteen nanoseconds.
-	got := runOverAPipe(t, presets["bash"], src, "", stream)
+	//
+	// The first part is in the pipe before the shell starts, so "some" never
+	// rests on the writer having been scheduled inside the deadline: a loaded
+	// runner once let the whole ten milliseconds pass with nothing written
+	// and read 0 bytes (#7484). It is well under any pipe's buffer, so the
+	// write cannot block with nobody reading.
+	const waiting = 4096
+	rest := func(w *os.File, _ *firstLineWriter) {
+		_, _ = w.WriteString(strings.Repeat("a", size-waiting))
+		_ = w.Close()
+	}
+	got := runOverAPipe(t, presets["bash"], src, strings.Repeat("a", waiting), rest)
 	n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(got, "st=142 "), "\n"))
 	if err != nil || !strings.HasPrefix(got, "st=142 ") || n < 1 || n >= size {
 		t.Errorf("bash: got %q, want 142 with part of the %d bytes", got, size)

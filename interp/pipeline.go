@@ -633,6 +633,11 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		// openruntime.go.
 		if i > 0 {
 			sub.openRun = r.openRunWith("|")
+			// And reads a zero `$?`, in the dialect whose later elements do.
+			// See Semantics.LaterPipelineElementsReadAZeroStatus.
+			if r.sem().LaterPipelineElementsReadAZeroStatus == Yes {
+				sub.status = 0
+			}
 		}
 		// And the element fires no DEBUG trap of its own where the pipeline
 		// has already fired for it, which is the half of that rule a dialect
@@ -831,6 +836,12 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		// The last element runs here, on the shell itself, so what it
 		// assigns survives the pipeline.
 		i := n - 1
+		// And it reads a zero `$?`, in the dialect whose later elements do,
+		// the status the pipeline ends with being what it leaves. See
+		// Semantics.LaterPipelineElementsReadAZeroStatus.
+		if r.sem().LaterPipelineElementsReadAZeroStatus == Yes {
+			r.status = 0
+		}
 		if gates != nil {
 			r.traceWait, r.traceDone, r.traceOnce = gates[i-1], gates[i], &sync.Once{}
 			defer func() { r.traceWait, r.traceDone, r.traceOnce = nil, nil, nil }()

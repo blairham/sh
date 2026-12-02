@@ -956,6 +956,16 @@ func (r *Runner) background(ctx context.Context, st *syntax.Stmt) error {
 	// interp/childdispositions.go (#5414).
 	if !r.monitor && !r.Interactive {
 		sub.asyncIgnoresInterrupts = true
+		if r.sem().BackgroundJobListsItsInterruptIgnores == Yes {
+			// And in one dialect the two ignores are the job's own trap
+			// entries, listed and taken back like any other. See
+			// Semantics.BackgroundJobListsItsInterruptIgnores.
+			if sub.traps == nil {
+				sub.traps = map[string]string{}
+			}
+			sub.traps["INT"], sub.traps["QUIT"] = "", ""
+			sub.ownsItsInterruptIgnores = true
+		}
 	}
 	sub.bg = job
 	// And somewhere for a signal aimed at the job to reach the body's own

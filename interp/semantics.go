@@ -37156,6 +37156,21 @@ type Semantics struct {
 	// yes; ksh93 and zsh no (#7479). dash and ash have no subscripts. See
 	// Runner.storeThroughTheWholeArray.
 	ExpansionStoreToTheWholeArrayIsRefused Answer
+
+	// BackgroundJobListsItsInterruptIgnores is whether the INT and QUIT
+	// ignores an asynchronous list takes on, where there is no job control,
+	// are entries of the job's own trap table — listed by `trap`, taken back
+	// by `trap - INT`, replaced by a trap of the job's own — rather than a
+	// disposition only the commands it starts see.
+	//
+	//	(trap) & wait
+	//
+	// writes `trap -- '' INT` and `trap -- '' QUIT` in zsh 5.9.2, and nothing
+	// in bash 5.3.20 and dash; `(trap - INT; trap) & wait` is `trap -- ''
+	// QUIT` alone and `(trap 'echo y' INT; trap) & wait` lists the job's own
+	// INT trap beside the QUIT ignore. Measured 2026-12-02 under `-c`, in a
+	// process group of its own: zsh yes; bash, ksh93 and dash no (#7505).
+	BackgroundJobListsItsInterruptIgnores Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -40191,6 +40206,7 @@ func PosixSemantics() Semantics {
 		ExitTrapInsideACallSeesTheScriptsParameters: No,
 		SetTestReadsAScalarAsElementZero:            No,
 		ExpansionStoreToTheWholeArrayIsRefused:      No,
+		BackgroundJobListsItsInterruptIgnores:       No,
 	}
 }
 

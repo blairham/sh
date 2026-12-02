@@ -182,6 +182,17 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		// bodyinbox.go.
 		if r.inboxGoesToTheParentheses {
 			sub.inbox, sub.inboxGoesToTheParentheses = r.inbox, false
+			// And the ignores the job holds as its own trap entries are
+			// still its own in here, not ignores these parentheses
+			// inherited: they are the same process. See
+			// Semantics.BackgroundJobListsItsInterruptIgnores.
+			if r.ownsItsInterruptIgnores {
+				for _, name := range []string{"INT", "QUIT"} {
+					if action, ok := r.traps[name]; ok && action == "" {
+						delete(sub.inheritedIgnored, name)
+					}
+				}
+			}
 		}
 		sub.inheritJobs(jobBoundaryCompound)
 		if r.runsUnforked(c) && !sub.jobsInherited {

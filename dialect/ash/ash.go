@@ -2497,6 +2497,7 @@ func Semantics() interp.Semantics {
 	s.ExitTrapInsideACallSeesTheScriptsParameters = interp.Yes
 	s.SetTestReadsAScalarAsElementZero = interp.No
 	s.ExpansionStoreToTheWholeArrayIsRefused = interp.No
+	s.BackgroundJobListsItsInterruptIgnores = interp.No
 	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088
 	s.FailingReturnIsJudgedInItsFrame = interp.Yes   // #7083
 	s.ExitLeavesASourcedFilesOperands = interp.Yes

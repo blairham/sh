@@ -37188,6 +37188,28 @@ type Semantics struct {
 	// running in the others. Measured 2026-12-01, each shell in a process
 	// group of its own: ksh93 yes; bash, zsh and dash no (#7507).
 	BackgroundBodyExecsPastAHandlerItSet Answer
+
+	// ReportsAKilledCommandSubstitution is whether a `$( … )` that died of a
+	// signal its body sent the shell's own group gets the killed notice a
+	// `( … )` gets, from the shell that ran it.
+	//
+	//	trap 'echo T' USR1; x=$(kill -USR1 0; echo in1); echo "x=$x out=$?"
+	//
+	// writes `User defined signal 1: 30` on standard error in dash and `User
+	// defined signal 1` in BusyBox ash 1.37.0, then `T` and the status, where
+	// bash 5.3.20, bash 3.2.57, ksh93u+ and zsh 5.9.2 write only `T` and the
+	// status. The `( … )` spelling of the same body is reported by dash, ash
+	// and bash alike. Measured 2026-12-02 under `-c`, each shell the leader of
+	// its own process group: dash and ash yes; bash, ksh93 and zsh no (#7522).
+	//
+	// unpinned zsh: the question is never asked there, because
+	// ReportsACommandKilledBySignal already says nothing for any killed
+	// command; pinned for the rest by TestASubshellThatSignalsItsOwnGroupDiesOfIt.
+	//
+	// unpinned ksh: the shell takes the substitution's death over and dies of
+	// the signal at 256 plus its number, so no body is left to report; pinned
+	// by TestASubshellThatSignalsItsOwnGroupDiesOfIt.
+	ReportsAKilledCommandSubstitution Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -40225,6 +40247,7 @@ func PosixSemantics() Semantics {
 		ExpansionStoreToTheWholeArrayIsRefused:      No,
 		BackgroundJobListsItsInterruptIgnores:       No,
 		BackgroundBodyExecsPastAHandlerItSet:        No,
+		ReportsAKilledCommandSubstitution:           No,
 	}
 }
 

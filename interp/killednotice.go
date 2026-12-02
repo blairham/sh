@@ -375,3 +375,29 @@ func (r *Runner) reportKilledElements(p *syntax.Pipeline, subs []*Runner, n int)
 		r.midPipeline, r.killedExpr = mid, nil
 	}
 }
+
+// reportAKilledSubstitution reports a command substitution's body that died of
+// a signal it sent itself — a group kill aimed at the shell's own group, which
+// reaches the body as a member of it — as the shell reports such parentheses,
+// where the dialect does. Nothing is said where the shell is dying of the
+// signal as well, or where this runner is itself a body the same signal ended
+// while it waited — what a copy aimed at it is settled first, as parentheses
+// settle it (see compound.go): measured 2026-12-02, dash writes the notice
+// once for `x=$(x=$(kill -USR1 0); echo in1)`, from the shell at the top. See
+// Semantics.ReportsAKilledCommandSubstitution (#7522).
+func (r *Runner) reportAKilledSubstitution(sub *Runner) {
+	// A signal no shell remarks on is settled before the question is put,
+	// so that a body a write into a closed pipe ended asks nothing.
+	if !sub.diedOfItsOwnSignal() || sub.diedAsAJob || quietSignal(sub.diedOfSig) ||
+		!r.ask(r.sem().ReportsAKilledCommandSubstitution, "a command substitution killed by a signal being reported") {
+		return
+	}
+	if dying := r.settleCopiesSignals(); dying || r.dyingOfASubshellsSignal() {
+		return
+	}
+	pid, asked := sub.anchoredGroup()
+	if !asked {
+		pid, _ = sub.SubshellProcessGroup()
+	}
+	r.reportKilled(sub.diedOfSig, pid)
+}

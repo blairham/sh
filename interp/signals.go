@@ -1073,6 +1073,32 @@ func (r *Runner) writeSignalAbsorbed(name string, deliver bool, copies int) {
 	s.poke()
 }
 
+// runTheHandlerAtTheWrite runs the handler set for a signal a builtin's own
+// write raised, times times over, there and then rather than between
+// commands. See Semantics.BrokenPipeHandlerRunsTwiceAtTheWrite. The table is
+// the one signalArranged reads, so the handler is the writer's own.
+func (r *Runner) runTheHandlerAtTheWrite(ctx context.Context, name string, times int) {
+	table := r.traps
+	if table == nil {
+		s := r.sigs()
+		s.mu.Lock()
+		table = s.traps
+		s.mu.Unlock()
+	}
+	body := table[name]
+	if body == "" {
+		return
+	}
+	// The handler's commands are commands, and each one resets what the
+	// report of this builtin's failure is about to read: whose redirection
+	// aimed the stream, and which builtin is speaking.
+	closedHere, builtin := r.outputClosedByThisCommand, r.inBuiltin
+	for range times {
+		r.runTrapHandler(ctx, name, body)
+	}
+	r.outputClosedByThisCommand, r.inBuiltin = closedHere, builtin
+}
+
 // selfAimedSignalIsTheCondition reports whether a signal this script aimed at
 // the shell itself is the condition the trap table holds a body for.
 //

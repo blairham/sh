@@ -2839,7 +2839,7 @@ func (r *Runner) redirectStdout(w io.Writer) {
 	r.outputClosedByThisCommand = true
 }
 
-func (r *Runner) builtinWriteStatus(name string, st int) int {
+func (r *Runner) builtinWriteStatus(ctx context.Context, name string, st int) int {
 	err, copies := r.writeFailed, r.writePipeCopies
 	r.writeFailed, r.writePipeCopies = nil, 0
 	ownDescriptor := r.writeFailedOnItsOwnDescriptor
@@ -2876,6 +2876,14 @@ func (r *Runner) builtinWriteStatus(name string, st int) int {
 		// standardStreamPipeCopies.
 		copies = max(copies, kernelPipeCopies(err))
 		copies += copies * standardStreamPipeCopies(r.Stdout)
+		if arranged == signalHandledBy && r.heldOutputEndedInANewline && r.ask(r.sem().BrokenPipeHandlerRunsTwiceAtTheWrite,
+			"a handled SIGPIPE running twice at a builtin's failed write") {
+			// Run here, at the write and before the failure is reported, on
+			// top of the one delivered between commands — and before that one
+			// is recorded, so that the handler's own commands do not run it
+			// early. See Semantics.BrokenPipeHandlerRunsTwiceAtTheWrite.
+			r.runTheHandlerAtTheWrite(ctx, "PIPE", 2)
+		}
 		r.writeSignalAbsorbed("PIPE", arranged == signalHandledBy, copies)
 		if arranged == signalFatal {
 			r.signalDeath("PIPE", syscall.SIGPIPE)

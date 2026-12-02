@@ -37043,6 +37043,30 @@ type Semantics struct {
 	// pseudo-terminal: bash and zsh yes; dash no (#7331). ksh93 forks no
 	// `( … )`. See jobgroupsignal.go.
 	SetMInAForkedBodyTurnsOnJobControl Answer
+
+	// BrokenPipeHandlerRunsTwiceAtTheWrite is whether a builtin's failed
+	// write into a broken pipe, with SIGPIPE handled, runs the handler twice
+	// at the write itself — before the failure is reported — and then once
+	// more between commands, as every handled signal is run.
+	//
+	//	big=$(printf %070000d 0)
+	//	{ trap 'echo H >&2' PIPE; sleep 0.2; echo "$big"; echo after >&2; } | true
+	//
+	// writes `H`, `H`, `zsh:echo:1: write error: broken pipe`, `zsh:1: write
+	// error: broken pipe`, `H`, `after` in zsh 5.9.2 — the same for `print`
+	// and `printf '%s\n'`, at every size from 2^10 to 2^20 bytes, and again
+	// for each failed write in a row.
+	//
+	// **Keyed on the output ending in a newline, not on the builtin.** `echo
+	// -n`, `print -n` and `printf %s` write the same bytes less the newline
+	// and draw one `H` and the shell's sentence alone, and that shape is not
+	// this axis's (#7347 stays the newline's). So this is asked only where
+	// the builtin's held output ended in one. bash 5.3.20 writes its one diagnostic, then
+	// `H` once; dash 0.5 says `I/O error` and then `H` once. Measured
+	// 2026-12-01: zsh yes; bash and dash no (#7347). ksh93 writes nothing at
+	// all from the element, `after` included, so it never reaches a handler
+	// there: no. See Runner.builtinWriteStatus.
+	BrokenPipeHandlerRunsTwiceAtTheWrite Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -40071,7 +40095,8 @@ func PosixSemantics() Semantics {
 		// The shortest suffix trim stays the shortest.
 		StartAnchoredSearchingSuffixTrimIsLongest: No,
 		// A forked body runs no job control of its own.
-		SetMInAForkedBodyTurnsOnJobControl: No,
+		SetMInAForkedBodyTurnsOnJobControl:   No,
+		BrokenPipeHandlerRunsTwiceAtTheWrite: No,
 	}
 }
 

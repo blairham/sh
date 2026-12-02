@@ -2611,6 +2611,12 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 		// Unless the call's own trap ended the shell or returned from the
 		// caller, which keeps what it said.
 		r.status, r.diedOfSig = r.signalDeathStatus(endedBy), endedBy
+		if endedBy == syscall.SIGINT {
+			// And the caller's handler, which is why the call ended: it runs
+			// here, reading the call's status, and leaves it standing. See
+			// keywordcalldeath.go.
+			r.runTheInterruptHandlerACallEndedFor(ctx)
+		}
 	}
 	return err
 }

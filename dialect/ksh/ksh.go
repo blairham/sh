@@ -4642,6 +4642,7 @@ func Semantics() interp.Semantics {
 	s.UnknownConditionOptionIsAStatus = interp.No
 	s.ReturnOutsideAFunctionIsRefused = interp.No
 	s.LaterPipelineElementsReadAZeroStatus = interp.Yes
+	s.InterruptEndsAtAKeywordCallItsCallerHandles = interp.Yes
 	s.WaitIsQuietForADeathAForegroundReapSaw = interp.Yes
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetAlways
 	s.QuotedSubscriptKeepsTheField = interp.Yes

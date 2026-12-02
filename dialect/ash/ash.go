@@ -2487,6 +2487,7 @@ func Semantics() interp.Semantics {
 	// `Illegal number: abc`, measured in the pinned alpine image.
 	s.LoopControlPlaceIsJudgedBeforeTheCount = interp.No
 	s.ReturnOutsideAFunctionIsRefused = interp.No
+	s.InterruptEndsAtAKeywordCallItsCallerHandles = interp.No
 	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088
 	s.FailingReturnIsJudgedInItsFrame = interp.Yes   // #7083
 	s.ExitLeavesASourcedFilesOperands = interp.Yes

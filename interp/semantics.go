@@ -45395,6 +45395,12 @@ const (
 	// array is never set through it, however many elements it has: zsh and
 	// ksh93. A scalar has no elements to name and answers for itself.
 	ConditionWholeArraySubscriptNamesAnElement
+	// ConditionWholeArraySubscriptIsArithmetic evaluates the subscript of
+	// anything but a table as arithmetic, where `@` and `*` are syntax
+	// errors: ksh93u+, for an indexed array, a scalar and a name holding
+	// nothing alike (#7474). A table's subscript is a string and is looked up
+	// as the key, as under NamesAnElement.
+	ConditionWholeArraySubscriptIsArithmetic
 )
 
 func (p ConditionWholeArraySubscriptPolicy) String() string {
@@ -45403,6 +45409,8 @@ func (p ConditionWholeArraySubscriptPolicy) String() string {
 		return "a whole-array subscript names the parameter"
 	case ConditionWholeArraySubscriptNamesAnElement:
 		return "a whole-array subscript names an element"
+	case ConditionWholeArraySubscriptIsArithmetic:
+		return "a whole-array subscript is evaluated as arithmetic"
 	}
 	return "unspecified"
 }

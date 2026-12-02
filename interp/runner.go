@@ -11994,7 +11994,7 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 	if r.inbox != nil {
 		wasTheProgram := r.inbox.isTheProgram()
 		r.inbox.reachedATail(r.runningSimple, r.exitTrap != nil, r.inheritedIgnored,
-			r.bodyExecsPastAnIgnoreItSet())
+			r.bodyExecsPastAnIgnoreItSet(), r.bodyExecsPastAHandlerItSet())
 		r.becameItsProgram(wasTheProgram)
 	}
 	if r.timedElemDirect {

@@ -4653,6 +4653,7 @@ func Semantics() interp.Semantics {
 	s.SetTestReadsAScalarAsElementZero = interp.Yes
 	s.ExpansionStoreToTheWholeArrayIsRefused = interp.No
 	s.BackgroundJobListsItsInterruptIgnores = interp.No
+	s.BackgroundBodyExecsPastAHandlerItSet = interp.Yes
 	s.WaitIsQuietForADeathAForegroundReapSaw = interp.Yes
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetAlways
 	s.QuotedSubscriptKeepsTheField = interp.Yes

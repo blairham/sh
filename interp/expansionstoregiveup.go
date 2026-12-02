@@ -64,12 +64,12 @@ const (
 // command.
 func (r *Runner) readerSettlesAStoreGiveUp() bool {
 	switch r.storeGiveUpReader {
+	case storeGiveUpReaderRoute:
+		return r.Route == RouteScriptFile || r.Route == RouteStandardInput
 	case storeGiveUpReaderSettles:
 		return true
-	case storeGiveUpReaderLeaves:
-		return false
 	}
-	return r.Route == RouteScriptFile || r.Route == RouteStandardInput
+	return false
 }
 
 // settleAForkedStoreGiveUp settles a refused store's give-up ending a pipeline

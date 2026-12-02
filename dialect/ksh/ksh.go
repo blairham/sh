@@ -2052,7 +2052,7 @@ func Semantics() interp.Semantics {
 	// arithmetically and `[[ -v e[@] ]]` is `@: arithmetic syntax error`,
 	// which ends the script — so what is answered here is the half that can
 	// be asked (#3436).
-	s.ConditionWholeArraySubscript = interp.ConditionWholeArraySubscriptNamesAnElement
+	s.ConditionWholeArraySubscript = interp.ConditionWholeArraySubscriptIsArithmetic
 	// The colon-less `${a[i]?word}` reaches only the element a bare read of
 	// the name means here: with `a=(x y z)`, `${a[9]?m}`, `${nope[1]?m}` and
 	// `${m[q]?m}` on a declared table are all `[]` at 0, where bash 5.3.20

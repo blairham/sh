@@ -159,9 +159,12 @@ func (r *Runner) elementIsSet(base, sub string, subscripted bool) bool {
 // `@`. `typeset -A n; n[@]=x; [[ -v n[@] ]]` is *yes* in bash, which is the
 // row that says the operand is being looked up and not refused.
 //
-// ksh93's indexed rows are not modeled: that shell evaluates the subscript
-// arithmetically and `@` is a syntax error there, which ends the script. Its
-// table row is the one this reading is set from.
+// ksh93 evaluates the subscript of anything but a table arithmetically, and
+// `@` is a syntax error there, which ends a `[[ ]]` script and fails a `test`
+// command. Measured 2026-12-02 on ksh93u+ 2012-08-01 under `-c`, `e=()`,
+// `f=(x)`, `x=a` and a name holding nothing alike: `@: arithmetic syntax
+// error`, and `test: @: …` through `test -v` (#7474). Its table rows are the
+// ones NamesAnElement is set from.
 func (r *Runner) wholeArraySubscriptIsSet(base, sub string, e *syntax.ParamExpr, set bool) bool {
 	table, isTable := r.assocFor(base)
 	switch r.sem().ConditionWholeArraySubscript {
@@ -174,6 +177,14 @@ func (r *Runner) wholeArraySubscriptIsSet(base, sub string, e *syntax.ParamExpr,
 			// No elements to name, so the subscript names the parameter by
 			// default and its own set-ness stands.
 			return set
+		}
+	case ConditionWholeArraySubscriptIsArithmetic:
+		if !isTable {
+			// Evaluated, and refused as the arithmetic it is not: the
+			// failure is reported and costs what a bad subscript costs on
+			// this route — the script in `[[ ]]`, the command in `test`.
+			r.subscriptIndex(sub)
+			return false
 		}
 	default:
 		r.errf("%s\n", r.diag().Report(r.name(), r.line,

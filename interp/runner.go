@@ -4897,6 +4897,11 @@ type Runner struct {
 	// killQueuedAHandler says the running `kill` queued a handler for a
 	// signal it aimed at this shell. See Runner.killIsTheNegatedCommand.
 	killQueuedAHandler bool
+
+	// scriptParamsUnderCalls is the script's own positional parameters while
+	// a function call stands, taken as the outermost call is entered. See
+	// Semantics.ExitTrapInsideACallSeesTheScriptsParameters.
+	scriptParamsUnderCalls []string
 	// negatedSoleCalled says that sole element was a function call or an
 	// `eval`. See Runner.judgeANegatedCall.
 	negatedSoleCalled bool

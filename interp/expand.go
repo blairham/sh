@@ -6273,7 +6273,14 @@ func (r *Runner) trimWith(value, pattern string, e *syntax.ParamExpr) string {
 		r.trimWhere = matchWhere{}
 		o.where = &r.trimWhere
 	}
-	out, m := trim(value, pattern, r.trimOpFor(e.Op, pattern, o), o, r.armOrder(), searchingFlag(e))
+	op, search := r.trimOpFor(e.Op, pattern, o), searchingFlag(e)
+	if !search && tildeFlavorSearches(pattern, o) {
+		// A flavor that searches makes the trim a span removal. See
+		// tildetrimsearch.go.
+		op, search = tildeSearchingTrimOp(op), true
+		o.tildeAnchorsReadTheSubject = true
+	}
+	out, m := trim(value, pattern, op, o, r.armOrder(), search)
 	if r.metABadExpansionPattern(*bad, pattern) {
 		return value
 	}

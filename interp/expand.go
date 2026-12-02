@@ -4462,11 +4462,29 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 				r.assignSubscript(e, v)
 				return v
 			}
-			if !r.assignableTarget(e.Op, e.Name) {
+			// Through an indirection the store lands on the name the
+			// parameter holds, which is the name read above: measured
+			// 2026-12-02 on bash 5.3.20, `r=a; : ${!r:=y}` leaves `a=y` and
+			// `r` alone, and a readonly `a` refuses it (#7480).
+			target := e.Name
+			if e.Indirect {
+				target = name
+				if !isNameLike(target) && r.diag().IndirectionNotAName != "" {
+					// A positional, special or subscripted reference reads
+					// through the indirection and is no name to store to:
+					// `r='a[1]'` and `r=1` are `a[1]: invalid variable
+					// name` and `1: invalid variable name` at 1 on every
+					// route, the refusal an empty `r` meets above.
+					r.diagf("%s\n", Wording(r.diag().IndirectionNotAName, "", target))
+					r.expandErr = true
+					return ""
+				}
+			}
+			if !r.assignableTarget(e.Op, target) {
 				return ""
 			}
-			r.storeThroughExpansion(e.Name, v)
-			return r.assignedThrough(e.Name, v)
+			r.storeThroughExpansion(target, v)
+			return r.assignedThrough(target, v)
 		}
 		return value
 	case syntax.ParamAssignAlways:

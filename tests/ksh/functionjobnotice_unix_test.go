@@ -7,7 +7,9 @@ package ksh_test
 
 import (
 	"bytes"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/blairham/sh/driver"
@@ -35,8 +37,9 @@ func TestAParenFunctionJobsProgramGetsItsOwnNotice(t *testing.T) {
 			sh := kshShell(&out, &errs)
 			sh.Env = []string{"PATH=/usr/bin:/bin", "LC_ALL=C"}
 			driver.MainArgs(sh, []string{"ksh", "-c", c.src})
-			if got := out.String(); got != "st=286\n" {
-				t.Errorf("stdout = %q, want st=286", got)
+			// 256 plus the signal's number, which is the platform's.
+			if got, want := out.String(), "st="+strconv.Itoa(256+int(syscall.SIGUSR1))+"\n"; got != want {
+				t.Errorf("stdout = %q, want %q", got, want)
 			}
 			lines := strings.Split(strings.TrimSuffix(errs.String(), "\n"), "\n")
 			var own, job int

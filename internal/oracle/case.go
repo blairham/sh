@@ -6927,8 +6927,8 @@ echo "st=$?"`,
 	{
 		ID:       "jobs/a-pid-listing-and-a-job-that-has-finished",
 		Category: "builtins",
-		Snippet:  `sleep 0.05 & sleep 0.4; jobs -p >/dev/null; echo "--"; jobs; echo "--"; jobs`,
-		Why:      "which listings *finish* with a job, which is not the same question as which listings show one. dash, bash 5.3 and bash-as-`sh` print the id and still report the job as Done to the next bare `jobs`; ksh93 forgets it there and the next listing is empty; zsh writes nothing for a job that is over, and bash 3.2 does not report a finished job in a non-interactive shell at all, so neither of those two has anything left to forget. We followed the two that agree and did not write down that we had picked, which made it read as an accident (#602). The ids go to /dev/null because a process id is not the same twice",
+		Snippet:  `sleep 0.05 & i=0; while kill -0 $! 2>/dev/null && [ $i -lt 40 ]; do sleep 0.05; i=$((i+1)); done; jobs -p >/dev/null; echo "--"; jobs; echo "--"; jobs`,
+		Why:      "which listings *finish* with a job, which is not the same question as which listings show one. dash, bash 5.3 and bash-as-`sh` print the id and still report the job as Done to the next bare `jobs`; ksh93 forgets it there and the next listing is empty; zsh writes nothing for a job that is over, and bash 3.2 does not report a finished job in a non-interactive shell at all, so neither of those two has anything left to forget. We followed the two that agree and did not write down that we had picked, which made it read as an accident (#602). The ids go to /dev/null because a process id is not the same twice. The job is waited out by polling `kill -0` rather than by a fixed sleep, because a loaded runner once started it too late for the sleep to cover and the listing found it still running (#7491); the poll is bounded at two seconds because a shell that reaps only when it waits leaves a zombie that `kill -0` still finds",
 	},
 	{
 		ID:       "jobs/dash-l-puts-the-process-id-in-the-listing",

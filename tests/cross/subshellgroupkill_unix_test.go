@@ -20,6 +20,7 @@ import (
 	"github.com/blairham/sh/driver"
 	"github.com/blairham/sh/internal/pty"
 	"github.com/blairham/sh/internal/testenv"
+	"github.com/blairham/sh/interp"
 )
 
 // groupKillShell names the dialect a re-executed copy of this test binary runs
@@ -81,6 +82,9 @@ func TestASubshellThatSignalsItsOwnGroupDiesOfIt(t *testing.T) {
 			os.Exit(125)
 		}
 		sh := echoShells()[name]
+		if name == monitoredDash {
+			sh = monitoredDashShell()
+		}
 		os.Exit(driver.MainArgs(sh, []string{sh.Name, "-c", os.Getenv(groupKillScript)}))
 	}
 	usr1 := int(syscall.SIGUSR1)
@@ -756,4 +760,52 @@ func runInAGroupWith(
 		t.Fatal("no wait status")
 	}
 	return ws, o.String(), e.String()
+}
+
+// monitoredDash names dash with `set -m` granted without a terminal, which the
+// real one grants only on a pseudo-terminal: the rows that need the monitor on
+// inside a forked body can then run in this harness's group (#7331).
+const monitoredDash = "dash-monitor"
+
+// monitoredDashShell is the dash dialect with MonitorNeedsATerminal answered no
+// and nothing else moved.
+func monitoredDashShell() driver.Shell {
+	sh := dashShell()
+	sh.Semantics.MonitorNeedsATerminal = interp.No
+	return sh
+}
+
+// `set -m` inside a body the shell forked turns job control on there in bash
+// and zsh, so a group kill inside a `( … )` the body forks after it reaches
+// that `( … )`'s group alone; dash turns it on in no forked body, and the kill
+// reaches the outer body too (#7331). Measured 2026-12-01, bash 5.3.20 with no
+// terminal and the shell in a process group of its own, dash on a
+// pseudo-terminal, `set -m; trap 'echo T' USR1` in front of each line.
+func TestSetMInAForkedBodyMakesItsSubshellsJobs(t *testing.T) {
+	usr1 := int(syscall.SIGUSR1)
+	died := "out=" + strconv.Itoa(128+usr1) + "\n"
+	const trapped = `set -m; trap 'echo T' USR1; `
+	for _, c := range []struct {
+		name, dialect, script, out string
+	}{
+		{"bash/set -m inside", "bash", trapped + `( set -m; ( kill -USR1 0; echo in2 ); echo in1 ); echo out=$?`, "in1\nout=0\n"},
+		{
+			"bash/a level further in", "bash",
+			trapped + `( set -m; ( ( kill -USR1 0; echo in3 ); echo in2 ); echo in1 ); echo out=$?`,
+			"in1\nout=0\n",
+		},
+		{"bash/no set -m inside", "bash", trapped + `( ( kill -USR1 0; echo in2 ); echo in1 ); echo out=$?`, died},
+		{"dash/set -m inside", monitoredDash, trapped + `( set -m; ( kill -USR1 0; echo in2 ); echo in1 ); echo out=$?`, died},
+		{"dash/no set -m inside", monitoredDash, trapped + `( ( kill -USR1 0; echo in2 ); echo in1 ); echo out=$?`, died},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ws, out, errs := runInAGroup(t, c.dialect, c.script)
+			if ws.Signaled() || ws.ExitStatus() != 0 {
+				t.Errorf("ended %v, want an exit at 0 (stderr %q)", ws, errs)
+			}
+			if out != c.out {
+				t.Errorf("wrote %q, want %q (stderr %q)", out, c.out, errs)
+			}
+		})
+	}
 }

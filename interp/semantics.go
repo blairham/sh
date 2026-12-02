@@ -37027,6 +37027,22 @@ type Semantics struct {
 	// reading. Measured 2026-12-01 against zsh 5.9.2 (#7279); the flag and
 	// the anchor are that shell's alone.
 	StartAnchoredSearchingSuffixTrimIsLongest Answer
+
+	// SetMInAForkedBodyTurnsOnJobControl is whether `set -m` inside a body
+	// the shell forked turns job control on there, so that a `( … )` the body
+	// forks after it is a job of its own, leading a process group.
+	//
+	//	set -m; trap 'echo T' USR1
+	//	( set -m; ( kill -USR1 0; echo in2 ); echo in1 ); echo out=$?
+	//
+	// writes `in1` and `out=0` in bash 5.3.20 and 3.2.57 and zsh 5.9.2 — the
+	// kill reached the inner parentheses' group alone — and `out=158` in dash,
+	// where it reached the outer body's too. Without the inner `set -m` all
+	// four write `out=158`. Measured 2026-12-01, bash with no terminal and
+	// the shell in a process group of its own, zsh and dash on a
+	// pseudo-terminal: bash and zsh yes; dash no (#7331). ksh93 forks no
+	// `( … )`. See jobgroupsignal.go.
+	SetMInAForkedBodyTurnsOnJobControl Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -40054,6 +40070,8 @@ func PosixSemantics() Semantics {
 		TrapInASubshellCatchesForTheShell: No,
 		// The shortest suffix trim stays the shortest.
 		StartAnchoredSearchingSuffixTrimIsLongest: No,
+		// A forked body runs no job control of its own.
+		SetMInAForkedBodyTurnsOnJobControl: No,
 	}
 }
 

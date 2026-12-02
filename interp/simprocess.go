@@ -157,9 +157,16 @@ func (c *Runner) forkProcess() func() {
 	// the shell that forked it — which ran job control under it only where
 	// the monitor was its own: the shell itself, or a body that ran `set -m`
 	// after it was forked (#7329).
+	//
+	// Where the forker is itself a forked body, a `set -m` it ran turns job
+	// control on there only in the dialect where it does. Read rather than
+	// asked: it is consulted only by a group kill. See
+	// Semantics.SetMInAForkedBodyTurnsOnJobControl (#7331).
+	monitored := c.monitor && !c.monitorInherited &&
+		(c.process == nil || c.sem().SetMInAForkedBodyTurnsOnJobControl == Yes)
 	p := &Process{
 		outer:     c.process,
-		monitored: c.monitor && !c.monitorInherited,
+		monitored: monitored,
 		wake:      make(chan struct{}, 1),
 	}
 	c.process = p

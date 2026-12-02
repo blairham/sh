@@ -4344,7 +4344,7 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 				if indirectAimed {
 					base = indirectBase
 				}
-				return base + "[" + r.subscriptAsWritten(e.Subscript()) + "]"
+				return base + "[" + r.yieldedSubscript(base, e.Subscript()) + "]"
 			}
 			return e.Name
 		}
@@ -11069,4 +11069,24 @@ func plainTextFrom(spans []syntax.Span, span, off int) string {
 		b.WriteString(v)
 	}
 	return b.String()
+}
+
+// yieldedSubscript is the subscript the name `${!a[sub]}` yields carries, in
+// the dialect that yields a name: what the subscript resolved to rather than
+// what was written. The expanded word with its quoting removed, and for an
+// indexed array the index the arithmetic came to. Measured
+// 2026-12-02 on ksh93u+ under `-c`, with `typeset -A a` and `typeset -a b`:
+// `${!a[""]}` is `a[]`, `${!a["x y"]}` is `a[x y]`, `${!a[x"y"z]}` is
+// `a[xyz]`, `${!a['y']}` is `a[y]`, `${!a[\"]}` is `a["]`, `${!b["1"]}` is
+// `b[1]` and `${!b[1+1]}` is `b[2]`, where over an unset name, a scalar or an
+// integer `${!s[1+1]}` stays `s[1+1]` (#7497).
+func (r *Runner) yieldedSubscript(base string, sub *syntax.Word) string {
+	text := r.subscriptText(sub)
+	if !r.arrayDeclared(base) {
+		return text
+	}
+	if n, ok := r.subscriptIndex(text); ok {
+		return strconv.Itoa(n)
+	}
+	return text
 }

@@ -4645,6 +4645,7 @@ func Semantics() interp.Semantics {
 	s.InterruptEndsAtAKeywordCallItsCallerHandles = interp.Yes
 	s.TrapInASubshellCatchesForTheShell = interp.Yes
 	s.StartAnchoredSearchingSuffixTrimIsLongest = interp.No
+	s.SetMInAForkedBodyTurnsOnJobControl = interp.No
 	s.WaitIsQuietForADeathAForegroundReapSaw = interp.Yes
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetAlways
 	s.QuotedSubscriptKeepsTheField = interp.Yes

@@ -42,10 +42,12 @@ import "syscall"
 // -m; kill -USR1 0; echo in)` writes T in bash, because the parentheses were
 // forked without it and are in the shell's group, and `set -m; trap …; (set
 // +m; kill -USR1 0; echo in)` writes none — #7238's pair, and the record it
-// keeps (Process.monitored). And it is only the outermost body's: a body
-// forked inside a job has no job control of its own, so the third row takes
-// both parentheses and the shell writes no T, in bash, zsh and dash alike on
-// a terminal.
+// keeps (Process.monitored). And a body forked inside a job has no job
+// control of its own, so the third row takes both parentheses and the shell
+// writes no T, in bash, zsh and dash alike on a terminal — until that body
+// runs `set -m` itself, which turns it on there in bash and zsh and not in
+// dash: Semantics.SetMInAForkedBodyTurnsOnJobControl, and theJobAround is the
+// innermost body forked as a job (#7331).
 //
 // **A foreground pipeline and a `<(…)` are the same question with a split in
 // each**, so each is a Semantics axis, asked only at a group kill from inside
@@ -95,36 +97,39 @@ import "syscall"
 // outward.
 
 // theJobAround is the job whose process group this runner is in rather than
-// the shell's: the outermost body around it — the one the shell itself forked
-// — where a real shell forked that as a job with the monitor on. Nil
-// otherwise, which is every body in a shell without the monitor.
+// the shell's: the innermost body around it that was forked as a job with job
+// control on — by the shell itself, or by a body that ran `set -m` in the
+// dialect where that turns it on there (#7331). Nil otherwise, which is every
+// body in a shell without the monitor.
+//
+// Measured 2026-12-01, bash 5.3.20 and 3.2.57 with no terminal, zsh 5.9.2
+// and dash on a pseudo-terminal, `set -m; trap 'echo T' USR1` in front:
+//
+//	( set -m; ( kill -USR1 0; echo in2 ); echo in1 ); echo out=$?
+//	        bash, zsh: in1, out=0 — the inner parentheses alone; dash: out=158
+//	( ( kill -USR1 0; echo in2 ); echo in1 ); echo out=$?
+//	        out=158 in all three: the outer body ran no job control
 func (r *Runner) theJobAround() *Process {
-	top := r.theBodyTheShellForked()
-	if top == nil || !top.monitored || top.job == notAJob || !r.jobIsAGroupOfItsOwn(top) {
-		return nil
+	for p := r.process; p != nil; p = p.outer {
+		if p.monitored && p.job != notAJob {
+			if !r.jobIsAGroupOfItsOwn(p) {
+				return nil
+			}
+			return p
+		}
 	}
-	return top
+	return nil
 }
 
 // theJobAGroupKillReaches is theJobAround for a kill aimed at pid, where pid
 // is 0 or the group the job's body leads: nil for any other target, which
 // asks the dialect nothing.
 func (r *Runner) theJobAGroupKillReaches(pid int) *Process {
-	if top := r.theBodyTheShellForked(); top == nil || pid != 0 && !top.anchor.leads(-pid) {
+	job := r.theJobAround()
+	if job == nil || pid != 0 && !job.anchor.leads(-pid) {
 		return nil
 	}
-	return r.theJobAround()
-}
-
-// theBodyTheShellForked is the outermost body around this runner: the one the
-// shell itself forked, which is the only one job control was on for unless a
-// body inside it ran `set -m` — #7331's split, which this walk does not see.
-func (r *Runner) theBodyTheShellForked() *Process {
-	var top *Process
-	for p := r.process; p != nil; p = p.outer {
-		top = p
-	}
-	return top
+	return job
 }
 
 // jobIsAGroupOfItsOwn reports that p, forked by the shell under the monitor,
@@ -151,13 +156,20 @@ func (r *Runner) jobLeadsItsGroup(p *Process) bool {
 }
 
 // signalTheJobsGroup answers a signal this runner sent the group of the job it
-// is in: its own copy, and the copy of every body around it out to the job's.
-// The shell has none, and the bodies are every member this shell can answer
-// for: the job is the outermost of them.
+// is in: its own copy, and the copy of every body around it out to the job's
+// and no further. The shell has none, and a body outside the job is in a
+// group of its own or the shell's (#7331).
 func (r *Runner) signalTheJobsGroup(name string, sig syscall.Signal) error {
 	_ = r.signalThisBody(name, sig)
+	job := r.theJobAround()
+	if job == r.process {
+		return nil
+	}
 	for p := range r.bodiesAround {
 		r.signalTheBodyAround(p, name, sig)
+		if p == job {
+			break
+		}
 	}
 	return nil
 }

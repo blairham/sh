@@ -721,7 +721,9 @@ func (r *Runner) forClause(ctx context.Context, c *syntax.ForClause) error {
 					r.setNameref(name, it)
 					continue
 				}
-				r.setLoopName(name, it)
+				if !r.setLoopNameOrStop(name, it) {
+					return nil
+				}
 			}
 			// After the assignments, because zsh traces the assignments
 			// themselves — one line per name, measured `a=1` then `b=2` then

@@ -460,6 +460,26 @@ func (r *Runner) setLoopName(name, value string) {
 	r.markAFilledNameForAllexport(name)
 }
 
+// setLoopNameOrStop is setLoopName for a `for` loop's pass, reporting false
+// where a refusal that ends nothing more than the loop met the store: the
+// body does not run, the loop's status is the refusal's 1, and the commands
+// after it on the same line run.
+//
+// Measured 2026-12-02 on bash 5.3.20 from a script file and under `-c`,
+// `readonly a; for a in 1; do echo body; done; echo after st=$?` reports `a:
+// readonly variable` and prints `after st=1`, and `... done && echo and ||
+// echo or` prints `or`; a function body, a `( )` and a list behave the same
+// (#7481). ksh93u+, zsh 5.9.2 and dash end the script there, which is the
+// fatal refusal and never reaches this.
+func (r *Runner) setLoopNameOrStop(name, value string) bool {
+	r.storingTheLoopName, r.loopNameRefused = true, false
+	r.setLoopName(name, value)
+	r.storingTheLoopName = false
+	refused := r.loopNameRefused
+	r.loopNameRefused = false
+	return !refused
+}
+
 // warnATruncatedPositionRead is warnATruncatedPosition for a read: the same
 // count, and what is quoted back is the rest of the word as it was written,
 // from the first digit — a closing brace or quote and whatever follows the

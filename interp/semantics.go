@@ -37055,17 +37055,17 @@ type Semantics struct {
 	// writes `H`, `H`, `zsh:echo:1: write error: broken pipe`, `zsh:1: write
 	// error: broken pipe`, `H`, `after` in zsh 5.9.2 — the same for `print`
 	// and `printf '%s\n'`, at every size from 2^10 to 2^20 bytes, and again
-	// for each failed write in a row.
+	// for each failed write in a row. bash 5.3.20 writes its one diagnostic
+	// and then `H` once; dash says `I/O error` and then `H` once. ksh93
+	// writes nothing at all from the element, `after` included, so it never
+	// reaches a handler there. Measured 2026-12-01: zsh yes; bash, dash and
+	// ksh93 no (#7347).
 	//
 	// **Keyed on the output ending in a newline, not on the builtin.** `echo
 	// -n`, `print -n` and `printf %s` write the same bytes less the newline
-	// and draw one `H` and the shell's sentence alone, and that shape is not
-	// this axis's (#7347 stays the newline's). So this is asked only where
-	// the builtin's held output ended in one. bash 5.3.20 writes its one diagnostic, then
-	// `H` once; dash 0.5 says `I/O error` and then `H` once. Measured
-	// 2026-12-01: zsh yes; bash and dash no (#7347). ksh93 writes nothing at
-	// all from the element, `after` included, so it never reaches a handler
-	// there: no. See Runner.builtinWriteStatus.
+	// and draw one `H` and the shell's sentence alone, a separate
+	// disagreement (#7529). So this is asked only where the builtin's held
+	// output ended in one. See Runner.builtinWriteStatus.
 	BrokenPipeHandlerRunsTwiceAtTheWrite Answer
 }
 

@@ -85,10 +85,22 @@ func reachReadings() []struct {
 	quantChars.chars = true
 	top := spanOptsForTest()
 	top.topGroup = true
+	// The `~(…)` group reading, which one dialect sets on every pattern: the
+	// analysis reads a pattern with no `~` under it (#7277).
+	tilde := spanOptsForTest()
+	tilde.tilde, tilde.tildeFold = true, true
+	tildeQuant := quant
+	tildeQuant.tilde, tildeQuant.tildeFold = true, true
 	return append(out, []struct {
 		name string
 		o    patternOpts
-	}{{"quantified", quant}, {"quantified characters", quantChars}, {"top-level bar", top}}...)
+	}{
+		{"quantified", quant},
+		{"quantified characters", quantChars},
+		{"top-level bar", top},
+		{"the tilde reading", tilde},
+		{"quantified, the tilde reading", tildeQuant},
+	}...)
 }
 
 // **The set may only ever leave out an end the matcher would refuse.**
@@ -220,6 +232,29 @@ func TestSubstitutionAnswersTheSameWithTheReachAsWithout(t *testing.T) {
 		if got != want {
 			t.Errorf("pattern %q on %q through a Runner: with the reach %q, without %q",
 				tc.pattern, tc.subject, got, want)
+		}
+	}
+}
+
+// The `~(…)` group reading refuses the analysis only for a pattern that holds
+// a `~`, which is where every tilde reading starts: one dialect sets the flag
+// on every pattern, and refusing on the flag alone left its trims unpruned
+// (#7277).
+func TestTheTildeReadingRefusesOnlyAPatternHoldingATilde(t *testing.T) {
+	t.Parallel()
+	o := spanOptsForTest()
+	o.tilde, o.tildeFold = true, true
+	for _, tc := range []struct {
+		pattern string
+		read    bool
+	}{
+		{`(*)@(:add|:del)`, true},
+		{`*(b|bc)`, true},
+		{`~(i)a*`, false},
+		{`a~(E)b`, false},
+	} {
+		if _, ok := newReachSet(tc.pattern, o); ok != tc.read {
+			t.Errorf("%q read %v, want %v", tc.pattern, ok, tc.read)
 		}
 	}
 }

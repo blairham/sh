@@ -220,7 +220,7 @@ func (r *Runner) replaceSelfWith(ctx context.Context, argv []string, flags execF
 		// Semantics.ShellLevelExec — the fallback below is a child and keeps
 		// the count, which is measured and not an omission.
 		name, env := r.namedByTheEnvironment(argv[0], r.replacementEnviron(flags))
-		env = r.underscoreForAProgram(path, env, true)
+		env = r.underscoreForAProgram(path, env, &flags)
 		files := r.replacementFiles()
 		// A number the replacement cannot be given is said out loud, in the
 		// sentence bash uses for a number it cannot hold, and the exec goes
@@ -278,7 +278,7 @@ func (r *Runner) replaceSelfWith(ctx context.Context, argv []string, flags execF
 	// thing it should never be. The environment comes back with the name
 	// spent, so the two are read together.
 	name, env := r.namedByTheEnvironment(argv[0], r.execEnviron(flags))
-	env = r.underscoreForAProgram(path, env, true)
+	env = r.underscoreForAProgram(path, env, &flags)
 	cmd := exec.CommandContext(ctx, path, argv[1:]...)
 	cmd.Args[0] = r.execArgv(argv, flags, name)[0]
 	// Started by the spelling, set after construction so os/exec never

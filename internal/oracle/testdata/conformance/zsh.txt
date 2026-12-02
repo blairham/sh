@@ -5,5 +5,4 @@ complist/the-widget-the-module-defines
 diag/trap-refusing-a-condition-it-does-not-know
 jobs/a-background-job-outlives-the-shell
 pat/a-whole-match-flag-in-mid-pattern
-trap/an-elements-pipe-handler-runs-inside-the-elements-redirections
 zmodload/the-selection-as-the-command-that-would-make-it

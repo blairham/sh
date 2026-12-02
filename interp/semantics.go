@@ -37012,6 +37012,21 @@ type Semantics struct {
 	// Measured 2026-12-01, each shell in a session of its own: ksh93u+ yes;
 	// bash 5.3.20 no (#7259). See keywordcalldeath.go.
 	TrapInASubshellCatchesForTheShell Answer
+
+	// StartAnchoredSearchingSuffixTrimIsLongest is whether the shortest
+	// suffix trim under the searching flag, `${(S)v%pat}`, answers what the
+	// longest one does when the pattern starts with the `(#s)` anchor:
+	//
+	//	a=abcbcab; ${(SM)a%(#s)a*} ${(SM)a%(#s)*c} ${(SM)a%a*}
+	//
+	// writes `abcbcab abcbc a` in zsh 5.9.2, the first two as `%%` writes
+	// them; the shortest match at the one position the anchor allows would
+	// be `a abc a`. Every row measured agreed with `%%` — `(M)`, `(E)`, `(B)`,
+	// `(I:n:)` and plain `(S)`, an alternation, three subjects — and an
+	// anchor that does not lead the pattern, `(a|(#s)x)*`, leaves the shortest
+	// reading. Measured 2026-12-01 against zsh 5.9.2 (#7279); the flag and
+	// the anchor are that shell's alone.
+	StartAnchoredSearchingSuffixTrimIsLongest Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -40037,6 +40052,8 @@ func PosixSemantics() Semantics {
 		InterruptEndsAtAKeywordCallItsCallerHandles: No,
 		// A subshell's traps are its own process's.
 		TrapInASubshellCatchesForTheShell: No,
+		// The shortest suffix trim stays the shortest.
+		StartAnchoredSearchingSuffixTrimIsLongest: No,
 	}
 }
 

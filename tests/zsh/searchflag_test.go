@@ -176,3 +176,28 @@ probe '(S)w/(#b)(X*)/-'`)
 		t.Errorf("(#b) under (S) = %q (status %d), want %q", out, st, want)
 	}
 }
+
+// A pattern that starts with `(#s)` makes the searching shortest suffix trim
+// answer what the longest one does (#7279). Measured 2026-12-01 against zsh
+// 5.9.2, every line. The last three are the controls: without the anchor `%`
+// stays the shortest, and so does it under an anchor that does not lead the
+// pattern; the prefix trims are untouched; and without `extendedglob` the
+// `(#s)` is a group matching `#s`, where `%` stays the shortest too. See
+// interp.Semantics.StartAnchoredSearchingSuffixTrimIsLongest.
+func TestAStartAnchorMakesTheSearchingSuffixTrimTheLongest(t *testing.T) {
+	t.Parallel()
+	out, st := runZsh(t, t.TempDir(), `setopt extendedglob
+a=abcbcab x=xaabbcx
+print -r -- "[${(SM)a%(#s)a*}][${(SM)a%%(#s)a*}]"
+print -r -- "[${(SM)a%(#s)*c}][${(SM)x%(#s)x*a}][${(SM)a%(#s)(ab|a)}]"
+print -r -- "[${(S)a%(#s)*b}][${(SME)a%(#s)*b}][${(SBE)a%(#s)a*}]"
+print -r -- "[${(SM)a%a*}][${(SM)a%(a|(#s)x)*}][${(SM)x%(a|(#s)x)*}]"
+print -r -- "[${(SM)a#(#s)a*}][${(SM)a#(#s)*b}]"
+unsetopt extendedglob; h='x#sab#sabb'
+print -r -- "[${(SM)h%(#s)a*}][${(SM)h%%(#s)a*}]"`)
+	want := "[abcbcab][abcbcab]\n[abcbc][xaa][ab]\n[][abcbcab 8][1 8]\n[a][a][a]\n" +
+		"[a][ab]\n[#sa][#sabb]\n"
+	if out != want || st != 0 {
+		t.Errorf("(S)%% with (#s) = %q (status %d), want %q", out, st, want)
+	}
+}

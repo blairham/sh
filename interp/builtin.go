@@ -651,7 +651,7 @@ func (r *Runner) statusOperand(builtin, arg string) (int, bool) {
 		}
 		return mask8(n), true
 	case StatusArgLeadingDigits:
-		return mask8(leadingDecimal(arg)), true
+		return r.statusKeepingASignal(leadingDecimal(arg)), true
 	case StatusArgArithmetic:
 		return r.arithmeticStatusOperand(builtin, arg)
 	}
@@ -9568,6 +9568,12 @@ func biExit(r *Runner, ctx context.Context, args []string) int {
 			// through `return`, since a shell that has exited has no `$?`
 			// left to read.
 			r.status = mask8(n)
+			if r.inSubshell {
+				// A subshell's status is its parent's to read, and stays
+				// whole where the dialect keeps 256 + N. See
+				// Runner.statusKeepingASignal.
+				r.status = r.statusKeepingASignal(n)
+			}
 			// Unless the dialect reads 256 + N as a death by signal N on the
 			// way out. See Runner.recordExitStatusDeath.
 			r.recordExitStatusDeath(args[0])

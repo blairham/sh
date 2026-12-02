@@ -53,3 +53,34 @@ func (r *Runner) dieOfTheExitStatus() {
 		r.diagf("kill: %v\n", err)
 	}
 }
+
+// statusKeepingASignal is a status operand cut to what this shell holds as a
+// status: eight bits, except that the dialect reading 256 + N as signal N's
+// status keeps every such number whole. Measured 2026-12-02 on ksh93u+
+// 2012-08-01 under `-c` (#7468):
+//
+//	f(){ return N; }; f; echo $?     257 … 287 kept, 288 is 32, 300 is 44
+//	(exit N); echo $?                the same
+//	x=$(exit N); echo $?             the same
+//	true | (exit 271); echo $?       271
+//
+// The range is the platform's named signals, so it ends at 256 + 31 here.
+// Only the process's own exit is cut to eight bits, and there 256 + N is a
+// death instead (Runner.recordExitStatusDeath). bash 5.3.20 is 15 on every
+// row. Read rather than asked, as recordExitStatusDeath reads the same axis.
+func (r *Runner) statusKeepingASignal(n int) int {
+	if n > 256 && r.sem().ExitPastTheByteDiesBySignal == Yes &&
+		syscall.Signal(n-256) <= highestNamedSignal() {
+		return n
+	}
+	return mask8(n)
+}
+
+// highestNamedSignal is the largest signal number the table names.
+func highestNamedSignal() syscall.Signal {
+	var top syscall.Signal
+	for _, k := range knownSignals {
+		top = max(top, k.Sig)
+	}
+	return top
+}

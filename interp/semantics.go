@@ -36822,7 +36822,8 @@ type Semantics struct {
 	// 265, USR2 on 287, XCPU on 280, and of TERM on `trap "exit 271" EXIT;
 	// true`; 256 is 0 and 288 is 32, past the table. bash 5.3.20 exits 15, 1,
 	// 9 and so on for every one of them. A `( exit 271 )` and a `return 271`
-	// are statuses in ksh93 rather than deaths (#7142).
+	// are statuses in ksh93 rather than deaths (#7142), and stay whole as
+	// statuses — see Runner.statusKeepingASignal (#7468).
 	ExitPastTheByteDiesBySignal Answer
 
 	// SelfSentInterruptShowsItsDeath is whether the EXIT trap of a shell that

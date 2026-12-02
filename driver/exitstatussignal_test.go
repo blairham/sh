@@ -25,6 +25,10 @@ func TestAnExitPastTheByteDiesBySignal(t *testing.T) {
 	killedBy(t, name, "exit 271", syscall.SIGTERM)
 	killedBy(t, name, "exit 257", syscall.SIGHUP)
 	killedBy(t, name, `trap "exit 271" EXIT; true`, syscall.SIGTERM)
+	// A subshell's 271 is a status the shell holds whole, so handing it to
+	// `exit` is `exit 271`: ksh93u+ dies of TERM, measured 2026-12-02 three
+	// times running (#7468). This row read 15 while the status was masked.
+	killedBy(t, name, "(exit 271); exit $?", syscall.SIGTERM)
 	for _, c := range []struct {
 		src  string
 		want int
@@ -32,7 +36,6 @@ func TestAnExitPastTheByteDiesBySignal(t *testing.T) {
 		{"exit 288", 32},
 		{"exit 300", 44},
 		{`trap "exit 0" EXIT; exit 271`, 0},
-		{"(exit 271); exit $?", 15},
 	} {
 		ws, out := waitStatusOfAShell(t, name, c.src)
 		if ws.Signaled() || ws.ExitStatus() != c.want || out != "" {

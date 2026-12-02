@@ -3460,6 +3460,9 @@ type Runner struct {
 	// command: a group's close does not travel to the commands in its body,
 	// because each of those reaches applyRedirs of its own.
 	outputClosedByThisCommand bool
+	// runningAPipelinesLastElement says the shell is running the last
+	// element of a pipeline itself. See unforkeddeath.go.
+	runningAPipelinesLastElement bool
 	// writeFailedOnItsOwnDescriptor says the running builtin writes to a
 	// descriptor it was given by number, so a failed write of its draws no
 	// stream sentence. Cleared when builtinWriteStatus reads it. See

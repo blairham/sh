@@ -629,6 +629,9 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		// Each element is its own job component, so the copy running it
 		// names it rather than inheriting whatever the shell last ran.
 		sub.killed = p.Cmds[i]
+		// And the last one is a pipeline's last element, which one answer
+		// about a held interrupt reads. See unforkeddeath.go.
+		sub.runningAPipelinesLastElement = i == n-1
 		// Every element but the first is drawn as inside the pipe. See
 		// openruntime.go.
 		if i > 0 {
@@ -836,6 +839,10 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		// The last element runs here, on the shell itself, so what it
 		// assigns survives the pipeline.
 		i := n - 1
+		// And it is a pipeline's last element while it runs, which one
+		// answer about a held interrupt reads. See unforkeddeath.go.
+		r.runningAPipelinesLastElement = true
+		defer func() { r.runningAPipelinesLastElement = false }()
 		// And it reads a zero `$?`, in the dialect whose later elements do,
 		// the status the pipeline ends with being what it leaves. See
 		// Semantics.LaterPipelineElementsReadAZeroStatus.

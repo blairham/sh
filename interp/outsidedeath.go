@@ -335,7 +335,12 @@ func (r *Runner) publishExitTrap() {
 	// `zshexit` returned at once where zsh 5.9.2 waits it out.
 	if !r.Interactive && s.outside.heard.Load() && s.outside.state.Load() == outsideNone {
 		switch {
-		case r.exitTrap != nil:
+		case r.exitTrap != nil || r.exitTrapsHeldByCalls > 0:
+			// Standing, or held by a `function` call to be put back as a
+			// death unwinds it: ksh93u+ writes the trap and dies of INT
+			// for `trap 'echo x' EXIT; function f { while :; do :; done;
+			// }; f` with INT from another process, where the watch armed
+			// for the call alone let INT kill the shell unseen (#7513).
 			armed = armedForADeath
 		case r.signalsAKeywordCallEndsOn() != 0:
 			armed, ends = armedForACall, r.signalsAKeywordCallEndsOn()

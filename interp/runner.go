@@ -5189,7 +5189,13 @@ type Runner struct {
 	// shell held there. See keywordcalldeath.go.
 	caughtByAnExitTrap bool
 	keywordCalls       int
-	deathTaken         takenDeath
+	// exitTrapsHeldByCalls counts the standing `function name { … }` calls
+	// holding the shell's EXIT trap in their caller's table. The trap is not
+	// on the runner while one stands, and it is still the shell's: a death
+	// from outside that goes on past the call runs it at the end, so the
+	// watch is armed for a death and not only for the call (#7513).
+	exitTrapsHeldByCalls int
+	deathTaken           takenDeath
 	// caughtSignals is the signals this shell has had a trap for at some
 	// point, an ignore included, which it goes on catching; and
 	// callSignalsPublished what the shell at the top last told the front end

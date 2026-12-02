@@ -200,9 +200,9 @@ func TestKillFinishesItsOperandsBeforeAKeywordCallEnds(t *testing.T) {
 
 // A fatal signal from another process is handed over inside a `function name
 // { … }` call with the EXIT trap set aside for it, and ends the call; the next
-// one is handed over as the first was. INT is not handed over for a call
-// (#7067) unless a caller of it handles INT (#7258): see
-// keywordcallinterrupt_test.go.
+// one is handed over as the first was. INT ends the call only where a caller
+// of it handles INT (#7258): see keywordcallinterrupt_test.go. Otherwise it
+// is handed over as a death of the shell, which runs the held trap (#7513).
 //
 // Measured 2026-10-31 on ksh93u+ with `/bin/kill -TERM` from another process
 // while the call waits on `/bin/sleep 3`: `after 271`, `bye 0`, exit 0. This
@@ -229,9 +229,12 @@ func TestAFatalSignalFromOutsideEndsAKeywordCall(t *testing.T) {
 			src:  `function f { trap 'echo "fexit $?"' EXIT; (exit 5); offer; echo inf; }; f; echo "after $?"`,
 			sig:  syscall.SIGTERM, taken: true, want: leaving{out: "fexit 0\nafter 271\nbye 0\n"},
 		},
+		// INT does not end the call, and is still handed over: the shell
+		// dies of it, running the EXIT trap the call held for it first
+		// (#7513). ksh93u+ writes `bye 258` there; the `$?` is #7569's.
 		{
 			name: "INT", src: `function f { :; offer; echo inf; }; f; echo "after $?"`,
-			sig: syscall.SIGINT, want: leaving{out: "inf\nafter 0\nbye 0\n"},
+			sig: syscall.SIGINT, taken: true, want: leaving{out: "bye 0\n", status: 130, died: syscall.SIGINT},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

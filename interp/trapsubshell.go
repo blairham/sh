@@ -427,8 +427,9 @@ func (r *Runner) endSubshell(ctx context.Context) {
 	withheld, exitBefore := exited && r.errexitStopped, r.exitRan
 	// A forked body that is one simple command, in the column that runs no
 	// EXIT trap for it. Set after the body ran, so no copy the body made
-	// carries it. See Semantics.ForkedSimpleCommandSkipsItsExitTrap.
-	skip := r.forkedBodyIsOneSimpleCommand && r.ask(r.sem().ForkedSimpleCommandSkipsItsExitTrap,
+	// carries it. Asked only with a trap to skip, since without one there is
+	// nothing to disagree about. See Semantics.ForkedSimpleCommandSkipsItsExitTrap.
+	skip := r.forkedBodyIsOneSimpleCommand && r.exitTrap != nil && r.ask(r.sem().ForkedSimpleCommandSkipsItsExitTrap,
 		"a forked simple command skipping an EXIT trap set inside it")
 	if !skip && r.runExitTrap(ctx) {
 		exited = true

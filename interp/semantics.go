@@ -6568,6 +6568,12 @@ type Semantics struct {
 	//
 	// unpinned ash: the same reach, and not measured: BusyBox ash holds
 	// PosixSemantics' answer.
+	//
+	// The shell's own `kill $$` asks it too, where that `kill` is itself the
+	// negated command: bash's handler then sees the inverted status, and a
+	// body around the `kill` is answered inside it in every column (#7377).
+	// See Runner.killIsTheNegatedCommand and
+	// TestTheNegatedSelfKillIsAnsweredAfterTheNegation.
 	SignalHandlerSeesTheNegatedStatus Answer
 	// WaitingHandlersRun is the order the handlers of several signals run
 	// in when they are waiting together — arrived while a foreground command

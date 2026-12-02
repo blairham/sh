@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/blairham/sh/syntax"
 )
 
 // `kill`, which was not a builtin either — and this one was not merely
@@ -265,6 +267,7 @@ func (r *Runner) signalListingName(name string) string {
 }
 
 func biKill(r *Runner, ctx context.Context, args []string) int {
+	r.killQueuedAHandler = false
 	st := biKillSend(r, args)
 	if r.takeTheSelfAimedDeathAsKillReturns() {
 		// The death `kill` sent the shell, in the dialect that takes it
@@ -313,9 +316,45 @@ func biKill(r *Runner, ctx context.Context, args []string) int {
 		// answer and is not on the body's list, so the body runs none of
 		// the shell's handlers here — see Runner.runPendingTraps.
 		r.status = st
-		r.runPendingTraps(ctx)
+		if r.killQueuedAHandler && r.killIsTheNegatedCommand() {
+			// Held until the `!` has inverted the status, in the dialect
+			// whose handler sees the inverted one. See
+			// Runner.killIsTheNegatedCommand.
+			r.selfHandlersAfterTheNegation = true
+		} else {
+			r.runPendingTraps(ctx)
+		}
 	}
 	return st
+}
+
+// killIsTheNegatedCommand reports whether the running `kill` is itself the
+// sole command of a negated pipeline, in the dialect that answers what the
+// shell sent itself after the `!` rather than before it. Asked only where
+// the `kill` queued a handler: a fatal signal with none is a death, and where
+// that is taken is Semantics.SelfAimedDeathIsTakenAtTheNextCommand's.
+//
+// The same split as Semantics.SignalHandlerSeesTheNegatedStatus, reached
+// through the shell's own builtin rather than from another process.
+// Measured 2026-12-02 under `-c`, each shell in a process group of its own,
+// `trap 'echo U $?' USR1` in front of each:
+//
+//	true; ! kill -USR1 $$; echo b$?
+//	        bash 5.3.20, 3.2.57: U 1, b1     zsh 5.9.2, ksh93u+, dash: U 0, b1
+//	false; ! kill -USR1 $$ && echo a$?
+//	        bash: U 1                        zsh: U 1 (its earlier status)
+//
+// Only `kill` written as the negated command itself: `! f` with the `kill`
+// in f, `! eval 'kill …'`, `! { kill …; }` and `! kill … | true` are U 0 in
+// both bash builds as everywhere else (#7377). The record of the running
+// command is what tells them apart — a `kill` inside a body records itself,
+// and only the sole element of a negated pipeline records the pipeline.
+func (r *Runner) killIsTheNegatedCommand() bool {
+	if r.running.Expr != syntax.Expr(r.negatedSole) {
+		return false
+	}
+	return r.ask(r.sem().SignalHandlerSeesTheNegatedStatus,
+		"the status the handler of a signal that lands during a negated command sees")
 }
 
 // biKillSend is `kill`'s work, without what it sent itself being handled.
@@ -1298,6 +1337,7 @@ func (r *Runner) sendSignal(pid int, name string, sig syscall.Signal) error {
 		// and Semantics.SelfAimedChildSignalRunsTheTrap (#4756).
 		if r.selfAimedSignalIsTheCondition(key) {
 			r.selfSignaled(key)
+			r.killQueuedAHandler = true
 			// And the subshell it came from ends, in the dialect that runs
 			// it in the shell's own process. See subshelltrappedsignal.go.
 			r.endsTheSubshellOnATrappedSignal(sig)

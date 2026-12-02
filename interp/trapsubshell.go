@@ -177,7 +177,29 @@ func (c *Runner) keepTheParentsTraps(r *Runner, cmd syntax.Command) {
 			break
 		}
 	}
-	if !handled || !c.ask(c.sem().PipelineElementKeepsTheTraps, "a pipeline element keeping the parent's signal traps") {
+	if !handled {
+		// Only ignores, and nothing about the listing to decide. In the
+		// dialect whose element keeps the parent's traps, those ignores are
+		// the element's own rather than inherited the way a subshell's are,
+		// so the commands it starts are handed them: measured 2026-12-01 on
+		// zsh 5.9.2, `trap '' USR1; /bin/sh -c 'kill -USR1 $$; echo alive'
+		// | /bin/cat` and the same as the last element, or in `{ … }`, write
+		// `alive`, where `( … )` inside the element and `{ … } &` do not
+		// (#7251). An ignore the parent itself only inherited stays an
+		// inherited one: `{ … } | /bin/cat &` withholds it, the background
+		// job being the subshell it came through. Read rather than asked: no
+		// dialect is asked a question for a pipeline that holds no handler.
+		// See Semantics.SubshellPassesAnInheritedIgnoreOn.
+		if c.sem().PipelineElementKeepsTheTraps == Yes {
+			for name := range c.inheritedIgnored {
+				if !r.inheritedIgnored[name] {
+					delete(c.inheritedIgnored, name)
+				}
+			}
+		}
+		return
+	}
+	if !c.ask(c.sem().PipelineElementKeepsTheTraps, "a pipeline element keeping the parent's signal traps") {
 		return
 	}
 	maps.Copy(c.traps, parent)

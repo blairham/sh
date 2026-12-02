@@ -6,7 +6,9 @@
 package cross_test
 
 import (
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -19,22 +21,26 @@ import (
 // interp.Semantics.WaitIsQuietForADeathAForegroundReapSaw.
 func TestAWaitIsQuietForADeathAProgramsReapSaw(t *testing.T) {
 	const killed = "/bin/sleep 5 & /bin/sleep 0.3; kill -USR1 $!; "
+	// The host's number for USR1: 30 on darwin, 10 on Linux. ksh93 reports
+	// a signal death as 256 plus it, dash and bash as 128 plus it.
+	ksh := "st=" + strconv.Itoa(256+int(syscall.SIGUSR1))
+	posix := "st=" + strconv.Itoa(128+int(syscall.SIGUSR1))
 	for _, c := range []struct {
 		dialect, between string
 		notice           bool
 		status           string
 	}{
-		{"ksh", "/bin/sleep 0.2", false, "st=286"},
-		{"ksh", "/usr/bin/true", false, "st=286"},
-		{"ksh", "x=$(/usr/bin/true)", false, "st=286"},
-		{"dash", "/bin/sleep 0.2", false, "st=158"},
-		{"dash", "/usr/bin/true", false, "st=158"},
+		{"ksh", "/bin/sleep 0.2", false, ksh},
+		{"ksh", "/usr/bin/true", false, ksh},
+		{"ksh", "x=$(/usr/bin/true)", false, ksh},
+		{"dash", "/bin/sleep 0.2", false, posix},
+		{"dash", "/usr/bin/true", false, posix},
 
 		// The controls: nothing reaped between, and the dialect that says it
 		// whatever came first.
-		{"ksh", ":", true, "st=286"},
-		{"dash", ":", true, "st=158"},
-		{"bash", "/bin/sleep 0.2", true, "st=158"},
+		{"ksh", ":", true, ksh},
+		{"dash", ":", true, posix},
+		{"bash", "/bin/sleep 0.2", true, posix},
 	} {
 		t.Run(c.dialect+"/"+c.between, func(t *testing.T) {
 			_, out, errs := runInAGroup(t, c.dialect, killed+c.between+"; wait $!; echo st=$?")

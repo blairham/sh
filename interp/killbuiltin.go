@@ -267,6 +267,7 @@ func (r *Runner) signalListingName(name string) string {
 }
 
 func biKill(r *Runner, ctx context.Context, args []string) int {
+	r.killQueuedAHandler = false
 	st := biKillSend(r, args)
 	if r.takeTheSelfAimedDeathAsKillReturns() {
 		// The death `kill` sent the shell, in the dialect that takes it
@@ -315,7 +316,7 @@ func biKill(r *Runner, ctx context.Context, args []string) int {
 		// answer and is not on the body's list, so the body runs none of
 		// the shell's handlers here — see Runner.runPendingTraps.
 		r.status = st
-		if r.killIsTheNegatedCommand() {
+		if r.killQueuedAHandler && r.killIsTheNegatedCommand() {
 			// Held until the `!` has inverted the status, in the dialect
 			// whose handler sees the inverted one. See
 			// Runner.killIsTheNegatedCommand.
@@ -329,7 +330,9 @@ func biKill(r *Runner, ctx context.Context, args []string) int {
 
 // killIsTheNegatedCommand reports whether the running `kill` is itself the
 // sole command of a negated pipeline, in the dialect that answers what the
-// shell sent itself after the `!` rather than before it.
+// shell sent itself after the `!` rather than before it. Asked only where
+// the `kill` queued a handler: a fatal signal with none is a death, and where
+// that is taken is Semantics.SelfAimedDeathIsTakenAtTheNextCommand's.
 //
 // The same split as Semantics.SignalHandlerSeesTheNegatedStatus, reached
 // through the shell's own builtin rather than from another process.
@@ -1334,6 +1337,7 @@ func (r *Runner) sendSignal(pid int, name string, sig syscall.Signal) error {
 		// and Semantics.SelfAimedChildSignalRunsTheTrap (#4756).
 		if r.selfAimedSignalIsTheCondition(key) {
 			r.selfSignaled(key)
+			r.killQueuedAHandler = true
 			// And the subshell it came from ends, in the dialect that runs
 			// it in the shell's own process. See subshelltrappedsignal.go.
 			r.endsTheSubshellOnATrappedSignal(sig)

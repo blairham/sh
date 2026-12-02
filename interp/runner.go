@@ -4894,6 +4894,9 @@ type Runner struct {
 	// selfHandlersAfterTheNegation says the negated `kill` left what it sent
 	// the shell for after the `!`. See Runner.killIsTheNegatedCommand.
 	selfHandlersAfterTheNegation bool
+	// killQueuedAHandler says the running `kill` queued a handler for a
+	// signal it aimed at this shell. See Runner.killIsTheNegatedCommand.
+	killQueuedAHandler bool
 	// negatedSoleCalled says that sole element was a function call or an
 	// `eval`. See Runner.judgeANegatedCall.
 	negatedSoleCalled bool

@@ -2493,6 +2493,7 @@ func Semantics() interp.Semantics {
 	s.SetMInAForkedBodyTurnsOnJobControl = interp.No
 	s.BrokenPipeHandlerRunsTwiceAtTheWrite = interp.No
 	s.ForkedSimpleCommandSkipsItsExitTrap = interp.No
+	s.AJobsTailCallFollowsIntoAParenFunction = interp.Yes
 	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088
 	s.FailingReturnIsJudgedInItsFrame = interp.Yes   // #7083
 	s.ExitLeavesASourcedFilesOperands = interp.Yes

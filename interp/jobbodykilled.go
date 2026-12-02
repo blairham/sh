@@ -50,12 +50,17 @@ func tailsOfABody(body syntax.Command) map[*syntax.SimpleCmd]bool {
 // call the fork would have exec'd makes its body's own tails the ones a fork
 // would exec, and any other call has none. The returned func restores the
 // caller's.
+//
+// A function declared `name()` is followed only in the dialects that exec
+// into one; one declared with the `function` keyword is followed in every
+// dialect measured. See Semantics.AJobsTailCallFollowsIntoAParenFunction.
 func (r *Runner) enterACallInAJob(fn *syntax.FuncDecl) func() {
 	saved := r.jobTails
 	if saved == nil {
 		return func() {}
 	}
-	if saved[r.runningSimple] && fn.HasBody() {
+	if saved[r.runningSimple] && fn.HasBody() && (fn.Keyword || r.ask(r.sem().AJobsTailCallFollowsIntoAParenFunction,
+		"a job's tail call into a function declared name() being exec'd")) {
 		r.jobTails = tailsOfABody(fn.Body())
 	} else {
 		r.jobTails = map[*syntax.SimpleCmd]bool{}

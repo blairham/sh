@@ -2136,6 +2136,12 @@ type Runner struct {
 	// that ends such an element is announced by one dialect and passed over
 	// by the rest.
 	midPipeline bool
+	// elementCmd is the pipeline element this runner is the copy for, nil
+	// in any other runner. A program the element runs is a command of its
+	// own and is reported as one, naming the program; only the element
+	// itself is the job component the not-last question is about. See
+	// Runner.recordKilled and Runner.reportKilled (#7524).
+	elementCmd syntax.Command
 	// timedPipeline is set by a `time` clause whose layout reports per
 	// pipeline element, and consumed by the next pipeline dispatched — the
 	// clause's own body and nothing nested inside it.

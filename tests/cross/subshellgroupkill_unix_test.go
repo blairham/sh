@@ -257,6 +257,80 @@ func TestASubshellThatSignalsItsOwnGroupDiesOfIt(t *testing.T) {
 	}
 }
 
+// A program a pipeline element runs, killed by a signal, is reported as the
+// program wherever the element stands: the notice names the program and not
+// the element around it, and a not-last element's program is reported too.
+// Only an element that is itself the program is the job component the
+// not-last question is about (#7524).
+//
+// Measured 2026-12-02 under `-c`, each shell the leader of its own process
+// group, with P standing for `/bin/sh -c 'kill -USR1 $$'`:
+//
+//	: | { P; echo in1; }         bash names P; ksh93 and dash report; zsh nothing
+//	{ P; echo in1; } | cat       the same: a not-last element's program
+//	( P; echo in1 ) | cat        the same
+//	P | cat                      bash and ksh93 nothing; dash reports
+//
+// where this shell named the whole element on the first and wrote nothing for
+// the second and third in bash and ksh.
+func TestAProgramAPipelineElementRanIsReportedAsTheProgram(t *testing.T) {
+	const prog = `/bin/sh -c 'kill -USR1 $$'`
+	for _, c := range []struct {
+		name, script string
+		named        map[string]bool // reported, by dialect; absent means nothing
+	}{
+		{
+			"the last element", `: | { ` + prog + `; echo in1; }; echo out=$?`,
+			map[string]bool{"bash": true, "ksh": true, "dash": true},
+		},
+		{
+			"a not-last element", `{ ` + prog + `; echo in1; } | cat; echo out=$?`,
+			map[string]bool{"bash": true, "ksh": true, "dash": true},
+		},
+		{
+			"a not-last parentheses element", `( ` + prog + `; echo in1 ) | cat; echo out=$?`,
+			map[string]bool{"bash": true, "ksh": true, "dash": true},
+		},
+		{
+			"a not-last element in three", `{ ` + prog + `; echo in1; } | cat | cat; echo out=$?`,
+			map[string]bool{"bash": true, "ksh": true, "dash": true},
+		},
+		// The control: the element is the program, which only dash reports.
+		{
+			"an element that is the program", prog + ` | cat; echo out=$?`,
+			map[string]bool{"dash": true},
+		},
+	} {
+		for _, dialect := range []string{"bash", "zsh", "dash", "ksh"} {
+			t.Run(dialect+"/"+c.name, func(t *testing.T) {
+				ws, out, errs := runInAGroup(t, dialect, c.script)
+				if ws.Signaled() || ws.ExitStatus() != 0 {
+					t.Errorf("ended %v, want an exit at 0 (stderr %q)", ws, errs)
+				}
+				if !strings.HasSuffix(out, "out=0\n") {
+					t.Errorf("wrote %q, want it to end at out=0", out)
+				}
+				switch {
+				case !c.named[dialect]:
+					if errs != "" {
+						t.Errorf("wrote %q to stderr, want nothing", errs)
+					}
+				case dialect == "bash":
+					// Located, and naming the program rather than the element.
+					if !strings.HasSuffix(errs, "  "+prog+"\n") || strings.Contains(errs, "{") ||
+						strings.Count(errs, "\n") != 1 {
+						t.Errorf("wrote %q, want one notice naming %s", errs, prog)
+					}
+				default:
+					if strings.Count(errs, "\n") != 1 || !strings.Contains(errs, "signal 1") {
+						t.Errorf("wrote %q, want one notice for the program", errs)
+					}
+				}
+			})
+		}
+	}
+}
+
 // A command killed by a signal the shell traps is reported with neither the
 // location nor the process id, in bash 5.3 — the notice the subshell above
 // gets. Measured 2026-11-01: `trap 'echo T' USR1; /bin/sh -c 'kill -USR1 $$'`

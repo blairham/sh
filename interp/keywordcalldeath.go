@@ -3,7 +3,10 @@
 
 package interp
 
-import "syscall"
+import (
+	"context"
+	"syscall"
+)
 
 // A fatal signal that ends a `function name { … }` call rather than the shell.
 //
@@ -68,8 +71,14 @@ import "syscall"
 //     POSIX-form call inside it, the trap reads 271, which that call ended
 //     at. An `exit` in it ends the shell; a `return` in it returns from the
 //     caller, as any `return` written there does.
-//   - **INT is not one of them.** It ends the shell from inside the call, as
-//     it does from anywhere.
+//   - **INT is its own rule.** It ends the shell from inside the call unless a
+//     trap for it *stands* in a frame the call was made from — a handler, or an
+//     ignore the body took away: one set and
+//     taken away again, or an EXIT trap alone, leaves the shell dying. Where
+//     one stands, every call up to that frame ends — a `function` call inside
+//     the call that ends ends too, and a POSIX-form one is no boundary — and
+//     the handler runs there, reading 258, after the calls' own EXIT traps;
+//     the frame goes on at 258. See below.
 //   - **`kill` finishes its operands first**, as it does wherever the shell
 //     has caught its own signal: `kill -TERM $$ 99999999` writes the
 //     complaint about the second and then ends the call.
@@ -83,10 +92,43 @@ import "syscall"
 // An ignored signal stays ignored inside the call, which is the call's trap
 // table keeping the caller's ignore: see localtraps.go (#7157).
 //
+// The INT rows, measured 2026-12-01 on ksh93u+, each shell in a session of its
+// own, `kill -INT $$` in the body unless said otherwise:
+//
+//	trap 'echo i' INT; function f { kill -INT $$; echo inf; }; f; echo "after $?"
+//	        i, after 258, exit 0
+//	the same with INT from another process while the body loops in builtins
+//	        i, after 258, exit 0
+//	the same with `trap - INT`, or `trap '' INT; trap - INT`, before the call,
+//	or with only an EXIT trap, or with the handler set inside an earlier call
+//	        killed by INT
+//	trap 'echo i' INT; function g { kill -INT $$; echo ing; }
+//	function f { g; echo "inf $?"; }; f; echo "after $?"
+//	        i, after 258: the call up to the handler's frame ends too
+//	the same with f() in place of `function f`
+//	        i, inf 258, after 0: the POSIX-form call is the handler's frame
+//	the same with `trap 'echo fi' INT` as f's first command
+//	        fi, inf 258, after 0: the nearest handler, in f's own table
+//	trap 'echo i' INT; function f { trap 'echo "fx $?"' EXIT; kill -INT $$; }
+//	f; echo "after $?"
+//	        fx 258, i, after 258
+//	trap 'echo "i $?"; exit 4' INT; function f { (exit 6); kill -INT $$; }; f
+//	        i 258, exit 4
+//	trap '' INT; function f { trap - INT; kill -INT $$; echo inf; }
+//	f; echo "after $?"
+//	        after 258: an ignore the body took away ends the call too
+//
 // Not modeled: in ksh93 a trap set inside a `( … )` has the shell catching
-// the signal too, since the parentheses run in the shell's own process; and
-// INT, with a trap for it set before the call, runs the caller's handler and
-// then ends the call at 258.
+// the signal too, since the parentheses run in the shell's own process.
+
+// runTheInterruptHandlerACallEndedFor runs the handler a call ended on INT
+// for, in the frame it returned into, reading the call's status and leaving
+// it. An ignore there runs nothing.
+func (r *Runner) runTheInterruptHandlerACallEndedFor(ctx context.Context) {
+	if body := r.trapTable()["INT"]; body != "" {
+		r.runTrapHandler(ctx, "INT", body)
+	}
+}
 
 // takenDeath is where the death the shell is unwinding for was taken — the
 // depth of the calls standing — and the status the shell held there.
@@ -97,9 +139,36 @@ type takenDeath struct {
 
 // signalEndsAKeywordCall reports whether a fatal signal by this name is one
 // that ends a `function name { … }` call in the dialect where any does: a
-// named, catchable signal other than INT.
+// named, catchable signal. INT is among them only where a handler for it
+// stands outside the call, which the sets below decide.
 func signalEndsAKeywordCall(name string, sig syscall.Signal) bool {
-	return name != "" && name != "INT" && catchableSignal(sig)
+	return name != "" && catchableSignal(sig)
+}
+
+// interruptHandledOutside reports whether the call at the top of the scopes is
+// one whose caller's table holds a trap for INT — a handler, or an ignore the
+// body itself took away. Its own table holds none where a death by INT is
+// unwinding it, so the trap it would reach is the caller's: what the call
+// displaced, which is the whole of the caller's table where the call took it
+// (see localtraps.go).
+func interruptHandledOutside(sc *scope) bool {
+	s, ok := sc.savedTraps["INT"]
+	return ok && s.action != nil
+}
+
+// anInterruptWouldEndAKeywordCall reports whether an INT landing now would end
+// a standing `function name { … }` call rather than the shell: some call is
+// standing whose caller handles it, and the dialect ends a call for it.
+func (r *Runner) anInterruptWouldEndAKeywordCall() bool {
+	if r.sem().InterruptEndsAtAKeywordCallItsCallerHandles != Yes {
+		return false
+	}
+	for i := len(r.scopes) - 1; i >= 0; i-- {
+		if interruptHandledOutside(r.scopes[i]) {
+			return true
+		}
+	}
+	return false
 }
 
 // signalSet is a set of signals by number, a bit each. A signal past the
@@ -145,7 +214,17 @@ func (r *Runner) signalsAKeywordCallEndsOn() signalSet {
 	if r.keywordCalls == 0 || r.inSubshell || r.sem().SignalDeathEndsAtAKeywordFunctionCall != Yes {
 		return 0
 	}
-	return r.caughtSignalSet()
+	// INT by its own rule rather than for being caught: see the INT rows.
+	ends := r.caughtSignalSet()
+	if ends == everySignal {
+		ends = ^signalSet(1 << uint(syscall.SIGINT))
+	} else {
+		ends &^= 1 << uint(syscall.SIGINT)
+	}
+	if r.anInterruptWouldEndAKeywordCall() {
+		ends = ends.with(syscall.SIGINT)
+	}
+	return ends
 }
 
 // aDeathWouldEndAKeywordCall is signalsAKeywordCallEndsOn for one signal.
@@ -164,8 +243,20 @@ func (r *Runner) aDeathWouldEndAKeywordCall(name string, sig syscall.Signal) boo
 // the ordinary way asks nothing.
 func (r *Runner) endTheCallOnADeath(depth int) syscall.Signal {
 	sig := r.killedBySig
-	if sig == 0 || r.ctl != controlExit || r.inSubshell || !r.caughtSignalSet().has(sig) ||
-		!signalEndsAKeywordCall(r.killedBy, sig) || r.segvEndsTheShellWhereItLands(r.killedBy) ||
+	if sig == 0 || r.ctl != controlExit || r.inSubshell ||
+		!signalEndsAKeywordCall(r.killedBy, sig) || r.segvEndsTheShellWhereItLands(r.killedBy) {
+		return 0
+	}
+	if sig == syscall.SIGINT {
+		// Only the call whose caller handles it, so the death goes on
+		// through every call inside that one. See the INT rows above.
+		if !interruptHandledOutside(r.scopes[len(r.scopes)-1]) ||
+			r.sem().SignalDeathEndsAtAKeywordFunctionCall != Yes ||
+			!r.ask(r.sem().InterruptEndsAtAKeywordCallItsCallerHandles,
+				"an INT ending at the call of a `function` body whose caller handles it") {
+			return 0
+		}
+	} else if !r.caughtSignalSet().has(sig) ||
 		!r.ask(r.sem().SignalDeathEndsAtAKeywordFunctionCall,
 			"a fatal signal ending at the call of a `function` body") {
 		return 0

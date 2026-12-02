@@ -36978,6 +36978,25 @@ type Semantics struct {
 	// cat` all write 0, and `echo $? | cat` writes 7. bash 5.3.20 and zsh
 	// 5.9.2 write 7 in every row (#7253).
 	LaterPipelineElementsReadAZeroStatus Answer
+
+	// InterruptEndsAtAKeywordCallItsCallerHandles is whether an INT that
+	// lands inside a `function name { … }` call, where the call's own trap
+	// table has no handler for it, ends the calls standing up to the frame
+	// that has one rather than the shell. The handler then runs in that frame
+	// with `$?` at the status of a command killed by INT, and the frame goes
+	// on at that status.
+	//
+	//	trap 'echo i' INT; function f { kill -INT $$; echo inf; }
+	//	f; echo "after $?"
+	//
+	// writes `i` and `after 258` in ksh93; the POSIX-form call writes `i`,
+	// `inf` and `after 0` there, as bash 5.3 does for both. Unlike the other
+	// signals SignalDeathEndsAtAKeywordFunctionCall reaches, the trap has to
+	// stand as the signal lands: one taken away again, or an EXIT trap alone,
+	// leaves the shell dying of INT. Measured 2026-12-01, each shell in a
+	// session of its own: ksh93u+ yes; bash 5.3.20 no (#7258). Read only where
+	// SignalDeathEndsAtAKeywordFunctionCall is yes. See keywordcalldeath.go.
+	InterruptEndsAtAKeywordCallItsCallerHandles Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -39999,6 +40018,8 @@ func PosixSemantics() Semantics {
 		BackgroundBodyExecsPastAnIgnoreItSet: BodyExecsPastAnIgnoreItSetNever,
 		// Every element reads the status before the pipeline, which is bash's.
 		LaterPipelineElementsReadAZeroStatus: No,
+		// An INT inside a call with no handler of its own ends the shell.
+		InterruptEndsAtAKeywordCallItsCallerHandles: No,
 	}
 }
 

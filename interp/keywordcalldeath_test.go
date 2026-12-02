@@ -201,7 +201,8 @@ func TestKillFinishesItsOperandsBeforeAKeywordCallEnds(t *testing.T) {
 // A fatal signal from another process is handed over inside a `function name
 // { … }` call with the EXIT trap set aside for it, and ends the call; the next
 // one is handed over as the first was. INT is not handed over for a call
-// (#7067).
+// (#7067) unless a caller of it handles INT (#7258): see
+// keywordcallinterrupt_test.go.
 //
 // Measured 2026-10-31 on ksh93u+ with `/bin/kill -TERM` from another process
 // while the call waits on `/bin/sleep 3`: `after 271`, `bye 0`, exit 0. This

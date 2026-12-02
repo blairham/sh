@@ -37067,6 +37067,24 @@ type Semantics struct {
 	// disagreement (#7529). So this is asked only where the builtin's held
 	// output ended in one. See Runner.builtinWriteStatus.
 	BrokenPipeHandlerRunsTwiceAtTheWrite Answer
+
+	// ForkedSimpleCommandSkipsItsExitTrap is whether a forked pipeline element
+	// or `&` job whose body is one simple command ends without running an
+	// EXIT trap set inside it.
+	//
+	//	eval 'trap "echo X" EXIT; echo in' | /bin/cat; echo out=$?
+	//
+	// writes `in`, `out=0` in zsh 5.9.2 and `in`, `X`, `out=0` in bash
+	// 5.3.20, dash and ksh93u+; the same split under `&`. Keyed on the
+	// body's shape: a brace group, an `if`, or `( … )` as the element runs
+	// the trap in zsh too, and so does the last element, which zsh runs in
+	// the shell rather than forking. A background pipeline is keyed on its
+	// last element, the one the job's own process runs. A prefix assignment,
+	// a redirection or a leading `!` leaves it a simple command and the trap
+	// still does not run; an `exit` in the body still runs it. Measured 2026-12-02 under `-c`, each shell in a process group of
+	// its own: zsh yes; bash, dash and ksh93 no (#7355). See
+	// Runner.endSubshell.
+	ForkedSimpleCommandSkipsItsExitTrap Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -40097,6 +40115,7 @@ func PosixSemantics() Semantics {
 		// A forked body runs no job control of its own.
 		SetMInAForkedBodyTurnsOnJobControl:   No,
 		BrokenPipeHandlerRunsTwiceAtTheWrite: No,
+		ForkedSimpleCommandSkipsItsExitTrap:  No,
 	}
 }
 

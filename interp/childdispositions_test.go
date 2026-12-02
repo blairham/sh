@@ -65,7 +65,10 @@ func startsWithItsDispositions(ignore, reset []syscall.Signal, start func() erro
 // Measured 2026-10-30 with a child that raises USR1 at itself, inside the
 // parentheses: bash 5.3.20, bash 3.2.57, ksh93u+, zsh 5.9.2 and dash all have
 // the child survive a subshell's own `trap ""`, and all have it killed when
-// the shell ignores USR1 and the subshell resets or handles it. Here the
+// the shell ignores USR1 and the subshell resets or handles it. The row with
+// the shell's ignore and nothing in the subshell is these rows' own answer
+// and not zsh's: zsh 5.9.2 kills the child there (#7251), which is
+// Semantics.SubshellPassesAnInheritedIgnoreOn. Here the
 // first was killed and the other two survived, because a subshell is a clone
 // and its table was nowhere a child could see. The last row is the window
 // closing: the subshell's ignore is gone once the subshell is.

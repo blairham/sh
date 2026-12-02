@@ -82,6 +82,7 @@ const compileNodeLimit = 1 << 14
 type patternReading struct {
 	caret, tilde, tildeFold, whole, classEscapes  bool
 	tildeGlobRead, tildeLeftUnread, emptyBracket  bool
+	tildeAnchorsReadTheSubject                    bool
 	group, quantified, counted, operandParens     bool
 	noBareGroup, armParens, topGroup              bool
 	bareParenIsText, numericRange, fold, foldWide bool
@@ -103,7 +104,8 @@ func readingOf(o *patternOpts) patternReading {
 		caret: o.caret, tilde: o.tilde, tildeFold: o.tildeFold, whole: o.whole,
 		classEscapes: o.classEscapes, tildeGlobRead: o.tildeGlobRead,
 		tildeLeftUnread: o.tildeLeftUnread, emptyBracket: o.emptyBracket,
-		group: o.group, quantified: o.quantified, counted: o.counted,
+		tildeAnchorsReadTheSubject: o.tildeAnchorsReadTheSubject,
+		group:                      o.group, quantified: o.quantified, counted: o.counted,
 		operandParens: o.operandParens, noBareGroup: o.noBareGroup,
 		armParens: o.armParens, topGroup: o.topGroup,
 		bareParenIsText: o.bareParenIsText, numericRange: o.numericRange,

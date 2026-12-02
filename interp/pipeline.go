@@ -777,6 +777,7 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 			// A pipeline element is a subshell, so it ends like one — here,
 			// while its end of the pipe is still open, because that is where
 			// the handler writes. See Runner.endSubshell.
+			subs[i].forkedBodyIsOneSimpleCommand = isOneSimpleCommand(cmd)
 			subs[i].endSubshell(ctx)
 			// Every element is a fork of its own, and the shell reaps every
 			// one of them — a pipeline of two counts two. See

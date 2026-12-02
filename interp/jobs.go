@@ -1109,6 +1109,7 @@ func (r *Runner) background(ctx context.Context, st *syntax.Stmt) error {
 		}
 		// The job is a subshell, and it is over: its own EXIT trap runs
 		// here, before the status the shell will report for it is read.
+		sub.forkedBodyIsOneSimpleCommand = isOneSimpleCommand(st.Expr)
 		sub.endSubshell(ctx)
 		status, endSig = sub.status, sub.diedOfSig
 		if endSig != 0 && !sub.diedAsTheJob(st) {

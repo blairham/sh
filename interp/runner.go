@@ -3878,6 +3878,11 @@ type Runner struct {
 	// builtin's held output was given is a newline, set as the hold ends. See
 	// Semantics.BrokenPipeHandlerRunsTwiceAtTheWrite, which is keyed on it.
 	heldOutputEndedInANewline bool
+
+	// forkedBodyIsOneSimpleCommand is set on a pipeline element's or a
+	// background job's copy when the body it runs is one simple command. See
+	// Semantics.ForkedSimpleCommandSkipsItsExitTrap.
+	forkedBodyIsOneSimpleCommand bool
 	// printfOut is the writer of the `printf` pass that is running, or nil
 	// when none is. It is here because two things outside that loop need to
 	// reach it: a diagnostic written while a conversion is being formatted

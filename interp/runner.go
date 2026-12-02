@@ -4582,6 +4582,11 @@ type Runner struct {
 	// raised, and every other give-up finds it clear.
 	storeRefusalPending bool
 
+	// storingTheLoopName is set while a `for` loop stores its name, and
+	// loopNameRefused records that a non-fatal refusal met it. See
+	// Runner.setLoopNameOrStop.
+	storingTheLoopName, loopNameRefused bool
+
 	// storeGiveUpReader says what the reader of the text being run makes of
 	// such a give-up ending a forked simple command. See
 	// Runner.readerSettlesAStoreGiveUp.
@@ -15350,6 +15355,12 @@ func (r *Runner) refuseWithASentence(name string, form assignForm, fatal Answer,
 	// and `readonly x=2` against a readonly name all report and run the next
 	// command on the same line, which is the tell that this is about a bare
 	// assignment failing rather than about the refusal.
+	if r.storingTheLoopName {
+		// A `for` loop's own store gives up the loop and nothing else. See
+		// Runner.setLoopNameOrStop.
+		r.loopNameRefused = true
+		return true
+	}
 	if !form.declaresRatherThanAssigns() {
 		r.abandonTheCommand()
 	}

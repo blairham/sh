@@ -130,3 +130,19 @@ func (r *Runner) matchIndexFlag(e *syntax.ParamExpr) int {
 	}
 	return n
 }
+
+// trimOpFor is the trim operator a trim is read as: the one written, except
+// that the shortest suffix trim of a pattern starting with the `(#s)` anchor
+// is the longest one in the dialect that reads it so. See
+// Semantics.StartAnchoredSearchingSuffixTrimIsLongest (#7279).
+//
+// Asked of every trim and not only a searching one, because without the flag
+// the anchor pins the suffix to the whole value and the two operators cannot
+// differ.
+func (r *Runner) trimOpFor(op syntax.ParamOp, pattern string, o patternOpts) syntax.ParamOp {
+	if op == syntax.ParamTrimSuffix && o.extended && strings.HasPrefix(pattern, "(#s)") &&
+		r.sem().StartAnchoredSearchingSuffixTrimIsLongest == Yes {
+		return syntax.ParamTrimSuffixLong
+	}
+	return op
+}

@@ -6230,7 +6230,7 @@ func (r *Runner) trimWith(value, pattern string, e *syntax.ParamExpr) string {
 		r.trimWhere = matchWhere{}
 		o.where = &r.trimWhere
 	}
-	out, m := trim(value, pattern, e.Op, o, r.armOrder(), searchingFlag(e))
+	out, m := trim(value, pattern, r.trimOpFor(e.Op, pattern, o), o, r.armOrder(), searchingFlag(e))
 	if r.metABadExpansionPattern(*bad, pattern) {
 		return value
 	}

@@ -317,7 +317,7 @@ func sysparamsView(r *interp.Runner) interp.AssocArray {
 // the same number wherever it is asked. Nothing in the installed plugin tree
 // reads it at all, and nothing aims a signal at it.
 func subshellPid(r *interp.Runner) string {
-	if r != nil && r.InSubshell() {
+	if r != nil && r.InSubshell() && !r.SubshellIsTheShell() {
 		if pgid, ok := r.SubshellProcessGroup(); ok {
 			return strconv.Itoa(pgid)
 		}

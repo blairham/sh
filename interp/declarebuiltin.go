@@ -2444,7 +2444,20 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 			// to not land either, and a gate inside the store leaves a name
 			// carrying a letter the shell being imitated never gave it
 			// (#2561). See attributeOverFrozenRefused.
-			if r.attributeOverFrozenRefused(name, df, hasValue) {
+			//
+			// Not for a reference letter that does not append, whose freeze is
+			// declareNameref's to refuse **behind** the bad target. Measured
+			// 2026-12-02 on bash 5.3.20 and ksh93u+, from a script file and
+			// under `-c`: `readonly b=1; typeset -n b` is the held bad target
+			// `1` in both, as are `declare -n b`, `typeset -gn b` and a held
+			// `a b`; `readonly b=1; typeset -n b=1x` and `v=1; declare -rn r=v;
+			// declare -n r=1x` are the written bad target in bash; and
+			// `readonly b=x; typeset -n b`, `readonly b; typeset -n b`,
+			// `typeset -n b=c` and `declare -r A=x; declare -n A` are the
+			// freeze (#7486). An append over a frozen reference is refused
+			// over the freeze before the join is weighed, so it still comes
+			// here.
+			if (!df.nameref || appends) && r.attributeOverFrozenRefused(name, df, hasValue) {
 				if r.unspecified || r.ctl == controlExit {
 					return r.status
 				}

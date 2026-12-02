@@ -2457,7 +2457,7 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 			// freeze (#7486). An append over a frozen reference is refused
 			// over the freeze before the join is weighed, so it still comes
 			// here.
-			if !(df.nameref && !appends) && r.attributeOverFrozenRefused(name, df, hasValue) {
+			if (!df.nameref || appends) && r.attributeOverFrozenRefused(name, df, hasValue) {
 				if r.unspecified || r.ctl == controlExit {
 					return r.status
 				}

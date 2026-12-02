@@ -69,6 +69,11 @@ type Process struct {
 	// nothing else that leads a group at all. Read
 	// here and asked only at a group kill. See jobgroupsignal.go.
 	job jobKind
+	// isTheElement says this is a `( … )` standing as a pipeline element's
+	// whole command, so it is the element's fork rather than a second one
+	// inside it: it has the element's kind and answers as the element does
+	// (#7332). See aimedAtAGroupNoForkLeads.
+	isTheElement bool
 }
 
 // jobKind is what a real shell forks a body as. See Process.job.

@@ -601,7 +601,7 @@ func (r *Runner) aimedAtAGroupNoForkLeads(pid int) bool {
 			if !p.monitored || p.job == aCommandSubstitution {
 				return true
 			}
-			return p.outer == nil && p.job != notAJob && !r.jobLeadsItsGroup(p)
+			return (p.outer == nil || p.isTheElement) && p.job != notAJob && !r.jobLeadsItsGroup(p)
 		}
 	}
 	return false

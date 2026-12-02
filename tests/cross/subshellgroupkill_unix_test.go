@@ -809,3 +809,32 @@ func TestSetMInAForkedBodyMakesItsSubshellsJobs(t *testing.T) {
 		})
 	}
 }
+
+// Under the monitor a `( … )` standing as a later element of a pipeline is
+// that element's fork, in the pipeline's group, and leads none: its own number
+// names no group, as the braces' does not. The first element leads the
+// pipeline's group, and its own number names it (#7332). Measured 2026-12-01
+// on bash 5.3.20 with no terminal, the shell in a process group of its own.
+func TestALaterPipelineElementsParenthesesLeadNoGroup(t *testing.T) {
+	const probe = `p=$BASHPID; kill -0 -- -$p 2>/dev/null; echo k=$?`
+	for _, c := range []struct{ name, script, out string }{
+		{"the last element", `set -m; : | ( ` + probe + ` ); echo outer $?`, "k=1\nouter 0\n"},
+		{"a middle element", `set -m; : | ( ` + probe + ` ) | /bin/cat; echo outer $?`, "k=1\nouter 0\n"},
+		{"the braces", `set -m; : | { ` + probe + `; }; echo outer $?`, "k=1\nouter 0\n"},
+		{"the first element", `set -m; ( ` + probe + ` ) | /bin/cat; echo outer $?`, "k=0\nouter 0\n"},
+		{"a job", `set -m; ( ` + probe + ` ) & wait; echo outer $?`, "k=0\nouter 0\n"},
+		// Parentheses inside the element's, after a `set -m` there, are a job
+		// of their own and lead their group (#7331).
+		{"a job inside the element", `set -m; : | ( set -m; ( ` + probe + ` ) ); echo outer $?`, "k=0\nouter 0\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ws, out, errs := runInAGroup(t, "bash", c.script)
+			if ws.Signaled() || ws.ExitStatus() != 0 {
+				t.Errorf("ended %v, want an exit at 0 (stderr %q)", ws, errs)
+			}
+			if out != c.out {
+				t.Errorf("wrote %q, want %q (stderr %q)", out, c.out, errs)
+			}
+		})
+	}
+}

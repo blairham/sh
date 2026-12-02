@@ -15335,11 +15335,21 @@ func (r *Runner) refuseWithTheReadonlySentence(name string, form assignForm, fat
 func (r *Runner) refuseWithASentence(name string, form assignForm, fatal Answer, sentence string) bool {
 	if r.ask(fatal, "a readonly reassignment being fatal") {
 		r.reportFreezeRefusal(name, form, true, sentence)
-		if form == assignedByDeclaration && r.throughCommandWord && r.pendingFileError() {
+		if form == assignedByDeclaration && r.throughCommandWord && r.pendingFileError() &&
+			r.operandWrittenAsAnAssignment(name) {
 			// A declaration's value refused under the builtin `command`
 			// named, which one dialect keeps fatal through the word. Only
 			// marked here; asked where the word would take it. See
 			// Runner.frozenOperandOutlivesTheWord.
+			//
+			// Only an operand written as an assignment word: one the utility
+			// reads itself is the builtin's own and the word takes it.
+			// Measured 2026-12-02 on ksh93u+ from a script file and under
+			// `-c`, after `readonly b=1`: `command typeset b=7`, `command
+			// typeset b+=7` and `command readonly b=7` end the script;
+			// `command typeset "b=7"`, `command typeset -n "b=x"`, `command
+			// export "b=7"`, `x=b=7; command typeset $x` and `command command
+			// typeset "b=7"` each report and carry on at 1 (#7485).
 			r.frozenOperandOutlivesTheWord = true
 		}
 		return true

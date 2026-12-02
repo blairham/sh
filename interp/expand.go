@@ -4874,6 +4874,10 @@ func (r *Runner) assignSubscript(e *syntax.ParamExpr, v string) {
 	}
 	idx := r.subscriptText(e.Subscript())
 	if wholeArraySubscript(idx) {
+		if !r.assocDeclared(e.Name) {
+			r.storeThroughTheWholeArray(e, idx, v)
+			return
+		}
 		// The rule above, made explicit for the associative path too — and
 		// re-measured there: one shell stores a literal `@` key and another
 		// hangs outright, which is nobody's answer to follow.
@@ -4892,6 +4896,27 @@ func (r *Runner) assignSubscript(e *syntax.ParamExpr, v string) {
 		return
 	}
 	r.setArrayElem(e.Name, n, subscriptSubject(e.IndexText, idx), v)
+}
+
+// storeThroughTheWholeArray is `${a[@]:=v}` firing on a name that is not an
+// associative array: refused as a bad subscript in one dialect, and stored at
+// the base in the others. See Semantics.ExpansionStoreToTheWholeArrayIsRefused.
+func (r *Runner) storeThroughTheWholeArray(e *syntax.ParamExpr, idx, v string) {
+	if r.ask(r.sem().ExpansionStoreToTheWholeArrayIsRefused,
+		"`${a[@]:=word}` refused as a bad subscript") {
+		r.failedSubscript("%s\n", Wording(r.diag().BadArraySubscript,
+			"%[1]s[%[2]s]: bad array subscript", e.Name, idx))
+		return
+	}
+	if r.unspecified {
+		return
+	}
+	base := r.arrayBase()
+	if r.expansionStoreAtTheBaseIsAScalarStore(e.Name, base) {
+		r.storeThroughExpansion(e.Name, v)
+		return
+	}
+	r.setArrayElem(e.Name, base, subscriptSubject(e.IndexText, idx), v)
 }
 
 // expansionStoreAtTheBaseIsAScalarStore reports whether `${a[n]=v}` stores

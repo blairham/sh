@@ -3931,6 +3931,7 @@ func Semantics() interp.Semantics {
 	s.AJobsTailCallFollowsIntoAParenFunction = interp.Yes
 	s.ExitTrapInsideACallSeesTheScriptsParameters = interp.No
 	s.SetTestReadsAScalarAsElementZero = interp.Yes
+	s.ExpansionStoreToTheWholeArrayIsRefused = interp.Yes
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetInParentheses
 	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088
 	s.FailingReturnIsJudgedInItsFrame = interp.No    // #7083

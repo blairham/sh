@@ -4651,6 +4651,7 @@ func Semantics() interp.Semantics {
 	s.AJobsTailCallFollowsIntoAParenFunction = interp.No
 	s.ExitTrapInsideACallSeesTheScriptsParameters = interp.No
 	s.SetTestReadsAScalarAsElementZero = interp.Yes
+	s.ExpansionStoreToTheWholeArrayIsRefused = interp.No
 	s.WaitIsQuietForADeathAForegroundReapSaw = interp.Yes
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetAlways
 	s.QuotedSubscriptKeepsTheField = interp.Yes

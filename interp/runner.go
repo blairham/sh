@@ -13701,6 +13701,11 @@ func (r *Runner) failedSubscript(format string, args ...any) {
 		return
 	}
 	r.diagf(format, args...)
+	// Noted for the status the give-up settles at, as a refused readonly
+	// store is: measured 2026-12-02 on bash 5.3.20, `a=(1); : ${a[-5]:=x}`
+	// then `echo next=$?` is next=2 from a script file and next=1 under
+	// `-c` (#7479). See expansionstoregiveup.go.
+	r.storeRefusalPending = r.storingThroughExpansion
 	// **Not** marked as a subscript failure here. The `-c` rule on
 	// Runner.giveUpForABadSubscript is a rule about a subscript whose
 	// *arithmetic* failed, and Runner.subscriptFailure — the wording every

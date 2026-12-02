@@ -37141,6 +37141,21 @@ type Semantics struct {
 	// under `-c`: bash and ksh93 yes; zsh no (#7473). dash and ash have no
 	// subscripted `-v`. See Runner.scalarElementIsSet.
 	SetTestReadsAScalarAsElementZero Answer
+
+	// ExpansionStoreToTheWholeArrayIsRefused is whether `${a[@]:=word}` and
+	// `${a[*]=word}`, firing on a name that is not an associative array,
+	// refuse the store as a bad subscript rather than storing the word at
+	// the array's base, as `${a[base]:=word}` would.
+	//
+	//	: ${a[@]:=x}; echo "n=${#a[@]}"
+	//
+	// is `a[@]: bad array subscript` and the line given up in bash 5.3.20,
+	// and `n=1` in ksh93u+ and zsh 5.9.2, which leave an unset `a` a scalar
+	// and an array of one respectively — the shape their own
+	// `${a[base]:=x}` leaves. Measured 2026-12-02 from a script file: bash
+	// yes; ksh93 and zsh no (#7479). dash and ash have no subscripts. See
+	// Runner.storeThroughTheWholeArray.
+	ExpansionStoreToTheWholeArrayIsRefused Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -40175,6 +40190,7 @@ func PosixSemantics() Semantics {
 		AJobsTailCallFollowsIntoAParenFunction:      Yes,
 		ExitTrapInsideACallSeesTheScriptsParameters: No,
 		SetTestReadsAScalarAsElementZero:            No,
+		ExpansionStoreToTheWholeArrayIsRefused:      No,
 	}
 }
 

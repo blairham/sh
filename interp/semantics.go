@@ -37091,6 +37091,24 @@ type Semantics struct {
 	// its own: zsh yes; bash, dash and ksh93 no (#7355). See
 	// Runner.endSubshell.
 	ForkedSimpleCommandSkipsItsExitTrap Answer
+
+	// AJobsTailCallFollowsIntoAParenFunction is whether a background job's
+	// body ending in a call to a function declared `name()` — not with the
+	// `function` keyword — has that function's last command exec'd by the
+	// job's fork, so that a signal killing it is the job's death and not a
+	// program's the job ran. K being `/bin/sh -c 'kill -USR1 $$'`:
+	//
+	//	f() { K; }; f & wait $!; echo st=$?
+	//
+	// writes the job's notice alone in bash 5.3.20 (naming `f`) and dash;
+	// ksh93u+ writes K's own notice first and then the job's at `wait`, as
+	// it does for `{ g; } &`, `( f ) &` and `f() { :; K; }`. With `function
+	// f { K; }` ksh93 writes the job's alone. Measured 2026-12-02 under
+	// `-c`, each shell in a process group of its own: bash and dash yes;
+	// ksh93 no (#7437). zsh writes no notice for either, so its answer is
+	// unobservable here and it keeps the standard's. See
+	// Runner.enterACallInAJob.
+	AJobsTailCallFollowsIntoAParenFunction Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -40119,9 +40137,10 @@ func PosixSemantics() Semantics {
 		// The shortest suffix trim stays the shortest.
 		StartAnchoredSearchingSuffixTrimIsLongest: No,
 		// A forked body runs no job control of its own.
-		SetMInAForkedBodyTurnsOnJobControl:   No,
-		BrokenPipeHandlerRunsTwiceAtTheWrite: No,
-		ForkedSimpleCommandSkipsItsExitTrap:  No,
+		SetMInAForkedBodyTurnsOnJobControl:     No,
+		BrokenPipeHandlerRunsTwiceAtTheWrite:   No,
+		ForkedSimpleCommandSkipsItsExitTrap:    No,
+		AJobsTailCallFollowsIntoAParenFunction: Yes,
 	}
 }
 

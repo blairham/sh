@@ -62,7 +62,7 @@ func (r *Runner) reportKilled(sig syscall.Signal, pid int) {
 		return
 	}
 	status := r.status
-	if r.midPipeline &&
+	if r.midPipeline && r.reportsTheElementItself() &&
 		!r.ask(r.sem().ReportsAnyKilledPipelineElement, "a signal ending a pipeline element that is not the last") {
 		// Asked before the question of whether this shell reports at all,
 		// because a shell that says nothing never reaches either — and the
@@ -195,6 +195,13 @@ func (r *Runner) recordKilled(c syntax.Command) {
 			r.killed = r.parensFork
 			return
 		}
+		r.killed = c
+	case r.elementCmd != nil:
+		// A pipeline element's copy names the program it ran, as the shell
+		// at the top does: measured 2026-12-02 on bash 5.3.20, `: | {
+		// /bin/sh -c 'kill -USR1 $$'; echo in1; }` names `/bin/sh -c 'kill
+		// -USR1 $$'` where this named the whole element (#7524). An element
+		// that is itself the program records itself, which is the element.
 		r.killed = c
 	}
 }
@@ -400,4 +407,16 @@ func (r *Runner) reportAKilledSubstitution(sub *Runner) {
 		pid, _ = sub.SubshellProcessGroup()
 	}
 	r.reportKilled(sub.diedOfSig, pid)
+}
+
+// reportsTheElementItself reports whether a notice a not-last pipeline
+// element's runner is about to write is about the element itself — the job
+// component the not-last question is about — rather than about a program the
+// element ran. A program run inside a compound element is a command of its
+// own, reported wherever it stands: measured 2026-12-02 on bash 5.3.20,
+// `{ /bin/sh -c 'kill -USR1 $$'; echo in1; } | cat` names the program, and so
+// do the `( … )` and three-element spellings, where `/bin/sh -c 'kill -USR1
+// $$' | cat` says nothing (#7524).
+func (r *Runner) reportsTheElementItself() bool {
+	return r.killedExpr != nil || r.elementCmd == nil || r.killed == r.elementCmd
 }

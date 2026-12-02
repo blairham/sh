@@ -98,7 +98,12 @@ func TestAnInterruptWaitsForTheForegroundProgram(t *testing.T) {
 		// reference, where it never reaches the parentheses' child.
 		{"parentheses: a substitution inside", `( x=$(/bin/sh -c "kill -INT $$; sleep 0.1"; echo in >&2); echo sub ); echo after`, interp.InterruptWaitsForAnyProgram, "in\nsub\nafter\n"},
 		{"parentheses: a builtin inside", `( /bin/sh -c "kill -INT $$"; i=0; while [ $i -lt 20000 ]; do i=$((i+1)); done; echo sub ); echo after`, interp.InterruptWaitsForAnyProgram, "sub\nafter\n"},
-		{"parentheses: dropped as they end", `( /bin/sh -c "kill -INT $$"; echo sub ); x=$(echo s); echo after$x`, interp.InterruptWaitsForAnyProgram, "sub\nafters\n"},
+		// The loop gives the interrupt time to be seen inside the
+		// parentheses: the program sends it as it exits, and this shell
+		// learns of it on a goroutine, so on a loaded runner it could land
+		// after the parentheses had ended and kill the shell (#7546). The
+		// race itself, which reaches a lone program too, is #7556.
+		{"parentheses: dropped as they end", `( /bin/sh -c "kill -INT $$"; i=0; while [ $i -lt 20000 ]; do i=$((i+1)); done; echo sub ); x=$(echo s); echo after$x`, interp.InterruptWaitsForAnyProgram, "sub\nafters\n"},
 		// Nor in a `<(…)` body, which nothing waits for: the shell is in a
 		// builtin, and every reference dies there at once.
 		{"not in a <(…) body", `read x < <(/bin/sh -c "kill -INT \$PPID; sleep 0.2"); echo survived`, interp.InterruptWaitsForAnyProgram, ""},

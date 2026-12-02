@@ -475,6 +475,10 @@ func (c *Runner) ownTables(r *Runner) {
 	// the parent still holds is the hazard this file is about. See
 	// Runner.prefixHeldNames.
 	c.prefixHeldNames = slices.Clone(r.prefixHeldNames)
+	// And the script's own parameters under a standing call, which a clone
+	// exiting inside that call shows its EXIT trap. See
+	// Runner.scriptParamsUnderCalls.
+	c.scriptParamsUnderCalls = slices.Clone(r.scriptParamsUnderCalls)
 	// And the `{name}` stores of the command being set up, which a clone
 	// made part-way through one must not append to the parent's array of.
 	// See Runner.fdVarStores.

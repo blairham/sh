@@ -266,7 +266,7 @@ func (r *Runner) diedAsTheJob(st *syntax.Stmt) bool {
 // arrangement is unmoved: the zero [syntax.Layout] keeps the source's own
 // lines, which is what this printed before (#4725).
 func (r *Runner) killedCommandText() string {
-	if r.killed == nil {
+	if r.killed == nil && r.killedExpr == nil {
 		return ""
 	}
 	l := r.scriptListingLayout
@@ -285,6 +285,10 @@ func (r *Runner) killedCommandText() string {
 	// as `declare -f` writes a nested definition, where the whole-script
 	// listing writes a declaration at its top `f () ` (#7419).
 	l.FunctionHeader = r.functionLayout.FunctionHeader
+	if r.killedExpr != nil {
+		// A pipeline a forked element of died in: see reportKilledElements.
+		return syntax.PrintExprWith(r.killedExpr, l)
+	}
 	return syntax.PrintWith(r.killed, l)
 }
 
@@ -335,4 +339,39 @@ func killedBy(err error) (syscall.Signal, bool) {
 		return 0, false
 	}
 	return ws.Signal(), true
+}
+
+// reportKilledElements reports the forked elements of a pipeline of n that died of
+// a signal they sent themselves — a group kill aimed at the shell's own group,
+// which reaches the element as a member of it — as the shell reports such
+// parentheses (see compound.go). An element that is not the last is reported
+// only where the dialect remarks on one, which reportKilled asks.
+//
+// Measured 2026-12-01 under `-c`, each shell in a process group of its own,
+// with `trap 'echo T' USR1` in front of each line:
+//
+//	: | { kill -USR1 0; echo in1; }; echo out=$?
+//	        bash 5.3.20   User defined signal 1: 30  : | { kill -USR1 0; …; }, T, out=158
+//	        dash          User defined signal 1: 30, T, out=158
+//	{ kill -USR1 0; echo in1; } | cat; echo out=$?
+//	        bash 5.3.20   T, out=0: not the last element, so no notice
+//	        dash          User defined signal 1: 30, T, out=0
+//
+// bash names the pipeline, the job the element was part of, which is handed in
+// because the shell recorded nothing for a pipeline it forked; dash writes the
+// sentence bare. Here, nothing was written for either (#7311).
+func (r *Runner) reportKilledElements(p *syntax.Pipeline, subs []*Runner, n int) {
+	for i, sub := range subs {
+		if sub == nil || !sub.diedOfItsOwnSignal() || sub.diedAsAJob {
+			continue
+		}
+		pid, asked := sub.anchoredGroup()
+		if !asked {
+			pid, _ = sub.SubshellProcessGroup()
+		}
+		mid := r.midPipeline
+		r.midPipeline, r.killedExpr = i != n-1, p
+		r.reportKilled(sub.diedOfSig, pid)
+		r.midPipeline, r.killedExpr = mid, nil
+	}
 }

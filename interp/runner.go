@@ -5196,6 +5196,10 @@ type Runner struct {
 	// jobbodykilled.go.
 	jobTails      map[*syntax.SimpleCmd]bool
 	killedNoticed bool
+	// killedExpr is a pipeline a killed notice names in place of killed,
+	// set only while the notice for one of its forked elements is written.
+	// See reportKilledElements.
+	killedExpr syntax.Expr
 	// inboxGoesToTheParentheses says this body's statement is a `( … )` that
 	// is the fork itself, so the inbox belongs to the subshell the
 	// parentheses make rather than to this runner. See

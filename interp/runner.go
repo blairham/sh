@@ -11813,10 +11813,22 @@ func (r *Runner) walkThePrefixBehindTheCommand(c *syntax.SimpleCmd, argv []strin
 	// it, with the export attribute the route gives each. See
 	// expandPrefixTraceValuesHolding and interp/prefixheldexport.go.
 	held := heldPrefix{route: route}
+	// A prefix scoped to a `function`-form call makes a cell of its own, so a
+	// readonly name outside it is no refusal and its line is written like any
+	// other. Measured 2026-12-02 on ksh93u+ from a script file and under
+	// `-c`: `readonly v=x; function g { :; }; set -x; v=ab g` writes `+ g`
+	// then `+ v=ab`, `v=ab w=cd g` writes both behind the call, and `v=$((1+1))
+	// g` writes `+ v=2` (#7494). See prefixScopedToAKeywordCall.
+	scoped := r.prefixScopedToAKeywordCall(argv)
+	if scoped {
+		savedFresh, exFresh := r.prefixMakesAFreshCell, ex.prefixMakesAFreshCell
+		r.prefixMakesAFreshCell, ex.prefixMakesAFreshCell = true, true
+		defer func() { r.prefixMakesAFreshCell, ex.prefixMakesAFreshCell = savedFresh, exFresh }()
+	}
 	for i := range c.Assigns {
 		one := c.Assigns[i : i+1]
 		a := one[0]
-		if r.attrHas(a.Name, attrReadonly) && !a.Operand {
+		if r.attrHas(a.Name, attrReadonly) && !a.Operand && !scoped {
 			if r.prefixRefusalApplies(kind) {
 				// A frozen name the dialect refuses here ends the
 				// lines, and nothing behind it is expanded: the

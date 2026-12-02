@@ -180,7 +180,7 @@ func newArmSearch(pattern string, o patternOpts) (armSearch, bool) {
 		where[i] = &matchWhere{plan: t.plans[i]}
 	}
 	autos := t.autos
-	if reachRefused(&o) {
+	if reachRefused(pattern, &o) {
 		// The template's automata were read without the match state, and
 		// this match carries state the analysis does not read.
 		autos = nil

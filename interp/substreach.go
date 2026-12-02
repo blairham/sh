@@ -4,6 +4,7 @@
 package interp
 
 import (
+	"strings"
 	"sync/atomic"
 	"unicode/utf8"
 )
@@ -176,16 +177,24 @@ func newReachSet(pattern string, o patternOpts) (*reachSet, bool) {
 }
 
 // reachRefused reports whether o compares bytes in a way the analysis does
-// not read, or carries state it does not, so that no pattern under it is read.
-func reachRefused(o *patternOpts) bool {
-	return reachDisabled || o.tilde || o.tildeFold || o.fold || o.litFold != caseExact ||
+// not read, or carries state it does not, so that pattern is not read under
+// it.
+//
+// The `~(…)` group reading is refused only for a pattern holding a `~`: every
+// tilde reading the matcher has starts from one, as compilePattern's own gate
+// on the same flag does, and the dialect that sets the flag sets it on every
+// pattern — so refusing on the flag alone left that dialect's trims and
+// substitutions unpruned (#7277).
+func reachRefused(pattern string, o *patternOpts) bool {
+	return reachDisabled || (o.tilde || o.tildeFold) && strings.IndexByte(pattern, '~') >= 0 ||
+		o.fold || o.litFold != caseExact ||
 		o.period || o.classEscapes || o.matchSkipsToAnyBracket || o.bracketMember
 }
 
 // reachAutomatonOf is pattern's automaton under o, or nil where the analysis
 // refuses either of them.
 func reachAutomatonOf(pattern string, o patternOpts) *reachAutomaton {
-	if reachRefused(&o) {
+	if reachRefused(pattern, &o) {
 		return nil
 	}
 	// The prepared tables are keyed on positions in the pattern the matcher

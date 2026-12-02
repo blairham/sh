@@ -36965,6 +36965,19 @@ type Semantics struct {
 	// job is that program. See BodyExecsPastAnIgnoreItSet for the answers and
 	// the measurements.
 	BackgroundBodyExecsPastAnIgnoreItSet BodyExecsPastAnIgnoreItSet
+
+	// LaterPipelineElementsReadAZeroStatus is whether every element of a
+	// pipeline after the first reads `$?` as 0 rather than as the status
+	// from before the pipeline. The first element reads the status before
+	// it under either answer.
+	//
+	// Measured 2026-12-01 on ksh93u+ 2012-08-01, `-c`: after `(exit 7)`,
+	// `true | echo $?`, `false | { echo $?; }`, `true | ( echo $? )`, `true
+	// | f` for a function of either form, `true | x=$?`, `/bin/echo | echo
+	// $?`, `! true | echo $?` and the middle element of `true | echo $? |
+	// cat` all write 0, and `echo $? | cat` writes 7. bash 5.3.20 and zsh
+	// 5.9.2 write 7 in every row (#7253).
+	LaterPipelineElementsReadAZeroStatus Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -39984,6 +39997,8 @@ func PosixSemantics() Semantics {
 		WaitIsQuietForADeathAForegroundReapSaw: No,
 		// The fork stays for an ignore it set.
 		BackgroundBodyExecsPastAnIgnoreItSet: BodyExecsPastAnIgnoreItSetNever,
+		// Every element reads the status before the pipeline, which is bash's.
+		LaterPipelineElementsReadAZeroStatus: No,
 	}
 }
 

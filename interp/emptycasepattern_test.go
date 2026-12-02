@@ -79,8 +79,21 @@ func TestAGroupWhoseArmMatchesNothingStandsForNothing(t *testing.T) {
 // nothing; `##` takes the longest and trims the `a`. Measured: `abc` and `bc`
 // in bash and ksh93 alike, where this answered `bc` for both — a plausible
 // wrong string, which is the failure this repository exists to avoid.
+//
+// Those two shells read the longest match rather than the written arm, and
+// the runner says so: the arms of `@(|a)` take different lengths, so `##`
+// reaches LongestMatchTakesTheWrittenArm, which a runner leaving it
+// unanswered refuses by name (#7280).
 func TestTheShortestMatchOfAnAlternativeMayBeNoTextAtAll(t *testing.T) {
-	out, st := runGroups(t, `v=abc; echo "[${v#@(|a)}][${v##@(|a)}]"`)
+	enable := func(d *syntax.Dialect) { d.ExtendedPattern = true }
+	out, st := runGrammar(t, `v=abc; echo "[${v#@(|a)}][${v##@(|a)}]"`, enable, func(r *Runner) {
+		d := syntax.Core()
+		enable(&d)
+		r.Dialect = &d
+		sem := CoreSemantics()
+		sem.LongestMatchTakesTheWrittenArm = No
+		r.Semantics = &sem
+	})
 	if want := "[abc][bc]\n"; out != want {
 		t.Errorf("out = %q, want %q", out, want)
 	}

@@ -175,6 +175,7 @@ func (r *Runner) runCommandSubst(ctx context.Context, span syntax.Span) string {
 	// Runner.runAsItsOwnJob.
 	sub.runAsItsOwnJob(r)
 	sub.inCommandSubst = true
+	sub.storeGiveUpReader = storeGiveUpReaderLeaves
 	// And the numbers the body holds in the dialect that holds them there.
 	// See enterSubstBody.
 	r.enterSubstBody(sub)

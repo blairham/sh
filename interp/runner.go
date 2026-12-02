@@ -4582,6 +4582,11 @@ type Runner struct {
 	// raised, and every other give-up finds it clear.
 	storeRefusalPending bool
 
+	// storeGiveUpReader says what the reader of the text being run makes of
+	// such a give-up ending a forked simple command. See
+	// Runner.readerSettlesAStoreGiveUp.
+	storeGiveUpReader storeGiveUpReader
+
 	// inputLine is the last line of the top-level statement being run — the
 	// line a give-up anywhere inside it takes with it. Set by the two
 	// statement loops that read a shell's input, RunPart and the borrowed

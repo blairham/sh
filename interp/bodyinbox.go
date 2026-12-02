@@ -87,6 +87,10 @@ type bodyInbox struct {
 	// exception above.
 	tails map[*syntax.SimpleCmd]bool
 	execd bool
+	// parentheses says the body is a `( … )`, the fork being the
+	// parentheses. Set before the body starts and only read after. See
+	// Semantics.BackgroundBodyExecsPastAnIgnoreItSet.
+	parentheses bool
 	// fatal is the signal the body is to die of, and fatalName its name;
 	// died is closed when fatal is first set, so a wait can select on it.
 	fatal     syscall.Signal
@@ -227,22 +231,36 @@ func tailOfList(list []*syntax.Stmt, into map[*syntax.SimpleCmd]bool) {
 // orphaned the program (#7248). The program still keeps the ignore — `perl
 // -e 'sleep 1'` sent USR1 sleeps through it in every column but zsh's.
 //
-// One the body sets itself still counts. Whether such a fork execs its last
-// command is a split — bash keeps the fork, ksh93, dash and zsh exec — and
-// that is a question of its own. inherited is the runner's own record of
-// which entries crossed the boundary; see Runner.inheritedIgnored.
-func (b *bodyInbox) reachedATail(c *syntax.SimpleCmd, exitTrap bool, inherited map[string]bool) {
+// One the body sets itself counts where ownIgnoreExecs is false: bash keeps
+// the fork, and ksh93, dash and zsh exec. See
+// Semantics.BackgroundBodyExecsPastAnIgnoreItSet. inherited is the runner's
+// own record of which entries crossed the boundary; see
+// Runner.inheritedIgnored.
+func (b *bodyInbox) reachedATail(c *syntax.SimpleCmd, exitTrap bool, inherited map[string]bool, ownIgnoreExecs bool) {
 	if c == nil || !b.tails[c] || exitTrap {
 		return
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for name, action := range b.traps {
-		if action != "" || !inherited[name] {
+		if action != "" || (!inherited[name] && !ownIgnoreExecs) {
 			return
 		}
 	}
 	b.execd = true
+}
+
+// bodyExecsPastAnIgnoreItSet is Semantics.BackgroundBodyExecsPastAnIgnoreItSet
+// read for this runner's body: always, never, or only where the body is a
+// `( … )`.
+func (r *Runner) bodyExecsPastAnIgnoreItSet() bool {
+	switch r.sem().BackgroundBodyExecsPastAnIgnoreItSet {
+	case BodyExecsPastAnIgnoreItSetAlways:
+		return true
+	case BodyExecsPastAnIgnoreItSetInParentheses:
+		return r.inbox.parentheses
+	}
+	return false
 }
 
 // isTheProgram reports whether the job has become the program it exec'd.

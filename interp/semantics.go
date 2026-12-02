@@ -36959,6 +36959,58 @@ type Semantics struct {
 	// the children each shell forks, and this shell does not know that a
 	// subshell, a substitution or a pipeline of builtins was one.
 	WaitIsQuietForADeathAForegroundReapSaw Answer
+
+	// BackgroundBodyExecsPastAnIgnoreItSet is whether a background body that
+	// set an ignore itself still execs the program it ends on, so that the
+	// job is that program. See BodyExecsPastAnIgnoreItSet for the answers and
+	// the measurements.
+	BackgroundBodyExecsPastAnIgnoreItSet BodyExecsPastAnIgnoreItSet
+}
+
+// BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
+// itself execs the program it ends on. Exec'd, the job is that program and it
+// inherits the ignore; kept, the fork stands, a signal it ignores is not one
+// the program sees, and a fatal one ends the fork and orphans the program. A
+// handler the body set keeps the fork under every answer, and an ignore it
+// only inherited is exec'd past under every answer (#7248). See
+// Semantics.BackgroundBodyExecsPastAnIgnoreItSet.
+//
+// Measured 2026-11-01 and again 2026-12-01, each shell in a process group of
+// its own, with `perl-reset` as `perl -e '$SIG{USR1}="DEFAULT"; sleep 1;
+// print "woke\n"'` (#7252):
+//
+//	                                          ksh93u+ dash zsh  bash 5.3  bash 3.2
+//	{ trap '' USR1; perl-reset; } &, USR1     dies of it         woke      woke
+//	the same with TERM and plain perl         nothing left       orphaned  orphaned
+//	( trap '' USR1; perl-reset ) &, USR1      dies of it         dies      woke
+//
+// bash 3.2 is no preset's, and is the never answer.
+type BodyExecsPastAnIgnoreItSet uint8
+
+const (
+	// BodyExecsPastAnIgnoreItSetUnspecified is no answer, and is never asked:
+	// a dialect that leaves it keeps the fork, as BodyExecsPastAnIgnoreItSetNever.
+	BodyExecsPastAnIgnoreItSetUnspecified BodyExecsPastAnIgnoreItSet = iota
+	// BodyExecsPastAnIgnoreItSetNever keeps the fork: bash 3.2.
+	BodyExecsPastAnIgnoreItSetNever
+	// BodyExecsPastAnIgnoreItSetInParentheses execs where the body is a
+	// `( … )` and keeps the fork for `{ … }`: bash 5.3.
+	BodyExecsPastAnIgnoreItSetInParentheses
+	// BodyExecsPastAnIgnoreItSetAlways execs whatever the body's shape:
+	// ksh93, dash and zsh.
+	BodyExecsPastAnIgnoreItSetAlways
+)
+
+func (o BodyExecsPastAnIgnoreItSet) String() string {
+	switch o {
+	case BodyExecsPastAnIgnoreItSetNever:
+		return "a body that set an ignore keeps its fork"
+	case BodyExecsPastAnIgnoreItSetInParentheses:
+		return "a body that set an ignore execs its program only inside parentheses"
+	case BodyExecsPastAnIgnoreItSetAlways:
+		return "a body that set an ignore execs its program"
+	}
+	return "unspecified"
 }
 
 // SystemStartupFiles are the startup files a shell reads out of a directory
@@ -39930,6 +39982,8 @@ func PosixSemantics() Semantics {
 		ReadExactCountShortAtTheEndKeepsWhatItTook: No,
 		// A `wait` says what it reaps whatever came before it, which is bash's.
 		WaitIsQuietForADeathAForegroundReapSaw: No,
+		// The fork stays for an ignore it set.
+		BackgroundBodyExecsPastAnIgnoreItSet: BodyExecsPastAnIgnoreItSetNever,
 	}
 }
 

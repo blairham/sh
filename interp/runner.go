@@ -11929,7 +11929,8 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 	r.execSerial = r.stmtSerial
 	if r.inbox != nil {
 		wasTheProgram := r.inbox.isTheProgram()
-		r.inbox.reachedATail(r.runningSimple, r.exitTrap != nil, r.inheritedIgnored)
+		r.inbox.reachedATail(r.runningSimple, r.exitTrap != nil, r.inheritedIgnored,
+			r.bodyExecsPastAnIgnoreItSet())
 		r.becameItsProgram(wasTheProgram)
 	}
 	if r.timedElemDirect {

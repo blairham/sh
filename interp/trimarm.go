@@ -451,9 +451,10 @@ var armShortcutDisabled bool
 // The second result is false when the pattern holds an alternation this
 // rewriting cannot speak for, and the caller then keeps the length reading:
 //
-//   - a *quantified* group, `@(a|b)` and its four relatives, whose arm may be
-//     taken more than once or not at all, so one arm chosen once is not the
-//     same pattern;
+//   - a *quantified* group, `?(a|b)` and its three relatives, whose arm may
+//     be taken more than once or not at all, so one arm chosen once is not
+//     the same pattern — `@(a|b)` takes its arm exactly once and is read as
+//     the bare group it is;
 //   - a group a closure repeats, `(a|b)#` and `(a|b)(#c2,3)`, for the same
 //     reason;
 //   - a pattern with more variants than armVariantLimit.
@@ -488,7 +489,7 @@ func expandArms(p string, o patternOpts, out *[]string) bool {
 			return true
 		}
 	}
-	start, body, rest, found, decidable := firstArmedGroup(p, o)
+	start, open, body, rest, found, decidable := firstArmedGroup(p, o)
 	if !decidable {
 		return false
 	}
@@ -501,7 +502,7 @@ func expandArms(p string, o patternOpts, out *[]string) bool {
 		// The substituted group has one arm, so the next pass walks past it
 		// and finds the next alternation — including one nested inside the
 		// arm just chosen.
-		if !expandArms(head+"("+arm+")"+rest, o, out) {
+		if !expandArms(head+open+arm+")"+rest, o, out) {
 			return false
 		}
 	}
@@ -509,7 +510,8 @@ func expandArms(p string, o patternOpts, out *[]string) bool {
 }
 
 // firstArmedGroup is the first group in p whose body holds more than one arm:
-// where it begins, its body, and the pattern text after it.
+// where it begins, how it opens — `(`, or `@(` for the quantified spelling
+// that takes its body exactly once — its body, and the pattern text after it.
 //
 // decidable is false for an alternation that cannot be resolved by choosing
 // an arm — see armVariants for which those are and why.
@@ -518,7 +520,7 @@ func expandArms(p string, o patternOpts, out *[]string) bool {
 // pattern the script wrote, and this walks the rewritten ones too, where an
 // offset means something else. Scanning a pattern is cheap; reading a stale
 // closing parenthesis out of a table is a wrong answer.
-func firstArmedGroup(p string, o patternOpts) (start int, body, rest string, found, decidable bool) {
+func firstArmedGroup(p string, o patternOpts) (start int, open, body, rest string, found, decidable bool) {
 	o.where = nil
 	for i := 0; i < len(p); i++ {
 		switch p[i] {
@@ -543,13 +545,23 @@ func firstArmedGroup(p string, o patternOpts) (start int, body, rest string, fou
 			// found on the way past.
 			continue
 		}
-		if quant != 0 {
-			return 0, "", "", false, false
+		// `@(…)` takes its body exactly once, so it is the bare group in
+		// another spelling and an arm chosen once is the same pattern:
+		// measured, with zsh 5.9.2's `kshglob` on, `a=abcbcab; ${a##@(a|ab)}`
+		// is `bcbcab` as `${a##(a|ab)}` is (#7280). The other four take the
+		// body some other number of times.
+		open = "("
+		switch quant {
+		case 0:
+		case '@':
+			open = "@("
+		default:
+			return 0, "", "", "", false, false
 		}
 		if _, _, _, isClosure := closureBounds(r, &o); isClosure {
-			return 0, "", "", false, false
+			return 0, "", "", "", false, false
 		}
-		return i, b, r, true, true
+		return i, open, b, r, true, true
 	}
-	return 0, "", "", false, true
+	return 0, "", "", "", false, true
 }

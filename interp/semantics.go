@@ -36997,6 +36997,21 @@ type Semantics struct {
 	// session of its own: ksh93u+ yes; bash 5.3.20 no (#7258). Read only where
 	// SignalDeathEndsAtAKeywordFunctionCall is yes. See keywordcalldeath.go.
 	InterruptEndsAtAKeywordCallItsCallerHandles Answer
+
+	// TrapInASubshellCatchesForTheShell is whether a trap set inside a `( … )`
+	// or `$( … )` the shell runs in its own process has the shell catching
+	// that signal from then on, as a trap set in the shell itself does: the
+	// catch SignalDeathEndsAtAKeywordFunctionCall reads.
+	//
+	//	(trap 'echo s' TERM); function f { kill -TERM $$; echo inf; }
+	//	f; echo "after $?"
+	//
+	// writes `after 271` in ksh93, and dies of TERM in bash 5.3. An ignore, a
+	// trap taken away again inside, an EXIT trap and nested parentheses do
+	// the same in ksh93; a pipeline element that is not the last does not.
+	// Measured 2026-12-01, each shell in a session of its own: ksh93u+ yes;
+	// bash 5.3.20 no (#7259). See keywordcalldeath.go.
+	TrapInASubshellCatchesForTheShell Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -40020,6 +40035,8 @@ func PosixSemantics() Semantics {
 		LaterPipelineElementsReadAZeroStatus: No,
 		// An INT inside a call with no handler of its own ends the shell.
 		InterruptEndsAtAKeywordCallItsCallerHandles: No,
+		// A subshell's traps are its own process's.
+		TrapInASubshellCatchesForTheShell: No,
 	}
 }
 

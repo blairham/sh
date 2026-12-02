@@ -2428,6 +2428,7 @@ func Semantics() interp.Semantics {
 	// construct that would hold the operator.
 	s.ReturnOutsideAFunctionIsRefused = interp.No
 	s.InterruptEndsAtAKeywordCallItsCallerHandles = interp.No
+	s.TrapInASubshellCatchesForTheShell = interp.No
 	s.WaitIsQuietForADeathAForegroundReapSaw = interp.Yes
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetAlways
 	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088

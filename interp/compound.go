@@ -2089,6 +2089,13 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	if r.pushCallArguments(args) {
 		defer r.popCallArguments()
 	}
+	if savedIn == "" {
+		// The outermost call: what it replaces is the script's own list.
+		// See Runner.scriptParamsUnderCalls.
+		outer := r.scriptParamsUnderCalls
+		r.scriptParamsUnderCalls = saved
+		defer func() { r.scriptParamsUnderCalls = outer }()
+	}
 	r.Params, r.inFunc = args, fn.Name
 	// And the namespace the *callee* was written in, which is what makes a
 	// namespace lexical rather than dynamic. Measured both ways: a function

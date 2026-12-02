@@ -38,6 +38,13 @@ func (r *Runner) runExitTrapInsideTheExitingCall(ctx context.Context) {
 		"the EXIT trap running inside the call that exited") {
 		return
 	}
+	// With the script's own parameters back, in the dialects that show them
+	// to it while the call's locals stay. See
+	// Semantics.ExitTrapInsideACallSeesTheScriptsParameters.
+	if r.ask(r.sem().ExitTrapInsideACallSeesTheScriptsParameters,
+		"the EXIT trap inside an exiting call seeing the script's own parameters") {
+		r.Params = r.scriptParamsUnderCalls
+	}
 	// Runner.Finish reaches runExitTrap too, and finds nothing: the trap is
 	// cleared on the way in, which is what keeps one body from running twice.
 	r.runExitTrap(ctx)

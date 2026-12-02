@@ -2434,6 +2434,7 @@ func Semantics() interp.Semantics {
 	s.BrokenPipeHandlerRunsTwiceAtTheWrite = interp.No
 	s.ForkedSimpleCommandSkipsItsExitTrap = interp.No
 	s.AJobsTailCallFollowsIntoAParenFunction = interp.Yes
+	s.ExitTrapInsideACallSeesTheScriptsParameters = interp.Yes
 	s.WaitIsQuietForADeathAForegroundReapSaw = interp.Yes
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetAlways
 	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088

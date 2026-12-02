@@ -37109,6 +37109,23 @@ type Semantics struct {
 	// unobservable here and it keeps the standard's. See
 	// Runner.enterACallInAJob.
 	AJobsTailCallFollowsIntoAParenFunction Answer
+
+	// ExitTrapInsideACallSeesTheScriptsParameters is whether the EXIT trap an
+	// `exit` inside a function runs where it was written — see
+	// ExitTrapRunsInsideTheExitingCall — sees the script's own positional
+	// parameters rather than the call's. The call's locals stay visible
+	// either way.
+	//
+	//	trap 'echo 1=$1 n=$# v=$v' EXIT; set -- top
+	//	f() { local v=L; exit 0; }; f a b
+	//
+	// writes `1=top n=1 v=L` in dash and BusyBox ash 1.37.0, and `1=a n=2
+	// v=L` in bash 5.3.20. The script's, not the caller's: a call `f` makes
+	// to `g`, which exits, still shows `top` in both, as does a `set --`
+	// inside either call. Measured 2026-12-02 on script files, ash in the
+	// pinned alpine image: dash and ash yes; bash no (#7465). zsh and ksh93
+	// run the trap after the call is gone, so nothing asks them.
+	ExitTrapInsideACallSeesTheScriptsParameters Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -40137,10 +40154,11 @@ func PosixSemantics() Semantics {
 		// The shortest suffix trim stays the shortest.
 		StartAnchoredSearchingSuffixTrimIsLongest: No,
 		// A forked body runs no job control of its own.
-		SetMInAForkedBodyTurnsOnJobControl:     No,
-		BrokenPipeHandlerRunsTwiceAtTheWrite:   No,
-		ForkedSimpleCommandSkipsItsExitTrap:    No,
-		AJobsTailCallFollowsIntoAParenFunction: Yes,
+		SetMInAForkedBodyTurnsOnJobControl:          No,
+		BrokenPipeHandlerRunsTwiceAtTheWrite:        No,
+		ForkedSimpleCommandSkipsItsExitTrap:         No,
+		AJobsTailCallFollowsIntoAParenFunction:      Yes,
+		ExitTrapInsideACallSeesTheScriptsParameters: No,
 	}
 }
 

@@ -4649,6 +4649,7 @@ func Semantics() interp.Semantics {
 	s.BrokenPipeHandlerRunsTwiceAtTheWrite = interp.No
 	s.ForkedSimpleCommandSkipsItsExitTrap = interp.No
 	s.AJobsTailCallFollowsIntoAParenFunction = interp.No
+	s.ExitTrapInsideACallSeesTheScriptsParameters = interp.No
 	s.WaitIsQuietForADeathAForegroundReapSaw = interp.Yes
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetAlways
 	s.QuotedSubscriptKeepsTheField = interp.Yes

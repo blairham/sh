@@ -81,6 +81,7 @@ func (r *Runner) callBuiltin(ctx context.Context, name string, fn Builtin, args 
 		}
 	}
 	r.writeFailed, r.writePipeCopies = nil, 0
+	r.heldOutputEndedInANewline = false
 	refused := r.refusedInACommand
 	r.refusedInACommand = false
 	var hold builtinHold
@@ -89,7 +90,7 @@ func (r *Runner) callBuiltin(ctx context.Context, name string, fn Builtin, args 
 	}
 	status := fn(r, ctx, args)
 	r.endBuiltinHold(hold)
-	status = r.builtinWriteStatus(name, status)
+	status = r.builtinWriteStatus(ctx, name, status)
 	if r.refusedInACommand && status == 0 {
 		// A write this builtin made was refused, which fails the builtin
 		// whatever it went on to do — see Runner.refuseReadonlyInACommand.

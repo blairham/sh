@@ -30,6 +30,9 @@ type heldOutput struct {
 	to, out  io.Writer
 	buf      []byte
 	released bool
+	// endsInANewline is whether the last byte written to the hold is one,
+	// held or written through. See Runner.heldOutputEndedInANewline.
+	endsInANewline bool
 	// guard is the lock wrapper out is, where the stream needs one: kept in
 	// the hold rather than made beside it, so a hold is one allocation.
 	guard lockedWriter
@@ -38,6 +41,9 @@ type heldOutput struct {
 func (h *heldOutput) Write(p []byte) (int, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if len(p) > 0 {
+		h.endsInANewline = p[len(p)-1] == '\n'
+	}
 	if h.released {
 		return h.out.Write(p)
 	}
@@ -142,6 +148,7 @@ func (r *Runner) endBuiltinHold(b builtinHold) {
 	if b.h == nil {
 		return
 	}
+	r.heldOutputEndedInANewline = b.h.endsInANewline
 	if b.nested {
 		r.heldWriteFailed(b.h.flush())
 		return

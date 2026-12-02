@@ -2431,6 +2431,7 @@ func Semantics() interp.Semantics {
 	s.TrapInASubshellCatchesForTheShell = interp.No
 	s.StartAnchoredSearchingSuffixTrimIsLongest = interp.No
 	s.SetMInAForkedBodyTurnsOnJobControl = interp.No
+	s.BrokenPipeHandlerRunsTwiceAtTheWrite = interp.No
 	s.WaitIsQuietForADeathAForegroundReapSaw = interp.Yes
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetAlways
 	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088

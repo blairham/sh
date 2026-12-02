@@ -3926,6 +3926,7 @@ func Semantics() interp.Semantics {
 	s.TrapInASubshellCatchesForTheShell = interp.No
 	s.StartAnchoredSearchingSuffixTrimIsLongest = interp.No
 	s.SetMInAForkedBodyTurnsOnJobControl = interp.Yes
+	s.BrokenPipeHandlerRunsTwiceAtTheWrite = interp.No
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetInParentheses
 	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088
 	s.FailingReturnIsJudgedInItsFrame = interp.No    // #7083

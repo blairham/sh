@@ -2427,6 +2427,7 @@ func Semantics() interp.Semantics {
 	// question can be put, and no pattern match has one to write. The line above is the same absence at the
 	// construct that would hold the operator.
 	s.ReturnOutsideAFunctionIsRefused = interp.No
+	s.WaitIsQuietForADeathAForegroundReapSaw = interp.Yes
 	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088
 	s.FailingReturnIsJudgedInItsFrame = interp.Yes   // #7083
 	// `break` with no loop around it is ignored here, silently: measured,

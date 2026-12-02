@@ -4189,6 +4189,7 @@ func Semantics() interp.Semantics {
 	s.ForkedSimpleCommandSkipsItsExitTrap = interp.Yes
 	s.AJobsTailCallFollowsIntoAParenFunction = interp.Yes
 	s.ExitTrapInsideACallSeesTheScriptsParameters = interp.No
+	s.SetTestReadsAScalarAsElementZero = interp.No
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetAlways
 	s.SubshellPassesAnInheritedIgnoreOn = interp.No // #7088
 	s.FailingReturnIsJudgedInItsFrame = interp.Yes  // #7083

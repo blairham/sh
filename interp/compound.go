@@ -224,6 +224,7 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 			// Runner.TailReached.
 			r.tailReached = true
 		}
+		heldAnInterrupt := false
 		if sub.interruptAtParenthesesEnd() && !sub.holdsAnInterruptAtItsEnd() {
 			// An interrupt left pending inside the parentheses ends the
 			// shell as they end. See interruptAtParenthesesEnd. Unless they
@@ -231,6 +232,8 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 			// below. See unforkeddeath.go.
 			sub.signalDeath("INT", syscall.SIGINT)
 			sub.heldInterruptDeath = true
+		} else if sub.unforked != nil && sub.signals != nil && sub.signals.outside.name == "INT" {
+			heldAnInterrupt = true
 		}
 		// What its `alias` *named* outlives it in one column, where the
 		// values it defined do not. Taken here, with the body finished, so
@@ -255,6 +258,12 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		// last command a signal killed is a signal death out here too, and
 		// a pipeline substituting the status has to know that.
 		r.status, r.diedOfSig = sub.status, sub.diedOfSig
+		if heldAnInterrupt && r.runningAPipelinesLastElement {
+			// Parentheses ending a pipeline end as killed by the interrupt
+			// they held, where lone ones leave their own status. See
+			// unforkeddeath.go.
+			r.status = r.signalDeathStatus(syscall.SIGINT)
+		}
 		if sub.heldInterruptDeath {
 			// And the shell around them with it, all the way out.
 			r.signalDeath("INT", syscall.SIGINT)

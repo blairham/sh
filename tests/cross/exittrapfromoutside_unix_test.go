@@ -332,6 +332,9 @@ func TestADeathFromOutsideWaitsForAnUnforkedSubshellInOneDialect(t *testing.T) {
 //	( ( /bin/sleep 2; echo inner ); echo outer ); echo after
 //	    ksh93u+               inner, bye 258, killed by INT at 2 s
 //	    the same with TERM    inner, bye 271, killed by TERM at 2 s
+//	: | ( /bin/sleep 2; echo in ); echo after          (2026-12-01, #7255)
+//	    ksh93u+               in, bye 258, killed by INT at 2 s
+//	    the same with TERM    in, bye 0, killed by TERM at 2 s
 //
 // ksh93 reads what the parentheses left, or 256 plus the number where the
 // outer ones ended as killed, for INT as for TERM. This shell's ksh read 130
@@ -364,6 +367,22 @@ func TestAnInterruptFromOutsideHeldForParenthesesInOneDialect(t *testing.T) {
 			"ksh", "TERM, nested parentheses",
 			trap + `( ( ` + wait + `; echo inner ); echo outer ); echo after`,
 			syscall.SIGTERM, syscall.SIGTERM, "inner\nbye 271\n",
+		},
+		// Parentheses ending a pipeline end as killed by the interrupt they
+		// held, and read 258 where lone ones read their own status; TERM
+		// there reads the parentheses' own status (#7255).
+		{
+			"ksh", "INT, parentheses ending a pipeline", trap + `: | ( ` + wait + `; echo in ); echo after`,
+			syscall.SIGINT, syscall.SIGINT, "in\nbye 258\n",
+		},
+		{
+			"ksh", "INT, braces around them ending a pipeline",
+			trap + `: | { ( ` + wait + `; echo in ); echo x; }; echo after`,
+			syscall.SIGINT, syscall.SIGINT, "in\nbye 258\n",
+		},
+		{
+			"ksh", "TERM, parentheses ending a pipeline", trap + `: | ( ` + wait + `; echo in ); echo after`,
+			syscall.SIGTERM, syscall.SIGTERM, "in\nbye 0\n",
 		},
 		{
 			"bash", "INT, parentheses", trap + `( ` + wait + `; echo in ); echo after`,

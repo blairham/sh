@@ -78,6 +78,13 @@ import (
 //
 // where this shell's ksh read `bye 130` in all three (#7159).
 //
+// Parentheses ending a pipeline are the one place the INT reads differently
+// from the other signals: `: | ( /bin/sleep 2; echo in ); echo after` writes
+// `in` and `bye 258` for INT, killed by it, and `bye 0` for TERM, HUP, USR1
+// and QUIT, measured 2026-12-01 on ksh93u+ the same way. So an interrupt
+// held at their end makes their status 256 plus the signal there, as
+// parentheses inside parentheses do (#7255).
+//
 // # The route
 //
 // A wait for a program inside such a subshell selects on the death being

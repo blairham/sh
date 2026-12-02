@@ -887,6 +887,12 @@ type patternOpts struct {
 	// substitution's span differently. Every other question in this matcher
 	// is about the piece it was handed and cannot tell the two apart.
 	whole bool
+	// tildeAnchorsReadTheSubject says a `^` opening, or a `$` closing, a
+	// searching flavor's expression is read against the subject rather than
+	// against the piece a trim's walk hands over, which may sit anywhere in
+	// it. Only a trim the flavor made a search sets it. See
+	// tildetrimsearch.go.
+	tildeAnchorsReadTheSubject bool
 	// classEscapes reads a written `\d` as a **digit class** rather than as
 	// the letter, and the five escapes beside it likewise. One dialect's
 	// `~(K)` group asks for it and nothing else does — see kshClassEscapes

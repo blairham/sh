@@ -106,12 +106,11 @@ import (
 //     `[[ abc == a~(E)b.? ]]` matches there, so the prefix is really a flag
 //     group that may appear mid-pattern; here only the leading one is read
 //     and a later one is the literal characters it was before.
-//   - A trim whose flavor searches. Measured, `s=abc; ${s#~(E)b}` is `ac`
-//     there — the *matched span* is removed wherever it sits, so `#` and `%`
-//     stop being prefix and suffix operators altogether. The trims here go on
-//     trying prefixes and suffixes, so such a pattern simply does not match
-//     and the value comes back whole, which is what it did before.
 //   - `${.sh.match}` after an ERE with capture groups.
+//   - A searching flavor in a group anywhere but the head of a trim's
+//     pattern. A trim led by one removes the matched span wherever it sits —
+//     see tildetrimsearch.go (#7516) — and one standing mid-pattern leaves
+//     the trim anchored as it was.
 //   - A group on a field whose remainder holds a `/`. The group is the whole
 //     field's there while the walk matches one component at a time, and the
 //     reference shell's own answers do not compose — see tildeGlobPattern for
@@ -836,6 +835,12 @@ func matchTilde(m tildeModifier, pattern, piece, subject string, base int, o pat
 		o.foldClass = o.foldClass || m.fold
 		o.classEscapes = o.classEscapes || (m.classes && o.tildeGlobRead)
 		return matchPatternIn(pattern, piece, subject, base, o)
+	}
+	if o.tildeAnchorsReadTheSubject {
+		var hold bool
+		if pattern, hold = tildeAnchorsOnThePiece(m, pattern, piece, subject, base); !hold {
+			return false, matchReport{}
+		}
 	}
 	x, ok := m.tildeRegexAfter(o.tildePrefix, pattern, o.whole)
 	if !ok {

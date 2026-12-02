@@ -4182,6 +4182,7 @@ func Semantics() interp.Semantics {
 	s.ConditionOptionTakesAnOptionLetter = interp.Yes
 	s.ReturnOutsideAFunctionIsRefused = interp.No
 	s.InterruptEndsAtAKeywordCallItsCallerHandles = interp.No
+	s.TrapInASubshellCatchesForTheShell = interp.No
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetAlways
 	s.SubshellPassesAnInheritedIgnoreOn = interp.No // #7088
 	s.FailingReturnIsJudgedInItsFrame = interp.Yes  // #7083

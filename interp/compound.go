@@ -241,6 +241,8 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		// Runner.adoptAliasNames.
 		r.adoptAliasNames(sub)
 		r.adoptTheEmptyLocals(ctx, sub)
+		// And what its traps had the process catching. See adoptTheCatches.
+		r.adoptTheCatches(sub)
 		// And the command hash, in the dialect whose parentheses share it.
 		r.adoptCommandHash(sub)
 		// The subshell is over, which for a real shell is a process exit: its

@@ -118,8 +118,9 @@ import (
 //	f; echo "after $?"
 //	        after 258: an ignore the body took away ends the call too
 //
-// Not modeled: in ksh93 a trap set inside a `( … )` has the shell catching
-// the signal too, since the parentheses run in the shell's own process.
+// A trap set inside a `( … )` or `$( … )` the shell runs in its own process
+// has the shell catching the signal too, as one set at the top does — and so
+// does an EXIT trap set there: see adoptTheCatches (#7259).
 
 // runTheInterruptHandlerACallEndedFor runs the handler a call ended on INT
 // for, in the frame it returned into, reading the call's status and leaving
@@ -203,6 +204,30 @@ func (r *Runner) caughtSignalSet() signalSet {
 		return everySignal
 	}
 	return r.caughtSignals
+}
+
+// adoptTheCatches takes on what a `( … )` or `$( … )` that ran in the shell's
+// own process caught, in the dialect where its traps were the process's: a
+// signal it had a trap for, and an EXIT trap it set. Measured 2026-12-01 on
+// ksh93u+, each shell in a session of its own, `function f { kill -TERM $$;
+// echo inf; }; f; echo "after $?"` behind each prefix:
+//
+//	(trap 'echo s' TERM)                         after 271
+//	(trap '' TERM), or a trap taken away inside  after 271
+//	(trap 'echo x' EXIT)                         x, after 271
+//	( (trap 'echo s' TERM) ), x=$(trap … TERM)    after 271
+//	(trap 'echo s' TERM; /usr/bin/true)          after 271
+//	(trap 'echo s' USR1)                         killed by TERM
+//	trap 'echo s' TERM | /bin/cat                killed by TERM
+//
+// The last is a fork: its parentheses adopt into the element's runner, which
+// hands nothing on.
+func (r *Runner) adoptTheCatches(sub *Runner) {
+	if r.sem().TrapInASubshellCatchesForTheShell != Yes {
+		return
+	}
+	r.caughtSignals |= sub.caughtSignals
+	r.caughtByAnExitTrap = r.caughtByAnExitTrap || sub.caughtByAnExitTrap
 }
 
 // signalsAKeywordCallEndsOn is the signals whose death would end a standing

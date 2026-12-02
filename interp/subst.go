@@ -308,6 +308,8 @@ func (r *Runner) runCommandSubst(ctx context.Context, span syntax.Span) string {
 	// And what its `alias` *named* outlives it in one column, as an explicit
 	// `( … )`'s does. See Runner.adoptAliasNames.
 	r.adoptAliasNames(sub)
+	// And what its traps had the process catching. See adoptTheCatches.
+	r.adoptTheCatches(sub)
 	r.adoptTheEmptyLocals(ctx, sub)
 	r.adoptCommandHash(sub)
 	// A fork finished with: a real shell reads a substitution's output from

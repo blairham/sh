@@ -104,9 +104,10 @@ func (r *Runner) elementIsSet(base, sub string, subscripted bool) bool {
 	if subscripted && !wholeArraySubscript(sub) && r.scalarHasNoElements(base) &&
 		!r.absentNameSubscriptIsRead(base) {
 		// A scalar has no elements to name, so a subscript that names one
-		// finds nothing however well it indexes the characters. See
-		// Runner.scalarHasNoElements.
-		return false
+		// finds nothing however well it indexes the characters — except
+		// element 0, in the dialects that read the scalar as that. See
+		// Runner.scalarHasNoElements and Runner.scalarElementIsSet.
+		return r.scalarElementIsSet(base, sub)
 	}
 	if set, answered := r.searchSubscriptIsSet(e); answered {
 		// A subscript that searches, which is the one shape this operator
@@ -515,4 +516,32 @@ func (r *Runner) absentNameSubscriptIsRead(name string) bool {
 	}
 	set, _ := r.parameterIsSet(name)
 	return !set
+}
+
+// scalarElementIsSet answers `[[ -v name[sub] ]]` on a name holding a scalar.
+// The subscript of a set scalar is evaluated in every dialect, so its side
+// effects happen —
+// `x=; i=0; [[ -v x[i++] ]]` leaves i at 1 in bash 5.3.20, ksh93u+ and zsh
+// 5.9.2 alike — and only an index of 0 can be set, in the dialects that read
+// the scalar as element 0 of itself. See
+// Semantics.SetTestReadsAScalarAsElementZero (#7473).
+//
+// A subscript opening with a flag group is a search and not an index, and
+// keeps the answer it had: nothing is evaluated for it.
+func (r *Runner) scalarElementIsSet(name, sub string) bool {
+	if _, flagged := syntax.SubscriptFromText(sub); flagged {
+		return false
+	}
+	// A name holding nothing reads no subscript here: zsh 5.9.2 leaves i at
+	// 0 for an absent x, and the dialects that do read it get there through
+	// Runner.absentNameSubscriptIsRead before this is reached.
+	if set, _ := r.parameterIsSet(name); !set {
+		return false
+	}
+	n, ok := r.subscriptIndex(sub)
+	if !ok || n != 0 {
+		return false
+	}
+	return r.ask(r.sem().SetTestReadsAScalarAsElementZero,
+		"`[[ -v name[0] ]]` reading a scalar as element 0")
 }

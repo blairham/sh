@@ -37127,6 +37127,20 @@ type Semantics struct {
 	// pinned alpine image: dash and ash yes; bash no (#7465). zsh and ksh93
 	// run the trap after the call is gone, so nothing asks them.
 	ExitTrapInsideACallSeesTheScriptsParameters Answer
+
+	// SetTestReadsAScalarAsElementZero is whether `[[ -v name[sub] ]]` on a
+	// set scalar answers set where the subscript evaluates to 0, the scalar
+	// standing as element 0 of itself. The subscript is evaluated in every
+	// dialect either way; only the answer splits.
+	//
+	//	x=; i=0; [[ -v x[i++] ]]; echo "st=$? i=$i"
+	//
+	// writes `st=0 i=1` in bash 5.3.20 and ksh93u+ and `st=1 i=1` in zsh
+	// 5.9.2; `x=a; [[ -v x[1] ]]` is unset in all three, and `x=a; i=5;
+	// [[ -v x[i++] ]]` is unset with i at 6 in all three. Measured 2026-12-02
+	// under `-c`: bash and ksh93 yes; zsh no (#7473). dash and ash have no
+	// subscripted `-v`. See Runner.scalarElementIsSet.
+	SetTestReadsAScalarAsElementZero Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -40160,6 +40174,7 @@ func PosixSemantics() Semantics {
 		ForkedSimpleCommandSkipsItsExitTrap:         No,
 		AJobsTailCallFollowsIntoAParenFunction:      Yes,
 		ExitTrapInsideACallSeesTheScriptsParameters: No,
+		SetTestReadsAScalarAsElementZero:            No,
 	}
 }
 

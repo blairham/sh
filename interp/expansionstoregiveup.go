@@ -32,8 +32,8 @@ func (r *Runner) takeAStoreRefusal() {
 // a command substitution, `eval` and `.` leave the 1. ksh93u+, zsh 5.9.2,
 // dash and BusyBox ash end the script at the refusal, so nothing is settled.
 //
-// A pipeline element and a background job are boundaries too, at 2 from a
-// file and at 1 under `-c`, and are not settled here yet (#7478).
+// A pipeline element and a background job are boundaries too; see
+// settleAForkedStoreGiveUp.
 func (r *Runner) settleAnExpansionStoreGiveUp(here bool) {
 	if !r.storeRefusalGaveUp {
 		return
@@ -42,4 +42,64 @@ func (r *Runner) settleAnExpansionStoreGiveUp(here bool) {
 	if here && r.sem().ExpansionStoreRefusalGivesUpAtTwo == Yes {
 		r.status = 2
 	}
+}
+
+// storeGiveUpReader is what reads the text a forked simple command came from,
+// as far as a refused store's give-up ending that command goes.
+type storeGiveUpReader uint8
+
+const (
+	// storeGiveUpReaderRoute is the shell's own input, so the route decides.
+	storeGiveUpReaderRoute storeGiveUpReader = iota
+	// storeGiveUpReaderSettles is the body of `( )`, which settles at 2
+	// whatever the route.
+	storeGiveUpReaderSettles
+	// storeGiveUpReaderLeaves is a command substitution, `eval` or `.`,
+	// which leave the 1.
+	storeGiveUpReaderLeaves
+)
+
+// readerSettlesAStoreGiveUp says whether the reader of the text being run
+// settles a refused store's give-up at 2 where it ends a forked simple
+// command.
+func (r *Runner) readerSettlesAStoreGiveUp() bool {
+	switch r.storeGiveUpReader {
+	case storeGiveUpReaderRoute:
+		return r.Route == RouteScriptFile || r.Route == RouteStandardInput
+	case storeGiveUpReaderSettles:
+		return true
+	}
+	return false
+}
+
+// settleAForkedStoreGiveUp settles a refused store's give-up ending a pipeline
+// element or a background job, whose command is cmd.
+//
+// Measured 2026-12-02 on bash 5.3.20, `readonly a` first, the element's
+// status read from PIPESTATUS or `wait $!` (#7478):
+//
+//	                                      script file  -c
+//	: ${a:=x} | cat                       2            1
+//	f() { : ${a:=x}; }; f | cat           2            1
+//	cat </dev/null | : ${a:=x}            2            1
+//	: ${a:=x} & wait $!                   2            1
+//	{ : ${a:=x}; } | cat                  2            2
+//	if true; then : ${a:=x}; fi | cat     2            2
+//	echo in && : ${a:=x} &                2            2
+//	(: ${a:=x} | cat; ...)                2            2
+//	x=$(: ${a:=x} | cat; ...)             1            1
+//	x=$({ : ${a:=x}; } | cat; ...)        2            2
+//	eval ': ${a:=x} | cat; ...'           1            1
+//	. file holding `: ${a:=x} | cat`      1            1
+//
+// Standard input reads as the script file does. So a compound command or a
+// list settles at 2 wherever it is, and a simple command settles where the
+// text it came from is read by a reader that does: the shell's own input
+// from a file or standard input, or a `( )`, and not a `-c` string, a
+// command substitution, `eval` or `.`.
+func (r *Runner) settleAForkedStoreGiveUp(cmd any) {
+	if r.ctl != controlAbandon && r.ctl != controlExit {
+		return
+	}
+	r.settleAnExpansionStoreGiveUp(!isOneSimpleCommand(cmd) || r.readerSettlesAStoreGiveUp())
 }

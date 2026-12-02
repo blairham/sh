@@ -572,6 +572,10 @@ func (r *Runner) runSourcedText(ctx context.Context, src string, s sourced) int 
 	// them. See Runner.tracePrefixDepth.
 	r.indirection++
 	defer func() { r.indirection-- }()
+	// Text `eval` and `.` read leaves a refused store's give-up at 1. See
+	// Runner.readerSettlesAStoreGiveUp.
+	defer func(was storeGiveUpReader) { r.storeGiveUpReader = was }(r.storeGiveUpReader)
+	r.storeGiveUpReader = storeGiveUpReaderLeaves
 	// And one entry on the stack of what the shell is inside, which is a
 	// different record from the call stack: a sourced file is a frame there
 	// too and `eval`'s text is not, and the dialect with a parameter for

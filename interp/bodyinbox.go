@@ -236,7 +236,9 @@ func tailOfList(list []*syntax.Stmt, into map[*syntax.SimpleCmd]bool) {
 // Semantics.BackgroundBodyExecsPastAnIgnoreItSet. inherited is the runner's
 // own record of which entries crossed the boundary; see
 // Runner.inheritedIgnored.
-func (b *bodyInbox) reachedATail(c *syntax.SimpleCmd, exitTrap bool, inherited map[string]bool, ownIgnoreExecs, handlerExecs bool) {
+func (b *bodyInbox) reachedATail(
+	c *syntax.SimpleCmd, exitTrap bool, inherited map[string]bool, ownIgnoreExecs, handlerExecs bool,
+) {
 	if c == nil || !b.tails[c] || exitTrap {
 		return
 	}

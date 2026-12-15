@@ -427,7 +427,7 @@ jobs:
       snapshot: true
       # .goreleaser.yaml uses homebrew_bottles, which only blairham/goreleaser
       # parses (goreleaser/goreleaser#7342); release.yml pins the same commit.
-      goreleaser-ref: a76c419b192457c710f8726d80913b1cd10ebb4a
+      goreleaser-ref: d7080cb0970bae43c13ec1c5ff076fe461c50533
       # CI's own test jobs run the suite; a render only has to build.
       test-command: ''
       # dist/ is every platform's binaries and archives, and it is read once,

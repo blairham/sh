@@ -554,7 +554,7 @@ jobs:
             [ -s "$functions" ] || fail "$archive carries no share/sh/functions -- nothing to compare the bottles against"
           fi
           bottles=$(find dist/homebrew_bottles -maxdepth 1 -name '*.bottle.tar.gz' | sort)
-          tags=$(grep -cE '^ *sha256 cellar: .*, [a-z0-9_]+: "' "$formula" || true)
+          tags=$(grep -cE '^ *sha256 cellar: .*, [a-z0-9_]+: +"' "$formula" || true)
           if [ -z "$bottles" ]; then
             fail "the render built no bottles"
           elif [ "$(echo "$bottles" | wc -l)" -ne "$tags" ]; then

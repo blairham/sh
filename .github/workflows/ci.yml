@@ -427,7 +427,7 @@ jobs:
       snapshot: true
       # .goreleaser.yaml uses homebrew_bottles, which only blairham/goreleaser
       # parses (goreleaser/goreleaser#7342); release.yml pins the same commit.
-      goreleaser-ref: a76c419b192457c710f8726d80913b1cd10ebb4a
+      goreleaser-ref: d7080cb0970bae43c13ec1c5ff076fe461c50533
       # CI's own test jobs run the suite; a render only has to build.
       test-command: ''
       # dist/ is every platform's binaries and archives, and it is read once,
@@ -554,7 +554,7 @@ jobs:
             [ -s "$functions" ] || fail "$archive carries no share/sh/functions -- nothing to compare the bottles against"
           fi
           bottles=$(find dist/homebrew_bottles -maxdepth 1 -name '*.bottle.tar.gz' | sort)
-          tags=$(grep -cE '^ *sha256 cellar: .*, [a-z0-9_]+: "' "$formula" || true)
+          tags=$(grep -cE '^ *sha256 cellar: .*, [a-z0-9_]+: +"' "$formula" || true)
           if [ -z "$bottles" ]; then
             fail "the render built no bottles"
           elif [ "$(echo "$bottles" | wc -l)" -ne "$tags" ]; then

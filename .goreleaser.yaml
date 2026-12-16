@@ -229,6 +229,7 @@ homebrew_bottles:
     # formula.
     conflicts: [shfmt]
     bottles:
+      github_packages: blairham/sh
       binaries:
         # The six shells, into the keg's libexec: off PATH, named by their
         # full path. See the note above `homebrew_bottles:`.

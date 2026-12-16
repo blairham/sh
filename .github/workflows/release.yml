@@ -74,11 +74,11 @@ jobs:
     with:
       tag: ${{ inputs.tag }}
       snapshot: ${{ inputs.dry-run == true }}
-      # blairham/goreleaser homebrew-bottles-layout-v2 (goreleaser/goreleaser#7342's
+      # blairham/goreleaser homebrew-bottles-layout-v3 (goreleaser/goreleaser#7342's
       # head plus keg layout), for homebrew_bottles and bottles.binaries:
       # the official binary refuses that section. ci.yml's render pins the same
       # commit, so CI renders with the binary a release runs.
-      goreleaser-ref: d7080cb0970bae43c13ec1c5ff076fe461c50533
+      goreleaser-ref: 9cc743e8e59b1b2917aa17fa32732067b02aa8d6
       # A build, not the tests. What is released is the merge of
       # release-please's pull request, whose required checks ran on `main` as
       # it stood when release-please last rebuilt it (it does so on every

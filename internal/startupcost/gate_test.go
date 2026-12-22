@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -38,6 +39,86 @@ import (
 // between releases.
 const gateVariable = "SH_PERFGATE"
 
+// scopeVariable names the pairs whose losses fail the gate, comma-separated;
+// unset gates them all. See startupcost.Scope, and ci.yml for the pairs CI
+// gates today (#6459).
+const scopeVariable = "SH_PERFGATE_GATED"
+
+// scopeFrom splits a scopeVariable value into pair names, dropping blanks so
+// that a trailing comma is not a pair called "".
+func scopeFrom(v string) []string {
+	var out []string
+	for _, f := range strings.Split(v, ",") {
+		if f = strings.TrimSpace(f); f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// TestAScopedGateReportsTheRestAndGatesTheNamed is #6459's scope made
+// executable. Both halves, because either alone passes with the other broken:
+// a slower pair outside the scope must be reported and not fail, and a slower
+// pair inside it must still fail. An unmeasured row outside the scope stays
+// unmeasured, and a name that matches nothing is an error rather than a scope
+// that gates nothing.
+func TestAScopedGateReportsTheRestAndGatesTheNamed(t *testing.T) {
+	t.Parallel()
+	var workload startupcost.Case
+	for _, c := range startupcost.Cases() {
+		if c.Gating {
+			workload = c
+		}
+	}
+	slower := func(name string) startupcost.Comparison {
+		return startupcost.Comparison{
+			Pair: startupcost.Pair{Name: name},
+			Case: workload,
+			Ours: startupcost.Result{Best: at(4 * time.Millisecond), Samples: 4},
+			Real: startupcost.Result{Best: at(2 * time.Millisecond), Samples: 4},
+			Start: &startupcost.Comparison{
+				Pair: startupcost.Pair{Name: name},
+				Ours: startupcost.Result{Best: at(time.Millisecond), Samples: 4},
+				Real: startupcost.Result{Best: at(time.Millisecond), Samples: 4},
+			},
+		}
+	}
+	broken := slower("unmeasured-outside")
+	broken.Err = errors.New("did not start")
+	cs := []startupcost.Comparison{slower("inside"), slower("outside"), broken}
+
+	scoped, err := startupcost.Scope(cs, scopeFrom(" inside, "))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gating, reported, unmeasured := startupcost.Failures(scoped)
+	if want := []string{"inside/" + workload.Name}; !slices.Equal(gating, want) {
+		t.Errorf("gating = %v, want %v: a slower pair the scope names must still fail", gating, want)
+	}
+	if want := []string{"outside/" + workload.Name}; !slices.Equal(reported, want) {
+		t.Errorf("reported = %v, want %v: a slower pair outside the scope is reported, not gated", reported, want)
+	}
+	if len(unmeasured) != 1 {
+		t.Errorf("unmeasured = %v: a row the scope leaves out may not go missing", unmeasured)
+	}
+	if !cs[1].Gating() {
+		t.Error("Scope changed the caller's comparisons rather than a copy")
+	}
+
+	// Unscoped, every pair gates: the same three rows fail twice.
+	all, err := startupcost.Scope(cs, scopeFrom(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gating, _, _ := startupcost.Failures(all); len(gating) != 2 {
+		t.Errorf("with no scope, gating = %v, want both slower pairs", gating)
+	}
+
+	if _, err := startupcost.Scope(cs, []string{"inside", "bsah"}); err == nil {
+		t.Error("a scope naming a pair that was not measured was accepted, so a typo would gate nothing")
+	}
+}
+
 // TestNoDialectIsSlowerThanItsOriginal is the release gate for v0.0.0.
 func TestNoDialectIsSlowerThanItsOriginal(t *testing.T) {
 	if os.Getenv(gateVariable) == "" {
@@ -50,7 +131,13 @@ func TestNoDialectIsSlowerThanItsOriginal(t *testing.T) {
 	// Spread over batches so the minimum is not drawn from one contiguous
 	// window of the machine's day; see startupcost.Measure.
 	const batches, per = 5, 20
-	got := startupcost.Measure(pairs, startupcost.Cases(), batches, per)
+	got, err := startupcost.Scope(
+		startupcost.Measure(pairs, startupcost.Cases(), batches, per),
+		scopeFrom(os.Getenv(scopeVariable)),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
 	report := startupcost.Report(got)
 	t.Logf("\n%s", report)
 

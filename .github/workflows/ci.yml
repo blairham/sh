@@ -625,23 +625,25 @@ jobs:
         run: go run ./internal/cmd/oracle -check || true
 
   perfgate:
-    name: Performance gate (report only)
+    name: Performance gate
     needs: changes
-    # Report-only, so it cannot fail, so a pull request gains nothing by
-    # waiting for it -- and it is not a required check, which is what makes
-    # skipping it here safe rather than a check that hangs pending forever.
-    # The four report-only jobs were 635s of runner time per run that could
-    # not turn a build red; at ~170 runs a day that is ~30 runner-hours daily
-    # of output nothing is obliged to read. They run on every merge, where
-    # the drift is attributable to one squash, and nightly, which is where
-    # anybody actually reads them.
+    # Not on a pull request, and not a required check, which is what makes
+    # skipping it there safe rather than a check that hangs pending forever.
+    # It was one of four report-only jobs that cost 635s of runner time per
+    # run; at ~170 runs a day that is ~30 runner-hours daily. It runs on every
+    # merge, where a red run is attributable to one squash, and nightly.
+    #
+    # Since #6459 it can fail: the bash and zsh pairs gate (see the step), so
+    # a merge that makes either interpreter slower than its original turns
+    # main's run red. It still never blocks a pull request -- one timing
+    # sample on a shared runner is not a fair reason to refuse a merge -- so
+    # it is the merge's own run that says so.
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    # Bounded, because the step below cannot fail: `|| true` turns a red gate
-    # into a report, and it would turn a wedged one into a job that sits at
-    # the default six-hour limit holding a runner. The measurement is about
-    # half a minute and `make perfgate` carries its own 30m test timeout, so
-    # this is the outer bound on a build that never gets that far.
+    # Bounded so a wedged run cannot sit at the default six-hour limit holding
+    # a runner. The measurement is about half a minute and `make perfgate`
+    # carries its own 30m test timeout, so this is the outer bound on a build
+    # that never gets that far.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -664,35 +666,31 @@ jobs:
         # failing" circulated for a week as hearsay. It runs here now, on every
         # change that touches code, and it costs about half a minute.
         #
-        # Report-only, and for a reason that is measured rather than assumed.
-        # Three of the four dialects are slower than their originals today and
-        # have been since #1403 was closed on 2026-09-08 -- on this runner's
-        # ancestors and on the maintainer's machine alike -- so a blocking job
-        # would be red on arrival and stay red, which is how a check becomes one
-        # people learn to ignore.
-        #
         # #2813 changed which rows the bar counts: the workload gates and the
-        # bare case is reported. That is what makes report-only a stage rather
-        # than a permanent excuse -- the bare column was unwinnable on Linux (an
+        # bare case is reported -- the bare column is unwinnable on Linux (an
         # empty Go binary costs more CPU to start than /bin/dash costs to do its
-        # whole job), so no amount of work would have turned this job green. The
-        # workload column is interpreter throughput and is ours: bash 1.53x, zsh
-        # 2.20x on this runner. Those are the numbers that have to come under
-        # 1.00x before this line loses its `|| true`.
+        # whole job). #6496 then graded the workload net of each shell's own
+        # bare start, so the gating row is interpreter throughput and nothing
+        # else.
         #
-        # It is deliberately NOT wired as a blocking regression gate yet. The
-        # honest form of that is an expectation of which comparisons pass, and
-        # every figure this repository has is from one macOS machine; writing a
-        # runner's expectations from a machine that is not the runner is the
-        # trap this file already documents for the oracle job below. This job is
-        # what produces the runner measurements that table would be written
-        # from.
+        # SH_PERFGATE_GATED names the pairs whose loss fails this step (#6459).
+        # It is written from this runner's own measurements, not a laptop's:
+        # across main's thirty gate runs from 2026-12-02 to 2026-12-21 the net
+        # workload ratio read bash 0.60-0.74x and zsh 0.76-0.98x, under 1.00x on
+        # every run, and ksh 1.14-1.36x and dash 1.14-2.13x, over it on every
+        # run. So bash and zsh gate, and ksh and dash are still measured and
+        # printed as `SLOWER (not gating)` until they come under too -- at which
+        # point they join this list. zsh's widest run was 0.98x, so a red run
+        # here may be a thin margin read on a noisy runner; read the CPU column
+        # beside it before calling it a regression.
         #
-        # The half that can block already does, and blocks elsewhere. Whether
+        # The half that can block on a pull request does, elsewhere. Whether
         # the gate can bite -- that a slower dialect is caught, that a refusing
         # one is not scored as a pass, that a tie is not a win, that the
         # workload answer is the panel's own -- needs no measurement and has the
         # same answer on every machine, so those are ordinary tests in the
         # required Build and test job. What cannot rot unnoticed here is the
         # machinery; what is reported here is the number.
-        run: make perfgate || true
+        env:
+          SH_PERFGATE_GATED: bash,zsh
+        run: make perfgate

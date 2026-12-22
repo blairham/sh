@@ -40,6 +40,10 @@ var thePlainLineSetup = map[string][]string{
 		"ask", "declareInTheKeywordCallersScope", "declareNames", "fatalUsageQuiet", "inBuiltin",
 		"listsOneElementPerLine", "parseDeclareFlags", "refusedLineDeclaresItsLiterals", "sem", "status",
 	},
+	"biInteger": {
+		"ask", "builtinComplaintName", "declareNames", "diagf", "fatalUsageQuiet", "inBuiltin",
+		"parseDeclareFlags", "sem", "status", "unspecified",
+	},
 	"declareNames": {
 		"LocatesFunctions", "ask", "badNameWordedAs", "bareDeclarationListing", "builtinComplaintName",
 		"builtinNames", "caseFoldHeld", "caseFoldMayBeHeld", "declarationEvaluatesItsValue",
@@ -65,7 +69,7 @@ var thePlainLineSetup = map[string][]string{
 func TestThePlainLineSkipsOnlyWhatItWasCheckedAgainst(t *testing.T) {
 	fset := token.NewFileSet()
 	bodies := map[string][]ast.Stmt{}
-	for _, file := range []string{"builtin.go", "declarebuiltin.go"} {
+	for _, file := range []string{"builtin.go", "declarebuiltin.go", "integerbuiltin.go"} {
 		f, err := parser.ParseFile(fset, file, nil, 0)
 		if err != nil {
 			t.Fatal(err)

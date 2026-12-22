@@ -1391,7 +1391,7 @@ func biDeclare(r *Runner, _ context.Context, args []string) int {
 	// none of the setup below: see plainline.go. What it does not take is the
 	// rest of the line.
 	if plainLineWords(args) && r.plainLineRunner() && r.plainTypesetLine(declareFlags{}) {
-		rest, status, done := r.typesetPlainLine(args)
+		rest, status, done := r.typesetPlainLine(args, declareFlags{})
 		if done {
 			return status
 		}

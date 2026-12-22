@@ -92,6 +92,17 @@ func biInteger(r *Runner, _ context.Context, args []string) int {
 		f.letters += "i"
 		f.letterSigns += "-"
 	}
+	// A line of plain names over nothing, where this word makes locals, is
+	// `typeset -i` over plain names, and takes biDeclare's plain line with the
+	// letter the name decided: see plainline.go. What it does not take is the
+	// rest of the line.
+	if plainLineWords(args) && r.plainLineRunner() && r.plainTypesetLine(f) {
+		rest, status, done := r.typesetPlainLine(args, f)
+		if done {
+			return status
+		}
+		args = rest
+	}
 	if f.remove {
 		// A plus word is the one place the two readings part company, and it
 		// is the *word* rather than the `i` in it: in the shell where the

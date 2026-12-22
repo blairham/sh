@@ -81,9 +81,15 @@ const (
 // column but one writes a single location shape, and one of those names the
 // builtin in it, so making a builtin speak there would write `S:echo:2:` where
 // that shell writes `S:2:`.
-func (r *Runner) prefixFailureSpeaker(argv []string) prefixValueSpeaker {
+func (r *Runner) prefixFailureSpeaker(c *syntax.SimpleCmd, argv []string) prefixValueSpeaker {
 	if !r.diag().PrefixFailureIsTheBuiltins || len(argv) == 0 {
 		return prefixValueSpeakerNone
+	}
+	if _, _, handedOver := r.commandsProgramTakesTheChildsRoute(c, argv); handedOver {
+		// `command` in front of a program whose child expands the prefix:
+		// the program's, so the shell's. See
+		// Runner.commandsProgramTakesTheChildsRoute.
+		return prefixValueSpeakerShell
 	}
 	if _, ok := r.lookupBuiltin(argv[0]); !ok {
 		// A function, an external, or a word that names nothing: not a

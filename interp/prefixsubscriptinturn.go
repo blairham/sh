@@ -74,11 +74,10 @@ import (
 // and `after 1` in ksh93u+ and in zsh 5.9.2 (`division by zero`), and `i=1;
 // b[i++]=v /usr/bin/true` leaves `i` at 1 in both, where this engine never
 // read the subscript at all and ran the program at 0. See
-// Runner.prefixExpansionShell. Not through `command`: that road is the
-// builtin's, which expands its prefix in this shell and has never read the
-// subscript, and a walk reading it in a copy there made `set -x` change the
-// answer — so it keeps the line as written until that road reads its prefix
-// in a child.
+// Runner.prefixExpansionShell. And through `command`, which is transparent
+// to it: `b[1/0]=v command /usr/bin/true` is the same division and `after 1`
+// in both, and the program is run by the program's own route (#6988) — see
+// Runner.commandsProgramTakesTheChildsRoute.
 //
 // The route's store then takes what was read rather than reading it again —
 // the arrangement interp/declarationinturn.go makes for a declaration's

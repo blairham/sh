@@ -10567,7 +10567,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		// different places. Asked only where a right-hand side could raise a
 		// diagnostic at all, so a literal prefix asks nothing. See
 		// interp/prefixfailurelocation.go.
-		r.prefixSpeaker = r.prefixFailureSpeaker(argv)
+		r.prefixSpeaker = r.prefixFailureSpeaker(c, argv)
 	}
 	if len(argv) > 0 {
 		// The word itself, whatever it names: a refused `{name}>` store is
@@ -10925,6 +10925,12 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	// Semantics.HeldExitWaivedForTheNextCommandOnly.
 	if argv[0] != "exit" {
 		r.exitWaived = false
+	}
+	// `command` in front of a program, where the prefix is the program's to
+	// expand in its child: run by the program's own route, which is the one
+	// that expands it there. See Runner.commandsProgramTakesTheChildsRoute.
+	if prog, defaultPath, ok := r.commandsProgramTakesTheChildsRoute(c, argv); ok {
+		return r.runAPrefixedProgram(ctx, c, prog, prefixCommand{kind: prefixBeforeExternal, throughCommand: true}, defaultPath)
 	}
 	// And a declaration written as the reserved word it is in one column is
 	// never a call: the grammar read it before any table was asked. See
@@ -11496,13 +11502,22 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		return r.unsupported(argv[0] + ", which is a shell builtin and cannot be run as a command")
 	}
 
+	return r.runAPrefixedProgram(ctx, c, argv, prefixCommand{kind: prefixBeforeExternal}, false)
+}
+
+// runAPrefixedProgram runs argv as a program, with c's prefix as its environment:
+// the end of simpleCommand, for a word nothing in this shell answers for, and
+// the route `command` takes to a program where the prefix is expanded in the
+// child (see Runner.commandsProgramTakesTheChildsRoute). external is how the
+// prefix reads the command, which says whether `command` was written, and
+// defaultPath is `command -p`.
+func (r *Runner) runAPrefixedProgram(ctx context.Context, c *syntax.SimpleCmd, argv []string, external prefixCommand, defaultPath bool) error {
 	// An assignment prefix applies to this command's environment only.
 	//
 	// A frozen name is decided first, and for the whole prefix at once, the
 	// same way the builtin route decides it. The report waits for the value
 	// to have expanded below, because the order of the two is a dialect
 	// question and not this one's.
-	external := prefixCommand{kind: prefixBeforeExternal}
 	// Whether a frozen name's value is this route's to expand. The other
 	// three reach the question through expandTheFrozenPrefixValues; this one
 	// expands every value on its way to the child's environment, so here it
@@ -11538,7 +11553,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	prefixPath, pathFromPrefix := "", false
 	var prefixArrays []string
 	// Taken again for the reason the function route's is.
-	walk = r.beginPrefixWalk(c.Assigns)
+	walk := r.beginPrefixWalk(c.Assigns)
 	for _, a := range c.Assigns {
 		if ex.prefixWalkFailed(walk) {
 			// The entries behind a value that would not expand are not
@@ -11773,6 +11788,10 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		// process's.
 		defer r.reachPrefixedPath(prefixPath)()
 	}
+	// `command -p`, whose default PATH is the lookup's and nothing else's: the
+	// values above were expanded with the caller's. See
+	// Runner.searchingTheDefaultPath.
+	defer r.searchingTheDefaultPath(defaultPath)()
 	return r.exec(ctx, argv, env)
 }
 
@@ -11803,12 +11822,14 @@ func (r *Runner) walkThePrefixBehindTheCommand(c *syntax.SimpleCmd, argv []strin
 	// reads it and expands nothing twice. See
 	// Runner.prefixExpansionShell.
 	//
-	// Only where that route is the one the command takes: `command
-	// /usr/bin/true` is the `command` builtin's, which expands its
-	// prefix in this shell, and a walk that expanded in a copy made the
-	// trace disagree with it.
+	// Only where that route is the one the command takes: `command true`
+	// is the builtin's, which expands its prefix in this shell, and a walk
+	// that expanded in a copy there made the trace disagree with it.
+	// `command /usr/bin/true` is the program's wherever
+	// Runner.commandsProgramTakesTheChildsRoute hands it over.
 	_, aBuiltinRunsIt := r.lookupBuiltin(argv[0])
-	programsOwn := kind.kind == prefixBeforeExternal && !aBuiltinRunsIt
+	_, _, handedOver := r.commandsProgramTakesTheChildsRoute(c, argv)
+	programsOwn := kind.kind == prefixBeforeExternal && (!aBuiltinRunsIt || handedOver)
 	ex := r
 	if programsOwn {
 		if ex = r.prefixExpansionShell(c.Assigns); r.unspecified {
@@ -11818,8 +11839,8 @@ func (r *Runner) walkThePrefixBehindTheCommand(c *syntax.SimpleCmd, argv []strin
 	// Whether the store this walk reads a subscript for is this shell's,
 	// which is what decides whether its warning is owed to it — and
 	// whether the walk reads it at all: a program's prefix is read in
-	// its child, which the program's own route makes, and the `command`
-	// builtin's route makes none and never reads the subscript.
+	// its child, which the program's own route makes, and a `command`
+	// builtin that runs this shell's own word makes none.
 	subscripts := subscriptsLeftToTheStore
 	switch {
 	case !r.subscriptedPrefixReachesAChild(kind):

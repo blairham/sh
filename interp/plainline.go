@@ -134,16 +134,19 @@ func (r *Runner) localOverNothing(
 	return true, r.unspecified
 }
 
-// typesetPlainLine is biDeclare for a line whose words plainLineWords
-// accepted, on a runner plainLineRunner and plainTypesetLine accepted: each
+// typesetPlainLine is biDeclare, or biInteger, for a line whose words
+// plainLineWords accepted, on a runner plainLineRunner and plainTypesetLine
+// accepted for f — empty for `typeset` and `declare`, the integer letter alone
+// for `integer`, which is the same declaration with the letter decided by the
+// name (see integerbuiltin.go): each
 // operand through the head and the step declareNames' operand loop takes, until
 // one is not taken. done false hands that operand and the rest back, for the
 // full road to run as a line of its own; every field the full road saves and
 // restores around its loop has been put back by then, so its restores leave
 // what the line found.
-func (r *Runner) typesetPlainLine(args []string) (rest []string, status int, done bool) {
+func (r *Runner) typesetPlainLine(args []string, f declareFlags) (rest []string, status int, done bool) {
 	sc := r.scopes[len(r.scopes)-1]
-	asked := askLetters(declareFlags{})
+	asked := askLetters(f)
 	// The name check's reset, and the fields declareNames saves around its
 	// loop — and the one biDeclare clears after it.
 	r.landedPastARefusal = false
@@ -151,9 +154,9 @@ func (r *Runner) typesetPlainLine(args []string) (rest []string, status int, don
 	defer r.restoreTypesetLine(saved)
 	r.caseFoldMayBeHeld = true
 	for i, a := range args {
-		name, value, hasValue, appends := r.typesetOperandHead(a, declareFlags{})
-		r.rereadingAQuotedLiteral = hasValue && r.operandHidesALiteral(name, value, declareFlags{}, false)
-		taken, stop := r.typesetOverNothing(sc, name, value, hasValue, appends, declareFlags{}, asked)
+		name, value, hasValue, appends := r.typesetOperandHead(a, f)
+		r.rereadingAQuotedLiteral = hasValue && r.operandHidesALiteral(name, value, f, false)
+		taken, stop := r.typesetOverNothing(sc, name, value, hasValue, appends, f, asked)
 		if !taken {
 			r.restoreTypesetLine(saved)
 			return args[i:], 0, false

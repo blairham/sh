@@ -552,6 +552,59 @@ func Failures(cs []Comparison) (gating, reported, unmeasured []string) {
 	return gating, reported, unmeasured
 }
 
+// Scope narrows which pairs can fail the gate, and leaves every row measured
+// and printed.
+//
+// The rows of a pair not named are handed back with their case no longer
+// gating, so a loss there reads `SLOWER (not gating)` in Report and lands in
+// Failures' reported list, exactly as a slower bare row does. Nothing is
+// dropped: an unmeasured row of an unnamed pair is still unmeasured, and still
+// a failure, because a scope is a choice of which losses stop a build, not
+// of which rows may go missing.
+//
+// It exists for #6459. CI's gate can only lose its `|| true` once the pairs it
+// gates are under 1.00x on the runner, and bash and zsh got there long before
+// ksh and dash: across main's thirty gate runs from 2026-12-02 to 2026-12-21,
+// the net workload ratio read bash 0.60–0.74x and zsh 0.76–0.98x, and ksh
+// 1.14–1.36x and dash 1.14–2.13x. A gate that waited for all four would stay
+// report-only on account of the two that are still work, and a gate that
+// blocks on all four would be red on arrival — so the workflow names the pairs
+// that already pass and the other two stay in the table, still graded and
+// still printed.
+//
+// An empty scope gates every pair, which is what a bare `make perfgate`
+// means. A name that matches no pair in cs is an error rather than a scope
+// that quietly gates nothing: a typo in the workflow would otherwise turn
+// every row into a report and the gate green for good.
+func Scope(cs []Comparison, pairs []string) ([]Comparison, error) {
+	if len(pairs) == 0 {
+		return cs, nil
+	}
+	named := map[string]bool{}
+	for _, p := range pairs {
+		named[p] = false
+	}
+	out := make([]Comparison, len(cs))
+	for i, c := range cs {
+		if _, ok := named[c.Pair.Name]; ok {
+			named[c.Pair.Name] = true
+		} else {
+			c.Case.Gating = false
+		}
+		out[i] = c
+	}
+	var unknown []string
+	for _, p := range pairs {
+		if !named[p] {
+			unknown = append(unknown, p)
+		}
+	}
+	if len(unknown) > 0 {
+		return nil, fmt.Errorf("the gate's scope names %s, which matched no pair measured", strings.Join(unknown, ", "))
+	}
+	return out, nil
+}
+
 // Measure times every pair on every case, interleaved, and returns what it
 // found.
 //

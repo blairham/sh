@@ -81,7 +81,7 @@ func (r *Runner) tracePrefixAsItGoes(c *syntax.SimpleCmd, argv []string, walk pr
 	stopped := false
 	// The shell the values are expanded in, which for a program's own route
 	// is the copy that route expands in: a side effect in a value is the
-	// child's, traced or not. Measured 2026-12-22 on zsh 5.9.2 under `-f -c`:
+	// child's, traced or not. Measured 2026-12-22 on zsh 5.9.3 under `-f -c`:
 	// `set -x; i=1; y=$((i++)) /usr/bin/true; echo $i` writes `+zsh:1> y=1
 	// /usr/bin/true` and 1, and `b=(x y z); set -x; b[1]=Q y=${b[1]}
 	// /usr/bin/printenv y` writes `y=Q` and Q, where this walk expanded in

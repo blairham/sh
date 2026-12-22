@@ -19,7 +19,7 @@ import (
 // the prefix is read in. Measured 2026-12-22 from script files under `env -i
 // PATH=/usr/bin:/bin`, with `b=(x y z); i=1` first (#6988):
 //
-//	                                              ksh93u+       zsh 5.9.2   bash 5.3
+//	                                              ksh93u+       zsh 5.9.3   bash 5.3.20
 //	y=$((i++)) command /usr/bin/true; echo $i     1             1           2
 //	unset j; y=${j:=5} command /usr/bin/true      j empty       j empty     j=5
 //	b[1/0]=v command /usr/bin/true; echo after $?  the division, after 1
@@ -90,7 +90,7 @@ func (r *Runner) commandsProgramTakesTheChildsRoute(
 // `name` rather than a program: where the name is a builtin, or one the
 // prelude presents, and the dialect's `command` reaches one. Where it does not
 // — zsh without `posixbuiltins` — `command true` is a program, and its prefix
-// is the child's: `i=1; y=$((i++)) command true; echo $i` is 1 in zsh 5.9.2
+// is the child's: `i=1; y=$((i++)) command true; echo $i` is 1 in zsh 5.9.3
 // and 2 with the option set. See Semantics.CommandReachesABuiltin.
 func (r *Runner) commandReachesTheBuiltin(name string) bool {
 	_, builtin := r.lookupBuiltin(name)

@@ -34,7 +34,7 @@ func TestAnExternalCommandsPrefixExpandsInItsChild(t *testing.T) {
 // And `set -x` does not change it: the walk that writes the prefix's line
 // expands in the same copy, so a step in a value is still the child's and an
 // element write is held there for the entries behind it. Measured 2026-12-22
-// on zsh 5.9.2, `-f -c`, under `env -i PATH=/usr/bin:/bin` (#7015).
+// on zsh 5.9.3, `-f -c`, under `env -i PATH=/usr/bin:/bin` (#7015).
 func TestATracedProgramsPrefixExpandsInItsChild(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ src, want string }{

@@ -11834,9 +11834,7 @@ func (r *Runner) walkThePrefixBehindTheCommand(c *syntax.SimpleCmd, argv []strin
 	// that expanded in a copy there made the trace disagree with it.
 	// `command /usr/bin/true` is the program's wherever
 	// Runner.commandsProgramTakesTheChildsRoute hands it over.
-	_, aBuiltinRunsIt := r.lookupBuiltin(argv[0])
-	_, _, handedOver := r.commandsProgramTakesTheChildsRoute(c, argv)
-	programsOwn := kind.kind == prefixBeforeExternal && (!aBuiltinRunsIt || handedOver)
+	programsOwn := r.prefixIsTheProgramsOwn(c, argv, kind)
 	ex := r
 	if programsOwn {
 		if ex = r.prefixExpansionShell(c.Assigns); r.unspecified {

@@ -99,3 +99,17 @@ func (r *Runner) commandReachesTheBuiltin(name string) bool {
 	}
 	return builtin && r.ask(r.sem().CommandReachesABuiltin, "`command` in front of a builtin running that builtin")
 }
+
+// prefixIsTheProgramsOwn reports whether the route that runs this command is
+// a program's own, which expands the prefix in the child where the dialect
+// does (Runner.prefixExpansionShell): a word no builtin answers for, or
+// `command` handing its program over. A walk that writes the prefix's trace
+// expands in the same copy, so `set -x` does not change what the shell is
+// left holding.
+func (r *Runner) prefixIsTheProgramsOwn(c *syntax.SimpleCmd, argv []string, kind prefixCommand) bool {
+	if _, _, handedOver := r.commandsProgramTakesTheChildsRoute(c, argv); handedOver {
+		return true
+	}
+	_, aBuiltinRunsIt := r.lookupBuiltin(argv[0])
+	return kind.kind == prefixBeforeExternal && !aBuiltinRunsIt
+}

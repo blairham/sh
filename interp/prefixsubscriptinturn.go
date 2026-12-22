@@ -118,11 +118,11 @@ import (
 // The walk holds the element where it has read the whole subscript, so the
 // place is the one the store will take — see Runner.holdPrefixElement — and
 // the store still makes the write for real, so where the element persists and
-// where it is given back is the route's answer, as it was. Three shapes are
+// where it is given back is the route's answer, as it was. Two shapes are
 // still left to the store, and the entries behind them read the old element:
-// a name reference and a numeric name (#7016), and a program's prefix under
-// zsh's `set -x`, whose walk expands in this shell rather than the child
-// (#7015).
+// a name reference and a numeric name (#7016). A program's prefix under zsh's
+// `set -x` is read in the child as well, by a walk that expands in the same
+// copy (#7015).
 
 // prefixSubscriptRead is one subscripted prefix entry's subscript, as the
 // walk read it.

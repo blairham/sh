@@ -8494,9 +8494,9 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 		// See declareNames: this line's numeric letter evaluates the value.
 		r.declarationEvaluatesItsValue = hasValue && (f.integer || f.float)
 		if plainScope != nil {
-			// The line has no letters, so f is the empty set here and the
+			// The line has no letters, or only `-i` (onlyTheIntegerLetter), and the
 			// step is the one localPlainLine takes: see plainline.go.
-			taken, stop := r.localOverNothing(plainScope, name, value, hasValue, appends, asked)
+			taken, stop := r.localOverNothing(plainScope, name, value, hasValue, appends, f, asked)
 			if stop {
 				return r.status
 			}

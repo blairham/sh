@@ -59,8 +59,32 @@ func (r *Runner) plainLocalLine(f declareFlags) bool {
 	// The private word marks every binding it makes (privateShadowTaken), and
 	// a dialect whose locals start as the outer binding answers the store
 	// from what stands outside — see localinherit.go.
-	return emptyShadowShortcut && f == (declareFlags{}) && len(r.scopes) > 0 &&
+	return emptyShadowShortcut && (f == (declareFlags{}) || onlyTheIntegerLetter(f)) && len(r.scopes) > 0 &&
 		!r.declaringPrivate && !r.LocalInheritsTheOuterValue()
+}
+
+// onlyTheIntegerLetter reports whether f is a line whose one letter is `-i`
+// with no base — `local -i a b`, `typeset -i a`, or `integer a b`, which is the
+// same line with the letter decided by the word (biInteger) — and nothing else.
+//
+// Such a line's valueless operands over nothing take the route as well, with
+// the attribute landing through applyAttributes exactly as the full road lands
+// it (see declareOverNothing). It is the second most common declaration a
+// real zsh configuration makes: a highlighter declares sixteen integers a
+// call, and on the full road each cost about three times a plain local's
+// (#6423). An operand with a value takes it too: the attribute is on the
+// name before setVarAs stores the value, so the value is evaluated as an
+// expression there exactly as the full road evaluates it, refusals included —
+// TestAnEmptyIntegerShadowAnswersAsTheFullRoadDoes runs both roads over
+// valued operands that are sums, self-references, bases, substitutions and
+// refusals, under errexit too.
+func onlyTheIntegerLetter(f declareFlags) bool {
+	if !f.integer || f.letters != "i" || f.letterSigns != "-" {
+		return false
+	}
+	g := f
+	g.integer, g.letters, g.letterSigns, g.wordSigns, g.added = false, "", "", "", false
+	return g == (declareFlags{})
 }
 
 // plainTypesetLine is plainLocalLine for a line declareNames runs — `typeset`,
@@ -161,6 +185,12 @@ func (r *Runner) declareOverNothing(sc *scope, name, value string, hasValue bool
 ) {
 	r.emptyShadows++
 	sc.takeAnEmptyShadow(name)
+	if f.integer {
+		// The one letter onlyTheIntegerLetter lets a line carry, landed
+		// after the shadow and ahead of the store, which is where the full
+		// road lands its letters.
+		r.applyAttributes(name, f)
+	}
 	if hasValue {
 		r.setVarAs(name, value, form)
 		return

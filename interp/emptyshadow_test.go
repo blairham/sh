@@ -5,6 +5,7 @@ package interp_test
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -143,6 +144,11 @@ func declarationRouteRun(
 			r.Register("declare", typeset)
 			r.SetDeclaring("declare")
 		}
+		// And `integer`, the declaration whose integer letter the word
+		// decides, which TestAnEmptyIntegerShadowAnswersAsTheFullRoadDoes
+		// spells. No other script here writes the word.
+		r.Register("integer", IntegerBuiltin())
+		r.SetDeclaring("integer")
 		// A local starting as the outer binding, which the route leaves to
 		// the full road.
 		r.SetLocalInheritsTheOuterValue(inheritsOuter)
@@ -242,7 +248,14 @@ func emptyShadowSpelled(t *testing.T, word string, keyword bool) *syntax.File {
 // way.
 func declarationsSpelled(t *testing.T, script, word string, keyword bool) *syntax.File {
 	t.Helper()
-	src := strings.ReplaceAll(script, "local ", word+" ")
+	return declarationsRespelled(t, script, "local", word, keyword)
+}
+
+// declarationsRespelled is declarationsSpelled with the spelling to replace
+// named, so a script written `local -i` can be respelled `integer`.
+func declarationsRespelled(t *testing.T, script, from, word string, keyword bool) *syntax.File {
+	t.Helper()
+	src := strings.ReplaceAll(script, from+" ", word+" ")
 	if keyword {
 		src = posixFunctionHead.ReplaceAllString(src, "${1}function $2 {")
 	}
@@ -308,6 +321,80 @@ func TestAnEmptyTypesetShadowAnswersAsTheFullRoadDoes(t *testing.T) {
 						rows = []string{"needing a keyword-defined function to declare a local", "[deep]\n"}
 					}
 					emptyShadowCompare(t, prog, sem, false, atLeast, rows)
+				})
+			}
+		}
+	}
+}
+
+// emptyShadowIntegerScript declares integer operands — `local -i` here,
+// respelled `typeset -i` and `integer` by the test — over the states the route
+// must answer as the full road does or leave to it: fresh valueless names,
+// names given a value, outer names that are set, exported, typed, frozen or
+// arrays, a name in the environment, `set -a`, a redeclaration on the same
+// line and on a later one, a name the body then assigns arithmetic, exports,
+// freezes, unsets and makes an array, nested calls declaring the same name, a
+// second call reusing the scope's records, and the return putting every one
+// of them back. Shapes a vector may refuse are run through `command eval`.
+const emptyShadowIntegerScript = `p() { printf '[%s]' "$@"; echo; }
+show() { for n; do typeset -p "$n" 2>&1 || echo "$n:absent"; done; }
+ov=7; ex=8; export ex; typeset -u tu=abc; command eval 'ta=(1 2)'; command eval 'readonly ro=5'
+f() {
+  local -i a b c d e
+  p "<${a-unset}>" "<${b-unset}>" "<${e-unset}>"
+  show a b c d e
+  a=2+3; b='a*2'; c=$1; d=x; p "$a" "$b" "$c" "$d"
+  local -i ov ex tu ta BORN
+  p "<${ov-unset}>" "<${ex-unset}>" "<${tu-unset}>" "<${BORN-unset}>"
+  show ov ex tu ta BORN
+  command eval 'local -i ro'; echo "<ro $?>"
+  local -i a; local -i g=4 h; local -i k k
+  show a g h k
+  export h; command eval 'readonly g'; unset k; command eval 'e=(1 2)'
+  case "$(export -p)" in *" h="*) echo h-exported;; *) echo h-not;; esac
+  set -a; local -i sa sb; sb=3; set +a
+  case "$(export -p)" in *sb=*) echo sb-exported;; *) echo sb-not;; esac
+  inner
+  p "<${a-unset}>" "<${ii-unset}>"
+}
+inner() { local -i a ii; a=9; ii=1+1; p "$a" "$ii"; deeper; }
+deeper() { local -i a; p "<${a-unset}>"; command eval 'typeset -u a; a=up'; show a; }
+f 3; f 4
+show a b c d e g h k ov ex tu ta sa sb ii
+p "<${a-unset}>" "<${ov-unset}>" "<${ex-unset}>"
+a=1+1; p "$a"
+k() { local -i x=1; unset x; local -i x; show x; local -i y; unset y; y=2+2; show y; }; k; show x y
+cnt() { local -i n; n+=1; p "$n"; }; cnt; cnt; show n
+val() { local -i va=6 vb=va*2; show va vb; local -i ve="$1"; show ve; local -i vf=0x10 vg=-3 vh=; show vf vg vh; ov=2; local -i ov=ov+1; show ov; local -i vn=vn+1 vz=16#ff vq=$(echo 3) vw=' 4 ' vu=nosuch; show vn vz vq vw vu; local -i vr=1; readonly vr; local -i vs=vr*2; show vr vs; local -i vi='va+'; echo "<vi $?>"; show vi; }
+ev() { set -e; local -i ea='1+'; echo ev-survived; }
+(val 2+5); echo "<sub $?>"; (val nosuch); echo "<sub $?>"; (ev); echo "<ev $?>"; show va vb vc vd ve
+echo integer-script-end
+`
+
+// TestAnEmptyIntegerShadowAnswersAsTheFullRoadDoes runs emptyShadowIntegerScript
+// spelled `local -i`, `typeset -i` and with the `integer` word, whose letter is
+// decided by the name, with the route on and off, under every vector, and
+// requires the same output and status. An operand over nothing takes the
+// route with the attribute landed through applyAttributes before any value is
+// stored, so a value is still evaluated as an expression (#6423).
+func TestAnEmptyIntegerShadowAnswersAsTheFullRoadDoes(t *testing.T) {
+	for _, word := range []string{"local -i", "typeset -i", "integer"} {
+		for _, keyword := range []bool{false, true} {
+			prog := declarationsRespelled(t, emptyShadowIntegerScript, "local -i", word, keyword)
+			for vname, sem := range emptyShadowVectors() {
+				sem.DeclareOptions = "aAgilnprux"
+				sem.IntegerOptions = "gilprux"
+				sem.TypesetLocalNeedsKeywordFunction = No
+				sem.IntegerAttributeTakesABase = Yes
+				sem.IntegerBaseTenIsNoBase = No
+				sem.IntegerBaseMarkIsCSpelled = No
+				t.Run(fmt.Sprintf("%s/keyword=%v/%s", word, keyword, vname), func(t *testing.T) {
+					atLeast := 20
+					if vname == "inherits outer" {
+						atLeast = 0
+					}
+					emptyShadowCompare(t, prog, sem, vname == "inherits outer", atLeast,
+						[]string{"[5][10][3][0]", "[5][10][4][0]", "integer-script-end\n"})
 				})
 			}
 		}

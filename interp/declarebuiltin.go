@@ -2085,9 +2085,9 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 		}
 		r.rereadingAQuotedLiteral = hasValue && r.operandHidesALiteral(name, value, f, false)
 		if plainScope != nil {
-			// The line has no letters, so f is the empty set here and the
+			// The line has no letters, or only `-i` (onlyTheIntegerLetter), and the
 			// step is the one typesetPlainLine takes: see plainline.go.
-			taken, stop := r.typesetOverNothing(plainScope, name, value, hasValue, appends, plainAsked)
+			taken, stop := r.typesetOverNothing(plainScope, name, value, hasValue, appends, f, plainAsked)
 			if stop {
 				return r.status
 			}

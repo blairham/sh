@@ -92,7 +92,7 @@ func (r *Runner) localPlainLine(args []string) (rest []string, status int, done 
 	for i, a := range args {
 		name, value, hasValue, appends := r.declarationOperand(a)
 		r.declarationEvaluatesItsValue = false
-		taken, stop := r.localOverNothing(sc, name, value, hasValue, appends, asked)
+		taken, stop := r.localOverNothing(sc, name, value, hasValue, appends, declareFlags{}, asked)
 		if !taken {
 			// Put back before the full road saves it, so its restore
 			// leaves what the line found.
@@ -114,13 +114,15 @@ func (r *Runner) localPlainLine(args []string) (rest []string, status int, done 
 // declared over a name with nothing to shadow — the step biLocal's operand
 // loop takes and localPlainLine takes in its place. taken is false where
 // shadowsNothing will not have the operand, and nothing has been written;
-// stop is true where the builtin is over, at r.status.
-func (r *Runner) localOverNothing(sc *scope, name, value string, hasValue, appends bool, asked lettersAsked,
+// stop is true where the builtin is over, at r.status. f is the line's
+// flags: empty, or the one letter onlyTheIntegerLetter lets through.
+func (r *Runner) localOverNothing(
+	sc *scope, name, value string, hasValue, appends bool, f declareFlags, asked lettersAsked,
 ) (taken, stop bool) {
 	if appends || !r.shadowsNothing(sc, name) {
 		return false, false
 	}
-	r.declareOverNothing(sc, name, value, hasValue, declareFlags{}, asked, assignedAnyhow)
+	r.declareOverNothing(sc, name, value, hasValue, f, asked, assignedAnyhow)
 	if hasValue && r.ctl == controlExit {
 		return true, true
 	}
@@ -151,7 +153,7 @@ func (r *Runner) typesetPlainLine(args []string) (rest []string, status int, don
 	for i, a := range args {
 		name, value, hasValue, appends := r.typesetOperandHead(a, declareFlags{})
 		r.rereadingAQuotedLiteral = hasValue && r.operandHidesALiteral(name, value, declareFlags{}, false)
-		taken, stop := r.typesetOverNothing(sc, name, value, hasValue, appends, asked)
+		taken, stop := r.typesetOverNothing(sc, name, value, hasValue, appends, declareFlags{}, asked)
 		if !taken {
 			r.restoreTypesetLine(saved)
 			return args[i:], 0, false
@@ -200,7 +202,8 @@ func (r *Runner) typesetOperandHead(a string, f declareFlags) (name, value strin
 // typesetOverNothing is localOverNothing for a `typeset` or `declare` operand
 // on a line plainTypesetLine accepted: the step declareNames' operand loop
 // takes and typesetPlainLine takes in its place.
-func (r *Runner) typesetOverNothing(sc *scope, name, value string, hasValue, appends bool, asked lettersAsked,
+func (r *Runner) typesetOverNothing(
+	sc *scope, name, value string, hasValue, appends bool, f declareFlags, asked lettersAsked,
 ) (taken, stop bool) {
 	if appends || !r.shadowsNothing(sc, name) {
 		return false, false
@@ -208,6 +211,6 @@ func (r *Runner) typesetOverNothing(sc *scope, name, value string, hasValue, app
 	// The first thing shadowTypeset does for a name it shadows, kept so the
 	// operand leaves no OPTIND mark standing for the next.
 	r.optindCursorMadeHere = false
-	r.declareOverNothing(sc, name, value, hasValue, declareFlags{}, asked, assignedByDeclaration)
+	r.declareOverNothing(sc, name, value, hasValue, f, asked, assignedByDeclaration)
 	return true, hasValue && r.ctl == controlExit
 }

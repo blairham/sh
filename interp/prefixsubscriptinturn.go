@@ -202,8 +202,19 @@ func (r *Runner) subscriptsForThisShellsStore(route heldExportRoute) prefixSubsc
 // to a plain name, with one subscript holding an expression or a key.
 //
 // The other shapes — a chain, an element literal, a flag group or a range, a
-// whole-array subscript, a dotted or referenced name, a frozen one — keep the
-// store's own reading, which is what they had.
+// whole-array subscript, a dotted name, a reference that does not land on a
+// plain name, a frozen one — keep the store's own reading, which is what they
+// had.
+//
+// A reference aimed at a plain name is read through to it (#7016). Measured
+// 2026-12-22 on ksh93u+ 2012-08-01, with `b=(x y z); typeset -n r=b`:
+//
+//	r[1]=Q y=${b[1]} f            f y=Q
+//	r[1]=Q y=${r[1]} f            f y=Q
+//	r[1]=Q typeset y=${b[1]}      y=Q
+//
+// so the entry is the target's element, seen by the entries behind it under
+// either name, as a write to `b[1]` is.
 func (r *Runner) readsPrefixSubscriptInTurn(a *syntax.Assign) bool {
 	if !prefixIsSubscripted(a) || r.subscriptedPrefixDropped(a) {
 		return false
@@ -215,10 +226,29 @@ func (r *Runner) readsPrefixSubscriptInTurn(a *syntax.Assign) bool {
 	if wholeArraySubscript(a.IndexText) || pairIsWritten(a.IndexText) {
 		return false
 	}
-	if strings.Contains(a.Name, ".") || r.isNameref(a.Name) || r.attrHas(a.Name, attrReadonly) {
+	if strings.Contains(a.Name, ".") {
 		return false
 	}
-	return true
+	name := a.Name
+	if r.isNameref(a.Name) {
+		target, cycle, aimed := r.namerefWalk(a.Name)
+		if cycle || !aimed || !isNameLike(target) || strings.Contains(target, ".") {
+			return false
+		}
+		name = target
+	}
+	return !r.attrHas(name, attrReadonly)
+}
+
+// inTurnName is the name a subscripted entry the walk reads in turn writes
+// an element of: the name itself, or the plain name a reference lands on.
+// The side-effect-free walk, since the store warns about a cycle and the walk
+// must not say it a second time.
+func (r *Runner) inTurnName(a *syntax.Assign) string {
+	if target, cycle, aimed := r.namerefWalk(a.Name); aimed && !cycle {
+		return target
+	}
+	return a.Name
 }
 
 // prefixSubscriptReadFor is what the walk has read of this entry's subscript,
@@ -276,8 +306,8 @@ func (r *Runner) readPrefixSubscriptWords(a *syntax.Assign, fresh bool) *prefixS
 	// See interp/prefixfailurelocation.go.
 	defer r.speakForAPrefixValue()()
 	s := &prefixSubscriptRead{assign: a}
-	if !fresh && r.assocDeclared(a.Name) {
-		key, ok := r.assocAssignKey(a.Name, a.Subscript())
+	if !fresh && r.assocDeclared(r.inTurnName(a)) {
+		key, ok := r.assocAssignKey(r.inTurnName(a), a.Subscript())
 		if !ok {
 			return nil
 		}
@@ -319,7 +349,7 @@ func (r *Runner) placePrefixSubscript(a *syntax.Assign, storedHere bool) bool {
 			return false
 		}
 		s.idx = idx
-		if r.prefixElementIsBeforeTheFront(a.Name, idx) {
+		if r.prefixElementIsBeforeTheFront(r.inTurnName(a), idx) {
 			r.failedSubscript("%s\n", Wording(r.diag().BadArraySubscript,
 				"%[1]s[%[2]s]: bad array subscript", a.Name, s.text))
 			return false
@@ -352,7 +382,7 @@ func (r *Runner) prefixSubscriptTraced(a *syntax.Assign) (string, bool) {
 	if s.keyed {
 		return s.text, true
 	}
-	return itoa(r.tracedElementPosition(a.Name, s.idx)), true
+	return itoa(r.tracedElementPosition(r.inTurnName(a), s.idx)), true
 }
 
 // holdPrefixElement holds what a subscripted entry writes for the entries
@@ -366,21 +396,22 @@ func (r *Runner) prefixSubscriptTraced(a *syntax.Assign) (string, bool) {
 // Only where the walk has read the whole subscript, so nothing is evaluated a
 // second time and the place is the one the store takes. A subscript left to
 // the store holds nothing, which is what every entry held before. And only
-// the plain write: a name whose letters fold the value (#7016), a produced
+// the plain write: a name whose letters fold the value (#7591), a produced
 // array or table, a nested keyed element, and a place the array does not have
 // are left to the store, which owns the fold, the producer's hook and the
 // refusal — and to which a hold that guessed at any of them would be a second
 // answer.
 func (r *Runner) holdPrefixElement(h *heldPrefix, a *syntax.Assign, part string) {
 	s := r.prefixSubscriptReadFor(a)
-	if s == nil || !s.placed || r.foldsElements(a.Name) {
+	name := r.inTurnName(a)
+	if s == nil || !s.placed || r.foldsElements(name) {
 		return
 	}
 	if s.keyed {
-		if _, produced := r.dynamicAssocWriters[a.Name]; produced {
+		if _, produced := r.dynamicAssocWriters[name]; produced {
 			return
 		}
-		table := r.assocsAt(a.Name)
+		table := r.assocsAt(name)
 		was := table[s.text]
 		if was.Nested != nil {
 			return
@@ -391,17 +422,17 @@ func (r *Runner) holdPrefixElement(h *heldPrefix, a *syntax.Assign, part string)
 		held := make(AssocArray, len(table)+1)
 		maps.Copy(held, table)
 		held[s.text] = Scalar(part)
-		h.holdTable(r, a.Name, held)
+		h.holdTable(r, name, held)
 		return
 	}
-	if _, stored := r.arraysLookup(a.Name); !stored {
+	if _, stored := r.arraysLookup(name); !stored {
 		// A produced array and the pipeline record are the producer's, and a
 		// subscript counting back over a string being promoted is a question
 		// the store asks.
-		if r.arrayDeclared(a.Name) {
+		if r.arrayDeclared(name) {
 			return
 		}
-		if r.subscriptSplicesCharacters(a.Name) {
+		if r.subscriptSplicesCharacters(name) {
 			r.holdPrefixSplice(h, a, s.idx, part)
 			return
 		}
@@ -409,7 +440,7 @@ func (r *Runner) holdPrefixElement(h *heldPrefix, a *syntax.Assign, part string)
 			return
 		}
 	}
-	arr := r.elementsOfName(a.Name, s.idx).clone()
+	arr := r.elementsOfName(name, s.idx).clone()
 	pos, within := r.elemPos(arr, s.idx)
 	if !within {
 		return
@@ -419,7 +450,7 @@ func (r *Runner) holdPrefixElement(h *heldPrefix, a *syntax.Assign, part string)
 		part = was.scalar() + part
 	}
 	arr.Set(pos, stringWritten(was, part))
-	h.holdPlaced(r, a.Name, arr)
+	h.holdPlaced(r, name, arr)
 }
 
 // holdPrefixSplice is holdPrefixElement for a string the dialect's subscript
@@ -429,10 +460,11 @@ func (r *Runner) holdPrefixElement(h *heldPrefix, a *syntax.Assign, part string)
 // subscript is ignored, and a character before the first, which is refused,
 // are left to the store.
 func (r *Runner) holdPrefixSplice(h *heldPrefix, a *syntax.Assign, idx int, part string) {
-	if _, numeric := r.floatPrecision[a.Name]; numeric || r.spanIsBelowTheFirstElement(idx, idx) {
+	name := r.inTurnName(a)
+	if _, numeric := r.floatPrecision[name]; numeric || r.spanIsBelowTheFirstElement(idx, idx) {
 		return
 	}
-	h.hold(r, a.Name, r.characterSpanSpliced(a.Name, idx, idx, part, a.Append))
+	h.hold(r, name, r.characterSpanSpliced(name, idx, idx, part, a.Append))
 }
 
 // takePrefixSubscriptRead hands the route's store what the walk read, so the

@@ -32,7 +32,10 @@ func TestCommandInFrontOfAProgramExpandsThePrefixInTheChild(t *testing.T) {
 			`set -x; a[""]=1 command /usr/bin/true; set +x; typeset -p a`,
 			"+ command /usr/bin/true\n" + warn + "+ a['']=1\ntypeset -A a=()\n",
 		},
-		{"traced, the side effect is the child's", `set -x; y=$((i++)) command /usr/bin/true; set +x; echo $i`, "+ command /usr/bin/true\n+ y=1\n1\n"},
+		{
+			"traced, the side effect is the child's",
+			`set -x; y=$((i++)) command /usr/bin/true; set +x; echo $i`, "+ command /usr/bin/true\n+ y=1\n1\n",
+		},
 		// The controls: a builtin behind `command` is this shell's, and so
 		// is `-v`, which runs nothing.
 		{"a builtin behind command", `y=$((i++)) command true; echo $i`, "2\n"},

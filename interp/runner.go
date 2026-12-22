@@ -10930,7 +10930,8 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	// expand in its child: run by the program's own route, which is the one
 	// that expands it there. See Runner.commandsProgramTakesTheChildsRoute.
 	if prog, defaultPath, ok := r.commandsProgramTakesTheChildsRoute(c, argv); ok {
-		return r.runAPrefixedProgram(ctx, c, prog, prefixCommand{kind: prefixBeforeExternal, throughCommand: true}, defaultPath)
+		through := prefixCommand{kind: prefixBeforeExternal, throughCommand: true}
+		return r.runAPrefixedProgram(ctx, c, prog, through, defaultPath)
 	}
 	// And a declaration written as the reserved word it is in one column is
 	// never a call: the grammar read it before any table was asked. See
@@ -11511,7 +11512,13 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 // child (see Runner.commandsProgramTakesTheChildsRoute). external is how the
 // prefix reads the command, which says whether `command` was written, and
 // defaultPath is `command -p`.
-func (r *Runner) runAPrefixedProgram(ctx context.Context, c *syntax.SimpleCmd, argv []string, external prefixCommand, defaultPath bool) error {
+func (r *Runner) runAPrefixedProgram(
+	ctx context.Context,
+	c *syntax.SimpleCmd,
+	argv []string,
+	external prefixCommand,
+	defaultPath bool,
+) error {
 	// An assignment prefix applies to this command's environment only.
 	//
 	// A frozen name is decided first, and for the whole prefix at once, the

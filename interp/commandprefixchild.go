@@ -43,7 +43,10 @@ import (
 // change the shell: elsewhere the two shells expand it to the same answer,
 // and the builtin's route is the one every other prefixed `command` has
 // always taken.
-func (r *Runner) commandsProgramTakesTheChildsRoute(c *syntax.SimpleCmd, argv []string) (prog []string, defaultPath, ok bool) {
+func (r *Runner) commandsProgramTakesTheChildsRoute(
+	c *syntax.SimpleCmd,
+	argv []string,
+) (prog []string, defaultPath, ok bool) {
 	if len(c.Assigns) == 0 || len(argv) < 2 || argv[0] != "command" {
 		return nil, false, false
 	}

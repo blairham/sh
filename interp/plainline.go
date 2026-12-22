@@ -116,7 +116,8 @@ func (r *Runner) localPlainLine(args []string) (rest []string, status int, done 
 // shadowsNothing will not have the operand, and nothing has been written;
 // stop is true where the builtin is over, at r.status. f is the line's
 // flags: empty, or the one letter onlyTheIntegerLetter lets through.
-func (r *Runner) localOverNothing(sc *scope, name, value string, hasValue, appends bool, f declareFlags, asked lettersAsked,
+func (r *Runner) localOverNothing(
+	sc *scope, name, value string, hasValue, appends bool, f declareFlags, asked lettersAsked,
 ) (taken, stop bool) {
 	if appends || !r.shadowsNothing(sc, name) {
 		return false, false
@@ -201,7 +202,8 @@ func (r *Runner) typesetOperandHead(a string, f declareFlags) (name, value strin
 // typesetOverNothing is localOverNothing for a `typeset` or `declare` operand
 // on a line plainTypesetLine accepted: the step declareNames' operand loop
 // takes and typesetPlainLine takes in its place.
-func (r *Runner) typesetOverNothing(sc *scope, name, value string, hasValue, appends bool, f declareFlags, asked lettersAsked,
+func (r *Runner) typesetOverNothing(
+	sc *scope, name, value string, hasValue, appends bool, f declareFlags, asked lettersAsked,
 ) (taken, stop bool) {
 	if appends || !r.shadowsNothing(sc, name) {
 		return false, false

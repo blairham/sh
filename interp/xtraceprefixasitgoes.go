@@ -79,15 +79,47 @@ func (r *Runner) tracePrefixAsItGoes(c *syntax.SimpleCmd, argv []string, walk pr
 	r.openTrace = line
 	defer func() { r.openTrace = outer }()
 	stopped := false
+	// The shell the values are expanded in, which for a program's own route
+	// is the copy that route expands in: a side effect in a value is the
+	// child's, traced or not. Measured 2026-12-22 on zsh 5.9.3 under `-f -c`:
+	// `set -x; i=1; y=$((i++)) /usr/bin/true; echo $i` writes `+zsh:1> y=1
+	// /usr/bin/true` and 1, and `b=(x y z); set -x; b[1]=Q y=${b[1]}
+	// /usr/bin/printenv y` writes `y=Q` and Q, where this walk expanded in
+	// the shell itself and left 2, and `x` (#7015). The line is the copy's
+	// while it expands, so a substitution in a value takes it up as it would
+	// here, and what the walk recorded comes back for the route to read. See
+	// Runner.prefixExpansionShell.
+	ex := r
+	if len(argv) > 0 && r.prefixIsTheProgramsOwn(c, argv, r.prefixCommandOf(argv)) {
+		if ex = r.prefixExpansionShell(c.Assigns); ex != r {
+			ex.openTrace, line.owner = line, ex
+		}
+	}
 	// Held across the entries rather than per entry, so each value sees the
 	// ones in front of it, with the export attribute the route gives each.
 	// See expandPrefixTraceValuesHolding.
 	held := heldPrefix{route: r.heldExportRouteOf(argv)}
-	defer held.release(r)
 	// And an element write's subscript is read where its entry stands, so the
-	// element is held for the entries behind it. See
-	// interp/prefixsubscriptinturn.go.
+	// element is held for the entries behind it — in the child, where the
+	// walk is a program's own. See interp/prefixsubscriptinturn.go.
 	subscripts := r.prefixSubscriptsReadHere(c.Assigns, argv, held.route)
+	if ex != r {
+		subscripts = subscriptsForTheChild
+	}
+	// What the walk made, brought back to this shell before anything below
+	// reads it: the route takes the recorded values rather than expanding
+	// them again, and a failure on the child's record is this command's.
+	walkDone := false
+	endTheWalk := func() {
+		if walkDone {
+			return
+		}
+		walkDone = true
+		held.release(ex)
+		line.owner = r
+		r.takeThePrefixWalkFrom(ex)
+	}
+	defer endTheWalk()
 	for i, a := range c.Assigns {
 		if a.Operand {
 			continue
@@ -108,21 +140,21 @@ func (r *Runner) tracePrefixAsItGoes(c *syntax.SimpleCmd, argv []string, walk pr
 		frozen := r.attrHas(a.Name, attrReadonly)
 		var word string
 		if frozen {
-			value := r.prefixExpansion(a)
-			if !r.prefixWalkFailed(walk) {
+			value := ex.prefixExpansion(a)
+			if !ex.prefixWalkFailed(walk) {
 				// Held for the route that refuses it, so a substitution in
 				// it runs once.
-				r.recordPrefixTraceValue(a, value)
-				word = r.traceAssign(a, value, r.prefixGlobTraced(a), d)
+				ex.recordPrefixTraceValue(a, value)
+				word = ex.traceAssign(a, value, ex.prefixGlobTraced(a), d)
 			}
 		} else {
 			one := c.Assigns[i : i+1]
-			r.expandPrefixTraceValuesHolding(one, &held, "", subscripts)
-			if words := r.prefixTraceWords(one, d); len(words) == 1 {
+			ex.expandPrefixTraceValuesHolding(one, &held, "", subscripts)
+			if words := ex.prefixTraceWords(one, d); len(words) == 1 {
 				word = words[0]
 			}
 		}
-		if r.prefixWalkFailed(walk) {
+		if ex.prefixWalkFailed(walk) {
 			// Where the value was in and the subscript failed, the line got
 			// as far as the whole entry. See Runner.prefixEntryValueIsIn.
 			if line.entry != "" {
@@ -140,6 +172,7 @@ func (r *Runner) tracePrefixAsItGoes(c *syntax.SimpleCmd, argv []string, walk pr
 			break
 		}
 	}
+	endTheWalk()
 	line.pending = ""
 	if !stopped {
 		r.tracePrefixAndCommand(c, argv)

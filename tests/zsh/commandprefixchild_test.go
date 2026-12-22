@@ -8,7 +8,7 @@ import "testing"
 // `command` in front of a program is transparent to the program's prefix: the
 // child expands it and owns its failure, exactly as it does without the
 // `command`. And without `posixbuiltins` the word reaches no builtin, so
-// `command true` is a program as well. Measured 2026-12-22 on zsh 5.9.2,
+// `command true` is a program as well. Measured 2026-12-22 on zsh 5.9.3,
 // `-f`, under `env -i PATH=/usr/bin:/bin` (#6988). See
 // Runner.commandsProgramTakesTheChildsRoute.
 func TestCommandInFrontOfAProgramExpandsThePrefixInTheChild(t *testing.T) {

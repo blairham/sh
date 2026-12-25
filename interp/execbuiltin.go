@@ -706,10 +706,14 @@ func (r *Runner) execEnviron(flags execFlags) []string {
 		// /usr/bin/printenv V` writes nothing and exits 1 — and stays in
 		// ksh93, which writes `1`. See
 		// Semantics.ExecClearedEnvironmentKeepsTheExecsPrefix.
-		if len(r.prefixHeldNames) > 0 && r.ask(r.sem().ExecClearedEnvironmentKeepsTheExecsPrefix, "`exec -c` and the exec's own assignment prefix") {
-			return r.prefixReachesTheReplacement([]string{})
+		if len(r.prefixHeldNames) == 0 {
+			return []string{}
 		}
-		return []string{}
+		keeps := r.sem().ExecClearedEnvironmentKeepsTheExecsPrefix
+		if !r.ask(keeps, "`exec -c` and the exec's own assignment prefix") {
+			return []string{}
+		}
+		return r.prefixReachesTheReplacement([]string{})
 	}
 	return r.prefixReachesTheReplacement(r.environ())
 }

@@ -126,6 +126,21 @@ func (p *emulationPlan) apply(r *interp.Runner) {
 	}
 	r.DialectOptions = opts
 	for _, o := range p.set {
-		_ = zshOptions[o.i].set(r, o.on)
+		// Only a name that is not already where the plan puts it is set.
+		// Nearly every `emulate -L zsh` runs in a shell already at zsh's
+		// defaults, so most of the seventy setters had nothing to do, and
+		// the setters are the expensive half: a getter reads a bit, a setter
+		// resolves the name again. Setting a name to the state it holds is a
+		// no-op — the same property optionState.restore asks of its loop —
+		// except for a name that installs something derived from its state,
+		// which may have drifted from it partway through the plan and is set
+		// regardless (see zshOption.installs).
+		// TestSettingAnOptionToItsOwnStateChangesNothing holds every setter
+		// to the property, and TestAPlanThatSkipsSettledNamesLandsWhere-
+		// SettingThemAllDoes holds the whole plan to the old unconditional
+		// loop, from every base state.
+		if opt := &zshOptions[o.i]; opt.installs || opt.get(r) != o.on {
+			_ = opt.set(r, o.on)
+		}
 	}
 }

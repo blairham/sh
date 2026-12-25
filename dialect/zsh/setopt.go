@@ -334,6 +334,13 @@ type zshOption struct {
 	// `emulate -R zsh` left `rcs` and `hashdirs` off where real zsh turns
 	// both back on (#4506).
 	over func(*interp.Runner) bool
+	// installs marks the entry whose `set` does more than store the state its
+	// `get` reads back: it also installs something derived from it — a pair
+	// of semantics fields, a letter table — so setting it to the state it
+	// already reads is not a no-op where what it installed has drifted from
+	// that state, as it has partway through an emulation's plan. An
+	// emulation sets such a name whatever it reads; see emulationPlan.apply.
+	installs bool
 }
 
 // zshOptions is the table, in listing order (sorted by base).
@@ -3800,6 +3807,7 @@ func shOptionLettersOption() zshOption {
 		installOptionLetters(r, on)
 		return code
 	}
+	o.installs = true
 	return o
 }
 

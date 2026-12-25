@@ -429,7 +429,10 @@ func emulationForWord(r *interp.Runner, word string) string {
 		word = word[1:]
 	}
 	if word != "" {
-		for _, pair := range strings.Fields(opt.NameInitials) {
+		// strings.FieldsSeq rather than Fields: the table is read on every
+		// `emulate`, thousands of times a start, and a list per call was an
+		// allocation for nothing.
+		for pair := range strings.FieldsSeq(opt.NameInitials) {
 			letter, mode, ok := strings.Cut(pair, "=")
 			if ok && len(letter) == 1 && letter[0] == word[0] {
 				if _, known := emulations[mode]; known {

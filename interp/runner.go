@@ -2163,6 +2163,11 @@ type Runner struct {
 	// Runner.diedAsTheLastElement (#7597).
 	lastElementOf          *syntax.Pipeline
 	shellTrapsAtTheElement uint64
+	// elementEnd is what the pipeline element this runner runs, or a copy of
+	// it, records of the element's own end, in the dialect that lists a
+	// pipeline its last element's death ended; shared with every copy, nil
+	// anywhere else. See killedpipeline.go (#7575).
+	elementEnd *pipelineElementEnd
 	// timedPipeline is set by a `time` clause whose layout reports per
 	// pipeline element, and consumed by the next pipeline dispatched — the
 	// clause's own body and nothing nested inside it.

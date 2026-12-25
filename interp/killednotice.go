@@ -34,6 +34,10 @@ func quietSignal(sig syscall.Signal) bool {
 // otherwise identical to the byte — so only a comparison that reads stderr
 // could see it.
 func (r *Runner) reportKilled(sig syscall.Signal, pid int) {
+	// Before any question about saying so: an element's end is a row of the
+	// job listing whatever is said about it now, a quiet signal's too. See
+	// killedpipeline.go (#7575).
+	r.noteElementDeath(sig, pid)
 	if sig == syscall.SIGINT {
 		// ^C reaching a child is the one death that ends the script in one
 		// dialect. Asked before the quiet signals below, because an
@@ -92,6 +96,20 @@ func (r *Runner) reportKilled(sig syscall.Signal, pid int) {
 		defer func() { r.killedExpr = nil }()
 		r.noticef("%s\n", Wording(dg.KilledCommandNoticeForATrappedSignal, "%-27[1]s%[2]s",
 			r.signalDescription(sig), r.killedCommandText()))
+		return
+	}
+	if dg := r.diag(); dg.KilledPipelineJobRow != "" && r.isTheLastElementsOwnDeath() {
+		// The same death with no trap for it, which the shell reports by
+		// listing the job once it has reaped every element — or, for the one
+		// signal that dialect writes bare, by the bare notice naming the
+		// pipeline. See killedpipeline.go (#7575).
+		if sig == syscall.SIGTERM && dg.KilledCommandNoticeBareForTerminate != "" {
+			r.killedExpr = r.lastElementOf
+			defer func() { r.killedExpr = nil }()
+			r.killedNotice(sig, pid, r.killedCommandText())
+			return
+		}
+		r.holdForTheListing()
 		return
 	}
 	if dg := r.diag(); dg.KilledCommandNoticeForATrappedSignal != "" && r.trapsTheSignal(sig) {
@@ -356,6 +374,25 @@ func (r *Runner) killedCommandText() string {
 	if r.killed == nil && r.killedExpr == nil {
 		return ""
 	}
+	l := r.killedCommandLayout()
+	if r.killedExpr != nil {
+		// A pipeline a forked element of died in: see reportKilledElements.
+		// The job is the pipeline and not its negation, which the shell
+		// applies to the status afterwards: measured 2026-12-25 on bash
+		// 5.3.20, `trap 'echo T' USR1; ! : | K` names `: | K` (#7597).
+		if p, ok := r.killedExpr.(*syntax.Pipeline); ok && p.Negated {
+			bare := *p
+			bare.Negated = false
+			return syntax.PrintExprWith(&bare, l)
+		}
+		return syntax.PrintExprWith(r.killedExpr, l)
+	}
+	return syntax.PrintWith(r.killed, l)
+}
+
+// killedCommandLayout is the arrangement a killed notice writes a command
+// back in. See killedCommandText.
+func (r *Runner) killedCommandLayout() syntax.Layout {
 	l := r.scriptListingLayout
 	// A *command*, and not a body. [syntax.Layout.BodyIsAlwaysBraced] is the
 	// one field of that arrangement that is a fact about the caller rather
@@ -372,19 +409,7 @@ func (r *Runner) killedCommandText() string {
 	// as `declare -f` writes a nested definition, where the whole-script
 	// listing writes a declaration at its top `f () ` (#7419).
 	l.FunctionHeader = r.functionLayout.FunctionHeader
-	if r.killedExpr != nil {
-		// A pipeline a forked element of died in: see reportKilledElements.
-		// The job is the pipeline and not its negation, which the shell
-		// applies to the status afterwards: measured 2026-12-25 on bash
-		// 5.3.20, `trap 'echo T' USR1; ! : | K` names `: | K` (#7597).
-		if p, ok := r.killedExpr.(*syntax.Pipeline); ok && p.Negated {
-			bare := *p
-			bare.Negated = false
-			return syntax.PrintExprWith(&bare, l)
-		}
-		return syntax.PrintExprWith(r.killedExpr, l)
-	}
-	return syntax.PrintWith(r.killed, l)
+	return l
 }
 
 // signalDescription is the shell's words for the signal.

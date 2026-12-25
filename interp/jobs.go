@@ -3888,6 +3888,9 @@ func (r *Runner) tookJobProcess(pid int, ownGroup bool) {
 			r.inJob.elementStarted(r.jobElem-1, pid)
 		}
 	}
+	// And the pipeline element it belongs to, whose process id a listing of
+	// the job writes. See killedpipeline.go.
+	r.noteElementProcess(pid)
 	// A piece of the job with a process of its own has started, whatever else
 	// it goes on to do.
 	r.part.started()

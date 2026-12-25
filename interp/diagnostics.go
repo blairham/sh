@@ -4808,6 +4808,33 @@ type Diagnostics struct {
 	// the ordinary notice standing.
 	KilledCommandNoticeForATrappedSignal string
 
+	// KilledPipelineJobRow is a row under the first of the job listing one
+	// dialect writes, in place of the notice, when the last element of a
+	// pipeline of several is itself the program a signal ended and the shell
+	// has no trap for it. Three verbs: the element's process id, its state —
+	// `Done`, `Exit 1`, or the words for the signal that ended it — and the
+	// element written back out. The first row is KilledCommandNotice, with
+	// the first element's state in place of the signal's words.
+	// KilledPipelineJobRowUnchanged is the row for an element whose state is
+	// the first element's, which is left blank: two verbs, the process id
+	// and the element.
+	//
+	// bash 5.3 alone. Measured 2026-12-25 under `-c` on GNU bash 5.3.20, the
+	// shell leading its own process group, K being `/bin/sh -c 'kill -USR1
+	// $$'`:
+	//
+	//	: | : | K   bash: line 1: 81 Done                       :
+	//	                 82                          | :
+	//	                 83 User defined signal 1: 30  | K
+	//
+	// The listing is written once every element has been reaped, so an
+	// earlier element is never `Running` in it. bash 3.2 writes the same
+	// rows with a 24-column state field; dash writes the words alone, ksh93
+	// its own notice and zsh nothing, as they do for a lone program. Empty
+	// leaves the notice for the program alone standing (#7575).
+	KilledPipelineJobRow          string
+	KilledPipelineJobRowUnchanged string
+
 	// KilledCommandNoticeUnprefixed writes that notice with no location in
 	// front of it. dash alone, and unlike every other message it prints:
 	// this one carries neither the shell's name nor the line.

@@ -622,7 +622,7 @@ func settleInterrupts() {
 	if !holding {
 		return
 	}
-	answeredSoFarFor(syscall.SIGINT)
+	answeredSoFarFor(syscall.SIGINT, true)
 }
 
 // asTheHoldEnds, when set, runs as settleInterrupts starts. Nil outside tests:
@@ -638,8 +638,10 @@ var beforeTheWatchAnswersAnInterrupt func()
 // answeredSoFarFor returns once the watch, where one is up, has answered every
 // arrival of sig this process had received when it was called. With no watch
 // up it returns at once, and where the watch's answer is a death it does not
-// return at all.
-func answeredSoFarFor(sig os.Signal) {
+// return at all. With giveWay it also returns once the watch is waiting
+// for the shell to take a death, which a caller on the shell's side must not
+// hold up.
+func answeredSoFarFor(sig os.Signal, giveWay bool) {
 	// signal.Stop returns only once os/signal has handed every arrival the
 	// runtime had received to every subscribed channel, the watch's among
 	// them: sigbook.Settle, for one signal.
@@ -659,7 +661,59 @@ func answeredSoFarFor(sig os.Signal) {
 	done := make(answeredSoFar)
 	ch <- done
 	fatalWatch.mu.Unlock()
-	<-done
+	var busy <-chan struct{}
+	if giveWay {
+		busy = waitingOnTheShell()
+	}
+	select {
+	case <-done:
+	case <-busy:
+		// The watch is waiting for the shell to take a death it handed
+		// over, and has answered every arrival ahead of that one. The
+		// shell is on its way out, and waiting for the rest would keep it
+		// from taking the death the watch waits on until the grace ran out.
+	}
+}
+
+// watchBusy says when the watch is waiting on the shell, in handedOver, so
+// that the shell does not wait on the watch in turn.
+var watchBusy struct {
+	mu     sync.Mutex
+	busy   bool
+	notify chan struct{}
+}
+
+// waitingOnTheShell returns a channel that is closed once the watch is
+// waiting on the shell, and already closed if it is now.
+func waitingOnTheShell() <-chan struct{} {
+	watchBusy.mu.Lock()
+	defer watchBusy.mu.Unlock()
+	if watchBusy.busy {
+		c := make(chan struct{})
+		close(c)
+		return c
+	}
+	if watchBusy.notify == nil {
+		watchBusy.notify = make(chan struct{})
+	}
+	return watchBusy.notify
+}
+
+// handingOver marks the watch as waiting on the shell until the function it
+// returns is called.
+func handingOver() (done func()) {
+	watchBusy.mu.Lock()
+	watchBusy.busy = true
+	if watchBusy.notify != nil {
+		close(watchBusy.notify)
+		watchBusy.notify = nil
+	}
+	watchBusy.mu.Unlock()
+	return func() {
+		watchBusy.mu.Lock()
+		watchBusy.busy = false
+		watchBusy.mu.Unlock()
+	}
 }
 
 // watchAgain puts the watch back on a signal a reset took it off, so that an
@@ -766,6 +820,7 @@ func handedOver(takes takesAFatalSignal, sig syscall.Signal) bool {
 	if !taken {
 		return false
 	}
+	defer handingOver()()
 	grace := time.NewTimer(handOverGrace)
 	defer grace.Stop()
 	select {

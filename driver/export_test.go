@@ -93,7 +93,7 @@ const AnchorArgForTest = anchorArg
 // that asks is in the same process. A test that returned and let its process
 // exit could end it before the watch had answered, and that read as a watch
 // that never heard the signal (#7391).
-func WatchHasAnsweredForTest(sig os.Signal) { answeredSoFarFor(sig) }
+func WatchHasAnsweredForTest(sig os.Signal) { answeredSoFarFor(sig, false) }
 
 // HoldTheWatchForTest has the fatal-signal watch take the signals the runtime
 // drops only after d, which is far longer than a start takes — so a shell

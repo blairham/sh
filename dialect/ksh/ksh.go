@@ -4200,6 +4200,10 @@ func Semantics() interp.Semantics {
 	// (( b = 1/0 ))` traces it before ending. See
 	// interp.Semantics.FailedExpansionEscapesAnArithmeticCommand (#7189).
 	s.FailedExpansionEscapesAnArithmeticCommand = interp.Yes
+	// But not `let`'s: measured 2026-12-25, `let 'x[$((1+))]'; echo "same
+	// $?"` is `let: 1+: more tokens expected` and `same 1`. See
+	// interp.Semantics.FailedExpansionEscapesLet (#7633).
+	s.FailedExpansionEscapesLet = interp.No
 	s.BadSubscriptToADeclaration = interp.BadSubscriptEndsTheScript
 	// An out-of-range store through each builtin, measured 2026-10-16 (#6835):
 	// see interp.Semantics.OutOfRangeElementToAnOutputOperand.

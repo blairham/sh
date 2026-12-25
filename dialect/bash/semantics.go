@@ -3557,6 +3557,11 @@ func Semantics() interp.Semantics {
 	// where `(( b = 1/0 ))` is traced and the line carries on. See
 	// interp.Semantics.FailedExpansionEscapesAnArithmeticCommand (#7189).
 	s.FailedExpansionEscapesAnArithmeticCommand = interp.Yes
+	// And `let`'s, where its one expansion is a subscript's: measured
+	// 2026-12-25 on 5.3.20 and 3.2.57, `let 'x[$((1+))]'; echo same` writes
+	// `1+: …` alone and the next line reads 1, on every route. See
+	// interp.Semantics.FailedExpansionEscapesLet (#7633).
+	s.FailedExpansionEscapesLet = interp.Yes
 	s.BadSubscriptToADeclaration = interp.BadSubscriptAbandonsTheCommand
 	// An out-of-range store through each builtin, measured 2026-10-16 (#6835):
 	// see interp.Semantics.OutOfRangeElementToAnOutputOperand.

@@ -3890,6 +3890,10 @@ func Semantics() interp.Semantics {
 	// `after st=2`. See
 	// interp.Semantics.FailedExpansionEscapesAnArithmeticCommand (#7189).
 	s.FailedExpansionEscapesAnArithmeticCommand = interp.No
+	// And `let`'s is the builtin's too: measured 2026-12-25, `let
+	// 'x[$((1+))]'; echo "same $?"` prints `same 1`. See
+	// interp.Semantics.FailedExpansionEscapesLet (#7633).
+	s.FailedExpansionEscapesLet = interp.No
 	s.BadSubscriptToADeclaration = interp.BadSubscriptEndsTheScript
 	// An out-of-range store through each builtin, measured 2026-10-16 (#6835):
 	// see interp.Semantics.OutOfRangeElementToAnOutputOperand.

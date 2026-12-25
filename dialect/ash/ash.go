@@ -1284,6 +1284,9 @@ func Semantics() interp.Semantics {
 	// unanswered FailedExpansionEscapesAnArithmeticCommand: the same wall —
 	// no `(( ))` grammar, so no text of one to fail to expand.
 	//
+	// unanswered FailedExpansionEscapesLet: no arrays, so no subscript in
+	// `let`'s arithmetic whose `$(( ))` could fail to expand.
+	//
 	// unanswered ValuelessSubscriptedOperand: the same wall, one operand
 	// shape over. `readonly 'q[b c]'` with no value is the same refusal at
 	// the same status, so there is no subscripted operand here at all.

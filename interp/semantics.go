@@ -35805,6 +35805,31 @@ type Semantics struct {
 	// expands cleanly never reaches it.
 	FailedExpansionEscapesAnArithmeticCommand Answer
 
+	// FailedExpansionEscapesLet is the same question asked of `let`, where
+	// the one expansion its arithmetic performs is a subscript's: `let
+	// 'x[$((1+))]'` reads the brackets again and expands the `$(( ))` in
+	// them, and that expansion can fail. Yes gives it up as the expansion's
+	// failure, through the door a heading uses; No leaves it the builtin's,
+	// which goes on at its own status.
+	//
+	// Measured 2026-12-25 with `readonly r=1` first, `; echo "same $?"`
+	// behind the case and `echo "line2 st=$?"` on the next line, the same on
+	// `-c`, a script file and standard input:
+	//
+	//	                       bash 5.3.20, 3.2.57  ksh93u+              zsh 5.9.3
+	//	let 'x[$((1+))]'       `1+: …`, line2 st=1  `let: 1+: …`, same 1  same 1
+	//	let 'x[$((r=5))]'      refusal, line2 st=1  `let: r: …`, same 1   same 1
+	//	(( x[$((1+))] ))       line2 st=1           ends, 1              same 2
+	//
+	// The last row is why this is a field of its own rather than
+	// FailedExpansionEscapesAnArithmeticCommand read a second time: ksh93
+	// gives the `(( ))` command's failed expansion up and keeps `let`'s as the
+	// builtin's own, with its name in front. bash 3.2.57 does not refuse the
+	// store in the second row and carries on at 1 there, so only the first
+	// row is the 3.2 column's. dash has no `let`, and BusyBox ash has no
+	// subscript in one to expand (#7633).
+	FailedExpansionEscapesLet Answer
+
 	// ValuelessSubscriptedOperand is what a declaration does with an operand
 	// that names an element and carries **no value** — `typeset 'a[1]'`,
 	// `declare`, `local`, and `readonly`/`export` where those take a

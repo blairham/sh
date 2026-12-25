@@ -406,7 +406,7 @@ func (r *Runner) storeOperandInTurn(
 		}
 	case r.assocDeclared(base):
 		key := r.declarationSubscriptText(base, sub)
-		if r.unspecified {
+		if r.unspecified || r.givingUpAlready() {
 			return argv
 		}
 		held := value

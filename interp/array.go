@@ -1918,7 +1918,9 @@ func (r *Runner) storeThroughOperandMarking(name, value string, mark func(string
 	// not (#3298).
 	sub = r.operandSubscriptText(base, raw, sub, r.sem().OutputOperandExpandsAFlatSubscript,
 		"a store through a builtin's operand expanding a subscript that reached it as text")
-	if r.unspecified {
+	if r.unspecified || r.givingUpAlready() {
+		// Unanswered, or the round failed to expand and has been given up as
+		// a failed expansion. See expandedSubscriptText (#7633).
 		return r.status, true
 	}
 	// The *store* is speaking from here on, not the builtin that reached it,

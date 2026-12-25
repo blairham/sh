@@ -32,3 +32,16 @@ func TestAFailedExpansionInAnOperandsSubscriptIsWrittenOnce(t *testing.T) {
 		}
 	}
 }
+
+// A `$(( ))` that fails in a subscript inside `let`'s arithmetic is written
+// once, and stops the evaluation: it was written twice, the second time
+// located as `let`'s (`zsh:let:1:`). Measured 2026-12-25 on zsh 5.9.3 under
+// `-c` (#7640).
+func TestAFailedExpansionInLetsSubscriptIsWrittenOnce(t *testing.T) {
+	t.Parallel()
+	const src = `x=(5 6 7); let "z=x[\$((1+))]" "w=2"; echo "st=$? z=$z w=$w"`
+	const want = "zsh:1: bad math expression: operand expected at end of string\nst=1 z= w=\n"
+	if out, st := runZsh(t, t.TempDir(), src); out != want || st != 0 {
+		t.Errorf("%s\n got %q (status %d)\nwant %q (status 0)", src, out, st, want)
+	}
+}

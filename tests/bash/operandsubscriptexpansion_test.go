@@ -71,3 +71,18 @@ func TestAFailedExpansionInAnOperandsSubscriptGivesUpTheLine(t *testing.T) {
 		t.Errorf("file %s\n got %q", bad, file)
 	}
 }
+
+// A store refused while a value is read again as `let`'s expression is
+// written once: the marker the evaluation stopped with came out as a second
+// complaint naming the value, `x[r=5]: readonly refusal already reported`.
+// Measured 2026-12-25 on bash 5.3.20 under `-c` and a script file (#7640).
+func TestAStoreRefusedInAValueLetReadsAgainIsWrittenOnce(t *testing.T) {
+	t.Parallel()
+	const src = "readonly r=1; v='x[r=5]'; let 'y=v' 'w=2'; echo \"st=$? $w\"\necho \"line2 st=$?\""
+	if out, _ := runBashCommandString(t, src); out != "bash: line 1: r: readonly variable\n" {
+		t.Errorf("-c\n got %q", out)
+	}
+	if file := runBashFileCombined(t, src); file != "f.sh: line 1: r: readonly variable\nline2 st=1\n" {
+		t.Errorf("file\n got %q", file)
+	}
+}

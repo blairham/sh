@@ -453,7 +453,11 @@ func (r *Runner) arithElement(x *syntax.ArithIndex) (arithNum, error) {
 	// answer `$(( m[k] ))` with 7. Evaluating it instead read the wrong
 	// element and said nothing, which is the silent half of a wrong answer.
 	if a, ok := r.assocFor(x.Name); ok {
-		key := r.arithAssocKey(r.arithSubscriptRead(x.SubMarked, subscriptAsKey))
+		read, err := r.arithSubscriptRead(x.SubMarked, subscriptAsKey)
+		if err != nil {
+			return intNum(0), err
+		}
+		key := r.arithAssocKey(read)
 		if _, there := a[key]; !there && r.stored(x.Name) &&
 			r.ask(
 				r.sem().ArithKeyReadCreatesTheElement,
@@ -830,7 +834,10 @@ func (r *Runner) arithSubscriptIndex(x *syntax.ArithIndex) (arithNum, error) {
 	// Read from the marked text and *shown* from the plain one: the marks
 	// are what keep a value's own bracket or quote out of the reading, and
 	// they are no part of what a script wrote. See syntax.ArithValueMark.
-	marked := r.arithSubscriptRead(x.SubMarked, subscriptAsExpression)
+	marked, err := r.arithSubscriptRead(x.SubMarked, subscriptAsExpression)
+	if err != nil {
+		return intNum(0), err
+	}
 	if unquote {
 		marked = removeSubscriptQuoting(marked)
 	}
@@ -849,7 +856,7 @@ func (r *Runner) arithSubscriptIndex(x *syntax.ArithIndex) (arithNum, error) {
 	// came from, which is not true of the expression around them. See
 	// syntax.Parser.ParseArithSubscript.
 	tree, perr := r.readArithText(marked, arithReadSubscript)
-	err := unmarkArithFailure(perr)
+	err = unmarkArithFailure(perr)
 	if err == nil && tree == nil {
 		// Brackets holding only space, which is the shape `a[$w]` takes once
 		// a `$w` holding spaces has gone in. There is no expression in them
@@ -1440,6 +1447,12 @@ func (r *Runner) writePlace(p arithPlace, v arithNum, from syntax.ArithExpr) err
 // was already written, so the caller says nothing more about it.
 var errReadonlyRefusedInACommand = errors.New("readonly refusal already reported")
 
+// errLetsExpansionFailed is `let`'s evaluation stopped by a `$(( ))` in a
+// subscript that would not expand and has already said so as `let`'s own
+// failure: nothing after it in the expression or in the operands behind it
+// runs. See Runner.sayArithSpanFailure (#7640).
+var errLetsExpansionFailed = errors.New("expansion failure already reported")
+
 func (r *Runner) storePlace(p arithPlace, v arithNum, from syntax.ArithExpr) error {
 	// Marked for the freeze, whose refusal of an expression's store is not
 	// the refusal every other writer gets in one column. See
@@ -1588,7 +1601,11 @@ func (r *Runner) storePlace(p arithPlace, v arithNum, from syntax.ArithExpr) err
 		return nil
 	}
 	if r.assocDeclared(p.name) {
-		key := r.arithAssocKey(r.arithSubscriptRead(p.subMarked, subscriptAsKey))
+		read, err := r.arithSubscriptRead(p.subMarked, subscriptAsKey)
+		if err != nil {
+			return err
+		}
+		key := r.arithAssocKey(read)
 		if !r.scopeWarningsAreOff() {
 			r.warnAboutAnAssocKey(key)
 		}
@@ -2755,6 +2772,15 @@ func (r *Runner) arithValueAsExpression(value string) (arithNum, error) {
 	r.arithValueDepth++
 	defer func() { r.arithValueDepth-- }()
 	n, err := r.evalNum(tree)
+	if errors.Is(err, errLetsExpansionFailed) || errors.Is(err, errReadonlyRefusedInACommand) {
+		// Said already — a failed expansion as `let`'s, or a refused store
+		// as itself: worded again, the marker came out as a second complaint
+		// naming the value, `x[r=5]: readonly refusal already reported`
+		// behind ksh93u+'s single `let: r: is read only` and bash 5.3.20's
+		// single `r: readonly variable` for `readonly r=1; v='x[r=5]'; let
+		// 'y=v'` (#7640).
+		return intNum(0), err
+	}
 	if err != nil {
 		// The complaint names the *value*, because that is the expression
 		// that failed: `v=1/0; $(( v ))` is `1/0: division by 0` and not
@@ -4448,15 +4474,27 @@ func stripArithValueMarks(text string) string {
 //
 // reading says which of the two consumers is waiting, because they want
 // different text out of the same expansion. See subscriptReading.
-func (r *Runner) arithSubscriptRead(marked string, reading subscriptReading) string {
+//
+// The error is errLetsExpansionFailed, and only that: an expansion in the
+// brackets that failed inside `let`'s arithmetic, in the column that keeps
+// the failure the builtin's, has said so as `let`'s, and the evaluation stops
+// there — ksh93u+ leaves `y` unset in `let 'x[$((1+))]' 'y=3'` and in `typeset
+// -A m; let 'm[$((1+))]' 'y=3'` alike, at 1 (#7640). See sayArithSpanFailure.
+func (r *Runner) arithSubscriptRead(marked string, reading subscriptReading) (string, error) {
 	if !syntax.UnmarkedExpansion(marked) || syntax.MarkedExpansion(marked) {
-		return marked
+		return marked, nil
 	}
 	text := syntax.UnmarkArithValue(marked)
+	failedBefore := r.expansionHasFailed()
 	if reading == subscriptAsExpression {
-		return r.expandArithText(text, arithTextArrived)
+		text = r.expandArithText(text, arithTextArrived)
+	} else {
+		text = r.arithSubscriptKeyText(text)
 	}
-	return r.arithSubscriptKeyText(text)
+	if r.expansionFailedHere(failedBefore) && r.letOwnsAFailedExpansion() {
+		return "", errLetsExpansionFailed
+	}
+	return text, nil
 }
 
 // subscriptReading is what a subscript's text is about to become, which is

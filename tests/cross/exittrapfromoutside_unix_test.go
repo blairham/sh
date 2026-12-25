@@ -223,7 +223,7 @@ func TestAFatalSignalFromOutsideEndsAKeywordCallInOneDialect(t *testing.T) {
 // on the runner and the watch was armed for the call alone, which INT does not
 // end without a handler outside it: nothing was handed over, and the shell
 // died where the signal landed with the trap unrun. The `$?` the trap reads
-// there is #7569's, so these rows write no status.
+// is TestAnOutsideInterruptShowsTheExitTrapWhatAKeywordCallLeft's question.
 func TestAnInterruptFromOutsideInAKeywordCallRunsTheExitTrap(t *testing.T) {
 	const loop = `printf r >"$READY"; while :; do :; done`
 	for _, c := range []struct {
@@ -251,6 +251,52 @@ func TestAnInterruptFromOutsideInAKeywordCallRunsTheExitTrap(t *testing.T) {
 				t.Errorf("wrote %q, want %q", out, c.out)
 			}
 		})
+	}
+}
+
+// The `$?` the EXIT trap reads after an INT from another process lands while
+// a function loops in builtins (#7569).
+//
+// Measured 2026-12-25, each shell in a session of its own, INT sent once the
+// body had started, every command in it leaving 1:
+//
+//	                                   ksh93u+    bash 5.3.20, 3.2.57
+//	f() { LOOP; }; f                   bye 1      bye 1
+//	function f { LOOP; }; f            bye 258    bye 1
+//	f() { LOOP; }; function g { f; }   bye 258    bye 1
+//	f() { LOOP; }; h() { f; }; h       bye 1      bye 1
+//	TERM, f() { LOOP; }; f             bye 271    bye 1
+//
+// and every one of them dies of the signal. zsh and dash run no EXIT trap on
+// a death. Semantics.OutsideInterruptPassesAPosixCall and
+// Semantics.DeathInAFunctionEndsTheCallAsKilled, read here through each
+// preset and the front end that owns the process. This shell's ksh wrote 258
+// for the POSIX form and 1 for the keyword one.
+func TestAnOutsideInterruptShowsTheExitTrapWhatAKeywordCallLeft(t *testing.T) {
+	const trap = `trap 'echo "bye $?"' EXIT; `
+	const loop = `! printf r >"$READY"; until false; do false; done`
+	for _, c := range []struct {
+		name, script string
+		sig          syscall.Signal
+		ksh          string
+	}{
+		{"the POSIX form", `f() { ` + loop + `; }; f`, syscall.SIGINT, "bye 1\n"},
+		{"the keyword form", `function f { ` + loop + `; }; f`, syscall.SIGINT, "bye 258\n"},
+		{"inside a keyword call", `f() { ` + loop + `; }; function g { f; }; g`, syscall.SIGINT, "bye 258\n"},
+		{"two POSIX-form calls", `f() { ` + loop + `; }; h() { f; }; h`, syscall.SIGINT, "bye 1\n"},
+		{"TERM", `f() { ` + loop + `; }; f`, syscall.SIGTERM, "bye 271\n"},
+	} {
+		for dialect, want := range map[string]string{"ksh": c.ksh, "bash": "bye 1\n"} {
+			t.Run(dialect+"/"+c.name, func(t *testing.T) {
+				ws, out := diesFromOutside(t, dialect, c.sig, trap+c.script)
+				if !ws.Signaled() || ws.Signal() != c.sig {
+					t.Errorf("ended %v, want killed by %v", ws, c.sig)
+				}
+				if out != want {
+					t.Errorf("wrote %q, want %q", out, want)
+				}
+			})
+		}
 	}
 }
 

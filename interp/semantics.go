@@ -7268,6 +7268,32 @@ type Semantics struct {
 	// so zsh, dash and BusyBox ash never ask (#7062).
 	DeathInAFunctionEndsTheCallAsKilled Answer
 
+	// OutsideInterruptPassesAPosixCall narrows DeathInAFunctionEndsTheCallAsKilled
+	// for INT sent by another process: only a `function name { … }` call
+	// counts as the function the death ends as killed, so with POSIX-form
+	// calls alone standing the EXIT trap reads what the shell held.
+	//
+	//	trap 'echo "bye $?"' EXIT; f() { until false; do false; done; }; f
+	//
+	// with INT from another process while the loop runs writes `bye 1` in
+	// ksh93, and `bye 258` for `function f`, or for the POSIX-form call made
+	// from inside a `function` call or making one; TERM, QUIT, USR1, ALRM
+	// and the rest write 256 plus their number for both forms, and `kill
+	// -INT $$` in the body writes `bye 258` for both. So the signal and the
+	// route decide whether the form counts, and the form decides the
+	// status. Measured 2026-12-25, each shell in a session of its own,
+	// against ksh93u+ 2012-08-01: yes. bash 5.3.20 and 3.2.57 write `bye 1`
+	// for every form and signal, and zsh and dash run no EXIT trap on a
+	// death; all four answer no to DeathInAFunctionEndsTheCallAsKilled, so
+	// none reaches this (#7569).
+	//
+	// unpinned bash: no corpus row sends the shell a signal from outside;
+	// pinned by TestAnOutsideInterruptShowsTheExitTrapWhatAKeywordCallLeft.
+	//
+	// unpinned ksh: the same reach, pinned by
+	// TestAnOutsideInterruptShowsTheExitTrapWhatAKeywordCallLeft.
+	OutsideInterruptPassesAPosixCall Answer
+
 	// SignalDeathEndsAtAKeywordFunctionCall puts a **boundary** at the call
 	// of a `function name { … }` body for a fatal signal the shell has
 	// caught: the signal ends the call rather than the shell, the call

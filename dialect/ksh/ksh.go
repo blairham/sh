@@ -3059,6 +3059,13 @@ func Semantics() interp.Semantics {
 	// ksh93u+ 2012-08-01, alone in the panel on both (#7062).
 	s.SelfAimedDeathIsTakenAtTheNextCommand = interp.No
 	s.DeathInAFunctionEndsTheCallAsKilled = interp.Yes
+	// But INT from another process counts a `function name { … }` call
+	// alone: `trap 'echo "bye $?"' EXIT; f() { until false; do false; done;
+	// }; f` with INT sent while the loop runs writes `bye 1`, and `bye 258`
+	// with `function f`, where TERM writes `bye 271` for both and `kill -INT
+	// $$` in the body `bye 258` for both. Measured 2026-12-25 on ksh93u+
+	// 2012-08-01, alone in the panel (#7569).
+	s.OutsideInterruptPassesAPosixCall = interp.Yes
 	// And a fatal signal the shell has caught, once an EXIT trap has been set,
 	// ends a `function name { … }` call rather than the shell: `trap 'echo
 	// "bye $?"' EXIT; function f { /bin/sleep 3; }; f; echo "after $?"` with

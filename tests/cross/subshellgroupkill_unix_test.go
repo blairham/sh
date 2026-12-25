@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -691,20 +692,21 @@ func TestABackgroundPipelinesLastElementThatDiesIsListedByWait(t *testing.T) {
 	pids := regexp.MustCompile(`(?m)^(bash: line [0-9]+: |     ) *[0-9]+ `)
 	listing := first(1, "Done", ":") + row(usr1, k)
 	for _, c := range []struct{ name, script, out, errs string }{
-		{"a bare wait", `: | ` + k + ` & wait`, "out=0\n", listing},
+		// Every row names the job. A bare `wait` reports only a job it reaps
+		// itself, in bash as here, and one that ended before the `wait` began
+		// is not that: when K's end comes is K's start-up against the shell's
+		// next command, which nothing a script can write orders. See
+		// TestABareWaitListsAKilledPipelineAtMostOnce for that route.
 		{"wait for its pid", `: | ` + k + ` & wait $!`, died, listing},
 		{"wait for the job", `false | ` + k + ` & wait %1`, died, first(1, "Exit 1", "false") + row(usr1, k)},
-		// The rest name the job: a bare `wait` reports only a job it reaps
-		// itself, in bash as here, and one that has ended before the `wait`
-		// begins is not that — a race the rows above leave to K's start-up.
 		{"the wait on the next line", `: | ` + k + ` &` + "\n" + `wait $!`, died, first(2, "Done", ":") + row(usr1, k)},
 		{"two before it", `: | : | ` + k + ` & wait $!`, died, first(1, "Done", ":") + same(":") + row(usr1, k)},
 		{"parentheses whose fork became it", `: | ( ` + k + ` ) & wait $!`, died, first(1, "Done", ":") + row(usr1, "( "+k+" )")},
 		{"two jobs", `: | ` + k + ` & p=$!; : | ` + k + ` & wait $p $!`, died, listing + listing},
 		{"listed once", `: | ` + k + ` & wait $!; wait`, "out=0\n", listing},
 		// The signals a `wait` says nothing about.
-		{"terminated", `: | /bin/sh -c 'kill $$' & wait`, "out=0\n", ""},
-		{"trapped", `trap 'echo T' USR1; : | ` + k + ` & wait`, "out=0\n", ""},
+		{"terminated", `: | /bin/sh -c 'kill $$' & wait $!`, "out=" + strconv.Itoa(128+int(syscall.SIGTERM)) + "\n", ""},
+		{"trapped", `trap 'echo T' USR1; : | ` + k + ` & wait $!`, died, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ws, out, errs := runInAGroup(t, "bash", c.script+`; echo out=$?`)
@@ -716,6 +718,49 @@ func TestABackgroundPipelinesLastElementThatDiesIsListedByWait(t *testing.T) {
 			}
 			if got := pids.ReplaceAllString(errs, "${1}PID "); got != c.errs {
 				t.Errorf("wrote\n%s\nwant\n%s", got, c.errs)
+			}
+		})
+	}
+}
+
+// **A bare `wait` lists a backgrounded pipeline its last element's death
+// ended at most once, and only as a named `wait` would** (#7618). Which of
+// the two it writes is not the script's to decide: bash 5.3 lists the job
+// when K is still running as the `wait` begins, and writes nothing when K's
+// end was collected before it — `: | K & /bin/sleep 0.3; wait` writes
+// nothing, every run. No process can learn that a builtin has begun, so no
+// fifo orders K's end after it; this asserts what holds either way.
+//
+// Measured 2026-12-25 under `-c` on GNU bash 5.3.20, K being `/bin/sh -c
+// 'kill -USR1 $$'`, or K with a `sleep 0.3` before its kill: the listing,
+// out=0; with the sleep before the `wait` instead, out=0 alone. A TERM and a
+// trapped USR1 write nothing on either side of the race.
+func TestABareWaitListsAKilledPipelineAtMostOnce(t *testing.T) {
+	const k = `/bin/sh -c 'kill -USR1 $$'`
+	usr1 := "User defined signal 1"
+	if runtime.GOOS == "darwin" {
+		usr1 += ": " + strconv.Itoa(int(syscall.SIGUSR1))
+	}
+	listing := fmt.Sprintf("bash: line 1: PID %-27s:\n     PID %-27s| %s\n", "Done", usr1, k)
+	pids := regexp.MustCompile(`(?m)^(bash: line [0-9]+: |     ) *[0-9]+ `)
+	for _, c := range []struct {
+		name, script string
+		errs         []string
+	}{
+		{"a bare wait", `: | ` + k + ` & wait`, []string{"", listing}},
+		{"terminated", `: | /bin/sh -c 'kill $$' & wait`, []string{""}},
+		{"trapped", `trap 'echo T' USR1; : | ` + k + ` & wait`, []string{""}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ws, out, errs := runInAGroup(t, "bash", c.script+`; echo out=$?`)
+			if ws.Signaled() || ws.ExitStatus() != 0 {
+				t.Errorf("ended %v, want an exit at 0 (stderr %q)", ws, errs)
+			}
+			if out != "out=0\n" {
+				t.Errorf("wrote %q, want %q (stderr %q)", out, "out=0\n", errs)
+			}
+			if got := pids.ReplaceAllString(errs, "${1}PID "); !slices.Contains(c.errs, got) {
+				t.Errorf("wrote\n%s\nwant one of %q", got, c.errs)
 			}
 		})
 	}

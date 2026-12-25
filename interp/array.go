@@ -1987,8 +1987,7 @@ func (r *Runner) storeThroughOperandMarking(name, value string, mark func(string
 		return r.storeRefusalStatus(builtin, r.badSubscriptGivesUp(
 			r.sem().BadSubscriptToAnOutputOperand,
 			"how much a store through a builtin's operand gives up for an unevaluable subscript",
-			Wording(r.diag().StoreOperandBadSubscript, "%[2]s",
-				builtin, r.subscriptFailure(sub, err)),
+			r.storeOperandSubscriptSentence(builtin, sub, err),
 		)), true
 	}
 	if refusal := r.elementStoreRefusal(func() { r.setArrayElem(base, idx, sub, value) }); refusal != "" {
@@ -3984,6 +3983,43 @@ func (r *Runner) subscriptValueAsWritten(written, text string) (int, error) {
 		return 1, nil
 	}
 	return n, err
+}
+
+// operandSubscriptSpeaker is the builtin a refusal raised inside the subscript
+// of its operand is spoken as, in the dialect that names one there, and empty
+// everywhere else: outside an operand's subscript, outside a builtin, and in
+// the dialects that word that refusal as the language's own.
+//
+// The builtin is the one running, or the declaration utility whose element
+// store has put it out of the location for the store's own sentence — see
+// Runner.declarationSpeaker. Only the subscripts read as text count, which
+// are the operands' and a reference's: an expanded `${x[sub]}` in a builtin's
+// words is read before the builtin runs, and the brackets of an element in
+// `let`'s arithmetic are that builtin's own business. See
+// Diagnostics.ReadonlyRefusalInAnOperandsSubscriptNamesTheBuiltin (#7628).
+func (r *Runner) operandSubscriptSpeaker() string {
+	if r.subscriptEvalDepth == 0 || !r.diag().ReadonlyRefusalInAnOperandsSubscriptNamesTheBuiltin {
+		return ""
+	}
+	if r.inBuiltin != "" {
+		return r.inBuiltin
+	}
+	return r.declarationSpeaker
+}
+
+// storeOperandSubscriptSentence is what a store through a builtin's operand
+// writes about a subscript that would not evaluate, and nothing where the
+// failure was a store refused inside the brackets: that refusal has said
+// itself, and worded again the marker the evaluation stopped with came out as
+// a second complaint, `read: r=5: readonly refusal already reported` beside
+// ksh93u+'s single `read: r: is read only` (#7628). Either way the subscript
+// is what failed, which is what decides how far the store gives up.
+func (r *Runner) storeOperandSubscriptSentence(builtin, sub string, err error) string {
+	if errors.Is(err, errReadonlyRefusedInACommand) {
+		r.badSubscript = true
+		return ""
+	}
+	return Wording(r.diag().StoreOperandBadSubscript, "%[2]s", builtin, r.subscriptFailure(sub, err))
 }
 
 // zeroSubscriptIsTheFirst reports whether a subscript that comes to 0 names

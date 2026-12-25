@@ -5333,6 +5333,12 @@ type Runner struct {
 	// does not exec. See jobbodykilled.go (#7653).
 	jobsPipeline    *syntax.Pipeline
 	jobsLastElement bool
+	// noticeLine is the line a killed notice is located at in the dialect
+	// that keeps a mark for it, and noticeNested counts the compound
+	// commands this runner is inside, since the top of the text it reads.
+	// See noticeline.go (#7619).
+	noticeLine   int
+	noticeNested int
 	// killedExpr is a pipeline a killed notice names in place of killed,
 	// set only while the notice for one of its forked elements is written.
 	// See reportKilledElements.
@@ -8748,6 +8754,9 @@ func (r *Runner) stmt(ctx context.Context, st *syntax.Stmt) error {
 	// for exactly that reason: `sleep 3 &` as the whole of a script is the
 	// ordinary way to reach them. See Runner.jobsAtExitName.
 	r.lastStmtLine = r.lineOf(st.Pos())
+	// And, at the top of the text, the mark a killed notice is located at.
+	// See noticeline.go.
+	r.markATopLevelStatement(st)
 	// Counted before the handlers run, so the compound this statement may be
 	// can tell afterwards whether its body ran a statement of its own. See
 	// Runner.stmtSerial.
@@ -9523,6 +9532,11 @@ func (r *Runner) dispatch(ctx context.Context, c syntax.Command, fired bool) err
 		// A loop, an `if` and a subshell write the text a substitution's
 		// child was handed. See Runner.writeHandedTextOnEntry.
 		r.writeHandedTextOnEntry(c)
+	}
+	if _, simple := c.(*syntax.SimpleCmd); !simple {
+		// Inside a compound command, which may move the mark a killed
+		// notice is located at. See noticeline.go.
+		defer r.enterANoticeScope(c)()
 	}
 	switch x := c.(type) {
 	case *syntax.SimpleCmd:

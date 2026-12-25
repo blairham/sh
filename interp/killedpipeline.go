@@ -185,6 +185,11 @@ func (r *Runner) reportAKilledPipeline(p *syntax.Pipeline, subs []*Runner, statu
 	// line, and `( K )` written over three lines is the line of its `)`.
 	defer func(line int) { r.line = line }(r.line)
 	r.line = r.lineOf(p.End())
+	// Or, in the dialect that keeps one, at the mark the construct around
+	// the pipeline set, which at the top of the text is the same line:
+	// measured, `f() {⏎:⏎: | K⏎}⏎f` lists it at line 1. See noticeline.go
+	// (#7619).
+	defer r.atTheNoticeLine()()
 	r.writeKilledPipelineListing(listing)
 }
 

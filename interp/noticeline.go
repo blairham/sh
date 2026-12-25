@@ -1,0 +1,120 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+package interp
+
+import "github.com/blairham/sh/syntax"
+
+// One dialect does not locate the notice for a foreground program a signal
+// killed at that program's line. It uses a line that the construct around the
+// program decides, a mark the shell moves as it goes. A complete command read
+// at the top of a script, a sourced file or an `eval`'s text moves the mark to
+// the line that command ends on. A function call moves it to the line its body
+// opens on, a `for … in` and a `case` to their own first line, and a `( … )`
+// to the line of its `)`. Each of those puts the mark back as it ends. An
+// `if`, a `while` or `until`, a brace group, an arithmetic `for`, an and-or
+// list and a simple command leave it alone. A pipeline's job listing is located
+// at the same mark.
+//
+// Measured 2026-12-25 under `-c`, from a script file and on standard input
+// alike, on GNU bash 5.3.20, K being `/bin/sh -c 'kill -USR1 $$'`. The number
+// is the line each row writes:
+//
+//	f() {⏎:⏎K⏎}⏎echo⏎f                          1
+//	g() { K; } on line 7, called on line 8     7
+//	h()⏎{⏎:; K⏎} on lines 9 to 12              10, the line of `{`
+//	f() { :; }⏎g() {⏎:⏎f⏎K⏎}⏎g                  2: the call to f put it back
+//	f() {⏎:⏎if :; then⏎K⏎fi⏎}⏎f                 1
+//	f() {⏎:⏎while :; do⏎:⏎K⏎break⏎done⏎}⏎f       1, and the same for until
+//	f() {⏎for i in 1; do⏎K⏎done⏎K⏎}⏎f          2, then 1
+//	f() {⏎:⏎for ((i=0;i<1;i++)); do⏎K⏎done⏎}⏎f  1
+//	f() {⏎:⏎case x in⏎x)⏎K⏎esac⏎}⏎f             3
+//	f() {⏎:⏎(⏎K⏎:⏎)⏎}⏎f                         6, the line of `)`
+//	f() {⏎:⏎{⏎K⏎:⏎}⏎}⏎f                         1
+//	f() {⏎:⏎: | K⏎}⏎f                           1, the job listing too
+//	f() {⏎:⏎eval ":⏎K"⏎}⏎f                       4, the eval's line and on
+//	:⏎for i in 1; do⏎:⏎K⏎done                  2
+//	:⏎if :; then⏎:⏎K⏎fi                        5, the line of `fi`
+//	:⏎while :; do⏎:⏎K⏎break⏎done               6
+//	{ :⏎K⏎:⏎}                                  4
+//	K &&⏎:                                     2
+//	{ :⏎K⏎:⏎} & wait $!                        4, from the job's body
+//
+// Here, before, every row wrote the line K itself is on (#7619). A notice a
+// `wait` writes is located at the `wait`, which is a command of its own, and
+// so is not located at the mark: `f() {⏎:⏎K &⏎:⏎wait $!⏎}⏎f` writes 5 in bash.
+// See Diagnostics.KilledNoticeIsLocatedAtTheEnclosingMark.
+
+// marksANoticeLine says this dialect keeps the mark at all.
+func (r *Runner) marksANoticeLine() bool {
+	return r.diag().KilledNoticeIsLocatedAtTheEnclosingMark
+}
+
+// markATopLevelStatement moves the mark to the line st ends on, where st is a
+// complete command read at the top of the text the shell is reading.
+func (r *Runner) markATopLevelStatement(st *syntax.Stmt) {
+	if r.noticeNested == 0 && r.marksANoticeLine() {
+		r.noticeLine = r.lineOf(st.End())
+	}
+}
+
+// enterANoticeScope is called as a compound command begins: nothing inside it
+// is at the top any more, and the constructs that move the mark move it. The
+// returned func puts back what was there.
+func (r *Runner) enterANoticeScope(c syntax.Command) func() {
+	if !r.marksANoticeLine() {
+		return func() {}
+	}
+	line, nested := r.noticeLine, r.noticeNested
+	r.noticeNested++
+	switch x := c.(type) {
+	case *syntax.ForClause, *syntax.CaseClause:
+		r.noticeLine = r.lineOf(x.Pos())
+	}
+	return func() { r.noticeLine, r.noticeNested = line, nested }
+}
+
+// markAForksOwnLine moves the mark in sub, the copy a `( … )` runs in, to the
+// line of its `)`. Only in the copy: the notice for the parentheses dying
+// themselves is the parent's, and is located at the parent's mark —
+// measured, `f() {⏎:⏎( kill -USR1 $BASHPID )⏎:⏎}⏎f` writes line 1.
+func (r *Runner) markAForksOwnLine(sub *Runner, c *syntax.Subshell) {
+	if r.marksANoticeLine() {
+		sub.noticeLine = r.lineOf(c.End())
+	}
+}
+
+// enterACallsNoticeScope is enterANoticeScope for a function call: the mark is
+// the line the body opens on.
+func (r *Runner) enterACallsNoticeScope(fn *syntax.FuncDecl) func() {
+	if !r.marksANoticeLine() || !fn.HasBody() {
+		return func() {}
+	}
+	line, nested := r.noticeLine, r.noticeNested
+	r.noticeNested++
+	r.noticeLine = r.lineOf(fn.Body().Pos())
+	return func() { r.noticeLine, r.noticeNested = line, nested }
+}
+
+// enterReadText is called as `eval` or `.` begins reading its text: the
+// complete commands in it are at the top again.
+func (r *Runner) enterReadText() func() {
+	if !r.marksANoticeLine() {
+		return func() {}
+	}
+	line, nested := r.noticeLine, r.noticeNested
+	r.noticeNested = 0
+	return func() { r.noticeLine, r.noticeNested = line, nested }
+}
+
+// atTheNoticeLine puts the runner at the mark while a killed notice is written,
+// where this dialect keeps one and something has set it. The returned func puts
+// the runner back.
+func (r *Runner) atTheNoticeLine() func() {
+	if r.noticeLine == 0 || !r.marksANoticeLine() {
+		return func() {}
+	}
+	line := r.line
+	r.line = r.noticeLine
+	return func() { r.line = line }
+}

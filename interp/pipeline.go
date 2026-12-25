@@ -1079,6 +1079,11 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 	// is exactly why the others are worth keeping.
 	r.recordPipeStatus(statuses)
 	r.status = statuses[n-1]
+	if !inCurrent && skip == nil {
+		// Parentheses ending the shell's last pipeline end the shell as
+		// they would alone. See adoptATailElementsSignalStatus.
+		r.adoptATailElementsSignalStatus(p, subs[len(p.Cmds)-1])
+	}
 	r.pipeLast = pipelineLast{
 		cmd:     p.Cmds[len(p.Cmds)-1],
 		ranHere: r.lastElementsRunHere(),

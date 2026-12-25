@@ -6,6 +6,8 @@ package interp
 import (
 	"strconv"
 	"syscall"
+
+	"github.com/blairham/sh/syntax"
 )
 
 // recordExitStatusDeath notes, for an `exit` given n, the signal the shell
@@ -68,9 +70,9 @@ func (r *Runner) statusDeathSignal(n int) syscall.Signal {
 //	(exit 271)    function g { return 271; }; (g)      exit 143
 //	function f { return 288; }; f                      exit 32
 //
-// A status a `( … )` left is that subshell's own death, which its parent
-// reads as a killed child and ends on with 128 + N rather than dying. See
-// Runner.subshellDeathStatus.
+// A status a `( … )` left as the last thing the shell runs is that subshell's
+// own death, which the shell ends on with 128 + N rather than dying. See
+// Runner.tailParensEndOnTheirSignal for where that holds.
 func (r *Runner) dieOfTheExitStatus() {
 	if r.inSubshell || r.DieBySignal == nil {
 		return
@@ -89,6 +91,69 @@ func (r *Runner) dieOfTheExitStatus() {
 	if err := r.DieBySignal(sig); err != nil {
 		r.diagf("kill: %v\n", err)
 	}
+}
+
+// tailParensEndOnTheirSignal is whether parentheses c, ending on status n, end
+// the shell with 128 + N rather than by signal N, in the dialect that reads
+// 256 + N on the way out as signal N: only where they are the last thing the
+// shell runs, and no trap is left to run after them. Anywhere else the
+// status is read at the end like any other 256 + N, and is a death.
+//
+// Measured 2026-12-25 on ksh93u+ 2012-08-01, each shell in a process group of
+// its own, the parent reading the wait status (#7540):
+//
+//	(exit 271)  true; (exit 271)  false || (exit 271)       exit 143
+//	{ (exit 271); }  if true; then (exit 271); fi            exit 143
+//	case x in x) (exit 271);; esac  eval "(exit 271)"        exit 143
+//	true | (exit 271)  { true | (exit 271); }  ( (exit 271) )  exit 143
+//	trap : INT; (exit 271)   trap : DEBUG; (exit 271)        exit 143
+//	trap : EXIT; trap - EXIT; (exit 271)                     exit 143
+//	(exit 271); exit   (exit 271) && :   time (exit 271)     killed by TERM
+//	for i in 1; do (exit 271); done   f(){ (exit 271); }; f  killed by TERM
+//	trap : EXIT; (exit 271)   trap "" EXIT; (exit 271)       killed by TERM
+//	trap : ERR; (exit 271)                                   killed by TERM
+//	the first row from a script file or standard input      killed by TERM
+//	(exit 276)  (exit 272)  true | (exit 276)               exit 148, 144, 148
+//
+// So what decides it is the route to the shell's end — the parentheses as its
+// last command, the reach tailPutsNothingBack has, which only a `-c` string
+// gives — and not the status: the last row is CONT, URG and CHLD on macOS,
+// which a status read at the end hangs on rather than dying of. An EXIT trap,
+// even an ignored one, and an ERR trap with something to run are shell code
+// after the parentheses, and those read the status as a death. bash 5.3.20,
+// zsh 5.9.3 and dash keep only the low eight bits of a subshell's status: 15
+// on the rows above that were tried, and 20 for `(exit 276)`.
+func (r *Runner) tailParensEndOnTheirSignal(c *syntax.Subshell, n int) bool {
+	return r.isTail(c) && r.endsOnASignalStatusAtTheTail(n)
+}
+
+// adoptATailElementsSignalStatus carries over to the shell the reading
+// tailParensEndOnTheirSignal made in the copy that ran a pipeline's last
+// element, where that pipeline is the shell's last: `true | (exit 271)` and
+// `true | { (exit 271); }` exit 143 in ksh93u+ like the parentheses alone,
+// and `f(){ return 271; }; true | f` dies of TERM.
+func (r *Runner) adoptATailElementsSignalStatus(p *syntax.Pipeline, elem *Runner) {
+	if elem == nil || elem.subshellDeathStatus == 0 || elem.status != elem.subshellDeathStatus ||
+		r.status != elem.status || r.tailPipe != p || len(p.Cmds) < 2 {
+		return
+	}
+	if r.endsOnASignalStatusAtTheTail(r.status) {
+		r.subshellDeathStatus = r.status
+	}
+}
+
+// endsOnASignalStatusAtTheTail is the half of tailParensEndOnTheirSignal that
+// is not about which command: the dialect, a status that is 256 plus a named
+// signal, not inside a loop, and no trap left to run after the tail.
+func (r *Runner) endsOnASignalStatusAtTheTail(n int) bool {
+	if n <= 256 || r.sem().ExitPastTheByteDiesBySignal != Yes ||
+		syscall.Signal(n-256) > highestNamedSignal() {
+		return false
+	}
+	if r.tailInALoop || r.exitTrap != nil {
+		return false
+	}
+	return r.errTrap == nil || *r.errTrap == ""
 }
 
 // statusKeepingASignal is a status operand cut to what this shell holds as a

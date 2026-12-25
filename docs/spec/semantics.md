@@ -36810,11 +36810,37 @@ A handler that runs `exit 3` there ends the shell at once. zsh and ksh93 write
 - zsh runs the handler as soon as the signal arrives, while the substitution
   is still running. `$(/bin/kill -INT $$; sleep 1; echo M >&3)` writes `T`
   before `M` in zsh, and after it in ksh93 and here (#7224).
-- The substitution's own `kill $$` is left out of the axis. zsh runs its
-  substitution in a process of its own, so there it is a signal from another
-  process and runs as it arrives (#7224). ksh93 runs it after the command, as
-  this shell does, and loses it entirely when a second substitution follows
-  (#7225).
+- ksh93 loses the handler for a substitution's own `kill $$` entirely when a
+  second substitution follows (#7225).
 - ksh93 loses the handler when the substitution starts another program after
   the signal lands (`/bin/sleep 1` after the `kill`). It also does not run the
   rest of a body whose builtin `sleep` the signal interrupts (#7225).
+
+#### A signal a command substitution sends the shell itself
+
+A substitution's own `kill $$`, or a `kill 0` that reaches the shell as a
+member of the group it leads, is a question of its own
+(`HandlersForASubstitutionsOwnSignalRunAsItEnds`). zsh runs its substitution
+in a process of its own, so there the signal comes from another process, and
+its handler runs as the substitution ends, before the command that held it,
+seeing `$?` from before the substitution. ksh93, bash and dash run it after
+that command. Measured 2026-12-25 under `-c`, each shell leading its own
+process group, with `trap 'echo T' USR1` first:
+
+| script | zsh 5.9.3 | bash 5.3.20, 3.2.57 | ksh93u+ |
+| --- | --- | --- | --- |
+| `echo $(kill -USR1 0; echo in1) out=$?` | `T`, `out=158` | `out=158`, `T` | `out=0`, `T` |
+| `false; echo $(kill -USR1 $$; echo in1) out=$?` | `T`, `in1 out=0` | `in1 out=0`, `T` | `out=1`, `T` |
+
+158 and 286 are for USR1 on macOS. Not modeled: zsh runs it as soon as the
+signal arrives, while the body may still run (#7224).
+
+ksh93's substitution runs in the shell's own process, so such a signal ends it
+where it lands at 256 plus the signal's number. `$?` in the rest of the
+command then reads the status from before that substitution — `false; echo
+$(exit 4) $(kill -USR1 0) o=$?` writes `o=4` — though an assignment-only
+command still ends at the killed status
+(`StatusSkipsASubstitutionItsSignalEnded`, #7608). The signal decides:
+`$(exit 3)` in the same place shows 3. ksh93 also holds the handler past a
+`case` or `for` whose word held the substitution, which this shell does not
+model.

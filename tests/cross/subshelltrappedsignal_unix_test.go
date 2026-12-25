@@ -181,8 +181,8 @@ func TestACopysSignalToTheShellIsAnsweredBeforeTheListGoesOn(t *testing.T) {
 // against bash 5.3.20, bash 3.2.57, zsh 5.9.2, ksh93u+ 2012-08-01 and dash,
 // which agree on the redirection rows. The control is the command's own
 // redirection, which bash, ksh93 and dash have undone before the handler
-// runs; zsh runs it as it arrives and writes nothing there (#7224), which is
-// not modeled. ksh93's `$( … )` ends at 256 + N where the signal lands
+// runs; zsh runs it before the command is over and writes nothing there
+// (TestAHandlerForASubstitutionsOwnSignalRunsWhereTheShellsRunIt). ksh93's `$( … )` ends at 256 + N where the signal lands
 // (TestASubshellEndsOnATrappedSignalToTheShellInOneDialect), so its status
 // row reads 286 for USR1.
 func TestASubstitutionsOwnSignalToTheShellIsAnsweredAsTheCommandEnds(t *testing.T) {

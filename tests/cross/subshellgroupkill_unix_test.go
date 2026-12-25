@@ -503,6 +503,76 @@ func TestACommandKilledByASignalTheShellTrapsIsReportedBare(t *testing.T) {
 	}
 }
 
+// **A pipeline's last element that dies itself is the pipeline's death, and
+// the shell's own trap decides its notice** (#7597). Where the element is the
+// program, or parentheses whose fork became it, the shell reaps that process
+// as the pipeline's job: with the signal trapped, bash 5.3 writes the bare
+// notice naming the whole pipeline. A program a group or a function element
+// ran is the element fork's child, which the fork reports against its own
+// traps — a subshell's, reset — so that notice is located and names the
+// program. Whether the shell received the signal does not decide it: K kills
+// only itself.
+//
+// Measured 2026-12-25 under `-c`, the shell the leader of its own process
+// group, on GNU bash 5.3.20, K being `/bin/sh -c 'kill -USR1 $$'`; every row
+// is what it wrote (the status is 128 plus the signal's number), and on the first five this shell wrote the located notice
+// naming K, and on the sixth the notice named `! : | K`. With USR2 trapped
+// instead, bash lists `: | K` as a two-line job, which is #7575's.
+func TestAPipelinesLastElementThatDiesIsReportedAsThePipeline(t *testing.T) {
+	const k = `/bin/sh -c 'kill -USR1 $$'`
+	const trapped = `trap 'echo T' USR1; `
+	// 158 here, 138 on Linux, where USR1 is 10.
+	died := "out=" + strconv.Itoa(128+int(syscall.SIGUSR1)) + "\n"
+	for _, c := range []struct {
+		name, script, out string
+		bare              string // the command the bare notice names; empty means located, naming K
+	}{
+		{"the program", `: | ` + k + `; echo out=$?`, died, `: | ` + k},
+		{"three elements", `: | : | ` + k + `; echo out=$?`, died, `: | : | ` + k},
+		{"parentheses whose fork became it", `: | ( ` + k + ` ); echo out=$?`, died, `: | ( ` + k + ` )`},
+		{"in a list", `: | ` + k + ` && echo y; echo out=$?`, died, `: | ` + k},
+		{"in a function", `f() { : | ` + k + `; echo out=$?; }; f`, died, `: | ` + k},
+		{"negated", `! : | ` + k + `; echo out=$?`, "out=0\n", `: | ` + k},
+		// And the two the element fork reports itself.
+		{"a group", `: | { ` + k + `; }; echo out=$?`, died, ""},
+		{"a function", `f() { ` + k + `; }; : | f; echo out=$?`, died, ""},
+		// The issue's own spelling: the group kill reaches the shell too,
+		// and its handler runs, which changes nothing about the notice.
+		{
+			"a group kill reaching the shell",
+			`{ read r <@fifo@; kill -USR1 0; } | /bin/sh -c 'echo >@fifo@; exec /bin/cat'; echo out=$?`,
+			"T\n" + died,
+			`{ read r < @fifo@; kill -USR1 0; } | /bin/sh -c 'echo >@fifo@; exec /bin/cat'`,
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			script := withAFifo(t, trapped+c.script)
+			ws, out, errs := runInAGroup(t, "bash", script)
+			if ws.Signaled() || ws.ExitStatus() != 0 {
+				t.Errorf("ended %v, want an exit at 0 (stderr %q)", ws, errs)
+			}
+			if out != c.out {
+				t.Errorf("wrote %q, want %q (stderr %q)", out, c.out, errs)
+			}
+			if c.bare == "" {
+				if !strings.HasPrefix(errs, "bash: line 1: ") || !strings.HasSuffix(errs, "  "+k+"\n") ||
+					strings.Count(errs, "\n") != 1 {
+					t.Errorf("wrote %q, want the located notice for %s", errs, k)
+				}
+				return
+			}
+			// The fifo's path, as withAFifo spelled it into the script.
+			want := c.bare
+			if strings.Contains(want, "@fifo@") {
+				path := script[strings.Index(script, "<")+1:]
+				path = path[:strings.Index(path, ";")]
+				want = strings.ReplaceAll(want, "@fifo@", path)
+			}
+			checkGroupKillNotice(t, errs, "bare", want)
+		})
+	}
+}
+
 // **Under the monitor, a `( … )` or a background job is a process group of its
 // own**, so a group kill inside it reaches that group and not the shell, whose
 // handler does not run (#7246).

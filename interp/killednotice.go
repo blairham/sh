@@ -84,6 +84,16 @@ func (r *Runner) reportKilled(sig syscall.Signal, pid int) {
 		r.status, r.unspecified = status, false
 		return
 	}
+	if dg := r.diag(); dg.KilledCommandNoticeForATrappedSignal != "" && r.diedAsTheLastElement(sig) {
+		// The same notice, for a death that is the pipeline's: the shell
+		// reaps the element as its job, so its own trap table decides and
+		// the whole pipeline is named.
+		r.killedExpr = r.lastElementOf
+		defer func() { r.killedExpr = nil }()
+		r.noticef("%s\n", Wording(dg.KilledCommandNoticeForATrappedSignal, "%-27[1]s%[2]s",
+			r.signalDescription(sig), r.killedCommandText()))
+		return
+	}
 	if dg := r.diag(); dg.KilledCommandNoticeForATrappedSignal != "" && r.trapsTheSignal(sig) {
 		// A signal this shell has a trap for, which one dialect reports with
 		// neither the location nor the process id. Only on this route: a
@@ -112,6 +122,59 @@ func (r *Runner) trapsTheSignal(sig syscall.Signal) bool {
 	defer s.mu.Unlock()
 	_, ok = s.traps[key]
 	return ok
+}
+
+// trappedSignals is the set of signals the trap table this runner answers for
+// has an entry for, a handler or an ignore, one bit per signal number.
+func (r *Runner) trappedSignals() uint64 {
+	table := r.traps
+	if table == nil {
+		s := r.sigs()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		table = s.traps
+	}
+	var mask uint64
+	for name := range table {
+		sig, ok := trappableSignals[name]
+		if !ok {
+			n, err := strconv.Atoi(name)
+			if err != nil {
+				continue
+			}
+			sig = syscall.Signal(n)
+		}
+		if sig > 0 && sig < 64 {
+			mask |= 1 << uint(sig)
+		}
+	}
+	return mask
+}
+
+// diedAsTheLastElement reports whether the death being reported is the last
+// pipeline element's own — the element is the program, or parentheses whose
+// fork became it — and the shell running the pipeline traps sig. The shell
+// reaps that process as the pipeline's job, so its trap table decides the
+// notice, and the notice names the whole pipeline. A program a compound
+// element ran is the element fork's child, reported there and against the
+// fork's own traps, which a subshell resets.
+//
+// Measured 2026-12-25 under `-c`, each shell in a process group of its own,
+// K being `/bin/sh -c 'kill -USR1 $$'`, on GNU bash 5.3.20:
+//
+//	trap 'echo T' USR1; : | K            User defined signal 1: 30  : | K
+//	trap 'echo T' USR1; : | : | K        the same, naming : | : | K
+//	trap 'echo T' USR1; : | ( K )        the same, naming : | ( K )
+//	trap 'echo T' USR1; : | { K; }       the located notice, naming K
+//	trap 'echo T' USR2; : | K            the located job listing
+//
+// The shell itself need not have received the signal: K kills only itself
+// there. Here, the first three wrote the located notice naming K (#7597).
+func (r *Runner) diedAsTheLastElement(sig syscall.Signal) bool {
+	if r.lastElementOf == nil || r.elementCmd == nil || r.killedExpr != nil || r.killed != r.elementCmd {
+		return false
+	}
+	return sig > 0 && sig < 64 && r.shellTrapsAtTheElement&(1<<uint(sig)) != 0
 }
 
 // killedNotice is the sentence itself, once, for both routes that write it.
@@ -311,6 +374,14 @@ func (r *Runner) killedCommandText() string {
 	l.FunctionHeader = r.functionLayout.FunctionHeader
 	if r.killedExpr != nil {
 		// A pipeline a forked element of died in: see reportKilledElements.
+		// The job is the pipeline and not its negation, which the shell
+		// applies to the status afterwards: measured 2026-12-25 on bash
+		// 5.3.20, `trap 'echo T' USR1; ! : | K` names `: | K` (#7597).
+		if p, ok := r.killedExpr.(*syntax.Pipeline); ok && p.Negated {
+			bare := *p
+			bare.Negated = false
+			return syntax.PrintExprWith(&bare, l)
+		}
 		return syntax.PrintExprWith(r.killedExpr, l)
 	}
 	return syntax.PrintWith(r.killed, l)

@@ -2154,6 +2154,15 @@ type Runner struct {
 	// element would exec, in the dialect whose fork execs them; nil anywhere
 	// else. See Semantics.APipelineElementExecsItsTail.
 	elementTails map[*syntax.SimpleCmd]bool
+	// lastElementOf is the pipeline this runner runs the last element of,
+	// in the dialect that words a trapped signal's notice apart, and
+	// shellTrapsAtTheElement the signals the shell running that pipeline
+	// had a trap for when it started the element, one bit per number. A
+	// death that is the element's own is the pipeline's, which the shell
+	// reaps and reports against its own trap table. See
+	// Runner.diedAsTheLastElement (#7597).
+	lastElementOf          *syntax.Pipeline
+	shellTrapsAtTheElement uint64
 	// timedPipeline is set by a `time` clause whose layout reports per
 	// pipeline element, and consumed by the next pipeline dispatched — the
 	// clause's own body and nothing nested inside it.

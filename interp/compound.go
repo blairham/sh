@@ -286,10 +286,10 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		// last command a signal killed is a signal death out here too, and
 		// a pipeline substituting the status has to know that.
 		r.status, r.diedOfSig = sub.status, sub.diedOfSig
-		// A status of 256 + N ending the parentheses is their own death by N
-		// in the dialect that reads it so, which the shell's own end tells
-		// apart from a status it made itself. See dieOfTheExitStatus.
-		if sub.statusDeathSignal(sub.status) != 0 {
+		// A status of 256 + N ending parentheses that are the last thing the
+		// shell runs is read as their own death by N, in the dialect that
+		// reads it so. See dieOfTheExitStatus.
+		if r.tailParensEndOnTheirSignal(c, sub.status) {
 			r.subshellDeathStatus = sub.status
 		}
 		if heldAnInterrupt && r.runningAPipelinesLastElement {

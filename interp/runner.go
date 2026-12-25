@@ -5322,9 +5322,10 @@ type Runner struct {
 	// whose INT and QUIT ignores are trap entries of its own. See
 	// Semantics.BackgroundJobListsItsInterruptIgnores.
 	ownsItsInterruptIgnores bool
-	// subshellDeathStatus is the 256 + N status the last `( … )` ended on, in
-	// the dialect where that is the subshell's death by N. The shell's own end
-	// reads a status equal to it as a killed child's. See dieOfTheExitStatus.
+	// subshellDeathStatus is the 256 + N status a `( … )` that was the last
+	// thing the shell ran ended on, in the dialect where that is the
+	// subshell's death by N. The shell's own end reads a status equal to it
+	// as a killed child's. See tailParensEndOnTheirSignal.
 	subshellDeathStatus int
 	// asyncIgnoresInterrupts says this runner is an asynchronous list of a
 	// shell without job control, whose children start with SIGINT and

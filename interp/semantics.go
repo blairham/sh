@@ -36845,7 +36845,8 @@ type Semantics struct {
 	//	(exec -a zz f); /bin/bash -c 'echo $0'               zsh: zz, then /bin/bash
 	//
 	// bash and ksh93 cannot `exec` a function at all; the substitution row is
-	// the one all four columns answer. The `-` modifier and `exec -l` do not
+	// the one zsh, both bashes and ksh93 answer; dash and BusyBox ash take no
+	// options on `exec`. The `-` modifier and `exec -l` do not
 	// do this. Yes in zsh. See interp/execnameinforce.go.
 	ExecNameReachesTheProgramsItsCommandStarts Answer
 
@@ -40342,8 +40343,8 @@ func PosixSemantics() Semantics {
 		ProgramUnderscoreCarriesTheShellsPID:              No,
 		ExecReplacementIsHandedItsPathAsUnderscore:        No,
 		ExecClearedReplacementIsHandedItsPathAsUnderscore: No,
-		// The name `exec -a` gives is the replacement's alone, as four of
-		// the five columns have it.
+		// The name `exec -a` gives is the replacement's alone, as bash and
+		// ksh93 have it.
 		ExecNameReachesTheProgramsItsCommandStarts: No,
 		// The caller's parameters come back however the file is left; one
 		// column keeps the file's own when `exit` is what left it.

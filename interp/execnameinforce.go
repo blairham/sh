@@ -27,7 +27,7 @@ type execNameInForce struct {
 // Read rather than asked, as the trace reads its axes: the scan runs on every
 // `exec` in the one dialect that reads options before globbing, and a core
 // with no dialect chosen should keep the name on the command alone, which is
-// what four of the five columns do.
+// what bash and ksh93 do.
 func (r *Runner) takeExecName(s *execOptionScan) {
 	if !s.named || r.sem().ExecNameReachesTheProgramsItsCommandStarts != Yes {
 		return

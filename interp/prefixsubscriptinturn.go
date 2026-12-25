@@ -418,6 +418,9 @@ func (r *Runner) holdPrefixElement(h *heldPrefix, a *syntax.Assign, part string)
 		return
 	}
 	if r.foldsElements(name) {
+		// Rewritten by the array's letters, where the store keeps them. See
+		// interp/prefixheldfold.go (#7017).
+		r.holdPrefixElementFolded(h, a, name, s, part)
 		return
 	}
 	r.holdPrefixElementAt(h, a, name, s.keyed, s.text, s.idx, part)

@@ -283,6 +283,13 @@ func (r *Runner) walkThePrefixBeforeTheRedirections(
 			}
 		}
 		r.holdPrefixEntry(&held, a, joined)
+		if r.prefixWalkFailed(walk) {
+			// The letters would not take the value the hold folded, and the
+			// shell gives up here with nothing of it traced: `set -x;
+			// typeset -ia n; n[1]=1+ :` is the complaint alone in ksh93u+
+			// (#7017). See Runner.holdPrefixElementFolded.
+			break
+		}
 		if !traceEach {
 			continue
 		}

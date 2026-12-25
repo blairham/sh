@@ -63,6 +63,7 @@ func nullCommandOption(base string) zshOption {
 		applyNullCommandOptions(r)
 		return code
 	}
+	o.installs = true
 	return o
 }
 

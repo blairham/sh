@@ -1882,6 +1882,44 @@ type Semantics struct {
 	// function are all refused in all six columns. See #1219.
 	PrefixToARegularBuiltinIsRefused Answer
 
+	// PrefixToARegularBuiltinFollowsAReference writes an assignment prefix
+	// over a **name reference**, in front of a regular builtin, through the
+	// reference to its target. The other answer makes the prefix a cell of
+	// the builtin's own on the name as written: the reference letter comes
+	// off for the length of the command, no write reaches the target, and
+	// the reference is back afterwards.
+	//
+	// Measured 2026-12-25 from `-c`:
+	//
+	//	                                          bash 5.3.20  ksh93u+ 2012
+	//	typeset -n u=IFS; u=, read a b <<< "p,q"  a=p          a=p,q
+	//	b=(x y z); typeset -n u=b[1];
+	//	  u=Z true; echo ${b[*]} $u               x y z y      x y z y
+	//
+	// The first row is the split: bash's `read` splits on the comma the
+	// prefix wrote into IFS, and ksh93's never sees it. In the second, bash
+	// makes its fresh cell on `u` (Semantics.AssignmentPrefixMakesAFreshCell)
+	// and ksh93 makes the builtin's own cell there, so both leave the element
+	// unwritten. What decides is the route, not the kind of reference.
+	// Holding the reference fixed, the same prefix in front of `:`, `eval`, a
+	// POSIX-form function or a program goes through it in both shells (#7592).
+	// And `typeset -n u=b; u=Z true; echo $b` is `x` in both, because each
+	// gives back what it wrote.
+	//
+	// A `function`-form call's prefix is a cell of the call's own already in
+	// the column that scopes it, through
+	// Semantics.PrefixToAKeywordFunctionIsScopedToTheCall, and that cell is on
+	// the name as written too: `b=x; typeset -n u=b; function g { typeset -p
+	// u; echo $b; }; u=Z g` is `typeset -x u=Z` and `x` on ksh93u+. This
+	// axis is the regular builtin's half.
+	//
+	// Asked only where the prefix's name is a reference, in front of a
+	// regular builtin whose route takes it back. unanswered zsh, dash and
+	// ash: none of them has name references. zsh 5.9.3's `typeset -n` is
+	// `bad option: -n`, and dash and BusyBox ash have no `typeset`. See
+	// interp/namerefprefix.go (#7650).
+	PrefixToARegularBuiltinFollowsAReference Answer
+
 	// FrozenPrefixIsCheckedBeforeItsValue refuses a frozen name in an
 	// assignment prefix **without evaluating what it was being given**, so
 	// that a value which would not expand is never heard from.

@@ -1863,6 +1863,12 @@ func Semantics() interp.Semantics {
 	// the assignment. An earlier reading of this held `true` fixed
 	// throughout and got five of those rows backwards (#1219).
 	s.PrefixToARegularBuiltinIsRefused = interp.No
+	// And a regular builtin's prefix is a cell of its own, which no name
+	// reference reaches either: measured 2026-12-25, `typeset -n u=IFS; u=,
+	// read a b <<< "p,q"` reads `a=p,q`, and `b=(x y z); typeset -n u=b[1];
+	// u=Z true` leaves `x y z` with `u` still reading `y`. The same prefix in
+	// front of `:` goes through the reference (#7650).
+	s.PrefixToARegularBuiltinFollowsAReference = interp.No
 	// The panel's holdout on both halves of a prefix to a *function*, and it
 	// is the same departure twice: the assignment is made to this shell
 	// rather than handed to the call, so it is still there afterwards and no

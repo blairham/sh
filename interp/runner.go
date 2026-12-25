@@ -11782,7 +11782,8 @@ func (r *Runner) runAPrefixedProgram(
 			// be taken out of what the child is given: see
 			// withoutPrefixArrayNames. Held as the array for the entries
 			// behind it all the same — see Runner.holdPrefixEntry.
-			prefixArrays = append(prefixArrays, r.prefixEntryName(a.Name))
+			landsOn, _ := r.prefixEntryName(a.Name, heldExportRoute{})
+			prefixArrays = append(prefixArrays, landsOn)
 			ex.holdPrefixEntry(&held, a, value)
 			continue
 		}
@@ -11846,15 +11847,26 @@ func (r *Runner) runAPrefixedProgram(
 		// name everywhere else. Unanimous in the two columns that have
 		// references, so it is done here and not asked. See
 		// interp/namerefprefix.go (#4110).
-		landsOn := r.prefixEntryName(a.Name)
-		if landsOn == "PATH" {
-			// The last one wins, the same way the child's environment
-			// resolves `PATH=/a PATH=/b cmd`: what is appended last is what
-			// reaches it.
-			prefixPath, pathFromPrefix = value, true
+		landsOn, _ := r.prefixEntryName(a.Name, heldExportRoute{})
+		// A reference aimed at an element, in the column that makes no fresh
+		// cell of it, hands the child nothing: the entry is the element's,
+		// and an element reaches no child's environment, any more than
+		// `b[1]=Z` in front of a program does. Measured 2026-12-25, `b=(x y
+		// z); typeset -n u=b[1]; u=Z /usr/bin/printenv u` is status 1 on
+		// ksh93u+, where bash 5.3.20 makes `u` a fresh plain cell and hands
+		// the child `u=Z` (#7650). It is held for the entries behind it all
+		// the same.
+		if !r.prefixWritesAnElementThroughItsReference(landsOn) {
+			if landsOn == "PATH" {
+				// The last one wins, the same way the child's environment
+				// resolves `PATH=/a PATH=/b cmd`: what is appended last is
+				// what reaches it.
+				prefixPath, pathFromPrefix = value, true
+			}
+			prefixEnv = append(prefixEnv, landsOn+"="+value)
 		}
-		prefixEnv = append(prefixEnv, landsOn+"="+value)
-		if name, ok := r.prefixHoldableName(a); ok && !ex.holdPrefixThroughAnElementReference(&held, a, value) {
+		name, ok := r.prefixHoldableName(a, heldExportRoute{})
+		if ok && !ex.holdPrefixThroughAnElementReference(&held, a, value) {
 			held.hold(ex, name, value)
 		}
 	}
@@ -12119,7 +12131,8 @@ func (r *Runner) prefixJoined(a *syntax.Assign, value string) string {
 		// `a=x; a+=plain printenv a` is `xplain` in both states.
 		return value
 	}
-	if r.assocDeclared(r.prefixEntryName(a.Name)) && r.sem().ScalarAssignedOverACompoundReplacesTheName == Yes {
+	landsOn, _ := r.prefixEntryName(a.Name, heldExportRoute{})
+	if r.assocDeclared(landsOn) && r.sem().ScalarAssignedOverACompoundReplacesTheName == Yes {
 		// Over a table, in the dialect where a scalar store replaces one, the
 		// join is with nothing — the statement's own answer: measured
 		// 2026-10-16 on zsh 5.9.2, `typeset -A h; h=(k v); h+=z` and `h+=z
@@ -12147,7 +12160,7 @@ func (r *Runner) prefixJoined(a *syntax.Assign, value string) string {
 		// the way out.
 		return old
 	}
-	if name := r.attributedName(r.prefixEntryName(a.Name)); r.caseFolded(name, joined) != joined &&
+	if name := r.attributedName(landsOn); r.caseFolded(name, joined) != joined &&
 		r.prefixEntryIsFresh(name) {
 		joined = r.caseFolded(name, joined)
 	}
@@ -14382,8 +14395,12 @@ func (r *Runner) applyTheFunctionPrefix(
 		// the store follows the reference, so the save, the fresh cell,
 		// the export attribute and the take-back have to follow it too
 		// or the write lands on a name the call never held. See
-		// interp/namerefprefix.go (#4110).
-		held := r.prefixEntryName(a.Name)
+		// interp/namerefprefix.go (#4110). Except where the cell is the
+		// call's own, which is on the name as written and which the default
+		// branch below empties of the reference letter (#7650).
+		held, _ := r.prefixEntryName(a.Name, heldExportRoute{
+			set: true, kind: prefixCommand{kind: prefixBeforeFunction}, scoped: scoped,
+		})
 		fresh := false
 		takenBack := r.subscriptedPrefixTakenBack(a) || scoped
 		// The call's own cell is made once per name: an entry behind one
@@ -14587,14 +14604,23 @@ func (r *Runner) applyTheBuiltinPrefix(
 		// The name this prefix's entry is made on, which a reference
 		// moves off the word the script wrote — the same rule the
 		// function route above follows, and the same reason. See
-		// interp/namerefprefix.go (#4110).
-		landsOn := r.prefixEntryName(a.Name)
+		// interp/namerefprefix.go (#4110). Except where a regular
+		// builtin's prefix is a cell of its own, which is on the name as
+		// written — and only where the route takes the prefix back, since a
+		// kept one is an ordinary assignment (#7650).
 		fresh := false
 		persists := r.prefixPersistsAtThisBuiltin(argv[0], kind)
 		takenBack := !persists &&
 			!r.rosterKeepsThisPrefix(argv, c.Redirs) &&
 			r.subscriptedPrefixTakenBack(a)
-		if takenBack {
+		landsOn, own := r.prefixEntryName(a.Name, heldExportRoute{set: takenBack, kind: kind})
+		if own {
+			// Saved with the reference letter on it, so the take-back puts
+			// the reference back, and then emptied of it: the store below is
+			// an ordinary store to the name, which aims nothing.
+			undo = append(undo, r.saveVar(landsOn))
+			r.emptyPrefixEntry(landsOn)
+		} else if takenBack {
 			// The second reason a prefix is not taken back, and it is a
 			// *different* one: one dialect keeps what stands in front of
 			// `alias` and `hash` while answering no to the specialness

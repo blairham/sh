@@ -323,6 +323,8 @@ func Semantics() interp.Semantics {
 	// value a promoting shell keeps is one this shell keeps for another
 	// reason, and there is nothing left for this axis to move (#3437).
 	s.DeclarationPromotesThePrefixEntry = interp.No
+	// unanswered PrefixToARegularBuiltinFollowsAReference: there are no name
+	// references here; `typeset` is `not found` in dash 0.5.12 (#7650).
 	// unanswered SubscriptedAssignmentPrefix, SubscriptedPrefixIsTakenBack,
 	// SubscriptedPrefixToABuiltinIsAFreshArray: a subscripted word is no
 	// assignment in this grammar, so `a[1]=v f` is the *command* `a[1]=v`

@@ -2020,6 +2020,11 @@ func Semantics() interp.Semantics {
 	// one, a function and `command`. Uniform across every kind, which is
 	// what separates this shell from the two that answer by kind (#1219).
 	s.PrefixToARegularBuiltinIsRefused = interp.Yes
+	// And a prefix over a name reference goes through it to the target in
+	// front of a regular builtin as it does everywhere else: measured
+	// 2026-12-25 on 5.3.20, `declare -n u=IFS; u=, read a b <<< "p,q"`
+	// splits on the comma and reads `a=p` (#7650). 3.2.57 has no `-n`.
+	s.PrefixToARegularBuiltinFollowsAReference = interp.Yes
 	s.PrefixRefusalFatality = interp.PrefixRefusalNeverFatal
 	s.PrefixRefusalCostsTheCommand = interp.No
 	// And POSIX mode moves both of those: measured 2026-09-18 from a script

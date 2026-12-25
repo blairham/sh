@@ -6215,6 +6215,9 @@ type Runner struct {
 	// the full road after expanding them, so a test can say the hand-off is
 	// made.
 	plainStoreHandedOn int
+	// plainArithStores and plainLoopStores count the stores the two routes in
+	// interp/plainarithstore.go made, so a test can say they are reached.
+	plainArithStores, plainLoopStores int
 	// arithSubscriptDepth counts how many array subscripts are being
 	// evaluated around the expression now being read, so that a name inside
 	// the brackets can be answered differently from the same name outside

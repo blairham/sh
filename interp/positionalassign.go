@@ -452,6 +452,12 @@ func (r *Runner) setLoopName(name, value string) {
 		r.assignPositional(&syntax.Assign{Name: name, Value: quoted}, n)
 		return
 	}
+	// A name every question of the store's road leaves alone. See
+	// interp/plainarithstore.go.
+	if r.storedLoopNamePlainly(name, value) {
+		r.markAFilledNameForAllexport(name)
+		return
+	}
 	// A pass that retypes a hidden name takes the word off it. See
 	// Runner.storeForgetsARetypedHide.
 	end := r.storeForgetsARetypedHide(name)

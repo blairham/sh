@@ -2500,6 +2500,7 @@ func Semantics() interp.Semantics {
 	s.BackgroundJobListsItsInterruptIgnores = interp.No
 	s.BackgroundBodyExecsPastAHandlerItSet = interp.No
 	s.ReportsAKilledCommandSubstitution = interp.Yes
+	s.APipelineElementExecsItsTail = interp.No
 	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088
 	s.FailingReturnIsJudgedInItsFrame = interp.Yes   // #7083
 	s.ExitLeavesASourcedFilesOperands = interp.Yes

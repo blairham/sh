@@ -632,6 +632,13 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		// Each element is its own job component, so the copy running it
 		// names it rather than inheriting whatever the shell last ran.
 		sub.killed, sub.elementCmd = p.Cmds[i], p.Cmds[i]
+		// And, where its fork would exec the program it ends on, which
+		// programs those are. Read directly rather than asked, because it is
+		// read for every pipeline; see Semantics.APipelineElementExecsItsTail.
+		sub.elementTails = nil
+		if i != n-1 && r.sem().APipelineElementExecsItsTail == Yes {
+			sub.elementTails = tailsOfABody(p.Cmds[i])
+		}
 		// And the last one is a pipeline's last element, which one answer
 		// about a held interrupt reads. See unforkeddeath.go.
 		sub.runningAPipelinesLastElement = i == n-1

@@ -4655,6 +4655,7 @@ func Semantics() interp.Semantics {
 	s.BackgroundJobListsItsInterruptIgnores = interp.No
 	s.BackgroundBodyExecsPastAHandlerItSet = interp.Yes
 	s.ReportsAKilledCommandSubstitution = interp.No
+	s.APipelineElementExecsItsTail = interp.Yes
 	s.WaitIsQuietForADeathAForegroundReapSaw = interp.Yes
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetAlways
 	s.QuotedSubscriptKeepsTheField = interp.Yes

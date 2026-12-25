@@ -68,6 +68,25 @@ func (r *Runner) enterACallInAJob(fn *syntax.FuncDecl) func() {
 	return func() { r.jobTails = saved }
 }
 
+// enterACallInAnElement is enterACallInAJob for a pipeline element whose fork
+// execs its tail: a tail call into a function the fork would follow makes the
+// body's tails the element's, and any other call has none. A function
+// declared `name()` is followed where a job's tail call into one is. See
+// Semantics.APipelineElementExecsItsTail.
+func (r *Runner) enterACallInAnElement(fn *syntax.FuncDecl) func() {
+	saved := r.elementTails
+	if saved == nil {
+		return func() {}
+	}
+	if saved[r.runningSimple] && fn.HasBody() && (fn.Keyword || r.ask(r.sem().AJobsTailCallFollowsIntoAParenFunction,
+		"a job's tail call into a function declared name() being exec'd")) {
+		r.elementTails = tailsOfABody(fn.Body())
+	} else {
+		r.elementTails = map[*syntax.SimpleCmd]bool{}
+	}
+	return func() { r.elementTails = saved }
+}
+
 // reportAProgramTheJobRan writes the notice for a program a job's body ran
 // and a signal killed, where the program was not the job. sig is the signal
 // that ended it, or 0.

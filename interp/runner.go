@@ -2142,6 +2142,10 @@ type Runner struct {
 	// itself is the job component the not-last question is about. See
 	// Runner.recordKilled and Runner.reportKilled (#7524).
 	elementCmd syntax.Command
+	// elementTails are the commands the fork running this not-last pipeline
+	// element would exec, in the dialect whose fork execs them; nil anywhere
+	// else. See Semantics.APipelineElementExecsItsTail.
+	elementTails map[*syntax.SimpleCmd]bool
 	// timedPipeline is set by a `time` clause whose layout reports per
 	// pipeline element, and consumed by the next pipeline dispatched — the
 	// clause's own body and nothing nested inside it.

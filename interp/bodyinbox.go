@@ -162,12 +162,20 @@ func (b *bodyInbox) noteTrap(name string, body *string) {
 // each branch of an `if` and each arm of a `case`. A function call is a tail
 // as a command but runs its body in the fork, so nothing inside it is one;
 // it never reaches a program by this node, which is what keeps it out.
+//
+// A negated pipeline is not a tail: the fork has the status still to invert,
+// so it waits for the program rather than becoming it. Measured 2026-12-25
+// under `-c`, each shell in a process group of its own, K being `/bin/sh -c
+// 'kill -USR1 $$'`: `{ ! K; } | cat` writes K's notice in bash 5.3.20, dash
+// and ksh93u+, where ksh93 writes none for `{ K; } | cat`; and `{ ! K; } &
+// wait $!` is K's notice and st=0 in all three, where this shell wrote the
+// job's notice at `wait`.
 func tailCommands(e syntax.Expr, into map[*syntax.SimpleCmd]bool) {
 	switch x := e.(type) {
 	case *syntax.BinaryExpr:
 		tailCommands(x.Y, into)
 	case *syntax.Pipeline:
-		if len(x.Cmds) == 1 {
+		if len(x.Cmds) == 1 && !x.Negated {
 			tailCommand(x.Cmds[0], into)
 		}
 	}

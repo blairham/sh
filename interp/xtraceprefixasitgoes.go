@@ -194,12 +194,17 @@ func (r *Runner) writeHeldPrefixTrace() {
 	if held.text == "" || r.ctl != controlExit {
 		return
 	}
-	if r.inSubshell && r.abandon == abandonParamError {
+	if r.inSubshell && !r.unforkedSelf && r.abandon == abandonParamError {
 		// A child the `${x?word}` stopped goes without writing it: measured
 		// 2026-10-30 on zsh 5.9.2, `set -x; x=$( a=1 b=${q?b} true )` and
-		// `( a=1 b=${q?b} true )` write the complaint and no `a=1 b=`,
+		// `( a=1 b=${q?b} true ); :` write the complaint and no `a=1 b=`,
 		// where the same prefix in the shell itself is written at its end,
 		// and a child a division stopped writes it as well (#6711).
+		//
+		// A `( … )` the dialect does not fork is the shell itself, and
+		// writes it: measured 2026-12-25 on zsh 5.9.3, `set -x; ( a=1
+		// b=${q?b} true )` as the last command writes `+zsh:1> a=1 b=`
+		// after the complaint (#7590). See unforkedtail.go.
 		return
 	}
 	outer := r.traceTo

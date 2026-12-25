@@ -115,12 +115,24 @@ func plainTopLevelTail(list []*syntax.Stmt) *syntax.SimpleCmd {
 // replacesItselfHere reports whether the simple command now running is the
 // program this shell should become rather than fork.
 func (r *Runner) replacesItselfHere() bool {
+	if r.ReplaceProcess == nil || !r.dialectBecomesTheTail() || !r.namedStreamsCanBePlaced() {
+		return false
+	}
+	return r.theTailCanBeReplacedHere()
+}
+
+// dialectBecomesTheTail reports whether the simple command now running is the
+// one the dialect would become rather than fork: the reach TailExec names, and
+// nothing a real shell of the dialect would fork for — a trap with an action,
+// a background job, a clone. Whether this process can then really be replaced
+// is replacesItselfHere's further question, which a real shell never asks.
+func (r *Runner) dialectBecomesTheTail() bool {
 	c := r.runningSimple
 	// A clone is a subshell, and replacing the process from one would take
 	// the parent shell with it. The one exception is a `( … )` the dialect
 	// does not fork because nothing follows it: that clone is the shell
 	// itself. See unforkedtail.go.
-	if c == nil || r.ReplaceProcess == nil || (r.inSubshell && !r.unforkedSelf && !r.tailSubshell) || r.bg != nil ||
+	if c == nil || (r.inSubshell && !r.unforkedSelf && !r.tailSubshell) || r.bg != nil ||
 		r.tailPutsNothingBackOnly {
 		return false
 	}
@@ -140,9 +152,13 @@ func (r *Runner) replacesItselfHere() bool {
 	default:
 		return false
 	}
-	if r.holdsATrapWithAnAction() || !r.namedStreamsCanBePlaced() {
-		return false
-	}
+	return !r.holdsATrapWithAnAction()
+}
+
+// theTailCanBeReplacedHere is what this implementation needs before the
+// process can be replaced, past what the dialect decides: things a real shell
+// replaces itself through anyway, and which are goroutines or buffers here.
+func (r *Runner) theTailCanBeReplacedHere() bool {
 	// A named stream that is not a file has no number to hand over: a
 	// forked child gets its bytes copied through a pipe, and a replacement
 	// would start with the number closed. An embedder's buffer is the usual

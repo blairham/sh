@@ -140,6 +140,21 @@ func (r *Runner) armAssignSubscript(a *syntax.Assign) subscriptRelease {
 	return release
 }
 
+// armSubscriptSubstsAfresh empties the hold for these brackets, so the
+// readers after it run their substitutions again and share that second run,
+// and returns what gives the first run back. It is the store of a dialect
+// that reads the brackets again for it — see storeWhereTheReadLanded.
+func (r *Runner) armSubscriptSubstsAfresh(w *syntax.Word) subscriptRelease {
+	prev := r.subscriptSubsts
+	h := subscriptSubstHold{armed: true, word: w}
+	if r.armedForSubscript(w) {
+		h = prev
+		h.vals = nil
+	}
+	r.subscriptSubsts = h
+	return subscriptRelease{r: r, prev: prev}
+}
+
 // subscriptRelease puts back the hold armSubscriptSubsts replaced. The zero
 // value replaced nothing and puts nothing back.
 type subscriptRelease struct {

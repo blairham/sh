@@ -37325,6 +37325,24 @@ type Semantics struct {
 	//
 	// unpinned zsh: no killed command is reported at all.
 	APipelineElementExecsItsTail Answer
+
+	// StatusSkipsTheCommandsOwnSubstitutions is whether `$?` in a word reads
+	// the status the shell had before the command began, rather than what a
+	// `$( … )` in an earlier word of the same command left. The command's own
+	// status is not in question: an assignment-only command still ends with
+	// its last substitution's status in every column.
+	//
+	//	false; echo $(exit 3) $?       1 here, 3 in the others
+	//	false; x=$(exit 3) y=$?        y=1 here, y=3 in the others
+	//	false; echo >f$(exit 3)$?      f1 here, f3 in the others
+	//	false; case $(exit 3) in *) echo $?;; esac       1 here, 3
+	//
+	// The status is held until a command finishes, so a command run inside
+	// the substitution's body, a function the command calls, or the body of
+	// the `case` whose word held the substitution reads the same one. Measured
+	// 2026-12-25 under `-c`: dash 0.5.12 and BusyBox ash 1.37.0 yes; bash
+	// 5.3.20, bash 3.2.57, ksh93u+ and zsh 5.9.3 no (#7573).
+	StatusSkipsTheCommandsOwnSubstitutions Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -40364,6 +40382,7 @@ func PosixSemantics() Semantics {
 		BackgroundBodyExecsPastAHandlerItSet:        No,
 		ReportsAKilledCommandSubstitution:           No,
 		APipelineElementExecsItsTail:                No,
+		StatusSkipsTheCommandsOwnSubstitutions:      No,
 	}
 }
 
@@ -40683,6 +40702,13 @@ func CoreSemantics() Semantics {
 		// shell is to exec with a dashed argv[0], which is what `login`
 		// does and what a person at a keyboard cannot.
 		StartupFileOptions: StartupFileOptions{Login: "-l"},
+		// `$?` after a substitution in an earlier word reads what the
+		// substitution left, which is what this package did before the axis
+		// existed and what four of the six columns answer. Answered here
+		// because the question is put to every such `$?`, and a substrate
+		// refusing `echo $(cmd) $?` would refuse a common line. See
+		// Semantics.StatusSkipsTheCommandsOwnSubstitutions.
+		StatusSkipsTheCommandsOwnSubstitutions: No,
 	}
 }
 

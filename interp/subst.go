@@ -303,6 +303,13 @@ func (r *Runner) runCommandSubst(ctx context.Context, span syntax.Span) string {
 		r.ctl, r.abandon, r.errexitStopped = controlExit, abandonSubstParse, false
 		return ""
 	}
+	// What `$?` read before the command's first substitution, kept for the
+	// dialect whose later words go on reading it. The first one only: a
+	// second substitution in the same command does not move it. See
+	// Semantics.StatusSkipsTheCommandsOwnSubstitutions.
+	if !r.statusHeldPastASubstitutionSet {
+		r.statusHeldPastASubstitution, r.statusHeldPastASubstitutionSet = before, true
+	}
 	// The status of a substitution is the status of what ran inside it, which
 	// `x=$(false)` relies on.
 	r.status = sub.status

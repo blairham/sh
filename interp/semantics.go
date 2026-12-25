@@ -35754,7 +35754,11 @@ type Semantics struct {
 	// uses, so FailedExpansionAbandonsTheLine decides how far. No leaves the
 	// construct's own status. A failure that has already given the shell up
 	// — `${nope?boom}` — is not this question in either column; nothing is
-	// left to catch it.
+	// left to catch it. A refused store through `${a[1]:=x}` is a failed
+	// expansion and not an exit, so No catches it too where a readonly
+	// reassignment would otherwise end the shell: measured 2026-12-25 on zsh
+	// 5.9.3, `readonly a; (( b = ${a[1]:=x} )); echo "st=$?"` prints `st=2`,
+	// where `echo ${a[1]:=x}` ends the shell (#7192).
 	//
 	// Asked only once the text has failed to expand, so an expression that
 	// expands cleanly never reaches it.

@@ -147,7 +147,18 @@ func (r *Runner) givesUpForAFailedPrefix(w prefixWalk, p prefixCommand) bool {
 		// Consulted before r.expandErr for Runner.failedHeading's reason: a
 		// failure that has already unwound must not be sent through
 		// failedExpansion a second time to have its status rewritten.
-		if r.prefixFailureIsThisCommandsAlone(p) {
+		//
+		// Except where the program is the one the shell becomes: then there
+		// is no child, the failure is the shell's own and ends it, and what
+		// the shell writes as it stops is written. Measured 2026-12-25 on
+		// zsh 5.9.3, `-f -c`, `set -x; a=1 b=${x?boom} /usr/bin/true` writes
+		// the complaint and then `+zsh:1> a=1 b=`, as `true; …`, `{ … }` and
+		// `if true; then …; fi` around it do; `…; echo after`, `… && echo
+		// x`, an EXIT trap and a script file write the complaint alone and
+		// carry on at 1 — the rows TailExec names (#7590). A division is
+		// not this: it does not unwind, so it is contained as before, and
+		// both shells write no line for it.
+		if r.prefixFailureIsThisCommandsAlone(p) && !r.prefixedProgramIsTheShellItself(p) {
 			r.containTheFailureInTheCommand()
 		}
 		return true
@@ -221,4 +232,16 @@ func (r *Runner) prefixFailureIsThisCommandsAlone(p prefixCommand) bool {
 	// than a missing one to complain about, and it would otherwise be the
 	// second complaint on this path in that run.
 	return answered && !fatal
+}
+
+// prefixedProgramIsTheShellItself reports whether the command a failed prefix
+// stands in front of is a program the dialect would become in place of forking
+// it, so that the failure has no child to be contained in. The dialect's reach
+// alone, and not whether this process can really be replaced: a real shell's
+// failure happens before its exec, whatever an embedder allows here. See
+// Runner.dialectBecomesTheTail.
+func (r *Runner) prefixedProgramIsTheShellItself(p prefixCommand) bool {
+	program := p.kind == prefixBeforeExternal ||
+		p.throughCommand && p.kind == prefixBeforeRegularBuiltin && !r.commandReachesTheBuiltin(p.word)
+	return program && r.dialectBecomesTheTail()
 }

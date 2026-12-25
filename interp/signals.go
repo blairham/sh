@@ -545,6 +545,17 @@ func trapConditionSignal(name string) syscall.Signal {
 // signal — which are different things: an ignored signal does not kill the
 // shell and does not run anything.
 func (r *Runner) trapSignal(name string, sig syscall.Signal, body *string) {
+	if r.traps != nil && body != nil {
+		// Behind a forked boundary, in one dialect, a handler over an
+		// ignore the boundary was crossed with stays an ignore, and every
+		// trap set raises what the listing of inherited ignores reaches.
+		// See forkedignores.go.
+		if *body != "" && r.keepsTheArrivedIgnore(name) {
+			ignored := ""
+			body = &ignored
+		}
+		r.noteTrappedSignal(sig)
+	}
 	if body != nil {
 		// Caught from here on, whatever happens to the trap. See
 		// keywordcalldeath.go.

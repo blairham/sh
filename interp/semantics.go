@@ -37543,6 +37543,50 @@ type Semantics struct {
 	// process group of its own: zsh yes; bash, ksh93 and dash no (#7505).
 	BackgroundJobListsItsInterruptIgnores Answer
 
+	// ForkedTrapKeepsAnArrivedIgnore is whether a handler set inside a
+	// pipeline element or a background job, for a signal the element or job
+	// arrived with ignored, leaves the signal ignored: the entry lists as
+	// `''` and the handler never runs. The ignores are the parent's, and the
+	// INT and QUIT ignores of an asynchronous list without job control.
+	//
+	//	trap '' TERM; (trap 'echo t' TERM; trap) & wait
+	//	(trap 'echo y' INT; trap) & wait
+	//
+	// list `trap -- '' TERM` and `trap -- '' INT` in ksh93u+, where `( … )`
+	// alone, a substitution and the element the shell runs itself list the
+	// handler; bash 5.3.20, bash 3.2.57, dash and BusyBox ash list the
+	// handler everywhere. Whether the signal arrived ignored decides: the
+	// same job trapping a signal it did not arrive with lists the handler.
+	// Measured 2026-12-25 under `-c`, in a process group of its own: ksh93
+	// yes; bash, dash and ash no; zsh's job owns its INT and QUIT ignores
+	// (BackgroundJobListsItsInterruptIgnores) and lists the handler (#7564).
+	//
+	// unpinned ksh: pinned by TestAForkedBoundaryTakesItsIgnoresAsArrived.
+	ForkedTrapKeepsAnArrivedIgnore Answer
+
+	// ForkedListingShowsIgnoresUpToItsHighestTrap is whether `trap` inside
+	// a pipeline element or a background job lists an inherited ignore only
+	// for a signal numbered at or below the highest one a trap has been set
+	// for on this side of the boundary — which, before any trap is set, is
+	// none of them.
+	//
+	//	trap '' USR1; (trap) & wait
+	//	trap '' USR1; (trap 'echo t' TERM; trap) & wait
+	//	trap '' USR1; (trap 'echo t' USR2; trap) & wait
+	//
+	// list nothing, TERM's trap alone, and USR2's trap above USR1's ignore in
+	// ksh93u+; a trap reset since still counts, and `( … )` alone, a
+	// substitution and the element the shell runs itself list the ignore
+	// from the start. The highest trapped signal decides: the same job
+	// trapping TERM lists HUP's inherited ignore and not USR1's. bash
+	// 5.3.20, bash 3.2.57, dash and BusyBox ash list every inherited ignore;
+	// zsh hides them at every boundary (SubshellHidesInheritedIgnoredTraps,
+	// asked first). Measured 2026-12-25 under `-c`, in a process group of
+	// its own: ksh93 yes; bash, dash and ash no (#7564).
+	//
+	// unpinned ksh: pinned by TestAForkedBoundaryTakesItsIgnoresAsArrived.
+	ForkedListingShowsIgnoresUpToItsHighestTrap Answer
+
 	// BackgroundBodyExecsPastAHandlerItSet is whether a background body
 	// that set a handler of its own still execs its last program, so the job
 	// becomes the program and a signal aimed at it reaches the program with
@@ -40775,6 +40819,8 @@ func PosixSemantics() Semantics {
 		SetTestReadsAScalarAsElementZero:              No,
 		ExpansionStoreToTheWholeArrayIsRefused:        No,
 		BackgroundJobListsItsInterruptIgnores:         No,
+		ForkedTrapKeepsAnArrivedIgnore:                No,
+		ForkedListingShowsIgnoresUpToItsHighestTrap:   No,
 		BackgroundBodyExecsPastAHandlerItSet:          No,
 		ReportsAKilledCommandSubstitution:             No,
 		APipelineElementExecsItsTail:                  No,

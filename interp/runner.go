@@ -5343,6 +5343,12 @@ type Runner struct {
 	// whose INT and QUIT ignores are trap entries of its own. See
 	// Semantics.BackgroundJobListsItsInterruptIgnores.
 	ownsItsInterruptIgnores bool
+	// forkedTrapBoundary says this runner stands behind a pipeline element's
+	// or a background job's boundary, and highestTrappedSignal is the
+	// highest signal number a trap was set for on this side of the last
+	// boundary. See forkedignores.go.
+	forkedTrapBoundary   bool
+	highestTrappedSignal syscall.Signal
 	// subshellDeathStatus is the 256 + N status a `( … )` that was the last
 	// thing the shell ran ended on, in the dialect where that is the
 	// subshell's death by N. The shell's own end reads a status equal to it

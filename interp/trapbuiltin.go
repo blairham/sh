@@ -185,6 +185,13 @@ func (r *Runner) printTraps(conds []string, bare bool) int {
 				if hideInherited {
 					continue
 				}
+				shown := r.listsTheInheritedIgnore(name)
+				if r.unspecified {
+					return r.status
+				}
+				if !shown {
+					continue
+				}
 			}
 			r.printTrapEntry(name, r.trapTable()[name])
 		}

@@ -3464,7 +3464,14 @@ func (r *Runner) arithSpanValue(s syntax.Span) (string, bool) {
 	}
 	v, err := r.evalNum(tree)
 	if err != nil {
-		r.diagf("%s\n", r.arithFailure(text, err))
+		if !errors.Is(err, errReadonlyRefusedInACommand) {
+			// The marker a store refused while a builtin runs stops the
+			// evaluation with, which has written its own refusal: worded,
+			// it came out as a second complaint, `r=5: readonly refusal
+			// already reported`, behind bash 5.3.20's single `r: readonly
+			// variable` for `read 'x[$((r=5))]'` (#7633).
+			r.diagf("%s\n", r.arithFailure(text, err))
+		}
 		// The command must not run: `echo $((1/0))` fails in every shell
 		// in the panel rather than echoing an empty string.
 		r.expandErr = true

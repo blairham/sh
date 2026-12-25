@@ -163,6 +163,7 @@ ash   ExportThroughASubscriptedOperandRecordsTheLetter
 ash   ExportedCompoundReachesAChildAsItsFirstValue
 ash   FailedBareLiteralStillMakesTheNameAnArray
 ash   FailedExpansionEscapesAnArithmeticCommand
+ash   FailedExpansionEscapesLet
 ash   FailedOperandLeavesTheLettersKind
 ash   FailedSubscriptedLiteralKeepsWhatItStored
 ash   FailedTableAppendKeepsThePairsItAdded
@@ -598,6 +599,7 @@ dash  ExportThroughASubscriptedOperandRecordsTheLetter
 dash  ExportedCompoundReachesAChildAsItsFirstValue
 dash  FailedBareLiteralStillMakesTheNameAnArray
 dash  FailedExpansionEscapesAnArithmeticCommand
+dash  FailedExpansionEscapesLet
 dash  FailedOperandLeavesTheLettersKind
 dash  FailedSubscriptedLiteralKeepsWhatItStored
 dash  FailedTableAppendKeepsThePairsItAdded

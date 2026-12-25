@@ -86,7 +86,8 @@ func (r *Runner) declareElement(
 	// turns into `x y` names that key everywhere after this line, the store's
 	// complaints included. See declarationSubscriptText.
 	sub = r.declarationSubscriptText(base, sub)
-	if r.unspecified {
+	if r.unspecified || r.givingUpAlready() {
+		// Or the round failed to expand: see expandedSubscriptText (#7633).
 		return
 	}
 	if r.elementDeclarationRefused(base, sub, f, shadows) {

@@ -93,9 +93,21 @@ func biLet(r *Runner, _ context.Context, args []string) int {
 			}
 			return r.diag().StatusForParseError(perr)
 		}
+		expandFailedBefore := r.expandErr
 		v, err := r.evalArithTruth(tree)
 		if r.unspecified {
 			return 2
+		}
+		if !expandFailedBefore && r.expandErr && r.ctl == controlNone &&
+			r.ask(r.sem().FailedExpansionEscapesLet,
+				"a failed expansion inside `let`'s subscript being given up as the expansion's failure") {
+			// A `$(( ))` in a subscript that would not expand, already said
+			// where it failed: the expansion's failure and not this
+			// builtin's, given up as `(( x[$((1+))] ))` gives it up. See
+			// Semantics.FailedExpansionEscapesLet (#7633).
+			r.refusedInACommand = false
+			r.failedHeading()
+			return r.status
 		}
 		if err != nil && r.badSubscript {
 			// A subscript's failure and not this builtin's, in the column

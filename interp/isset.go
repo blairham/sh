@@ -72,7 +72,8 @@ func (r *Runner) testParameterIsSet(operand string) (bool, error) {
 	}
 	sub = r.operandSubscriptText(base, raw, sub, r.sem().TestIsSetExpandsAFlatSubscript,
 		"`test -v` expanding a subscript that reached it as text")
-	if r.unspecified {
+	if r.unspecified || r.givingUpAlready() {
+		// Or the round failed to expand: see expandedSubscriptText (#7633).
 		return false, nil
 	}
 	return r.elementIsSet(base, sub, true), nil
@@ -281,6 +282,10 @@ func (r *Runner) flatConditionIsSet(w *syntax.Word, s string) (bool, error) {
 		return r.parameterIsSet(s)
 	}
 	key, again := r.expandedSubscriptText(s)
+	if r.givingUpAlready() {
+		// The round failed to expand: see expandedSubscriptText (#7633).
+		return false, nil
+	}
 	if !again {
 		return r.parameterIsSet(s)
 	}

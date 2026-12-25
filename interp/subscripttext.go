@@ -55,6 +55,43 @@ import (
 // subscript that expands to itself, which keeps a caller from asking its axis
 // about a key the two readings agree on.
 func (r *Runner) expandedSubscriptText(operand string) (string, bool) {
+	failedBefore := r.expansionHasFailed()
+	key, again := r.expandedSubscriptTextOnce(operand)
+	if r.expansionFailedHere(failedBefore) {
+		// The round would not expand, and has said so where it failed. That
+		// is a failed expansion and not a bad subscript, so it is given up as
+		// one — the line, not the whole of a `-c` string — and what it left
+		// is never read as a subscript: reading it reported the failure a
+		// second time, or a third, and the builtin carried on.
+		//
+		// Measured 2026-12-25 on bash 5.3.20, `readonly r=1; CASE; echo
+		// "same $?"` then `echo "line2 st=$?"` on the next line, the same on
+		// `-c`, a script file and standard input:
+		//
+		//	read 'x[$((1+))]' <<< v      `1+: …` once, line2 st=1
+		//	printf -v 'x[$((1+))]' v     the same
+		//	declare 'x[$((1+))]=v'       the same
+		//	test -v 'x[$((1+))]'         the same
+		//	read 'x[$((r=5))]' <<< v     `r: readonly variable` once, line2 st=1
+		//	declare 'x[$((r=5))]=v'      the same
+		//	read 'x[$(echo 1+)]' <<< v   `1+: …` once; -c ends, a file line2 st=1
+		//
+		// The last row is the pair that says what decides. Hold the builtin
+		// and the sentence fixed: a subscript that *expands* to `1+` is a bad
+		// subscript and gives a `-c` string up whole, where a `$(( ))` that
+		// fails while the subscript expands gives up the line on every route.
+		// So it is where the failure arose, the expansion rather than the
+		// subscript's arithmetic. zsh 5.9.3 writes the one sentence too and
+		// ends the shell, as its failed expansions do (#7633).
+		r.failedHeading()
+		return "", false
+	}
+	return key, again
+}
+
+// expandedSubscriptTextOnce is expandedSubscriptText's round itself, before
+// anything asks whether it failed.
+func (r *Runner) expandedSubscriptTextOnce(operand string) (string, bool) {
 	if key, again, asWritten := r.expandedKeyAsWritten(operand); asWritten {
 		return key, again
 	}

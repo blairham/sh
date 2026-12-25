@@ -2278,6 +2278,8 @@ func Semantics() interp.Semantics {
 	// unanswered FailedExpansionEscapesAnArithmeticCommand: the same wall —
 	// no `(( ))` grammar, so no text of one to fail to expand.
 	//
+	// unanswered FailedExpansionEscapesLet: there is no `let` builtin here.
+	//
 	// unanswered ValuelessSubscriptedOperand: the same wall, one operand
 	// shape over. `readonly 'q[b c]'` with no value is the same `bad
 	// variable name` at 2, so there is no subscripted operand here to read

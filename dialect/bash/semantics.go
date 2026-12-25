@@ -2479,6 +2479,9 @@ func Semantics() interp.Semantics {
 	// ulimit -f 1; (exit 5); printf '%4000s' x > f` writes `t 5` and dies of
 	// XFSZ. Measured 2026-11-01 on bash 5.3.20 (#7173).
 	s.CaughtWritePastTheFileSizeLimitIsAFatalError = interp.No
+	// Every builtin's failed write fails it at 1, so none is outside a
+	// failing list to give up over (#7230).
+	s.UnlistedBuiltinWriteFailureIsAFatalError = interp.No
 	// And a `-c` string ending over an error the shell reported still runs
 	// it: measured 2026-10-16 on bash 5.3.20, a division by zero, a readonly
 	// reassignment and an unset name under `set -u` each print the handler

@@ -3886,8 +3886,8 @@ type Semantics struct {
 	// disk, where `echo`, `print` and `printf` fail at 1 (measured 2026-11-01,
 	// zsh 5.9.2). ksh93 does something else again with those listings — it
 	// says `write to 1 failed […]` and ends the shell at 1, as a special
-	// builtin's error does — which is not modeled: the dialect keeps them at
-	// 0, in silence, as it did before (#7172).
+	// builtin's error does — which UnlistedBuiltinWriteFailureIsAFatalError
+	// answers (#7172, #7230).
 	//
 	// ksh93 is the narrow one. Measured 2026-10-03 on ksh93u+ with
 	// `( cmd >&- ) 2>e >/dev/null; echo "st=$?"`: `echo hi`, `print hi` and
@@ -3901,6 +3901,64 @@ type Semantics struct {
 	//
 	// A broken pipe is the other axis's question and never reads this.
 	BuiltinWriteErrorFailsOnlyThese string
+
+	// UnlistedBuiltinWriteFailureIsAFatalError makes a failed write of a
+	// builtin outside BuiltinWriteErrorFailsOnlyThese an error the shell
+	// gives up over, where the errno is not a closed descriptor's (EBADF)
+	// or a broken pipe's: a write past `ulimit -f` with SIGXFSZ arranged
+	// away, or onto a full disk. The shell says BuiltinWriteError with the
+	// builtin's name cut from the front and leaves at 1, as over `echo
+	// $((1/0))`.
+	//
+	// **The errno decides, not the builtin.** Measured 2026-12-25 on ksh93u+,
+	// each run in a session of its own, x a 2000-byte value set before the
+	// limit:
+	//
+	//	trap '' XFSZ; ulimit -f 1; <row>; echo after=$?
+	//	  set > f, typeset -p x > f,         ksh: write to 1 failed [File too large],
+	//	  command set > f, set -o > f,       no after=, the shell exits 1
+	//	  trap > f, whence -v/type/
+	//	  command -v with 200 names, kill -l
+	//	  typeset -p x >&-                   after=0, silent (the EBADF row)
+	//	  echo "$x" > f                      ksh: echo: write to 1 failed […], after=1
+	//	  trap 'echo t $?' EXIT; (exit 5); typeset -p x > f
+	//	                                     the complaint, t 5, exit 1
+	//	  function f { typeset -p x > f; }; f; echo caller=$?
+	//	                                     ksh: f: line 1: write to 1 failed […],
+	//	                                     caller=1, the shell carries on
+	//	  eval 'typeset -p x > f'; echo $?   ksh: eval: line 1: …, 1, carries on
+	//
+	// so one builtin, `typeset -p x`, is 0 in silence for EBADF and gives up
+	// for EFBIG. zsh 5.9.2 leaves the same rows at 0 and says nothing
+	// (measured 2026-11-01, #7172); bash, dash and ash fail every builtin at
+	// 1 and never read this.
+	//
+	// The complaint is located as the shell's own and not the builtin's —
+	// `s.ksh: line 2:` from a script file, `f: line 1:` in a call — and
+	// `command` around the builtin does not catch it: `command set > f`
+	// ends ksh93 as `set > f` does.
+	//
+	// Not modeled, and recorded in docs/spec/semantics.md: a brace group
+	// with the redirection on it, which ksh93 leaves at 1 and carries on
+	// from; the builtins that say the
+	// failure themselves — `export`, `readonly`, `typeset` with no name
+	// operands and `alias` name themselves (`alias` without the shell's
+	// prefix), and under `command` they leave 1 and carry on; and a listing
+	// longer than ksh93's output buffer, which `whence` with 2000 names
+	// reports as its own failure and survives at 1 (#7230).
+	//
+	// unpinned bash: never asked, since the failing list is empty.
+	//
+	// unpinned dash: never asked, for the same reason.
+	//
+	// unpinned ash: never asked, for the same reason.
+	//
+	// unpinned ksh: no corpus row sets a file-size limit; pinned by
+	// TestAnUnlistedBuiltinsWritePastTheLimitGivesUpInOneDialect.
+	//
+	// unpinned zsh: the same reach, pinned by
+	// TestAnUnlistedBuiltinsWritePastTheLimitGivesUpInOneDialect.
+	UnlistedBuiltinWriteFailureIsAFatalError Answer
 
 	// BrokenPipeWriteErrorFailsTheCommand is the same question for a write
 	// into a **broken pipe** with SIGPIPE disarmed — a reader that has gone,

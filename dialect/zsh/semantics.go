@@ -606,6 +606,9 @@ func Semantics() interp.Semantics {
 	// and `export` past `ulimit -f` leave 0 and say nothing. Measured
 	// 2026-11-01, zsh 5.9.2; see Semantics.BuiltinWriteErrorFailsOnlyThese.
 	s.BuiltinWriteErrorFailsOnlyThese = "echo print printf"
+	// And those others carry on at 0 rather than ending the shell, as
+	// ksh93's do. See Semantics.UnlistedBuiltinWriteFailureIsAFatalError.
+	s.UnlistedBuiltinWriteFailureIsAFatalError = interp.No
 	// `set -a` marks an array or a table as surely as a scalar, whoever
 	// stored it: `set -a; A=(1); typeset -p A` is `typeset -ax A=( 1 )`.
 	// Measured 2026-10-03; see the axis.

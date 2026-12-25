@@ -12489,10 +12489,47 @@ sentence, so a write `-u` moved off 1 is not checked for anything but EBADF.
 Which builtins fail is still `BuiltinWriteErrorFailsOnlyThese`, read now for
 every errno but EPIPE. zsh names the same three ksh93 does: `set`, `typeset
 -p`, `alias` and `export` past the limit are 0 and silent, and so is `set`
-onto a full disk. ksh93's listings do something neither dialect models: `set >
-f` past the limit says `ksh: write to 1 failed [File too large]` with no
-builtin named and ends the shell at 1, as a special builtin's error does, and
-`export > f` the same with `export:` in front.
+onto a full disk.
+
+**ksh93 gives up over the rest, and the errno decides**
+(`UnlistedBuiltinWriteFailureIsAFatalError`, #7230). Measured 2026-12-25 on
+ksh93u+, `x` a 2000-byte value set before the limit:
+
+    trap '' XFSZ; ulimit -f 1; <row>; echo after=$?
+      set > f, typeset -p x > f, set -o > f,    ksh: write to 1 failed [File too large]
+      trap > f, command set > f,                the shell exits 1, no after=
+      whence -v / type / command -v / kill -l
+      typeset -p x >&-                          after=0, silent
+      trap 'echo t $?' EXIT; (exit 5); typeset -p x > f
+                                                the complaint, t 5, exit 1
+      function f { typeset -p x > f; }; f; echo caller=$?
+                                                ksh: f: line 1: write to 1 failed […], caller=1
+      eval 'typeset -p x > f'; echo $?          ksh: eval: line 1: …, 1, carries on
+      a script file                             s.ksh: line 2: write to 1 failed […]
+
+No builtin is named, the location is the shell's (`line 2:`, not a builtin's
+`[2]:`), and `command` does not catch it. It is the same give-up as `echo
+$((1/0))`, with the trap reading the status from before.
+
+Recorded and not modeled:
+
+    { typeset -p x; echo in; } > f            the complaint, after=1: the group
+                                              gives up and the shell carries on
+    export > f, export -p, readonly -p,       ksh: export: write to 1 failed […],
+      typeset with no name operand            exits 1: named
+    alias > f                                 alias: write to 1 failed […]: named,
+                                              with no shell prefix
+    command export > f, command alias > f     named, after=1: these `command`
+                                              does catch
+    whence -v with 2000 names                 ksh: whence: write to 1 failed […],
+                                              after=1
+
+The named rows look like the builtin noticing the failure itself, and the
+unnamed ones like the shell noticing it when it flushes after the builtin has
+returned. `whence` moves from one class to the other once its listing is
+larger than ksh93's output buffer. That threshold belongs to the buffer and
+not to the language, so it is not modeled. The named rows are left giving up
+unnamed, at 1, like the rest.
 
 **bash 5.3's first `printf` line is recorded and not modeled.** It is keyed on
 how much `printf` produced past the limit, not on the errno — a full disk

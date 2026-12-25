@@ -798,6 +798,11 @@ func Semantics() interp.Semantics {
 	// `pwd`, `export`, `readonly` and every other listing are 0 in silence.
 	// Measured 2026-10-03; see Semantics.BuiltinWriteErrorFailsOnlyThese.
 	s.BuiltinWriteErrorFailsOnlyThese = "echo print printf"
+	// But past `ulimit -f` or onto a full disk, the others end the shell:
+	// `typeset -p x > f` says `ksh: write to 1 failed [File too large]` and
+	// the shell exits 1. Measured 2026-12-25; see
+	// Semantics.UnlistedBuiltinWriteFailureIsAFatalError (#7230).
+	s.UnlistedBuiltinWriteFailureIsAFatalError = interp.Yes
 	// An unquoted list is its elements taken one at a time, never their
 	// join: `IFS=:; set -- "x:" y; printf "[%s]" $@` is `[x][y]` here and
 	// `[x][][y]` in bash, which joins to `x::y` first.

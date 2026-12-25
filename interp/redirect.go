@@ -2922,6 +2922,27 @@ func (r *Runner) builtinWriteStatus(ctx context.Context, name string, st int) in
 		// A builtin outside the dialect's list keeps its own status and
 		// says nothing. See Semantics.BuiltinWriteErrorFailsOnlyThese.
 		fails = false
+		// Except where the errno is not a closed descriptor's and the
+		// dialect gives up over it instead. See
+		// Semantics.UnlistedBuiltinWriteFailureIsAFatalError.
+		if !errors.Is(err, syscall.EBADF) && overrun == overrunFails &&
+			r.ask(r.sem().UnlistedBuiltinWriteFailureIsAFatalError,
+				"a failed write of a builtin outside the failing list ending the shell") {
+			if w := r.diag().BuiltinWriteError; w != "" {
+				// The sentence without the builtin in front of it, and
+				// located as the shell's own and not the builtin's: the
+				// shell says it, after the builtin has returned.
+				line := fmt.Sprintf(w, name, r.diag().reasonText(reason(err)))
+				outer := r.inBuiltin
+				r.inBuiltin = ""
+				r.diagf("%s\n", strings.TrimPrefix(line, name+": "))
+				r.inBuiltin = outer
+			}
+			r.fatalAtStatus(1)
+			// And `command` around the builtin does not catch it.
+			r.writeGiveUpOutlivesTheWord = r.throughCommandWord
+			return 1
+		}
 	}
 	// The builtin's own complaint comes first where both are said. Measured
 	// 2026-09-12 on the one dialect that has both sentences, writing into a

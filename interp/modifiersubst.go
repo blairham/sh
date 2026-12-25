@@ -344,7 +344,7 @@ func (r *Runner) substituteReplacement(value, pattern, with string, global bool,
 //
 // headTokenMark opens such a result, and resolvePending, which runs at the
 // end of the expansion, reads it (#5641).
-const headTokenMark = "\uf8fc"
+const headTokenMark = "\ufdec"
 
 // replacementOpensTheResult reports whether the replacement's unquoted `~` or
 // `=` lands at the head of the result, for the expansion the word loop is
@@ -445,7 +445,7 @@ func (r *Runner) expandSplicedSource(src string) (string, bool) {
 // rest of the source is the text itself. Only the expansion the word loop is
 // expanding defers, under the flags marksLiveReplacement allows; every other
 // one expands where it lands, as before.
-const pendingMark = "\uf8fe"
+const pendingMark = "\ufdee"
 
 // defersTheReplacement reports whether this expansion's replacement is kept as
 // source to be expanded at the end.
@@ -569,9 +569,9 @@ func (r *Runner) spliceReplacement(
 // read anywhere else never holds one. See Runner.liveMarksFor.
 
 // liveMark is the sentinel in front of a pattern character a replacement
-// wrote. It is a private-use character, which no value a script makes is
-// expected to hold.
-const liveMark = "\uf8ff"
+// wrote. It is a Unicode noncharacter, which no value a script makes is
+// expected to hold; see tildeThroughMark for the range.
+const liveMark = "\ufdef"
 
 // liveReplacementBytes are the pattern characters a replacement keeps live.
 const liveReplacementBytes = "*?[]"

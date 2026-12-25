@@ -194,7 +194,20 @@ func TestASubshellThatSignalsItsOwnGroupDiesOfIt(t *testing.T) {
 		{
 			// An element that is not the last: bash remarks on none, dash on
 			// every one (#7311). Semantics.ReportsAnyKilledPipelineElement.
-			"an element that is not the last", trapped + `{ kill -USR1 0; echo in1; } | /bin/cat; echo out=$?`, "",
+			//
+			// `kill 0` reaches every member of the group, so a last element
+			// already running when it is sent dies of it too, in the
+			// reference shells as here: dash then remarks twice and the
+			// status is 158 (#7559). Whether it was running used to be a
+			// race the first element nearly always won. So the last element
+			// ignores the signal before it says, through a fifo, that it is
+			// ready, and the first sends nothing until it has heard;
+			// `/bin/cat` inherits the ignore. Measured 2026-12-25 against
+			// dash and bash 5.3.20 and 3.2.57, with and without a delay in
+			// front of the kill: T, out=0 every time.
+			"an element that is not the last",
+			trapped + `{ read r <@fifo@; kill -USR1 0; echo in1; } | ` +
+				`{ trap '' USR1; echo >@fifo@; /bin/cat; }; echo out=$?`, "",
 			map[string]want{
 				"bash": {"T\nout=0\n", ""},
 				"dash": {"T\nout=0\n", "words"},
@@ -225,7 +238,7 @@ func TestASubshellThatSignalsItsOwnGroupDiesOfIt(t *testing.T) {
 	} {
 		for dialect, w := range c.want {
 			t.Run(dialect+"/"+c.name, func(t *testing.T) {
-				ws, out, errs := runInAGroup(t, dialect, c.script)
+				ws, out, errs := runInAGroup(t, dialect, withAFifo(t, c.script))
 				if ws.Signaled() || ws.ExitStatus() != 0 {
 					t.Errorf("ended %v, want an exit at 0 (stderr %q)", ws, errs)
 				}
@@ -819,6 +832,21 @@ func checkGroupKillNotice(t *testing.T, errs, want, command string) {
 			t.Errorf("wrote %q, want the words for the signal alone", errs)
 		}
 	}
+}
+
+// withAFifo hands script a named pipe of its own in place of every @fifo@,
+// for a row whose elements have to wait on one another. A script without
+// one is returned as it is.
+func withAFifo(t *testing.T, script string) string {
+	t.Helper()
+	if !strings.Contains(script, "@fifo@") {
+		return script
+	}
+	path := t.TempDir() + "/fifo"
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return strings.ReplaceAll(script, "@fifo@", "'"+path+"'")
 }
 
 // runInAGroup runs this test binary as the dialect's shell running script, as

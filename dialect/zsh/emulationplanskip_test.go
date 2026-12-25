@@ -147,7 +147,8 @@ func TestAPlanThatSkipsSettledNamesLandsWhereSettingThemAllDoes(t *testing.T) {
 				}
 
 				if !sameSnapshot(snapshotOptions(skip), snapshotOptions(all)) {
-					t.Errorf("from %q, emulate %s (strict %v): the plan landed elsewhere than setting every name does", state, mode, strict)
+					t.Errorf("from %q, emulate %s (strict %v): the plan landed elsewhere than setting every name does",
+						state, mode, strict)
 				}
 				if skipOut.String() != allOut.String() {
 					t.Errorf("from %q, emulate %s (strict %v): wrote %q, setting every name writes %q",

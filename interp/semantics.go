@@ -30832,14 +30832,20 @@ type Semantics struct {
 	// ksh93u+ still refuses. Rows seven and nine are the controls, an
 	// arithmetic subscript with no side effect and a literal one. Row eight
 	// is where bash and zsh go further than a second evaluation of the
-	// arithmetic — they expand the brackets again, so `$((i++))` runs twice —
-	// and is not this axis's to answer: No here evaluates the arithmetic once
-	// more over the text the word already expanded to.
+	// arithmetic: they **expand** the brackets again for the store, after
+	// the operator's word, so `$((i++))` runs twice and a `$(cmd)` in them
+	// does too — `echo ${x[$(echo s >&2; echo 1)]:=v}` writes `s` twice in
+	// both and once in ksh93u+, and the store goes where the second
+	// expansion lands: `i=1; echo ${x[$(echo $i)$((i++))]:=v}` stores at 22
+	// in bash and zsh and at 11 in ksh93u+. The same brackets under `:-`, or
+	// under `:=` over an element that is set, are expanded once in every
+	// column, so whether the store happens decides it (#7664).
 	//
-	// Yes is ksh93u+'s single store with the bare second read. No evaluates
-	// the subscript again for the store, which is bash and zsh (zsh's rows
-	// are its arrays starting at one, so its element zero is the one that
-	// is never set and its row six fires).
+	// Yes is ksh93u+'s single store with the bare second read. No expands
+	// and evaluates the subscript again for the store — under `::=`, a
+	// table's key and a zsh flag group as well — which is bash and zsh
+	// (zsh's rows are its arrays starting at one, so its element zero is
+	// the one that is never set and its row six fires).
 	// dash 0.5.12 and BusyBox ash 1.37.0 have no arrays, so it cannot be put
 	// to them. Asked where the read left a number for the store to use, and,
 	// for the second read, once the first evaluation has named the bare

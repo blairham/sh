@@ -1001,6 +1001,7 @@ func (r *Runner) assignThroughFlags(e *syntax.ParamExpr, indirect *indirectTarge
 	// as a pattern afterwards is GlobExpansionResults's and the group's
 	// tilde's to say, as for every result: `${(P)~n::=q*}` is `q`. Measured
 	// 2026-10-27 (#6966); see tests/zsh/flaggedassignliteral_test.go.
+	_, afresh := r.storeWhereTheReadLanded(e)
 	v := r.substitutedWordText(e.Arg)
 	switch {
 	case indirect != nil:
@@ -1012,7 +1013,7 @@ func (r *Runner) assignThroughFlags(e *syntax.ParamExpr, indirect *indirectTarge
 			return nil, false, false
 		}
 	case writesOneElement(e, r):
-		r.assignSubscript(e, v, subscriptIndexRecord{})
+		r.assignSubscript(e, v, subscriptIndexRecord{}, afresh)
 	default:
 		// The name check, through the same door the route without a flag
 		// group uses: a `${(U)#::=w}` that answered `W`, or a `${(U):=w}`

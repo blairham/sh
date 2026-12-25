@@ -4498,7 +4498,7 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 			// Where the read landed, taken before the word is expanded: the
 			// word is a span of its own, and reading it lets go of this
 			// expansion's holds. See storeWhereTheReadLanded.
-			landed := r.storeWhereTheReadLanded(e)
+			landed, afresh := r.storeWhereTheReadLanded(e)
 			v := r.substitutedWordText(e.Arg)
 			// The side effect that outlives the expansion — and with a
 			// subscript it belongs to the *element*. Assigning to the name
@@ -4511,7 +4511,7 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 			defer func() { r.storingThroughExpansion = outerStoring }()
 			if subscript {
 				givingUpBefore := r.givingUpAlready()
-				r.assignSubscript(e, v, landed)
+				r.assignSubscript(e, v, landed, afresh)
 				if !givingUpBefore && r.givingUpAlready() {
 					// Refused, and nothing was stored: the expansion comes
 					// to nothing rather than to the word. Measured
@@ -4718,9 +4718,10 @@ func (r *Runner) refuseUnreadableOperand(e *syntax.ParamExpr) {
 // the failing line. Checking first would have been the tidier code and the
 // wrong side effect.
 func (r *Runner) assignAlways(e *syntax.ParamExpr, subscript bool) string {
+	_, afresh := r.storeWhereTheReadLanded(e)
 	v := r.substitutedWordText(e.Arg)
 	if subscript {
-		r.assignSubscript(e, v, subscriptIndexRecord{})
+		r.assignSubscript(e, v, subscriptIndexRecord{}, afresh)
 		return v
 	}
 	if !r.assignableParamName(e.Name) {
@@ -4942,7 +4943,15 @@ func (r *Runner) refuseAssignableName(name string) bool {
 // landed, where it holds a number, is the element the operator's test read,
 // which the store goes to without evaluating the brackets again. See
 // storeWhereTheReadLanded.
-func (r *Runner) assignSubscript(e *syntax.ParamExpr, v string, landed subscriptIndexRecord) {
+//
+// afresh says the store reads the brackets again from their text, so a
+// substitution in them runs a second time, after the word: measured
+// 2026-12-25, `n=0; echo ${x[$(echo s$n >&2; echo 1)]:=$((n=5))}` writes
+// `s0` and then `s5` in bash 5.3.20, bash 3.2.57 and zsh 5.9.3 (#7664).
+func (r *Runner) assignSubscript(e *syntax.ParamExpr, v string, landed subscriptIndexRecord, afresh bool) {
+	if afresh {
+		defer r.armSubscriptSubstsAfresh(e.Subscript()).undo()
+	}
 	if e.IndexFlags != nil {
 		// A flag group names the element, exactly as it does on the left of
 		// an ordinary assignment: `${b[(r)y]:=V}` writes where the search

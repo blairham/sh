@@ -145,16 +145,40 @@ func (r *Runner) bareSubscriptSecondReadRefuses(e *syntax.ParamExpr) bool {
 // read that landed on the bare element has already been read a second time
 // by bareSubscriptSecondReadRefuses, and either refused or landed there
 // again, so the number kept is the store's in both cases.
-func (r *Runner) storeWhereTheReadLanded(e *syntax.ParamExpr) subscriptIndexRecord {
+//
+// afresh is the other answer's half: the store reads the brackets again from
+// their **text**, so a substitution written in them runs a second time. It is
+// said only where there is something in the brackets to run, and for every
+// operator that stores — `::=` too, which has no test but whose expansion
+// reads the element as well. Measured 2026-12-25 under `-c`,
+// `echo ${x[$(echo s >&2; echo 1)]:=v}` writes `s` twice in bash 5.3.20,
+// bash 3.2.57 and zsh 5.9.3 and once in ksh93u+ 2012-08-01, and so do the
+// colon-less form, a table's key, a backquoted or quoted substitution,
+// `${(U)x[…]:=v}` and zsh's `::=`; `i=1; echo ${x[$((i++))]:=v} $i` is
+// `v 3` against ksh93u+'s `v 2`. Whether the store happens decides it: the
+// same brackets under `:-`, or under `:=` over an element that is set, run
+// once in every column (#7664).
+func (r *Runner) storeWhereTheReadLanded(e *syntax.ParamExpr) (landed subscriptIndexRecord, afresh bool) {
 	h := r.subscriptHeld
-	if e.Op != syntax.ParamAssign || !h.held || h.node != e || !h.index.ok {
-		return subscriptIndexRecord{}
+	held := e.Op == syntax.ParamAssign && h.held && h.node == e && h.index.ok
+	w := e.Subscript()
+	runs := false
+	if (e.Op == syntax.ParamAssign || e.Op == syntax.ParamAssignAlways) && w != nil {
+		for _, sp := range w.Spans {
+			runs = runs || sp.Kind != syntax.Literal
+		}
+	}
+	if !held && !runs {
+		return subscriptIndexRecord{}, false
 	}
 	if !r.ask(r.sem().AssignOperatorStoresWhereTheReadLanded,
 		"the `=` operator storing where its read landed, reading a bare subscript again") {
-		return subscriptIndexRecord{}
+		return subscriptIndexRecord{}, runs
 	}
-	return h.index
+	if !held {
+		return subscriptIndexRecord{}, false
+	}
+	return h.index, false
 }
 
 // errorOperatorSeesTheElement reports whether the colon-less `${a[i]?word}`

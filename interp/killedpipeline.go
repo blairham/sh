@@ -174,7 +174,8 @@ func (r *Runner) reportAKilledPipeline(p *syntax.Pipeline, subs []*Runner, statu
 				r.diagf("%s\n", notice)
 			}
 		case state == first:
-			r.noticef("%s\n", Wording(dg.KilledPipelineJobRowUnchanged, "     %5[1]d                          | %[2]s", pid, text))
+			r.noticef("%s\n", Wording(dg.KilledPipelineJobRowUnchanged,
+				"     %5[1]d                          | %[2]s", pid, text))
 		default:
 			r.noticef("%s\n", Wording(dg.KilledPipelineJobRow, "     %5[1]d %-27[2]s| %[3]s", pid, state, text))
 		}

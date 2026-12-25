@@ -2006,6 +2006,12 @@ func Semantics() interp.Semantics {
 	// 2012-08-01 (#3433).
 	s.SubscriptedAssignmentPrefix = interp.SubscriptedPrefixStoresTheElement
 	s.SubscriptedPrefixIsTakenBack = interp.Yes
+	// And a program behind an element write is handed the array's name,
+	// with what the array reads as once the prefix is written: measured
+	// 2026-12-25, `b=(x y z); b[1]=Z /usr/bin/printenv b` is `x`, `b[0]=Z`
+	// is `Z`, and `typeset -A h=([k]=v [j]=w); h[j]=Z /usr/bin/printenv h`
+	// is `Z`, with nothing exported afterwards (#7669).
+	s.SubscriptedPrefixHandsAProgramItsArray = interp.Yes
 	// And the element a regular builtin is handed is one of a fresh indexed
 	// array in the builtin's own scope, not the shell's: with `typeset -A a;
 	// a[z]=old`, `set -x; a[k]=1 echo hi` writes `+ a[0]=1`, `a["p q"]=1

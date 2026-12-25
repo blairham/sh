@@ -670,6 +670,11 @@ func Semantics() interp.Semantics {
 	// `inner() { local x=I; }` is `local: x: is read only` and the script
 	// ends, where bash takes the deeper declaration.
 	s.DeclarationMayShadowAnEnclosingScopesReadonly = interp.No
+	// But only a declaration that stores a value meets the freeze: measured
+	// 2026-12-25 on dash 0.5.12 and macOS /bin/dash, `readonly a=5; f() {
+	// local a; echo "in $a"; }; f` prints `in 5` at 0, where `local a=1` is
+	// the refusal above (#7552).
+	s.ValuelessLocalKeepsAFrozenBinding = interp.Yes
 	// ReadonlyAttributeCanBeRemoved stays unanswered: there is no `typeset`
 	// or `declare` here to write a plus form with, and `readonly +r x` is a
 	// bad variable name rather than an option — so nothing can ask it, and

@@ -8606,6 +8606,14 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 			r.assignFailed = true
 			continue
 		}
+		if r.valuelessLocalKeepsTheFreeze(name, hasValue) {
+			// dash's `local a` over a frozen `a`: silent, 0, and the frozen
+			// binding is what the call sees. See valuelessfrozenlocal.go.
+			continue
+		}
+		if r.unspecified {
+			return r.status
+		}
 		if r.declarationShadowRefused(name) {
 			// See biDeclare: the operand is refused and the rest are still
 			// declared, which is what the shell that refuses does — and the

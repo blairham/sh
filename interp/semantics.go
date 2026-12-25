@@ -15378,6 +15378,32 @@ type Semantics struct {
 	// unpinned ash: the same, and through the same pair of tests.
 	DeclarationMayShadowAnEnclosingScopesReadonly Answer
 
+	// ValuelessLocalKeepsAFrozenBinding is whether a `local` with no value,
+	// over a name that is frozen, is taken in silence and leaves the frozen
+	// binding standing, where the same word with a value is refused.
+	//
+	//	readonly a=5; f() { local a; echo "in $a"; a=6; }; f; echo after
+	//
+	// Measured 2026-12-25, under `-c` and from a script file:
+	//
+	//	dash 0.5.12 (Debian, Ubuntu)   `in 5`, then `a: is read only` at a=6
+	//	dash (macOS /bin/dash)         the same
+	//	BusyBox ash 1.37.0             `local: line 1: a: is read only`, ends
+	//	bash 5.3.20, bash 3.2.57       `local: a: readonly variable`, runs on
+	//	zsh 5.9.2, ksh93u+             a fresh empty local: `in `
+	//
+	// The value decides, and only in dash: `local a=1` over the same frozen
+	// `a`, in the same function, is `local: a: is read only` and the script
+	// ends, which is DeclarationMayShadowAReadonly's No. dash's local starts
+	// as a copy of the outer binding, freeze included, and only the store of
+	// a value meets the freeze. A calling function's frozen local is the same:
+	// `outer() { local x=O; readonly x; inner; }` with `inner() { local x; }`
+	// reads `O` inside `inner`, where `local x=I` there is refused (#7552).
+	//
+	// Asked only where DeclarationMayShadowAReadonly already said no, so zsh
+	// and ksh93, which take every shadow, never arrive.
+	ValuelessLocalKeepsAFrozenBinding Answer
+
 	// ReadonlyAttributeCanBeRemoved lets a plus form take the readonly
 	// attribute off a name — `typeset +r x` — leaving it writable again.
 	//

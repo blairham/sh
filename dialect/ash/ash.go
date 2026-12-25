@@ -3020,6 +3020,10 @@ func Semantics() interp.Semantics {
 	// local x=I; }` is `local: line 1: x: is read only` and the script
 	// ends.
 	s.DeclarationMayShadowAnEnclosingScopesReadonly = interp.No
+	// And the valueless `local a` is refused the same way, where dash takes
+	// it: measured 2026-12-25 in the pinned image, `local: line 1: a: is
+	// read only` and the script ends (#7552).
+	s.ValuelessLocalKeepsAFrozenBinding = interp.No
 	// A valueless declaration of a name its own scope already holds lists
 	// nothing: `f() { local v=1; local v; }` is silent at 0, and the value
 	// stays — `local FOO=x; local FOO` still reads `x`. zsh is the column

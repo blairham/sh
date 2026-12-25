@@ -1130,6 +1130,10 @@ func Semantics() interp.Semantics {
 	// narrower question is asked only where the one above said no, and this
 	// shell takes every shadow — a caller's frozen local included, measured
 	// 2026-09-21 — so there is no route by which it is put here.
+	// unanswered ValuelessLocalKeepsAFrozenBinding: asked only behind a
+	// `no` to the field above;
+	// a valueless `local a` over a frozen `a` is a fresh empty local here,
+	// measured 2026-12-25 on zsh 5.9.2 (#7552).
 	// And this is the one shell in the panel where `typeset +r` takes the
 	// attribute back off: `typeset -r s=1; typeset +r s; s=9` leaves 9
 	// there, silently and with status 0. `declare +r` is the same word. A

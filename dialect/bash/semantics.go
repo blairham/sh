@@ -1737,6 +1737,10 @@ func Semantics() interp.Semantics {
 	// this scope put there, and a freeze at the top level, are both still
 	// refused — see the axis for the two controls.
 	s.DeclarationMayShadowAnEnclosingScopesReadonly = interp.Yes
+	// And the valueless `local a` over a frozen `a` is refused as the
+	// valued one is: measured 2026-12-25 on bash 5.3.20 and 3.2.57,
+	// `local: a: readonly variable` at 1, the function running on (#7552).
+	s.ValuelessLocalKeepsAFrozenBinding = interp.No
 	// And the attribute cannot be taken off again: `typeset +r x` on a
 	// frozen name is refused with the builtin named, reports 1 and leaves
 	// the freeze standing. True of bash 3.2 and of the same binary under

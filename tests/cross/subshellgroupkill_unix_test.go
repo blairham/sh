@@ -8,9 +8,11 @@ package cross_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -569,6 +571,95 @@ func TestAPipelinesLastElementThatDiesIsReportedAsThePipeline(t *testing.T) {
 				want = strings.ReplaceAll(want, "@fifo@", path)
 			}
 			checkGroupKillNotice(t, errs, "bare", want)
+		})
+	}
+}
+
+// **A pipeline whose last element is the program a signal ended, untrapped,
+// is listed as the job** (#7575). bash 5.3 writes a row per element once it
+// has reaped them all: the first located, with the first element's state —
+// `Done`, `Exit N`, or the words for the signal that ended it — and the rest
+// indented under it after a bar, a state the first row already wrote left
+// blank. SIGTERM is the one signal it writes bare, and there the notice names
+// the whole pipeline.
+//
+// Measured 2026-12-25 under `-c`, the shell the leader of its own process
+// group, on GNU bash 5.3.20, K being `/bin/sh -c 'kill -USR1 $$'`; every row
+// is what it wrote, PIDs aside, and on every row but the last this shell
+// wrote the located notice naming K alone, on the TERM row naming K's
+// program alone.
+func TestAPipelinesLastElementThatDiesIsListedAsTheJob(t *testing.T) {
+	const k = `/bin/sh -c 'kill -USR1 $$'`
+	const k2 = `/bin/sh -c 'kill -USR2 $$'`
+	const term = `/bin/sh -c 'kill $$'`
+	// The words for a signal, as the host has them: `User defined signal 1:
+	// 30` here and `User defined signal 1` on Linux, where USR1 is 10.
+	words := func(sig syscall.Signal, base string) string {
+		if runtime.GOOS == "darwin" {
+			return base + ": " + strconv.Itoa(int(sig))
+		}
+		return base
+	}
+	usr1 := words(syscall.SIGUSR1, "User defined signal 1")
+	usr2 := words(syscall.SIGUSR2, "User defined signal 2")
+	died := "out=" + strconv.Itoa(128+int(syscall.SIGUSR1)) + "\n"
+	// A row of the listing, PIDs masked: the first located, the rest
+	// indented, and a blank state two columns short of the field.
+	first := func(state, cmd string) string { return fmt.Sprintf("bash: line 1: PID %-27s%s\n", state, cmd) }
+	row := func(state, cmd string) string { return fmt.Sprintf("     PID %-27s| %s\n", state, cmd) }
+	same := func(cmd string) string { return "     PID " + strings.Repeat(" ", 25) + "| " + cmd + "\n" }
+	pids := regexp.MustCompile(`(?m)^(bash: line 1: |     ) *[0-9]+ `)
+	for _, c := range []struct{ name, script, out, errs string }{
+		{"one before it", `: | ` + k, died, first("Done", ":") + row(usr1, k)},
+		{"two before it", `: | : | ` + k, died, first("Done", ":") + same(":") + row(usr1, k)},
+		{"one that failed", `false | ` + k, died, first("Exit 1", "false") + row(usr1, k)},
+		{
+			"three states", `true | /bin/sh -c 'exit 3' | ` + k, died,
+			first("Done", "true") + row("Exit 3", `/bin/sh -c 'exit 3'`) + row(usr1, k),
+		},
+		{"one a signal ended", k2 + ` | ` + k, died, first(usr2, k2) + row(usr1, k)},
+		{"the same signal twice", k + ` | ` + k, died, first(usr1, k) + same(k)},
+		{"a group that exited", `{ exit 4; } | ` + k, died, first("Exit 4", "{ exit 4; }") + row(usr1, k)},
+		{"parentheses whose fork became it", `: | ( ` + k + ` )`, died, first("Done", ":") + row(usr1, "( "+k+" )")},
+		{"negated", `! : | ` + k, "out=0\n", first("Done", ":") + row(usr1, k)},
+		{"in a list", `: | ` + k + ` && echo y`, died, first("Done", ":") + row(usr1, k)},
+		{"in a function", `f() { : | ` + k + `; }; f`, died, first("Done", ":") + row(usr1, k)},
+		// The first element still waiting when K dies: K opens the fifo it
+		// reads, and dies holding it, so the read ends — at end of file, so
+		// at 1 — only after the death. The listing waits for it all the same.
+		{
+			"one still running when it dies",
+			`{ read r <@fifo@; } | /bin/sh -c 'exec 3>@fifo@; kill -USR1 $$'`, died,
+			first("Exit 1", "{ read r < @fifo@; }") + row(usr1, `/bin/sh -c 'exec 3>@fifo@; kill -USR1 $$'`),
+		},
+		// The program a group element ran is the element fork's child, which
+		// reports it itself.
+		{"a group", `: | { ` + k + `; }`, died, "bash: line 1: PID " + fmt.Sprintf("%-27s%s\n", usr1, k)},
+		// And the signal written bare, naming the pipeline.
+		{
+			"terminated", `: | ` + term, "out=" + strconv.Itoa(128+int(syscall.SIGTERM)) + "\n",
+			fmt.Sprintf("%-27s%s\n", words(syscall.SIGTERM, "Terminated"), `: | `+term),
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			script := withAFifo(t, c.script+`; echo out=$?`)
+			want := c.errs
+			if strings.Contains(want, "@fifo@") {
+				// The fifo's path, as withAFifo spelled it into the script.
+				path := script[strings.Index(script, "<")+1:]
+				path = path[:strings.Index(path, ";")]
+				want = strings.ReplaceAll(want, "@fifo@", path)
+			}
+			ws, out, errs := runInAGroup(t, "bash", script)
+			if ws.Signaled() || ws.ExitStatus() != 0 {
+				t.Errorf("ended %v, want an exit at 0 (stderr %q)", ws, errs)
+			}
+			if out != c.out {
+				t.Errorf("wrote %q, want %q (stderr %q)", out, c.out, errs)
+			}
+			if got := pids.ReplaceAllString(errs, "${1}PID "); got != want {
+				t.Errorf("wrote\n%s\nwant\n%s", got, want)
+			}
 		})
 	}
 }

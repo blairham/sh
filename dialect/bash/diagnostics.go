@@ -205,10 +205,16 @@ func Diagnostics() interp.Diagnostics {
 		KilledCommandNoticeBareForTerminate: "%-27[1]s%[2]s",
 		// And for any signal the shell traps, the same two verbs.
 		KilledCommandNoticeForATrappedSignal: "%-27[1]s%[2]s",
-		JobRunning:                           "Running",
-		JobStopped:                           "Stopped",
-		JobDone:                              "Done",
-		JobExited:                            "Exit %[1]d",
+		// And for a pipeline whose last element is the program a signal
+		// ended, a row per element under the notice: the same field, a bar
+		// after it, and a state the first row already wrote left blank —
+		// two columns narrower than the field, the width of the bar.
+		KilledPipelineJobRow:          "     %5[1]d %-27[2]s| %[3]s",
+		KilledPipelineJobRowUnchanged: "     %5[1]d                          | %[2]s",
+		JobRunning:                    "Running",
+		JobStopped:                    "Stopped",
+		JobDone:                       "Done",
+		JobExited:                     "Exit %[1]d",
 		// A job a signal ended is named by the signal, the host's words
 		// and its number: `Terminated: 15`. Measured 2026-10-02 on bash
 		// 5.3.20 (#5389).

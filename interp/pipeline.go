@@ -646,8 +646,15 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		// for the dialect whose notice for the element's own death reads
 		// them. See Runner.diedAsTheLastElement (#7597).
 		sub.lastElementOf, sub.shellTrapsAtTheElement = nil, 0
-		if i == n-1 && r.diag().KilledCommandNoticeForATrappedSignal != "" {
+		if dg := r.diag(); i == n-1 && (dg.KilledCommandNoticeForATrappedSignal != "" || dg.KilledPipelineJobRow != "") {
 			sub.lastElementOf, sub.shellTrapsAtTheElement = p, r.trappedSignals()
+		}
+		// And a record of how the element itself ends, for the dialect that
+		// lists the whole pipeline when its last element's death ends it.
+		// See killedpipeline.go (#7575).
+		sub.elementEnd = nil
+		if r.diag().KilledPipelineJobRow != "" {
+			sub.elementEnd = &pipelineElementEnd{}
 		}
 		// Every element but the first is drawn as inside the pipe. See
 		// openruntime.go.
@@ -1017,6 +1024,11 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 	// And a forked element that died of a signal it sent itself, which the
 	// shell reports as it reports such parentheses. See reportKilledElements.
 	if !left {
+		// And a last element that was the program a signal ended, which one
+		// dialect reports by listing the whole job. See killedpipeline.go.
+		if last == n {
+			r.reportAKilledPipeline(p, subs, statuses)
+		}
 		r.reportKilledElements(p, subs[:last], n)
 	}
 

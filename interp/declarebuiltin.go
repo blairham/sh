@@ -6071,7 +6071,7 @@ func (r *Runner) declareEmpty(name string, fresh, keepsTheEnvironmentEntry, name
 		// answers them as an assignment's does. An integer declaration's
 		// empty is folded to a number by the road's own fold, and that is the
 		// one question the attribute adds.
-		if r.storesPlainly(name, attrInteger) {
+		if r.storesPlainly(name, attrInteger|plainStoreClears) {
 			r.releaseEnvCopy(name)
 			if !r.attrHas(name, attrInteger) {
 				r.varsPut(name, "")

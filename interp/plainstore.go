@@ -50,7 +50,7 @@ func (r *Runner) storesAPlainScalar(a *syntax.Assign) bool {
 	}
 	// A valueless declaration's store is the other caller of storesPlainly,
 	// and it is the one place this is set — see Runner.declareEmpty.
-	return !r.declaringWithoutAValue && r.storesPlainly(a.Name, 0) && r.valueOnlyReads(a.Value)
+	return !r.declaringWithoutAValue && r.storesPlainly(a.Name, plainStoreClears) && r.valueOnlyReads(a.Value)
 }
 
 // storesPlainly reports whether every question the full road asks of a store
@@ -71,7 +71,9 @@ func (r *Runner) storesAPlainScalar(a *syntax.Assign) bool {
 // attribute is not a plain store. An assignment folds nothing, since its value
 // is the script's and folding it is arithmetic that can do anything; a
 // declaration's empty value folds through the integer attribute, which is the
-// whole of what `integer n` asks of the store.
+// whole of what `integer n` asks of the store. Every caller also passes
+// plainStoreClears, the declared-empty mark, which it deals with as the full
+// road does.
 func (r *Runner) storesPlainly(name string, folded cellAttrs) bool {
 	if !plainScalarStoreShortcut {
 		return false
@@ -198,8 +200,10 @@ func (r *Runner) storePlainScalar(ctx context.Context, a *syntax.Assign) {
 		r.warnAboutTheScope(a.Name, scopeWarningScalar)
 	}
 	// The full road clears the declared-empty and unset marks here; both are
-	// attributes in the cell now (#6442), and a name storesAPlainScalar
-	// accepted carries none.
+	// attributes in the cell now (#6442). A name storesAPlainScalar accepted
+	// carries no unset mark, and may carry the declared-empty one, which is
+	// cleared as the full road clears it. See plainStoreClears.
+	r.attrClear(a.Name, attrDeclaredEmpty)
 	// And it lets go of a held environment copy as the full road does: a
 	// name exported by having arrived in the environment carries no attribute
 	// in the cell, so one can be held for a name this road accepts.

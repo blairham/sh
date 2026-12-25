@@ -94,6 +94,14 @@ var theFullRoad = map[string][]string{
 		// attribute and so is never a plain store (#6758).
 		"producedNumberOfRendered",
 	},
+	// The fold, which the plain arithmetic store (interp/plainarithstore.go)
+	// skips for an integer name because, for the decimal text an expression
+	// hands it, the fold is a round trip.
+	"attributeFolded": {
+		"arrivingFloatValue", "attrHas", "caseFolded", "caseFoldsOnRead", "floatFormatted", "floatPrecision",
+		"floatValue", "integerRenderedText", "integerValue", "learnIntegerBase", "rememberStoredFloat", "unspecified",
+		"widthLearned", "widthPadded",
+	},
 }
 
 // TestTheFullRoadOfAnAssignmentIsTheOneThePlainStoreWasCheckedAgainst fails

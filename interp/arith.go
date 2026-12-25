@@ -1518,6 +1518,11 @@ func (r *Runner) storePlace(p arithPlace, v arithNum, from syntax.ArithExpr) err
 			done()
 			return nil
 		}
+		if r.storedArithPlainly(p.name, text, v) {
+			// Every question setVar would ask answers "nothing to do". See
+			// interp/plainarithstore.go.
+			return nil
+		}
 		r.setVar(p.name, text)
 		return nil
 	}

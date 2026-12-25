@@ -48,3 +48,11 @@ func SetPlainAssignValueShortcutForTest(on bool) (was bool) {
 func PlainAssignValueForTest(r *Runner, w *syntax.Word) (string, bool) {
 	return r.plainAssignValue(w)
 }
+
+// SetPlainArithStoreShortcutForTest switches the plain arithmetic and loop
+// stores on or off and returns what they were, so a test can run the same
+// script both ways.
+func SetPlainArithStoreShortcutForTest(on bool) (was bool) {
+	was, plainArithStoreShortcut = plainArithStoreShortcut, on
+	return was
+}

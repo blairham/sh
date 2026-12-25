@@ -189,8 +189,15 @@ func (r *Runner) underACallsProducedCell(name string) bool {
 //
 // An append is not this: it joins through the letters and keeps them —
 // measured, `typeset -i x=2; x+=5 :; typeset -p x` is `typeset -i x=7`.
+//
+// Nor is an element write, which stores into the array and keeps the array's
+// letters and its other elements. Measured 2026-12-25 on ksh93u+ 2012-08-01,
+// `typeset -ia n=(1 2 3); n[1]=4+4 :; typeset -p n` is `typeset -a -i n=(1 8
+// 3)`, the same through `eval` and a POSIX-form function, and `typeset -i
+// m=5; m[1]=2+2 :` is `typeset -a -i m=(5 4)` (#7017). Emptying the name
+// first had left `typeset -a n=(1 4+4)`.
 func (r *Runner) persistingPrefixResetsATypedName(a *syntax.Assign, name string) {
-	if a.Append {
+	if a.Append || prefixIsSubscripted(a) {
 		return
 	}
 	_, float := r.floatPrecision[name]

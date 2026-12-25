@@ -121,3 +121,51 @@ func (r *Runner) prefixFoldTaken(a *syntax.Assign, raw string) (string, func()) 
 	}
 	return raw, func() {}
 }
+
+// An element written by a prefix entry into an array whose letters rewrite
+// what is written is seen by the entries behind it rewritten, where the
+// store keeps the letters. Measured 2026-12-25 on ksh93u+ 2012-08-01, `-c`,
+// with `typeset -ia n=(1 2 3)` first (#7017):
+//
+//	n[1]=4+4 y=${n[1]} eval 'echo $y'              8
+//	n[1]=4+4 typeset y=${n[1]}                     y=8
+//	n[1]=4+4 y=${n[1]} /usr/bin/printenv y         8
+//	i=0; n[1]=i++ y=$i:${n[1]} eval 'echo $y'      1:0, and i=1
+//	typeset -ua u=(a b c); u[1]=q y=${u[1]} eval …  Q
+//	typeset -iA h=([a]=1); h[a]=3+3 y=${h[a]} …    6
+//	set -x; n[1]=4+4 y=${n[1]} :                   `+ y=8`
+//
+// Unlike a whole-name entry, an element entry keeps the array's letters on
+// every ksh93 route — PersistingPrefixMakesATypedNameAPlainScalar is about the
+// name, and an element write does not replace it (see
+// Runner.persistingPrefixResetsATypedName) — so the fold is held wherever the
+// store folds through the letters. A `function`-form call's scoped cell is not
+// that: `function g { …; }; n[1]=4+4 y=${n[1]} g` shows `y=4+4`, as it did.
+// The fold is made once and handed to the store, as above. An append joins
+// before the letters see it and is left to the store.
+
+// holdPrefixElementFolded holds the element a subscripted entry writes into
+// an array whose letters rewrite it, rewritten, and reports whether it did.
+// The place is the one the walk read: keyed, the key; otherwise the index.
+func (r *Runner) holdPrefixElementFolded(h *heldPrefix, a *syntax.Assign, name string, s *prefixSubscriptRead,
+	part string,
+) bool {
+	if !h.route.set || h.route.scoped || a.Append || !r.prefixStoreFoldsThroughTheLetters(a) {
+		return false
+	}
+	before := r.expandErr || r.ctl != controlNone
+	// Located as the expansion of the value would be: the fold is the
+	// value's, and a refusal is the shell's where the prefix is kept.
+	spoken := r.speakForAPrefixValue()
+	folded, ok := r.elementValueFolded(name, part)
+	spoken()
+	if !ok {
+		if !before && !r.expandErr && r.ctl == controlNone {
+			r.expandErr = true
+		}
+		return true
+	}
+	r.prefixHeldFolds = append(r.prefixHeldFolds, prefixHeldFold{assign: a, name: name, raw: part, folded: folded})
+	r.holdPrefixElementAt(h, a, name, s.keyed, s.text, s.idx, folded)
+	return true
+}

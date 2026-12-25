@@ -92,4 +92,5 @@ func (r *Runner) forgetThePrefixExpansions() {
 	r.prefixTracedEarly = nil
 	r.prefixGlobMatches = nil
 	r.prefixSubscripts = nil
+	r.prefixHeldFolds = nil
 }

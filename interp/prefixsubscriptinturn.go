@@ -405,7 +405,19 @@ func (r *Runner) prefixSubscriptTraced(a *syntax.Assign) (string, bool) {
 func (r *Runner) holdPrefixElement(h *heldPrefix, a *syntax.Assign, part string) {
 	s := r.prefixSubscriptReadFor(a)
 	name := r.inTurnName(a)
-	if s == nil || !s.placed || r.foldsElements(name) {
+	if s == nil || !s.placed {
+		return
+	}
+	if !s.keyed && !a.Append && r.prefixHoldFolds(h, a, name) &&
+		r.subscriptSplicesCharacters(name) && !r.spanIsBelowTheFirstElement(s.idx, s.idx) {
+		// A numeric name has no characters to splice: the subscript is
+		// ignored and the value replaces the whole name, folded by the
+		// letter (#7591). See Runner.numericSlice and
+		// interp/prefixheldfold.go.
+		r.holdPrefixFolded(h, a, name, part)
+		return
+	}
+	if r.foldsElements(name) {
 		return
 	}
 	if s.keyed {
@@ -493,7 +505,7 @@ func (r *Runner) takeThePrefixWalkFrom(ex *Runner) {
 	}
 	r.prefixTraceAssigns, r.prefixTraceValues = ex.prefixTraceAssigns, ex.prefixTraceValues
 	r.prefixTraceJoins, r.prefixGlobMatches = ex.prefixTraceJoins, ex.prefixGlobMatches
-	r.prefixSubscripts = ex.prefixSubscripts
+	r.prefixSubscripts, r.prefixHeldFolds = ex.prefixSubscripts, ex.prefixHeldFolds
 	r.takeThePrefixChildsFailure(ex)
 }
 

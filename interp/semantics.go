@@ -1681,6 +1681,13 @@ type Semantics struct {
 	// keeps (`declare -ix v="4"`), and zsh 5.9.2 keeps none of these prefixes
 	// at all (#6750).
 	//
+	// The letter comes off a prefix that does not persist too, in front of
+	// anything but a program: `typeset -i v=1; v=2+2 y=$v command typeset
+	// -p y` is `y=2+2` on ksh93u+, where zsh 5.9.3's `n=3+4 typeset z=$n`
+	// is `z=7`. So a walk holding an entry over a numeric name for the
+	// entries behind it reads this answer for every route but a program's —
+	// see interp/prefixheldfold.go (#7591).
+	//
 	// Asked only where the name carries a numeric or a width letter. Not
 	// modeled: `v=2+2 command eval …`, which leaves the name unexported there
 	// where `command` hands this shell's prefix the export attribute.

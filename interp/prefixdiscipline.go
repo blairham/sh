@@ -168,7 +168,9 @@ func (r *Runner) prefixStoredForAChild(a *syntax.Assign, part string) (stored st
 		defer r.suppressDiscipline(a.Name, disciplineSet)()
 	}
 	before := r.expandErr || r.ctl != controlNone
-	r.setVar(a.Name, r.prefixJoined(a, part))
+	joined, taken := r.prefixFoldTaken(a, r.prefixJoined(a, part))
+	r.setVar(a.Name, joined)
+	taken()
 	if !before && (r.expandErr || r.ctl != controlNone) {
 		return "", true
 	}
@@ -262,6 +264,11 @@ func (r *Runner) prefixStore(ctx context.Context, a *syntax.Assign, landsOn stri
 		if inTurn && !r.placePrefixSubscript(a, true) {
 			return
 		}
+		// Over a numeric name the subscript is ignored and the value lands
+		// whole, folded once by the walk's hold. See
+		// interp/prefixheldfold.go.
+		value, taken := r.prefixFoldTaken(a, value)
+		defer taken()
 		e := &expandedAssign{assign: a, value: value}
 		r.takePrefixSubscriptRead(e)
 		r.withPreparedValue(ctx, e)
@@ -318,7 +325,8 @@ func (r *Runner) prefixStore(ctx context.Context, a *syntax.Assign, landsOn stri
 	if !stores {
 		defer r.suppressDiscipline(a.Name, disciplineSet)()
 		defer r.suppressDiscipline(a.Name, disciplineAppend)()
-		joined := r.prefixJoined(a, value)
+		joined, taken := r.prefixFoldTaken(a, r.prefixJoined(a, value))
+		defer taken()
 		if fresh {
 			r.emptyPrefixEntry(landsOn)
 		}
@@ -337,7 +345,10 @@ func (r *Runner) prefixStore(ctx context.Context, a *syntax.Assign, landsOn stri
 		}
 		defer r.suppressDiscipline(a.Name, disciplineSet)()
 	}
-	joined := r.prefixJoined(a, value)
+	// What the walk's hold folded, where it folded one, so the letter
+	// evaluates the text once. See interp/prefixheldfold.go.
+	joined, taken := r.prefixFoldTaken(a, r.prefixJoined(a, value))
+	defer taken()
 	if fresh {
 		r.emptyPrefixEntry(landsOn)
 	}

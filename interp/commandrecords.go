@@ -113,6 +113,10 @@ type commandRecords struct {
 	// the store that takes it — see interp/prefixsubscriptinturn.go.
 	// Per-command scratch beside the slices above, for their reasons.
 	prefixSubscripts []*prefixSubscriptRead
+	// prefixHeldFolds is what the walk's hold made of each entry over a
+	// numeric name, for the store to take rather than fold again — see
+	// interp/prefixheldfold.go. Per-command scratch beside the slices above.
+	prefixHeldFolds []prefixHeldFold
 	// openTraceLiteral is the element literal whose words the open trace line
 	// is waiting for. See Runner.openTraceTakesTheLiteral.
 	openTraceLiteral *syntax.Assign

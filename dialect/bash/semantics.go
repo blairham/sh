@@ -2439,6 +2439,7 @@ func Semantics() interp.Semantics {
 	// (#7062).
 	s.SelfAimedDeathIsTakenAtTheNextCommand = interp.Yes
 	s.DeathInAFunctionEndsTheCallAsKilled = interp.No
+	s.OutsideInterruptPassesAPosixCall = interp.No
 	// And a `function name { … }` call is no boundary for one: `trap 'echo
 	// "bye $?"' EXIT; function f { /bin/sleep 3; }; f; echo after` with TERM
 	// from another process writes `bye 0` and dies of it, and so does `kill

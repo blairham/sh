@@ -70,11 +70,18 @@ type heldDeath struct {
 // trap, the signal can be caught and has a name, the dialect runs the trap on
 // a death, and it is not the SEGV the dialect leaves to kill where it lands.
 //
+// A trap a `function name { … }` call holds counts as one standing: the call
+// took it with the caller's table, the death unwinds the call, and the trap
+// comes back for Runner.Finish to run. Not counting it showed the trap what
+// the shell held in place of 258 after an INT from outside, and let `kill
+// -INT $$` in the body kill the shell as it returned, before the trap could
+// read anything but 130 (#7569).
+//
 // Read and not asked, as the front end's watch reads it: an unanswered axis is
 // asked where the trap would run, and here it is no, which keeps the death
 // where it was.
 func (r *Runner) exitTrapRunsOnThisDeath(name string, sig syscall.Signal) bool {
-	return r.exitTrap != nil && name != "" && catchableSignal(sig) &&
+	return (r.exitTrap != nil || r.exitTrapsHeldByCalls > 0) && name != "" && catchableSignal(sig) &&
 		r.sem().ExitTrapRunsOnSignalDeath == Yes && !r.segvEndsTheShellWhereItLands(name)
 }
 
@@ -155,6 +162,14 @@ func (r *Runner) copysSelfAimedDeathShows(d sharedDeath) int {
 // Nothing where the shell did not die: an orderly hangup leaves at its own
 // status, and the trap reads that.
 func (r *Runner) showTheExitTrap(shown int, name string, sig syscall.Signal) {
+	r.showTheExitTrapOf(shown, name, sig, false)
+}
+
+// showTheExitTrapOf is showTheExitTrap for a death that came from another
+// process, where fromOutside says so: an INT from there passes the POSIX-form
+// calls in the dialect where only a `function name { … }` call ends as
+// killed. See Semantics.OutsideInterruptPassesAPosixCall.
+func (r *Runner) showTheExitTrapOf(shown int, name string, sig syscall.Signal, fromOutside bool) {
 	if !r.diedOfItsOwnSignal() {
 		return
 	}
@@ -163,8 +178,20 @@ func (r *Runner) showTheExitTrap(shown int, name string, sig syscall.Signal) {
 	r.deathTaken.held = shown
 	if r.exitTrapRunsOnThisDeath(name, sig) && r.insideAFunctionCall() &&
 		r.ask(r.sem().DeathInAFunctionEndsTheCallAsKilled,
-			"the `$?` the EXIT trap reads after a death inside a function") {
+			"the `$?` the EXIT trap reads after a death inside a function") &&
+		!r.outsideInterruptPassesTheCalls(sig, fromOutside) {
 		shown = r.signalDeathStatus(sig)
 	}
 	r.exitTrapShownStatus = &shown
+}
+
+// outsideInterruptPassesTheCalls reports whether an INT from another process
+// leaves the trap what the shell held although a function is running: no
+// `function name { … }` call is standing, only POSIX-form ones, and the
+// dialect counts the first kind alone. Asked only once a death inside a
+// function would otherwise show as killed.
+func (r *Runner) outsideInterruptPassesTheCalls(sig syscall.Signal, fromOutside bool) bool {
+	return fromOutside && sig == syscall.SIGINT && r.keywordCalls == 0 &&
+		r.ask(r.sem().OutsideInterruptPassesAPosixCall,
+			"the `$?` the EXIT trap reads after an INT from outside in a POSIX-form call")
 }

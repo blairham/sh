@@ -525,7 +525,7 @@ func (r *Runner) actOnOutsideDeath() bool {
 		shown = r.statusWhenTheCommandBegan
 	}
 	r.signalDeath(o.name, o.sig)
-	r.showTheExitTrap(shown, o.name, o.sig)
+	r.showTheExitTrapOf(shown, o.name, o.sig, true)
 	return true
 }
 

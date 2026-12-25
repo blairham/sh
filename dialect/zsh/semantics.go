@@ -2886,6 +2886,7 @@ func Semantics() interp.Semantics {
 	// the complaint about the second operand. Measured 2026-10-30 (#7062).
 	s.SelfAimedDeathIsTakenAtTheNextCommand = interp.No
 	s.DeathInAFunctionEndsTheCallAsKilled = interp.No
+	s.OutsideInterruptPassesAPosixCall = interp.No
 	// Nor is anything caught for a `function name { … }` call to end: the
 	// same TERM in one dies with nothing written. Measured 2026-10-31 on zsh
 	// 5.9.2 (#7067).

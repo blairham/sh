@@ -1325,6 +1325,7 @@ func Semantics() interp.Semantics {
 	// the complaint about the second operand. Measured 2026-10-30 (#7062).
 	s.SelfAimedDeathIsTakenAtTheNextCommand = interp.No
 	s.DeathInAFunctionEndsTheCallAsKilled = interp.No
+	s.OutsideInterruptPassesAPosixCall = interp.No
 	// dash has no `function` keyword, and catches nothing to end one with.
 	s.SignalDeathEndsAtAKeywordFunctionCall = interp.No
 	// Nor a subshell to wait out: measured 2026-10-31, TERM during `(

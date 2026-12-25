@@ -39,7 +39,11 @@ func killedByTERM(out string) leaving {
 // Measured 2026-10-31, `trap 'echo "bye $?"' EXIT` and the line, each shell in
 // a session of its own: ksh93u+ writes the first column and exits 0, bash
 // 5.3.20 and 3.2.57 die of TERM. The POSIX-form call dies in both, and in
-// ksh93 a POSIX-form call inside a keyword one ends at the keyword one.
+// ksh93 a POSIX-form call inside a keyword one ends at the keyword one. The
+// no column keeps the rest of ksh93's answers, so the trap a call holds
+// reads the call killed by the signal, as DeathInAFunctionEndsTheCallAsKilled
+// says; it read 128 plus the number, which no shell shows, while a held trap
+// went uncounted (#7569).
 func TestAFatalSignalEndsAKeywordCallInOneDialect(t *testing.T) {
 	const trap = `trap 'echo "bye $?"' EXIT; `
 	for _, tc := range []struct {
@@ -48,12 +52,12 @@ func TestAFatalSignalEndsAKeywordCallInOneDialect(t *testing.T) {
 	}{
 		{
 			name: "kill", src: `function f { kill -TERM $$; echo inf; }; f; echo "after $?"`,
-			yes: leaving{out: "after 271\nbye 0\n"}, no: killedByTERM("bye 143\n"),
+			yes: leaving{out: "after 271\nbye 0\n"}, no: killedByTERM("bye 271\n"),
 		},
 		{
 			name: "HUP", src: `function f { (exit 4); kill -HUP $$; echo inf; }; f; echo "after $?"`,
 			yes: leaving{out: "after 257\nbye 0\n"},
-			no:  leaving{out: "bye 129\n", status: 129, died: syscall.SIGHUP},
+			no:  leaving{out: "bye 257\n", status: 129, died: syscall.SIGHUP},
 		},
 		{
 			name: "a subshell's kill", src: `function f { (kill -TERM $$); echo "inf $?"; }; f; echo "after $?"`,
@@ -62,16 +66,16 @@ func TestAFatalSignalEndsAKeywordCallInOneDialect(t *testing.T) {
 		{
 			name: "a POSIX-form call inside it",
 			src:  `g() { kill -TERM $$; echo ing; }; function f { g; echo "inf $?"; }; f; echo "after $?"`,
-			yes:  leaving{out: "after 271\nbye 0\n"}, no: killedByTERM("bye 143\n"),
+			yes:  leaving{out: "after 271\nbye 0\n"}, no: killedByTERM("bye 271\n"),
 		},
 		{
 			name: "inside a POSIX-form call",
 			src:  `function g { kill -TERM $$; echo ing; }; f() { g; echo "inf $?"; }; f; echo "after $?"`,
-			yes:  leaving{out: "inf 271\nafter 0\nbye 0\n"}, no: killedByTERM("bye 143\n"),
+			yes:  leaving{out: "inf 271\nafter 0\nbye 0\n"}, no: killedByTERM("bye 271\n"),
 		},
 		{
 			name: "twice", src: `function f { kill -TERM $$; }; f; echo "one $?"; f; echo "two $?"`,
-			yes: leaving{out: "one 271\ntwo 271\nbye 0\n"}, no: killedByTERM("bye 143\n"),
+			yes: leaving{out: "one 271\ntwo 271\nbye 0\n"}, no: killedByTERM("bye 271\n"),
 		},
 		// The POSIX form is no boundary in either: the trap reads the call
 		// killed by the signal, as DeathInAFunctionEndsTheCallAsKilled says.
@@ -231,10 +235,11 @@ func TestAFatalSignalFromOutsideEndsAKeywordCall(t *testing.T) {
 		},
 		// INT does not end the call, and is still handed over: the shell
 		// dies of it, running the EXIT trap the call held for it first
-		// (#7513). ksh93u+ writes `bye 258` there; the `$?` is #7569's.
+		// (#7513), and the trap reads the call killed by it, 258, as ksh93u+
+		// writes (#7569).
 		{
 			name: "INT", src: `function f { :; offer; echo inf; }; f; echo "after $?"`,
-			sig: syscall.SIGINT, taken: true, want: leaving{out: "bye 0\n", status: 130, died: syscall.SIGINT},
+			sig: syscall.SIGINT, taken: true, want: leaving{out: "bye 258\n", status: 130, died: syscall.SIGINT},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

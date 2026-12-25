@@ -2153,6 +2153,7 @@ func Semantics() interp.Semantics {
 	// one, so neither question about it is asked (#7062).
 	s.SelfAimedDeathIsTakenAtTheNextCommand = interp.No
 	s.DeathInAFunctionEndsTheCallAsKilled = interp.No
+	s.OutsideInterruptPassesAPosixCall = interp.No
 	// And it catches no fatal signal for a `function name { … }` call to end,
 	// since it runs no EXIT trap on one (#7067).
 	s.SignalDeathEndsAtAKeywordFunctionCall = interp.No

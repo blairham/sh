@@ -44,19 +44,21 @@ import (
 // `([a]=2)` — and neither has an indexed float array: `typeset -F2 -a m;
 // m[1]=1.256` lists `([1]=1.26)`. So this is asked only of a float table.
 // See Semantics.KeyedFloatElementIsListedAtPrecisionZero (#7668).
-func (r *Runner) keyedFloatElementListed(name, key, value string, kind ElementKind) string {
+//
+// The bool is false where the axis went unanswered, and the store stops.
+func (r *Runner) keyedFloatElementListed(name, key, value string, kind ElementKind) (string, bool) {
 	if kind != ElementHoldsItsValue {
-		return ""
+		return "", true
 	}
 	if _, float := r.floatPrecision[name]; !float || r.floatLetterByThisLine[name] {
 		// No letter, or a letter this very declaration is bringing: what
 		// its literal places is standing when the letter arrives.
-		return ""
+		return "", true
 	}
 	if prev, had := r.assocsAt(name)[key]; had && prev.listed == "" {
 		// Standing when the letter arrived, or written before the table
 		// carried one: the name's precision, which is Str.
-		return ""
+		return "", true
 	}
 	// The number the fold just wrote, every digit of it: the rendering at
 	// the name's precision has already rounded once, and rounding it again
@@ -66,18 +68,21 @@ func (r *Runner) keyedFloatElementListed(name, key, value string, kind ElementKi
 	if !ok {
 		f, err := strconv.ParseFloat(value, 64)
 		if err != nil {
-			return ""
+			return "", true
 		}
 		v = f
 	}
 	if math.IsInf(v, 0) || math.IsNaN(v) {
 		// Named rather than written at any precision. See
 		// floatIsNamedRatherThanWritten.
-		return ""
+		return "", true
 	}
+	// A refusal already on the record is somebody else's and stops nothing
+	// here; only one this asks for does. See setAssocElemAs.
+	was := r.unspecified
 	if !r.ask(r.sem().KeyedFloatElementIsListedAtPrecisionZero,
 		"an element a float table gains being listed at a precision of 0") {
-		return ""
+		return "", was || !r.unspecified
 	}
 	// printf's own layout, and its own half rule, because that is the
 	// reference's rendering of the element: `printf %.0f 2.5` is `3` there
@@ -88,10 +93,10 @@ func (r *Runner) keyedFloatElementListed(name, key, value string, kind ElementKi
 		verb = 'g'
 	}
 	v = r.printfFloatTie(spec, verb, v)
-	if r.unspecified {
-		return ""
+	if r.unspecified && !was {
+		return "", false
 	}
-	return fmt.Sprintf(spec+string(verb), v)
+	return fmt.Sprintf(spec+string(verb), v), true
 }
 
 // noteAFloatLetterArriving records that the declaration running now has

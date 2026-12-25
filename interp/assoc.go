@@ -255,8 +255,8 @@ func (r *Runner) setAssocElemAs(name, key, value string, kind ElementKind) {
 			return
 		}
 	}
-	listed := r.keyedFloatElementListed(name, key, value, kind)
-	if r.unspecified {
+	listed, ok := r.keyedFloatElementListed(name, key, value, kind)
+	if !ok {
 		return
 	}
 	if key == "" {

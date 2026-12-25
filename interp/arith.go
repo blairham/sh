@@ -3634,7 +3634,9 @@ func (r *Runner) arithCmd(ctx context.Context, c *syntax.ArithCmdClause) error {
 		// The line is held open as `((` while the text expands, where the
 		// trace stream is buffered. See Runner.holdArithCommandLine.
 		held := r.holdArithCommandLine()
+		restoreStoring := r.storingInArithCommandText()
 		tree, text, perr := r.arithTreeOver(c.Parsed, c.Expr, arithTextWritten)
+		restoreStoring()
 		written := held()
 		putBackLine.undo()
 		expansionFailed := r.expansionFailedHere(failedBefore)

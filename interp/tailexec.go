@@ -242,9 +242,9 @@ func (r *Runner) becomeTheProgram(ctx context.Context, path, run string, argv, e
 		r.cleanUpAtEnd()
 	}
 	releaseMask := r.holdMaskForFork()
-	name, env := r.namedByTheEnvironment(argv[0], env)
+	name, env, byEnv := r.namedByTheEnvironment(argv[0], env)
 	env = r.underscoreForAProgram(path, env, nil)
-	args := append([]string{r.dashed(name)}, argv[1:]...)
+	args := append([]string{r.programName(name, byEnv)}, argv[1:]...)
 	env = r.lowerShellLevelIn(env)
 	files := r.replacementFiles()
 	// With the ignores the script set put back on for the replacement, which

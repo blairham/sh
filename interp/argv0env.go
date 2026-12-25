@@ -51,15 +51,18 @@ const Argv0Name = "ARGV0"
 // ash 1.37.0 all do. The axis is only consulted when the name is actually
 // there, so a core with no dialect chosen refuses the script that uses it
 // rather than every command it starts.
-func (r *Runner) namedByTheEnvironment(name string, env []string) (string, []string) {
-	chosen, kept, named := splitArgv0(env)
-	if !named {
-		return name, env
+//
+// byEnv reports that the environment chose the name, which an `exec -a` in
+// force yields to. See Runner.programName.
+func (r *Runner) namedByTheEnvironment(name string, env []string) (named string, kept []string, byEnv bool) {
+	chosen, kept, found := splitArgv0(env)
+	if !found {
+		return name, env, false
 	}
 	if !r.ask(r.sem().ExportedArgv0NamesTheCommand, "`"+Argv0Name+"` naming the command it starts") {
-		return name, env
+		return name, env, false
 	}
-	return chosen, kept
+	return chosen, kept, true
 }
 
 // splitArgv0 pulls ARGV0 out of an environment, reporting the value and what
@@ -124,6 +127,12 @@ func (r *Runner) argv0TraceName(cmd string, throughCommand bool) (string, bool) 
 		return value, true
 	}
 	if !r.isExported(Argv0Name) {
+		// And an `exec -a` in force, which the trace writes as it names
+		// the program: `set -x; f() { /bin/echo in; }; exec -a zz f` is
+		// `+f:0> zz in` in zsh 5.9.3. See Runner.programName.
+		if r.execName.set {
+			return r.execName.name, true
+		}
 		return "", false
 	}
 	return r.getVar(Argv0Name)

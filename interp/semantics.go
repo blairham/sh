@@ -36824,6 +36824,36 @@ type Semantics struct {
 	// do for any program, and bash 5.3 prints nothing at all.
 	ExecReplacementIsHandedItsPathAsUnderscore Answer
 
+	// ExecClearedReplacementIsHandedItsPathAsUnderscore is whether a program
+	// `exec -c` starts is handed its path as `_` in the empty environment the
+	// letter asks for. Asked only where ExecReplacementIsHandedItsPathAsUnderscore
+	// is Yes. Measured 2026-12-25 under `env -i PATH=/usr/bin:/bin`,
+	// `_=zz exec -c env`, `exec -c env` and `export _=ex; exec -c env`:
+	// ksh93u+ prints `_=*N*/usr/bin/env` on every row, and zsh 5.9.3 prints
+	// nothing at all, here or in a subshell (#7537).
+	ExecClearedReplacementIsHandedItsPathAsUnderscore Answer
+
+	// ExecNameReachesTheProgramsItsCommandStarts is whether the name `exec
+	// -a` gives reaches every program this shell starts while that `exec` is
+	// set up and run — a substitution in its later words or in a redirection
+	// target, and the programs in a function or builtin it names — rather
+	// than the program it replaces the shell with alone. The noun is the
+	// **exec in force**, not the program: hold the program fixed and only
+	// whether it starts inside the `exec`'s command decides. Measured
+	// 2026-12-25 under `env -i PATH=/usr/bin:/bin`, the program asking for
+	// `$0` (#7121):
+	//
+	//	exec -a zz /bin/echo $(/bin/bash -c 'echo $0')       zsh 5.9.3: zz
+	//	                                                     bash 5.3.20, bash 3.2.57, ksh93u+: /bin/bash
+	//	f() { /bin/bash -c 'echo $0'; }; exec -a zz f        zsh: zz, twice for two programs
+	//	(exec -a zz f); /bin/bash -c 'echo $0'               zsh: zz, then /bin/bash
+	//
+	// bash and ksh93 cannot `exec` a function at all; the substitution row is
+	// the one zsh, both bashes and ksh93 answer; dash and BusyBox ash take no
+	// options on `exec`. The `-` modifier and `exec -l` do not
+	// do this. Yes in zsh. See interp/execnameinforce.go.
+	ExecNameReachesTheProgramsItsCommandStarts Answer
+
 	// ExitLeavesASourcedFilesOperands is whether an `exit` that ends the shell
 	// inside a file `.` gave operands of its own leaves those operands as the
 	// positional parameters, where the EXIT trap then reads them, rather than
@@ -40331,9 +40361,13 @@ func PosixSemantics() Semantics {
 		QuotedSubscriptKeepsTheField: No,
 		// The standard says nothing of `_`, and the two shells that follow it
 		// most closely hand on only what the script exported.
-		ProgramIsHandedItsPathAsUnderscore:         No,
-		ProgramUnderscoreCarriesTheShellsPID:       No,
-		ExecReplacementIsHandedItsPathAsUnderscore: No,
+		ProgramIsHandedItsPathAsUnderscore:                No,
+		ProgramUnderscoreCarriesTheShellsPID:              No,
+		ExecReplacementIsHandedItsPathAsUnderscore:        No,
+		ExecClearedReplacementIsHandedItsPathAsUnderscore: No,
+		// The name `exec -a` gives is the replacement's alone, as bash and
+		// ksh93 have it.
+		ExecNameReachesTheProgramsItsCommandStarts: No,
 		// The caller's parameters come back however the file is left; one
 		// column keeps the file's own when `exit` is what left it.
 		ExitLeavesASourcedFilesOperands: No,

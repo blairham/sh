@@ -39,6 +39,29 @@ func TestAProgramIsHandedItsPathAsUnderscore(t *testing.T) {
 	}
 }
 
+// **`exec -c` hands its program its path as `_` in ksh93 alone** —
+// Semantics.ExecClearedReplacementIsHandedItsPathAsUnderscore. Measured
+// 2026-12-25 under `env -i PATH=/usr/bin:/bin`: ksh93u+ prints the tagged
+// path whatever `_` held, zsh 5.9.3, GNU bash 5.3.20 and bash 3.2 print
+// nothing at all (#7537).
+func TestExecDashCHandsItsProgramItsPathAsUnderscore(t *testing.T) {
+	src := "PATH=/usr/bin:/bin\np=$(command -v env)\n(exec -c env) | sed -e \"s|$p|P|\" -e 's/[0-9][0-9]*/N/'\n" +
+		"(_=zz exec -c env) | sed -e \"s|$p|P|\" -e 's/[0-9][0-9]*/N/'\nexport _=ex\n(exec -c env) | wc -l | tr -d ' '\n"
+	for name, want := range map[string]string{
+		"bash": "0\n",
+		"zsh":  "0\n",
+		"ksh":  "_=*N*P\n_=*N*P\n1\n",
+	} {
+		out, _, err := presets[name].Combined(t, dialecttest.Base{Dir: t.TempDir()}, src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out != want {
+			t.Errorf("%s: got %q, want %q", name, out, want)
+		}
+	}
+}
+
 // **`exec` hands its program its path as `_` in zsh and ksh93, and bash
 // hands it nothing** — Semantics.ExecReplacementIsHandedItsPathAsUnderscore.
 // Measured 2026-12-01, `(exec env) | grep ^_=`: zsh 5.9.2 prints the path,

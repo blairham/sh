@@ -4674,6 +4674,8 @@ func Semantics() interp.Semantics {
 	s.ProgramIsHandedItsPathAsUnderscore = interp.Yes
 	s.ProgramUnderscoreCarriesTheShellsPID = interp.Yes
 	s.ExecReplacementIsHandedItsPathAsUnderscore = interp.Yes
+	s.ExecClearedReplacementIsHandedItsPathAsUnderscore = interp.Yes // #7537
+	s.ExecNameReachesTheProgramsItsCommandStarts = interp.No         // #7121
 	s.ExitPastTheByteDiesBySignal = interp.Yes
 	s.SelfSentInterruptShowsItsDeath = interp.Yes
 	s.SetTestReadsAnAbsentNamesSubscript = interp.Yes

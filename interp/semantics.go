@@ -37210,6 +37210,35 @@ type Semantics struct {
 	// the signal at 256 plus its number, so no body is left to report; pinned
 	// by TestASubshellThatSignalsItsOwnGroupDiesOfIt.
 	ReportsAKilledCommandSubstitution Answer
+
+	// APipelineElementExecsItsTail is whether the fork running a pipeline
+	// element other than the last execs the program the element ends on — the
+	// tail of a brace group, an `if` or a `case`, followed into a function
+	// the way a job's tail call is (Semantics.AJobsTailCallFollowsIntoAParenFunction)
+	// — so that a signal killing it is the element's own death and not a
+	// program's the element ran. K being `/bin/sh -c 'kill -USR1 $$'`:
+	//
+	//	{ K; } | cat; echo out=$?
+	//	function f { K; }; f | cat; echo out=$?
+	//
+	// write `out=0` alone in ksh93u+, as `K | cat` does, where bash 5.3.20
+	// writes K's located notice first. ksh93 writes K's notice where K is
+	// not the tail (`{ K; echo y; }`, `{ K || :; }`, `{ ! K; }`), where the
+	// tail is in a function declared `name()`, and where the element holds an
+	// EXIT trap; a trap on a signal does not keep the fork. A `( … )` element
+	// is the parentheses' own question and is answered the same in both
+	// (Runner.recordKilled). Measured 2026-12-25 under `-c`, each shell in a
+	// process group of its own: ksh93 yes; bash no (#7534). dash and BusyBox
+	// ash report every killed element alike and zsh reports none, so their
+	// answer is unobservable here and they keep the standard's.
+	//
+	// unpinned dash: every killed element is reported alike, pinned for the
+	// rest by TestAProgramAFunctionPipelineElementRanIsReported.
+	//
+	// unpinned ash: as dash.
+	//
+	// unpinned zsh: no killed command is reported at all.
+	APipelineElementExecsItsTail Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -40248,6 +40277,7 @@ func PosixSemantics() Semantics {
 		BackgroundJobListsItsInterruptIgnores:       No,
 		BackgroundBodyExecsPastAHandlerItSet:        No,
 		ReportsAKilledCommandSubstitution:           No,
+		APipelineElementExecsItsTail:                No,
 	}
 }
 

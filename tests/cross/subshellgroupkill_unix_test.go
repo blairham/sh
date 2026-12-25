@@ -344,6 +344,137 @@ func TestAProgramAPipelineElementRanIsReportedAsTheProgram(t *testing.T) {
 	}
 }
 
+// **A program a function pipeline element runs is reported where the element's
+// fork waited for it, and not where the fork became it** (#7534). bash keeps
+// the fork of a not-last element that is a group, an `if` or a function call,
+// so the program it ends on is one the element ran and gets its own notice.
+// ksh93 execs that program, following a call into a function declared with the
+// `function` keyword and not one declared `name()`, so the element is the
+// program and, being not the last, is not reported — as `K | cat` is not.
+//
+// Measured 2026-12-25 under `-c`, each shell the leader of its own process
+// group, K being `/bin/sh -c 'kill -USR1 $$'`; every row is what the real
+// shells wrote: GNU bash 5.3.20, /bin/dash, ksh93u+ and zsh 5.9.2, which
+// reports no killed command at all. Here ksh wrote K's notice on every row
+// that ksh93 leaves silent.
+func TestAProgramAFunctionPipelineElementRanIsReported(t *testing.T) {
+	const k = `/bin/sh -c 'kill -USR1 $$'`
+	for _, c := range []struct {
+		name, script string
+		named        map[string]bool // reported, by dialect; absent means nothing
+		noDash       bool            // the `function` keyword, which dash refuses
+	}{
+		{
+			"a name() call", `f() { ` + k + `; }; f | cat; echo out=$?`,
+			map[string]bool{"bash": true, "ksh": true, "dash": true},
+			false,
+		},
+		{
+			"a function keyword call", `function f { ` + k + `; }; f | cat; echo out=$?`,
+			map[string]bool{"bash": true},
+			true,
+		},
+		{
+			"a keyword call that goes on", `function f { ` + k + `; echo y; }; f | cat; echo out=$?`,
+			map[string]bool{"bash": true, "ksh": true},
+			true,
+		},
+		{
+			"a keyword call into a name() call", `f() { ` + k + `; }; function g { f; }; g | cat; echo out=$?`,
+			map[string]bool{"bash": true, "ksh": true},
+			true,
+		},
+		{
+			"a keyword call in parentheses", `function f { ` + k + `; }; ( f ) | cat; echo out=$?`,
+			map[string]bool{"bash": true},
+			true,
+		},
+		{
+			"a group", `{ ` + k + `; } | cat; echo out=$?`,
+			map[string]bool{"bash": true, "dash": true},
+			false,
+		},
+		{
+			"an if", `if true; then ` + k + `; fi | cat; echo out=$?`,
+			map[string]bool{"bash": true, "dash": true},
+			false,
+		},
+		{
+			"a negated program", `{ ! ` + k + `; } | cat; echo out=$?`,
+			map[string]bool{"bash": true, "ksh": true, "dash": true},
+			false,
+		},
+		{
+			"a group holding an EXIT trap", `{ trap 'echo t' EXIT; ` + k + `; } | cat; echo out=$?`,
+			map[string]bool{"bash": true, "ksh": true, "dash": true},
+			false,
+		},
+		// The control: the element is the program, which only dash reports.
+		{
+			"an element that is the program", k + ` | cat; echo out=$?`,
+			map[string]bool{"dash": true},
+			false,
+		},
+	} {
+		for _, dialect := range []string{"bash", "zsh", "dash", "ksh"} {
+			if c.noDash && dialect == "dash" {
+				continue
+			}
+			t.Run(dialect+"/"+c.name, func(t *testing.T) {
+				ws, out, errs := runInAGroup(t, dialect, c.script)
+				if ws.Signaled() || ws.ExitStatus() != 0 {
+					t.Errorf("ended %v, want an exit at 0 (stderr %q)", ws, errs)
+				}
+				if !strings.HasSuffix(out, "out=0\n") {
+					t.Errorf("wrote %q, want it to end at out=0", out)
+				}
+				switch {
+				case !c.named[dialect]:
+					if errs != "" {
+						t.Errorf("wrote %q to stderr, want nothing", errs)
+					}
+				case dialect == "bash":
+					if !strings.HasSuffix(errs, "  "+k+"\n") || strings.Count(errs, "\n") != 1 {
+						t.Errorf("wrote %q, want one notice naming %s", errs, k)
+					}
+				default:
+					if strings.Count(errs, "\n") != 1 || !strings.Contains(errs, "signal 1") {
+						t.Errorf("wrote %q, want one notice for the program", errs)
+					}
+				}
+			})
+		}
+	}
+}
+
+// **A negated program at a background job's end is one the job ran, not the
+// job**: its fork has the status still to invert, so it waits rather than
+// execs (#7534). Measured 2026-12-25 under `-c`, each shell the leader of its
+// own process group, K being `/bin/sh -c 'kill -USR1 $$'`: `{ ! K; } & wait
+// $!` writes K's notice and st=0 in GNU bash 5.3.20, dash and ksh93u+, where
+// this shell wrote the job's notice — naming the whole group in bash, and at
+// `wait` in ksh.
+func TestANegatedProgramEndingAJobIsReportedAsTheProgram(t *testing.T) {
+	const k = `/bin/sh -c 'kill -USR1 $$'`
+	for _, dialect := range []string{"bash", "dash", "ksh"} {
+		t.Run(dialect, func(t *testing.T) {
+			ws, out, errs := runInAGroup(t, dialect, `{ ! `+k+`; } & wait $!; echo st=$?`)
+			if ws.Signaled() || ws.ExitStatus() != 0 {
+				t.Errorf("ended %v, want an exit at 0 (stderr %q)", ws, errs)
+			}
+			if out != "st=0\n" {
+				t.Errorf("wrote %q, want st=0", out)
+			}
+			if strings.Count(errs, "\n") != 1 || strings.Contains(errs, "wait:") || strings.Contains(errs, "{") {
+				t.Errorf("wrote %q, want one notice for the program", errs)
+			}
+			if dialect == "bash" && !strings.HasSuffix(errs, "  "+k+"\n") {
+				t.Errorf("wrote %q, want the notice to name %s", errs, k)
+			}
+		})
+	}
+}
+
 // A command killed by a signal the shell traps is reported with neither the
 // location nor the process id, in bash 5.3 — the notice the subshell above
 // gets. Measured 2026-11-01: `trap 'echo T' USR1; /bin/sh -c 'kill -USR1 $$'`

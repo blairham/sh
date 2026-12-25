@@ -187,6 +187,10 @@ func (r *Runner) killedNotice(sig syscall.Signal, pid int, command string) {
 // as they were.
 func (r *Runner) recordKilled(c syntax.Command) {
 	r.killedNoticed = false
+	if r.isAnElementsTail(c) {
+		r.killed = r.elementCmd
+		return
+	}
 	switch {
 	case !r.inSubshell || r.forkedForABackgroundJob:
 		r.killed = c
@@ -204,6 +208,19 @@ func (r *Runner) recordKilled(c syntax.Command) {
 		// that is itself the program records itself, which is the element.
 		r.killed = c
 	}
+}
+
+// isAnElementsTail reports whether c is a program the fork running this
+// runner's pipeline element would have exec'd, so that the element *is* the
+// program and its death the element's: `{ K; } | cat` and `( { K; } ) | cat`
+// are ksh93's `K | cat`. Not under an EXIT trap, which keeps the fork
+// standing. See Semantics.APipelineElementExecsItsTail (#7534).
+func (r *Runner) isAnElementsTail(c syntax.Command) bool {
+	if r.elementTails == nil || r.elementCmd == nil || !r.inSubshell || r.forkedForABackgroundJob {
+		return false
+	}
+	s, ok := c.(*syntax.SimpleCmd)
+	return ok && r.elementTails[s] && (r.exitTrap == nil || *r.exitTrap == "")
 }
 
 // diedAsTheJob reports whether the signal a background job's body last saw a

@@ -2239,6 +2239,7 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	frameSerial := r.currentFrameSerial()
 	r.depth++
 	defer r.enterACallInAJob(fn)()
+	defer r.enterACallInAnElement(fn)()
 	// And that a call has been made at all, which the depth cannot say once
 	// it comes back down. See Runner.HasEnteredAFunction.
 	r.enteredAFunction = true

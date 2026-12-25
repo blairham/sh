@@ -170,6 +170,41 @@ func (r *Runner) giveUpForABadSubscript() {
 	r.giveUpPastBorrowedText()
 }
 
+// evaluatingASubscript reports whether the expression being evaluated is a
+// subscript's own, inside the brackets of `${x[sub]}`, `x[sub]=v`, a builtin's
+// `x[sub]` operand or an element in arithmetic. A store refused there is the
+// subscript's failure, which gives a `-c` string up whole, where the same store
+// refused outside brackets gives up the line.
+//
+// Measured 2026-12-25 on bash 5.3.20, `readonly r=1; CASE; echo same` then
+// `echo "line2 st=$?"` on the next line (#7193):
+//
+//	                                -c              script file, stdin
+//	echo ${x[r=5]}                  nothing, 1      line2 st=1
+//	echo "${x[r=5]:-d}", ${x[r=5]#a} nothing, 1     line2 st=1
+//	x[r=5]=1, x[r=5]+=1, x=([r=5]=1) nothing, 1     line2 st=1
+//	read/printf -v/declare 'x[r=5]' nothing, 1      line2 st=1
+//	[[ -v x[r=5] ]]                 nothing, 1      line2 st=1
+//	echo ${x[y[r=5]]}               nothing, 1      line2 st=1
+//	echo $(( x[r=5] ))              nothing, 1      line2 st=1
+//	(( x[r=5] ))                    nothing, 1      line2 st=1
+//	eval 'echo ${x[r=5]}; echo in'  nothing, 1      line2 st=1
+//	f() { echo ${x[r=5]}; }; f      nothing, 1      line2 st=1
+//	echo $(( r=5 ))                 line2 st=1      line2 st=1
+//	echo ${x[$((r=5))]}             line2 st=1      line2 st=1
+//	x=(1); echo ${x[@]:r=5}         line2 st=1      line2 st=1
+//
+// So the brackets decide, holding the store fixed: `$(( r=5 ))` and the same
+// `$(( ))` nested inside a subscript are expanded before the subscript is read
+// and give up the line, and a substring's offset is not a subscript. That is
+// the `-c` reach giveUpForABadSubscript already carries for `${x[1+]}`. bash
+// 3.2.57 does not refuse these stores at all, and ksh93 and zsh end the shell
+// at the refusal, so only the column whose readonly refusal is not fatal
+// arrives here.
+func (r *Runner) evaluatingASubscript() bool {
+	return r.subscriptEvalDepth > 0 || r.arithSubscriptDepth > 0
+}
+
 // GiveUpTheCommandAt is that same give-up for a **registered builtin** whose
 // refusal costs the rest of the command rather than the shell, at a status the
 // caller measured.

@@ -3974,7 +3974,9 @@ func (r *Runner) subscriptValueAsWritten(written, text string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	r.subscriptEvalDepth++
 	n, err := r.expressionValue(r.subscriptExpression(written, expr))
+	r.subscriptEvalDepth--
 	if err != nil && expr != text {
 		err = operandExpectedAtTheRest(err, text, expr)
 	}

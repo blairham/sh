@@ -6256,6 +6256,12 @@ type Runner struct {
 	// plainArithStores and plainLoopStores count the stores the two routes in
 	// interp/plainarithstore.go made, so a test can say they are reached.
 	plainArithStores, plainLoopStores int
+	// subscriptEvalDepth counts the subscripts being evaluated as expressions
+	// outside arithmetic — `${x[sub]}`, `x[sub]=v`, a builtin's `x[sub]`
+	// operand — around the expression now being read. With
+	// arithSubscriptDepth it says a refused store is a subscript's failure:
+	// see Runner.evaluatingASubscript.
+	subscriptEvalDepth int
 	// arithSubscriptDepth counts how many array subscripts are being
 	// evaluated around the expression now being read, so that a name inside
 	// the brackets can be answered differently from the same name outside
@@ -15478,6 +15484,14 @@ func (r *Runner) refuseWithASentence(name string, form assignForm, fatal Answer,
 	}
 	r.reportFreezeRefusal(name, form, false, sentence)
 	r.status, r.assignFailed = 1, true
+	if r.evaluatingASubscript() {
+		// A store refused inside a subscript's own expression is the
+		// subscript's failure, and gives up what a bad subscript does. See
+		// Runner.evaluatingASubscript (#7193).
+		r.badSubscript = true
+		r.giveUpForABadSubscript()
+		return true
+	}
 	// Reported and not fatal, and the shell still gives up what it was
 	// running: `readonly r=1; r=2; echo one` never prints `one`, and the line
 	// after it runs. Measured in every shape that encloses a statement — a

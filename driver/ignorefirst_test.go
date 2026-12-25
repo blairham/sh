@@ -69,3 +69,59 @@ func TestTheKernelIgnoresASignalBeforeTheRuntimeIsTold(t *testing.T) {
 		})
 	}
 }
+
+// The kernel told first does not cover a signal the runtime's handler had
+// already been handed when the ignore began: that one is forwarded to the
+// disposition the runtime found when it first installed its handler, which
+// for a signal the process was born at the default is the default (#7637's
+// gap, from the other side). So the watch's subscriptions are made over an
+// ignore, once, which is what the runtime records as its forward from then
+// on. Nothing outside the runtime can read that record, so what is checked is
+// what the subscription finds: both the kernel and os/signal already ignoring
+// the signal at the moment it is made.
+func TestTheWatchSubscribesOverAnIgnore(t *testing.T) {
+	const sig = syscall.SIGUSR2
+	if signal.Ignored(sig) {
+		t.Skip("born ignoring USR2: the forward is the ignore already")
+	}
+	for _, c := range []struct {
+		name      string
+		subscribe func()
+	}{
+		{"the watch's subscription", func() {
+			ch := make(chan os.Signal, 1)
+			notifyPrimed(ch, sig)
+			signal.Stop(ch)
+		}},
+		{"a signal primed alone", func() { primeAlone(sig) }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			// Whatever an earlier watch in this binary primed, this row asks
+			// the question again.
+			primed.mu.Lock()
+			delete(primed.done, sig)
+			primed.mu.Unlock()
+			t.Cleanup(func() { beforeTheRuntimeSubscribes = nil })
+			var asked, ignored int
+			beforeTheRuntimeSubscribes = func(s syscall.Signal) {
+				if s != sig {
+					return
+				}
+				asked++
+				if ignoredByTheKernel(sig) && signal.Ignored(sig) {
+					ignored++
+				}
+			}
+			c.subscribe()
+			if asked == 0 {
+				t.Fatal("nothing subscribed to USR2, so the row asked nothing")
+			}
+			if ignored != asked {
+				t.Errorf("USR2 was ignored at %d of %d subscriptions, want all", ignored, asked)
+			}
+			if signal.Ignored(sig) {
+				t.Error("USR2 is still ignored after the subscription")
+			}
+		})
+	}
+}

@@ -62,7 +62,7 @@ func (r *Runner) paramErrorSubject(e *syntax.ParamExpr) string {
 		// the brackets back for it.
 		return e.Name
 	}
-	if r.errorOperatorRefusesTheSecondRead(e) {
+	if r.bareSubscriptSecondReadRefuses(e) {
 		// The brackets as they were typed, spaces and all: measured
 		// 2026-12-25 on ksh93u+, `i=0; : ${x[ i++ ]:?}` is
 		// `x[ i++ ]: parameter not set` (#7197).
@@ -77,10 +77,13 @@ func (r *Runner) paramErrorSubject(e *syntax.ParamExpr) string {
 	return e.Name + "[" + r.unboundSubscript(e) + "]"
 }
 
-// errorOperatorRefusesTheSecondRead reports whether `${x[sub]?word}` or
-// `${x[sub]:?word}` is refused by reading its subscript a second time, in the
-// dialect that does. See Semantics.ErrorOperatorReadsABareSubscriptAgain,
-// which holds the panel.
+// bareSubscriptSecondReadRefuses reports whether `${x[sub]?word}`,
+// `${x[sub]=word}` or either colon form is refused by reading its subscript a
+// second time, in the dialect that does. The `?` operators ask
+// Semantics.ErrorOperatorReadsABareSubscriptAgain and the `=` operators ask
+// Semantics.AssignOperatorStoresWhereTheReadLanded; each holds its panel, and
+// the refusal each ends in is its caller's — `parameter not set` for the
+// first, `bad substitution` for the second.
 //
 // The first evaluation is the read's own, kept beside the elements it
 // reached, so nothing here evaluates the brackets to learn where they
@@ -90,9 +93,20 @@ func (r *Runner) paramErrorSubject(e *syntax.ParamExpr) string {
 // naming any other element refuses, whatever either element holds. The
 // answer is kept on the hold, because the joined path and the list path
 // both ask and the second read is one read.
-func (r *Runner) errorOperatorRefusesTheSecondRead(e *syntax.ParamExpr) bool {
-	if e.Op != syntax.ParamError || e.Indirect || e.Index == nil || e.Inner != nil ||
-		len(e.Leading) > 0 || e.IndexFlags != nil {
+func (r *Runner) bareSubscriptSecondReadRefuses(e *syntax.ParamExpr) bool {
+	var again Answer
+	var question string
+	switch e.Op {
+	case syntax.ParamError:
+		again = r.sem().ErrorOperatorReadsABareSubscriptAgain
+		question = "the `?` operator evaluating a subscript that named the bare element a second time"
+	case syntax.ParamAssign:
+		again = r.sem().AssignOperatorStoresWhereTheReadLanded
+		question = "the `=` operator storing where its read landed, reading a bare subscript again"
+	default:
+		return false
+	}
+	if e.Indirect || e.Index == nil || e.Inner != nil || len(e.Leading) > 0 || e.IndexFlags != nil {
 		return false
 	}
 	h := &r.subscriptHeld
@@ -109,8 +123,7 @@ func (r *Runner) errorOperatorRefusesTheSecondRead(e *syntax.ParamExpr) bool {
 	if r.wholeArrayIndex(e) || r.assocDeclared(e.Name) || h.index.n != r.arrayBase() {
 		return false
 	}
-	if !r.ask(r.sem().ErrorOperatorReadsABareSubscriptAgain,
-		"the `?` operator evaluating a subscript that named the bare element a second time") {
+	if !r.ask(again, question) {
 		return false
 	}
 	n, err := r.subscriptValueAsWritten(h.index.written, h.index.text)
@@ -119,6 +132,29 @@ func (r *Runner) errorOperatorRefusesTheSecondRead(e *syntax.ParamExpr) bool {
 		return true
 	}
 	return false
+}
+
+// storeWhereTheReadLanded is the element `${x[sub]=word}` and
+// `${x[sub]:=word}` store to without evaluating the subscript again, in the
+// dialect that stores where its read landed: the number the read's own
+// evaluation came to, kept on the hold. It holds no number where the read
+// left none or the dialect evaluates the subscript afresh for the store. See
+// Semantics.AssignOperatorStoresWhereTheReadLanded.
+//
+// Taken before the operator's word is expanded, which lets go of the hold. A
+// read that landed on the bare element has already been read a second time
+// by bareSubscriptSecondReadRefuses, and either refused or landed there
+// again, so the number kept is the store's in both cases.
+func (r *Runner) storeWhereTheReadLanded(e *syntax.ParamExpr) subscriptIndexRecord {
+	h := r.subscriptHeld
+	if e.Op != syntax.ParamAssign || !h.held || h.node != e || !h.index.ok {
+		return subscriptIndexRecord{}
+	}
+	if !r.ask(r.sem().AssignOperatorStoresWhereTheReadLanded,
+		"the `=` operator storing where its read landed, reading a bare subscript again") {
+		return subscriptIndexRecord{}
+	}
+	return h.index
 }
 
 // errorOperatorSeesTheElement reports whether the colon-less `${a[i]?word}`
@@ -136,15 +172,30 @@ func (r *Runner) errorOperatorRefusesTheSecondRead(e *syntax.ParamExpr) bool {
 // refusal for `${a[9]:?m}` — what it does differently there is name the
 // array, which is paramErrorSubject's half.
 func (r *Runner) errorOperatorSeesTheElement(e *syntax.ParamExpr) bool {
-	if e.Colon || e.Op != syntax.ParamError || e.Indirect ||
+	return e.Colon || !r.errorOperatorAimMisses(e)
+}
+
+// errorOperatorAimMisses reports whether the `?` operator, aimed at the bare
+// element alone, misses the element these brackets reach — in the dialect
+// that aims it that way. See Semantics.ErrorOperatorSeesOnlyTheBareElement.
+//
+// The colon-less form asks it to stay quiet. The colon form fires on the
+// empty value whichever way the operator is aimed, and asks it for the word
+// it refuses with instead: an element the colon-less form would call set is
+// null to the colon form. Measured 2026-12-25 on ksh93u+ 2012-08-01 under
+// `-c`, `: ${x[3]:?}` is `x: parameter null` with `x` unset, after `x=(a)`
+// and after `typeset -a x`, and so is `i=3; : ${x[i]:?}`, where `: ${x[0]:?}`
+// is `x: parameter not set` (#7652).
+func (r *Runner) errorOperatorAimMisses(e *syntax.ParamExpr) bool {
+	if e.Op != syntax.ParamError || e.Indirect ||
 		e.Index == nil || e.Inner != nil || r.wholeArrayIndex(e) {
-		return true
+		return false
 	}
 	if !r.ask(r.sem().ErrorOperatorSeesOnlyTheBareElement,
 		"`${a[9]?word}` reaching only the element a bare read names") {
-		return true
+		return false
 	}
-	return r.subscriptNamesTheBareElement(e)
+	return !r.subscriptNamesTheBareElement(e)
 }
 
 // subscriptNamesTheBareElement reports whether these brackets name the same

@@ -30801,6 +30801,51 @@ type Semantics struct {
 	// (#7197).
 	ErrorOperatorReadsABareSubscriptAgain Answer
 
+	// AssignOperatorStoresWhereTheReadLanded stores `${x[sub]=word}` and
+	// `${x[sub]:=word}` at the element the operator's test read, without
+	// evaluating the subscript again for the store — except where that read
+	// named the bare element, which is evaluated a second time, and a second
+	// answer naming any other element is a `bad substitution`, whatever the
+	// element holds. It is ErrorOperatorReadsABareSubscriptAgain's second
+	// read, under the `=` operators, ending in a different refusal.
+	//
+	// Measured 2026-12-25 under `-c`, with an EXIT trap printing `i` and the
+	// array; `x` unset unless the row sets it. What each shell prints, then
+	// `i`, then where it stored:
+	//
+	//	                                  bash 5.3.20, 3.2.57   zsh 5.9.3      ksh93u+ 2012-08-01
+	//	i=1; echo ${x[i++]:=v}            v, 3, [2]             v, 3, ('' v)     v, 2, [1]
+	//	x=(a); i=1; echo ${x[i++]:=v}     v, 3, [2]             a, 2             v, 2, [1]
+	//	i=0; echo ${x[i++]:=v}            v, 2, [1]             v, 2, (v)        bad substitution at 1, 2
+	//	i=0; echo ${x[i++]=v}             v, 2, [1]             v, 2, (v)        bad substitution at 1, 2
+	//	i=-1; echo ${x[++i]:=v}           v, 1, [1]             v, 1, (v)        bad substitution at 1, 1
+	//	x=(a b c); i=0; echo ${x[i++]:=v} a, 1                  v, 2, (v b c)    bad substitution at 1, 2
+	//	i=0; echo ${x[i]:=v}              v, 0, [0]             invalid range    v, 0, [0]
+	//	i=0; echo ${x[$((i++))]:=v}       v, 2, [1]             v, 2, (v)        v, 1, [0]
+	//	echo ${x[3]:=v}                   v, [3]                v, ('' '' v)     v, [3]
+	//
+	// So the **first evaluation's value** decides whether there is a second,
+	// as it does for `?`: rows one and three hold the spelling fixed and move
+	// only where the first evaluation lands, and row five holds the refusal
+	// fixed across a pre-increment. Row six is why the element is not
+	// consulted: `x[0]` is set, so the test does not fire in bash, and
+	// ksh93u+ still refuses. Rows seven and nine are the controls, an
+	// arithmetic subscript with no side effect and a literal one. Row eight
+	// is where bash and zsh go further than a second evaluation of the
+	// arithmetic — they expand the brackets again, so `$((i++))` runs twice —
+	// and is not this axis's to answer: No here evaluates the arithmetic once
+	// more over the text the word already expanded to.
+	//
+	// Yes is ksh93u+'s single store with the bare second read. No evaluates
+	// the subscript again for the store, which is bash and zsh (zsh's rows
+	// are its arrays starting at one, so its element zero is the one that
+	// is never set and its row six fires).
+	// dash 0.5.12 and BusyBox ash 1.37.0 have no arrays, so it cannot be put
+	// to them. Asked where the read left a number for the store to use, and,
+	// for the second read, once the first evaluation has named the bare
+	// element of a name that is no table (#7652).
+	AssignOperatorStoresWhereTheReadLanded Answer
+
 	// LengthOfAMissingElementIsRefused counts `${#a[9]}` on an element that
 	// is not there as an unset parameter under `set -u`, rather than as the
 	// length of nothing.
@@ -40479,7 +40524,11 @@ func PosixSemantics() Semantics {
 		// And only that column reads the subscript a second time behind
 		// it: bash 5.3.20, bash 3.2.57 and zsh 5.9.3 evaluate `x[i++]`
 		// once for `?` and `:?` alike, measured 2026-12-25 (#7197).
-		ErrorOperatorReadsABareSubscriptAgain:      No,
+		ErrorOperatorReadsABareSubscriptAgain: No,
+		// And the `=` operators evaluate the subscript again for the store
+		// in bash 5.3.20, bash 3.2.57 and zsh 5.9.3, measured 2026-12-25
+		// (#7652).
+		AssignOperatorStoresWhereTheReadLanded:     No,
 		LengthOfAMissingElementIsRefused:           No,
 		UnsetNameWithAWholeArraySubscriptIsRefused: No,
 		SubstringNegativeLengthIsEmpty:             No,

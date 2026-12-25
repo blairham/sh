@@ -2076,6 +2076,15 @@ func Semantics() interp.Semantics {
 	// `x: parameter not set` and `i=5; : ${x[i++]:?}` leaves `i=6`.
 	// Measured 2026-12-25 on ksh93u+ 2012-08-01 under `-c` (#7197).
 	s.ErrorOperatorReadsABareSubscriptAgain = interp.Yes
+	// The same second read under `=` and `:=`, ending in `bad substitution`
+	// rather than `parameter not set` — `i=0; echo ${x[i++]:=v}` is
+	// `${x[i++]:=v}: bad substitution` at 1 with `i=2`, over `x=(a b c)` as
+	// well — and a read that landed anywhere else is stored to where it
+	// landed, without evaluating the brackets again: `i=1; echo
+	// ${x[i++]:=v} $i` is `v 2` with `[1]=v`, where bash 5.3.20 and zsh
+	// 5.9.3 leave `i=3`. Measured 2026-12-25 on ksh93u+ 2012-08-01 under
+	// `-c` (#7652).
+	s.AssignOperatorStoresWhereTheReadLanded = interp.Yes
 	// And the **colon** form of the same operator tests the array's first
 	// element alone, however many non-empty elements follow it:
 	// `a=("" c); "${a[@]:-x}"` is `[x]` and `"${a[@]:+y}"` is `[]`, where

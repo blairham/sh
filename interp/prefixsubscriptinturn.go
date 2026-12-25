@@ -420,12 +420,22 @@ func (r *Runner) holdPrefixElement(h *heldPrefix, a *syntax.Assign, part string)
 	if r.foldsElements(name) {
 		return
 	}
-	if s.keyed {
+	r.holdPrefixElementAt(h, a, name, s.keyed, s.text, s.idx, part)
+}
+
+// holdPrefixElementAt is holdPrefixElement once the place is known: the key
+// where keyed, the index otherwise. Shared with an entry written through a
+// reference aimed at an element, whose place the reference holds rather than
+// a subscript the walk read (Runner.holdPrefixThroughAnElementReference).
+func (r *Runner) holdPrefixElementAt(h *heldPrefix, a *syntax.Assign, name string, keyed bool, key string, idx int,
+	part string,
+) {
+	if keyed {
 		if _, produced := r.dynamicAssocWriters[name]; produced {
 			return
 		}
 		table := r.assocsAt(name)
-		was := table[s.text]
+		was := table[key]
 		if was.Nested != nil {
 			return
 		}
@@ -434,7 +444,7 @@ func (r *Runner) holdPrefixElement(h *heldPrefix, a *syntax.Assign, part string)
 		}
 		held := make(AssocArray, len(table)+1)
 		maps.Copy(held, table)
-		held[s.text] = Scalar(part)
+		held[key] = Scalar(part)
 		h.holdTable(r, name, held)
 		return
 	}
@@ -446,15 +456,15 @@ func (r *Runner) holdPrefixElement(h *heldPrefix, a *syntax.Assign, part string)
 			return
 		}
 		if r.subscriptSplicesCharacters(name) {
-			r.holdPrefixSplice(h, a, s.idx, part)
+			r.holdPrefixSplice(h, a, idx, part)
 			return
 		}
-		if s.idx < 0 {
+		if idx < 0 {
 			return
 		}
 	}
-	arr := r.elementsOfName(name, s.idx).clone()
-	pos, within := r.elemPos(arr, s.idx)
+	arr := r.elementsOfName(name, idx).clone()
+	pos, within := r.elemPos(arr, idx)
 	if !within {
 		return
 	}

@@ -83,7 +83,11 @@ func (r *Runner) operandSplitsAfterTheSubscript(operand string) bool {
 		return false
 	}
 	before, _, ok := cutOperandAfterTheSubscript(operand)
-	if !ok || before == first {
+	if !ok && before != operand || before == first {
+		// No `=` after the brackets, unless the brackets close the operand
+		// and the `=` inside them is all there is: `declare 'x[a=1]'` is a
+		// valueless element in bash 5.3.20 and ksh93u+, where cutting it at
+		// that `=` refused it as `x[a` (#7639).
 		return false
 	}
 	if slices.Contains(r.sourceClosedSubscriptOperands, strings.TrimSuffix(before, "+")) {
@@ -145,6 +149,11 @@ func cutOperandAfterTheSubscript(operand string) (before, after string, found bo
 			}
 			rest := operand[j+1:]
 			switch {
+			case rest == "":
+				// The brackets close the operand: a valueless element, whose
+				// subscript's `=` is the subscript's (#7639). See
+				// operandSplitsAfterTheSubscript.
+				return operand, "", false
 			case strings.HasPrefix(rest, "="):
 				return operand[:j+1], rest[1:], true
 			case strings.HasPrefix(rest, "+="):

@@ -3,8 +3,6 @@
 
 package interp
 
-import "math"
-
 // Two more stores that reach setVar with nothing for its road to do: an
 // arithmetic store into an ordinary name or an ordinary integer, and a `for`
 // loop's variable.
@@ -33,9 +31,12 @@ import "math"
 //     it back;
 //   - a machine integer and not a float, whose text an integer name folds to
 //     its whole part;
-//   - not the most negative integer, whose numeral is a minus in front of a
-//     number one past the largest, and which the fold reads as an expression;
 //   - no base on the name, which would render the number in it.
+//
+// The most negative integer needs no condition of its own: its numeral is a
+// minus in front of a number one past the largest, and the fold reads it back
+// to the same number all the same, and the differential test named below stores it
+// both ways and compares.
 //
 // A loop's value is any text at all, so the loop takes only names with no
 // attribute, where the fold does nothing.
@@ -61,12 +62,13 @@ var plainArithStoreShortcut = true
 // setVar, where every question on that road answers "nothing to do", and
 // reports whether it did. text is formatArith(v).
 func (r *Runner) storedArithPlainly(name, text string, v arithNum) bool {
-	if !plainArithStoreShortcut || r.arithOutput != nil || v.float || v.wide || v.i == math.MinInt64 {
+	if !plainArithStoreShortcut || r.arithOutput != nil || v.float || v.wide {
 		return false
 	}
 	if !r.storesPlainly(name, attrInteger|plainStoreClears) || r.integerBase[name] != 0 {
 		return false
 	}
+	r.plainArithStores++
 	r.putPlainly(name, text)
 	return true
 }
@@ -77,6 +79,7 @@ func (r *Runner) storedLoopNamePlainly(name, value string) bool {
 	if !plainArithStoreShortcut || !r.storesPlainly(name, plainStoreClears) {
 		return false
 	}
+	r.plainLoopStores++
 	r.putPlainly(name, value)
 	return true
 }

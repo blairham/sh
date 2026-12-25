@@ -44,6 +44,7 @@ typeset -i li2; for li2 in 3+4 8; do p "$li2"; done
 command eval 'readonly rl=1'; command eval 'for rl in a; do :; done'; echo "<$?>"; p "$rl"
 h2() { local q; local q; p "<$q>"; q=v; p "$q"; typeset -i qi; typeset -i qi; (( qi = 2 )); p "$qi"; local w; local w; for w in y; do :; done; p "$w"; }
 h2
+h3() { local x1 x2 x3; set -a; x1=one; (( x2 = 2 )); for x3 in three; do :; done; set +a; /usr/bin/env | /usr/bin/grep '^x[123]=' | /usr/bin/sort; }; h3
 command eval 'typeset -n ref=n'; command eval '(( ref = 11 ))'; p "$n"; for ref in 12; do :; done; p "$n"
 `
 
@@ -56,14 +57,7 @@ func plainArithStoreRun(t *testing.T, d *syntax.Dialect, f *syntax.File, on bool
 	defer SetPlainArithStoreShortcutForTest(was)
 	wasStore := SetPlainScalarStoreShortcutForTest(on)
 	defer SetPlainScalarStoreShortcutForTest(wasStore)
-	sem := plainParamVectors()["first element"]
-	sem.DeclaredNameWithoutValueIsEmpty = Yes
-	sem.IntegerBaseDigits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-	sem.IntegerBaseMarkIsCSpelled = No
-	sem.IntegerBaseNegativeIsTwosComplement = No
-	sem.IntegerAttributeTakesABase = Yes
-	sem.IntegerBaseComesFromTheValueAssigned = Yes
-	sem.IntegerBaseTenIsNoBase = No
+	sem := plainArithStoreVector()
 	var out strings.Builder
 	r := plainParamRunner(t, sem, &out)
 	dg := PosixDiagnostics()
@@ -106,10 +100,67 @@ func TestAPlainArithStoreAnswersAsTheFullRoadDoes(t *testing.T) {
 		"[-9223372036854775808]\n[-9223372036854775807]\n", "[9]\n[bc]\n[5][2]\n",
 		"ex-exported\nlx-exported\n", "[in]\n", "[4]\n[3]\n", "e1=one\ne2=22\ne3=three\n",
 		"CREATE<numeric|gg|g>\n", "CREATE<scalar|gl|g>\n", "OUTER<numeric|gs|g>\n",
-		"[7]\n[8]\n", "[<>]\n[v]\n[2]\n[y]\n", "[11]\n",
+		"[7]\n[8]\n", "[<>]\n[v]\n[2]\n[y]\n", "[11]\n", "x1=one\nx2=2\nx3=three\n",
 	} {
 		if !strings.Contains(full, row) {
 			t.Errorf("the script did not reach %q:\n%s", row, full)
 		}
 	}
+}
+
+// TestThePlainArithAndLoopStoresAreReached says the comparison above compares
+// something: an arithmetic store into an ordinary integer or scalar and a
+// loop's pass over an ordinary name are answered by the routes, and the
+// states they must leave to the full road are left to it.
+func TestThePlainArithAndLoopStoresAreReached(t *testing.T) {
+	t.Parallel()
+	sem := plainArithStoreVector()
+	var out strings.Builder
+	r := plainParamRunner(t, sem, &out)
+	run := func(src string) {
+		f, err := syntax.Parse(src, syntax.Core())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st, err := r.Run(context.Background(), f); st != 0 || err != nil {
+			t.Fatalf("%q: %d %v %s", src, st, err, out.String())
+		}
+	}
+	run("typeset -i n h=0x10 li; s=x; readonly ro=1")
+	for _, tc := range []struct {
+		src         string
+		arith, loop int
+	}{
+		{"(( n = 1 ))", 1, 0},
+		{"(( n++, s = 2 ))", 2, 0},
+		{"(( h = 3 ))", 0, 0},
+		{"(( fresh = 3 ))", 1, 0},
+		{"for v in a b; do :; done", 0, 2},
+		{"for li in 1; do :; done", 0, 0},
+		{"for COUNT in 1; do :; done", 0, 0},
+	} {
+		arith, loop := PlainArithStoresForTest(r), PlainLoopStoresForTest(r)
+		run(tc.src)
+		if got := PlainArithStoresForTest(r) - arith; got != tc.arith {
+			t.Errorf("%s: %d plain arithmetic stores, want %d", tc.src, got, tc.arith)
+		}
+		if got := PlainLoopStoresForTest(r) - loop; got != tc.loop {
+			t.Errorf("%s: %d plain loop stores, want %d", tc.src, got, tc.loop)
+		}
+	}
+}
+
+// plainArithStoreVector is the vector both tests run under: a valueless
+// declaration sets the empty string, and an integer name takes its base from
+// what it is given and renders it.
+func plainArithStoreVector() Semantics {
+	sem := plainParamVectors()["first element"]
+	sem.DeclaredNameWithoutValueIsEmpty = Yes
+	sem.IntegerBaseDigits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	sem.IntegerBaseMarkIsCSpelled = No
+	sem.IntegerBaseNegativeIsTwosComplement = No
+	sem.IntegerAttributeTakesABase = Yes
+	sem.IntegerBaseComesFromTheValueAssigned = Yes
+	sem.IntegerBaseTenIsNoBase = No
+	return sem
 }

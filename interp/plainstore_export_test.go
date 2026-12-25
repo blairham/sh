@@ -56,3 +56,9 @@ func SetPlainArithStoreShortcutForTest(on bool) (was bool) {
 	was, plainArithStoreShortcut = plainArithStoreShortcut, on
 	return was
 }
+
+// PlainArithStoresForTest and PlainLoopStoresForTest are how many stores the
+// two routes in interp/plainarithstore.go made.
+func PlainArithStoresForTest(r *Runner) int { return r.plainArithStores }
+
+func PlainLoopStoresForTest(r *Runner) int { return r.plainLoopStores }

@@ -1887,6 +1887,12 @@ func (r *Runner) testFires(e *syntax.ParamExpr) bool {
 // because the colon-less form asks a Semantics axis that the colon form must
 // not — see listOfNoPositionalsIsSet.
 func (r *Runner) conditionalFires(e *syntax.ParamExpr, value string, set bool) bool {
+	if r.errorOperatorRefusesTheSecondRead(e) {
+		// A second read of a subscript that named the bare element, landing
+		// anywhere else, refuses whatever the element holds. See
+		// Semantics.ErrorOperatorReadsABareSubscriptAgain.
+		return true
+	}
 	if e.Colon {
 		if fires, answered := r.wholeListColonFires(e, value, set); answered {
 			// A whole list is not one value, and what the colon reads of it
@@ -9127,6 +9133,13 @@ func (r *Runner) paramErrorWord(e *syntax.ParamExpr, set bool) string {
 	if !e.Colon {
 		return notSet
 	}
+	if r.errorOperatorRefusesTheSecondRead(e) {
+		// Refused for the second read and not for an empty value, so the
+		// colon form says what the colon-less one does: measured 2026-12-25
+		// on ksh93u+, `x=(a b c); i=0; : ${x[i++]:?}` is
+		// `x[i++]: parameter not set` over elements that are all set.
+		set = false
+	}
 	d := r.diag()
 	// Whether an empty positional list counts as set is the axis
 	// PositionalListWithNoneIsSet, and it reaches the *wording* of a colon
@@ -10907,11 +10920,42 @@ type subscriptHold struct {
 	held  bool
 	// before is subscriptBeforeTheFirst as the read left it.
 	before bool
+	// index is the number the read's arithmetic came to, where it came to
+	// one. See subscriptIndexRecord.
+	index subscriptIndexRecord
+	// reread is Runner.errorOperatorRefusesTheSecondRead's answer, once it
+	// has been given: the second evaluation it stands for happens once per
+	// expansion however many roads ask.
+	reread rereadVerdict
 }
+
+// subscriptIndexRecord is the last number a subscript's arithmetic came to,
+// with the text it was evaluated over, so that a reader asking what the read
+// landed on does not evaluate the brackets again to find out. A nested
+// subscript records first and the one around it records over it, so what is
+// left when the read returns is the outer one's.
+type subscriptIndexRecord struct {
+	written, text string
+	n             int
+	ok            bool
+}
+
+// rereadVerdict is whether the second read of a bare subscript refused, and
+// whether it has been asked at all.
+type rereadVerdict uint8
+
+const (
+	rereadUnasked rereadVerdict = iota
+	rereadQuiet
+	rereadRefused
+)
 
 // holdSubscript keeps a subscript's elements for the rest of this span.
 func (r *Runner) holdSubscript(e *syntax.ParamExpr, elems []string, ok bool) {
-	r.subscriptHeld = subscriptHold{node: e, elems: elems, ok: ok, held: true, before: r.subscriptBeforeTheFirst}
+	r.subscriptHeld = subscriptHold{
+		node: e, elems: elems, ok: ok, held: true, before: r.subscriptBeforeTheFirst,
+		index: r.subscriptCameTo,
+	}
 }
 
 // heldSubscript is what this node's subscript already came to in this span,

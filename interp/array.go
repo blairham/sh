@@ -2574,6 +2574,7 @@ func (r *Runner) arraySubscript(e *syntax.ParamExpr) ([]string, bool) {
 		return elems, ok
 	}
 	r.subscriptBeforeTheFirst = false
+	r.subscriptCameTo = subscriptIndexRecord{}
 	elems, ok := r.readArraySubscript(e)
 	r.holdSubscript(e, elems, ok)
 	return elems, ok
@@ -4278,6 +4279,7 @@ func (r *Runner) subscriptIndexAsWritten(written, text string) (int, bool) {
 		r.expandErr = true
 		return 0, false
 	}
+	r.subscriptCameTo = subscriptIndexRecord{written: written, text: text, n: n, ok: true}
 	return n, true
 }
 

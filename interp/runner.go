@@ -2747,6 +2747,10 @@ type Runner struct {
 	// subscriptHeld is the same for one node's subscript, which is
 	// arithmetic and may move — see subscriptHold.
 	subscriptHeld subscriptHold
+	// subscriptCameTo is the number the last subscript evaluated came to,
+	// which arraySubscript keeps beside the elements it holds — see
+	// subscriptIndexRecord.
+	subscriptCameTo subscriptIndexRecord
 	// subscriptSubsts is one subscript's substitutions, run once and kept
 	// for every reader of the same brackets in the same expansion — see
 	// subscriptSubstHold, which is why a subscript's `$( … )` runs once

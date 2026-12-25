@@ -62,10 +62,63 @@ func (r *Runner) paramErrorSubject(e *syntax.ParamExpr) string {
 		// the brackets back for it.
 		return e.Name
 	}
+	if r.errorOperatorRefusesTheSecondRead(e) {
+		// The brackets as they were typed, spaces and all: measured
+		// 2026-12-25 on ksh93u+, `i=0; : ${x[ i++ ]:?}` is
+		// `x[ i++ ]: parameter not set` (#7197).
+		if e.IndexText != "" {
+			return e.Name + "[" + e.IndexText + "]"
+		}
+		return e.Name + "[" + r.subscriptAsWritten(e.Subscript()) + "]"
+	}
 	if r.diag().ParamErrorNamesTheArray {
 		return e.Name
 	}
 	return e.Name + "[" + r.unboundSubscript(e) + "]"
+}
+
+// errorOperatorRefusesTheSecondRead reports whether `${x[sub]?word}` or
+// `${x[sub]:?word}` is refused by reading its subscript a second time, in the
+// dialect that does. See Semantics.ErrorOperatorReadsABareSubscriptAgain,
+// which holds the panel.
+//
+// The first evaluation is the read's own, kept beside the elements it
+// reached, so nothing here evaluates the brackets to learn where they
+// landed. Only when that landed on the bare element is the axis asked and
+// the arithmetic run again — over the text the word already expanded to, so
+// a substitution in the brackets is not run twice — and a second answer
+// naming any other element refuses, whatever either element holds. The
+// answer is kept on the hold, because the joined path and the list path
+// both ask and the second read is one read.
+func (r *Runner) errorOperatorRefusesTheSecondRead(e *syntax.ParamExpr) bool {
+	if e.Op != syntax.ParamError || e.Indirect || e.Index == nil || e.Inner != nil ||
+		len(e.Leading) > 0 || e.IndexFlags != nil {
+		return false
+	}
+	h := &r.subscriptHeld
+	if !h.held || h.node != e || !h.index.ok {
+		return false
+	}
+	switch h.reread {
+	case rereadQuiet:
+		return false
+	case rereadRefused:
+		return true
+	}
+	h.reread = rereadQuiet
+	if r.wholeArrayIndex(e) || r.assocDeclared(e.Name) || h.index.n != r.arrayBase() {
+		return false
+	}
+	if !r.ask(r.sem().ErrorOperatorReadsABareSubscriptAgain,
+		"the `?` operator evaluating a subscript that named the bare element a second time") {
+		return false
+	}
+	n, err := r.subscriptValueAsWritten(h.index.written, h.index.text)
+	if err == nil && n != r.arrayBase() {
+		h.reread = rereadRefused
+		return true
+	}
+	return false
 }
 
 // errorOperatorSeesTheElement reports whether the colon-less `${a[i]?word}`
@@ -119,6 +172,13 @@ func (r *Runner) subscriptNamesTheBareElement(e *syntax.ParamExpr) bool {
 	}
 	if isAssoc := r.assocDeclared(e.Name); isAssoc {
 		return false
+	}
+	if h := r.subscriptHeld; h.held && h.node == e && h.index.ok {
+		// Where the read already landed, which is the answer without
+		// evaluating `i++` again: measured 2026-12-25 on ksh93u+,
+		// `x=(a b c); i=1; echo ${x[i++]?}` prints `b` and leaves `i=2`,
+		// where reading the brackets afresh here made it 3 (#7197).
+		return h.index.n == r.arrayBase()
 	}
 	text := r.subscriptAsWritten(e.Subscript())
 	n, err := r.subscriptValueAsWritten(text, text)

@@ -30759,6 +30759,48 @@ type Semantics struct {
 	// leaves `[q]=` behind (#7187).
 	ErrorOperatorSeesOnlyTheBareElement Answer
 
+	// ErrorOperatorReadsABareSubscriptAgain evaluates the subscript of
+	// `${x[sub]?word}` and `${x[sub]:?word}` a **second** time when the
+	// first evaluation named the bare element, and refuses outright when the
+	// second names any other: the subject is the name with the subscript as
+	// written, the word is the unset one, and the element is never looked
+	// at.
+	//
+	// Measured 2026-12-25 under `-c`, with an EXIT trap printing `i`; `x`
+	// unset unless the row sets it. The subject each shell names, then `i`:
+	//
+	//	                                    bash 5.3.20, 3.2.57   zsh 5.9.3          ksh93u+ 2012-08-01
+	//	i=0; : ${x[i++]:?}                  x[i++], 1             x[i++], 1          x[i++]: parameter not set, 2
+	//	i=0; : ${x[i++]?boom}               x[i++]: boom, 1       x[i++]: boom, 1    x[i++]: boom, 2
+	//	i=-1; : ${x[++i]:?}                 x[++i], 0             x[++i], 0          x[++i]: parameter not set, 1
+	//	x=(a b c); i=0; echo ${x[i++]:?}    prints a, 1           x[i++], 1          x[i++]: parameter not set, 2
+	//	i=0; : ${x[i]:?}                    x[i], 0               x[i], 0            x: parameter not set, 0
+	//	i=0; : ${x[$((i++))]:?}             x[$((i++))], 1        x[$((i++))], 1     x: parameter not set, 1
+	//	i=5; : ${x[i++]:?}                  x[i++], 6             x[i++], 6          x: parameter null, 6
+	//	x=(a b c); i=0; echo ${x[i++]:-d}   prints a, 1           prints d, 1        prints a, 1
+	//
+	// (zsh's row four is its arrays starting at one, not this question.)
+	//
+	// So the **value of the first evaluation** decides whether there is a
+	// second, and the second's decides the refusal — not the spelling. Rows
+	// one and three hold the refusal fixed across a post- and a
+	// pre-increment, and rows one and seven hold the spelling fixed and move
+	// only where the first evaluation lands. Row four is why the element is
+	// not consulted: `x[0]` and `x[1]` are both set and ksh93u+ still
+	// refuses. Row six is the control for what is evaluated again — the
+	// arithmetic, over the text the word already expanded to, so the
+	// `$((i++))` runs once and `0` reads `0` twice. Row eight is the
+	// operator control: `-` reads the subscript once in every column.
+	//
+	// Yes is that second read. No reads the subscript once, which is bash
+	// and zsh; neither has an aimed `?` operator to read it again for (see
+	// ErrorOperatorSeesOnlyTheBareElement, which this sits behind in the one
+	// column that answers Yes). dash 0.5.12 and BusyBox ash 1.37.0 have no
+	// arrays, so it cannot be put to them. Asked only once the first
+	// evaluation has named the bare element of a name that is no table
+	// (#7197).
+	ErrorOperatorReadsABareSubscriptAgain Answer
+
 	// LengthOfAMissingElementIsRefused counts `${#a[9]}` on an element that
 	// is not there as an unset parameter under `set -u`, rather than as the
 	// length of nothing.
@@ -40433,7 +40475,11 @@ func PosixSemantics() Semantics {
 		// 5.3.20 and ksh93u+; zsh 5.9.2 refuses both and is the column that
 		// overrides those two. dash 0.5.12 and BusyBox ash 1.37.0 have no
 		// arrays, so none of the three can be put to them.
-		ErrorOperatorSeesOnlyTheBareElement:        No,
+		ErrorOperatorSeesOnlyTheBareElement: No,
+		// And only that column reads the subscript a second time behind
+		// it: bash 5.3.20, bash 3.2.57 and zsh 5.9.3 evaluate `x[i++]`
+		// once for `?` and `:?` alike, measured 2026-12-25 (#7197).
+		ErrorOperatorReadsABareSubscriptAgain:      No,
 		LengthOfAMissingElementIsRefused:           No,
 		UnsetNameWithAWholeArraySubscriptIsRefused: No,
 		SubstringNegativeLengthIsEmpty:             No,

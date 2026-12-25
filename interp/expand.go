@@ -11165,8 +11165,42 @@ func plainTextFrom(spans []syntax.Span, span, off int) string {
 // `a[xyz]`, `${!a['y']}` is `a[y]`, `${!a[\"]}` is `a["]`, `${!b["1"]}` is
 // `b[1]` and `${!b[1+1]}` is `b[2]`, where over an unset name, a scalar or an
 // integer `${!s[1+1]}` stays `s[1+1]` (#7497).
+//
+// An empty key a table does not hold is the one subscript that does not come
+// back as it resolved. Measured 2026-12-25 on ksh93u+ under `-c`, with
+// `typeset -A a`:
+//
+//	program                                         ksh93u+
+//	echo "${!a[""]}" "${!a[""]:-d}" "${!a[""]-d}"   a[(null)] a[(null)] a[(null)]
+//	e=; echo "${!a[$e]}"                            a[(null)]
+//	a[k]=1; echo "${!a[""]}"                        a[(null)]
+//	a[""]=1; echo "${!a[""]}" "${!a[""]:-d}"        a[] a[]
+//	a[""]=; echo "${!a[""]}"                        a[]
+//	echo "${!a[""]=x}"                              a[]
+//	echo "${!a[" "]}" "${!a[x]}"                    a[ ] a[x]
+//	echo "${!u[""]}", u unset                       u[]
+//
+// So the key's presence decides, not the operator: rows one and four hold
+// the empty key fixed and differ only in whether the table holds it, and
+// `${!a[""]=x}` is `a[]` because the store has made the key by the time the
+// name is yielded. A key that is not empty, and a name that is no table,
+// keep the text. An indexed array's empty subscript is not this: ksh93u+
+// yields bytes from no initialized buffer there (`b\\`, `b\00`), and ours
+// keeps the `b[0]` the arithmetic came to (#7562).
+//
+// No axis of its own: only the dialect whose indirection yields a name
+// reaches this function (Semantics.IndirectionYieldsName), so there is no
+// second column for the spelling to disagree with — the reason
+// interp/indirectalternate.go gives for the operators behind the same `!`.
 func (r *Runner) yieldedSubscript(base string, sub *syntax.Word) string {
 	text := r.subscriptText(sub)
+	if text == "" && r.assocDeclared(base) {
+		if a, ok := r.assocFor(base); ok {
+			if _, held := a[""]; !held {
+				return "(null)"
+			}
+		}
+	}
 	if !r.arrayDeclared(base) {
 		return text
 	}

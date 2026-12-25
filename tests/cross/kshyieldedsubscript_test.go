@@ -28,6 +28,13 @@ func TestAYieldedNameCarriesTheResolvedSubscript(t *testing.T) {
 		// and the whole-array spellings still list the keys.
 		{`s=1; typeset -i n=3; echo "${!s[1+1]}" "${!n[1+1]}" "${!u[1+1]}"`, "s[1+1] n[1+1] u[1+1]\n"},
 		{`typeset -A a; a[k]=1; b=(p q); echo "${!a[@]}" "${!b[@]}"`, "k 0 1\n"},
+		// An empty key the table does not hold is `(null)`, by any route
+		// and behind any operator; one it does hold is empty. The pair
+		// holds the key fixed and moves only whether it is there (#7562).
+		{`typeset -A a; e=; echo "${!a[""]}" "${!a[""]:-d}" "${!a[$e]-d}"`, "a[(null)] a[(null)] a[(null)]\n"},
+		{`typeset -A a; a[k]=1; echo "${!a[""]}"`, "a[(null)]\n"},
+		{`typeset -A a; a[""]=1; echo "${!a[""]}" "${!a[""]:-d}"`, "a[] a[]\n"},
+		{`typeset -A a; echo "${!a[""]=x}" "${!a[" "]}" "${!u[""]}"`, "a[] a[ ] u[]\n"},
 	} {
 		t.Run(tc.src, func(t *testing.T) {
 			out, _, err := presets["ksh"].Combined(t,

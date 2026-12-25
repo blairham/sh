@@ -12320,6 +12320,9 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 		if r.diedOfSig == 0 {
 			r.diedOfSig = priorSig
 		} else {
+			// A pipeline element's end, which the job's listing writes. See
+			// killedpipeline.go (#7618).
+			r.noteAJobsProgramDeath(r.diedOfSig, cmd.Process.Pid)
 			r.reportAProgramTheJobRan(r.diedOfSig, cmd.Process.Pid)
 		}
 		r.releasedJobProcess(cmd.Process.Pid)

@@ -4500,6 +4500,13 @@ type Runner struct {
 	// shows it to an EXIT trap that runs because that command's error ended
 	// the shell or the scope — see Semantics.ExitTrapAfterAGiveUpSeesEarlierStatus.
 	statusWhenTheCommandBegan int
+	// statusHeldPastASubstitution is `$?` as it stood before the first
+	// command substitution of the command now running, kept from that
+	// substitution until a command finishes. One dialect's `$?` reads it in
+	// place of what the substitution left. See
+	// Semantics.StatusSkipsTheCommandsOwnSubstitutions.
+	statusHeldPastASubstitution    int
+	statusHeldPastASubstitutionSet bool
 	// inExitTrap says the EXIT trap's body is running, and
 	// exitTrapEntryStatus is the status the shell had when it began. A bare
 	// `exit` in the body reports that rather than the body's own last
@@ -9199,13 +9206,22 @@ func (r *Runner) command(ctx context.Context, c syntax.Command) error {
 	// moved it, its parentheses included. Except that the arithmetic form's
 	// header counts as run: the same `:` and an arithmetic loop on lines 3-5
 	// is line 3.
+	var err error
 	switch c.(type) {
 	case *syntax.LoopClause, *syntax.ForClause, *syntax.SelectClause, *syntax.Subshell:
-		return r.commandPuttingTheLineBack(ctx, c)
+		err = r.commandPuttingTheLineBack(ctx, c)
 	case *syntax.ForArithClause:
-		return r.commandLeavingItsHeaderLine(ctx, c)
+		err = r.commandLeavingItsHeaderLine(ctx, c)
+	default:
+		err = r.commandAt(ctx, c)
 	}
-	return r.commandAt(ctx, c)
+	// A command has finished, so the status it left is what `$?` reads from
+	// here on, whatever a substitution in its words held. Released on the way
+	// out rather than on the way in, because a command inside a `case` body
+	// or a function the command called still reads what was held. See
+	// Semantics.StatusSkipsTheCommandsOwnSubstitutions.
+	r.statusHeldPastASubstitutionSet = false
+	return err
 }
 
 // commandPuttingTheLineBack runs a loop or a subshell and puts back the line

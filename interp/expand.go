@@ -8191,6 +8191,13 @@ func (r *Runner) specialParam(e *syntax.ParamExpr) (string, bool) {
 	case "#":
 		return itoa(len(r.params())), true
 	case "?":
+		// Asked only where a substitution earlier in the command has moved
+		// the status, which is the one place the shells disagree. See
+		// Semantics.StatusSkipsTheCommandsOwnSubstitutions.
+		if r.statusHeldPastASubstitutionSet &&
+			r.ask(r.sem().StatusSkipsTheCommandsOwnSubstitutions, "$? after a command substitution in an earlier word") {
+			return itoa(r.statusHeldPastASubstitution), true
+		}
 		return itoa(r.status), true
 	case "$":
 		// The shell's own process id, and the same inside a subshell: POSIX

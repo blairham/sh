@@ -148,14 +148,17 @@ func (r *Runner) expandWordEscaped(w *syntax.Word) []string {
 func (r *Runner) inWord(w *syntax.Word) func() {
 	prevWord, prevSpan := r.expandingWord, r.expandingSpan
 	prevOuter, prevArith := r.expandingOuterWord, r.expandingArith
+	prevDeferred := r.deferredInThisWord
 	r.expandingWord, r.expandingSpan = w, 0
 	r.expandingArith = ""
+	r.deferredInThisWord = false
 	if r.expandingOuterWord == nil {
 		r.expandingOuterWord = w
 	}
 	return func() {
 		r.expandingWord, r.expandingSpan = prevWord, prevSpan
 		r.expandingOuterWord, r.expandingArith = prevOuter, prevArith
+		r.deferredInThisWord = prevDeferred
 	}
 }
 

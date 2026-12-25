@@ -323,6 +323,7 @@ func withoutQuotes(s string) string {
 func (r *Runner) substituteReplacement(value, pattern, with string, global bool, e *syntax.ParamExpr) string {
 	out := r.substituteReplacementBody(value, pattern, with, global, e)
 	if r.replacementOpensTheResult(value, pattern, with, e) && !strings.HasPrefix(out, headTokenMark) {
+		r.deferredInThisWord = true
 		return headTokenMark + out
 	}
 	return out
@@ -401,6 +402,7 @@ func (r *Runner) substituteReplacementBody(value, pattern, with string, global b
 	if r.defersTheReplacement(e) {
 		// Expanded at the end, after every later modifier and flag has run
 		// on the source. See pendingMark.
+		r.deferredInThisWord = true
 		return pendSource(src.String())
 	}
 	if out, ok := r.expandSplicedSource(src.String()); ok {
@@ -473,7 +475,15 @@ func pendSource(src string) string {
 
 // resolvePending expands a deferred value: each pendingMark is a `$` again,
 // and everything else is text. A value with none comes back as it was.
+//
+// Only in a word a replacement deferred in. Anywhere else the two marks are
+// a value's own characters, and reading them would expand data as source: a
+// line `a\ufdee(cmd)b` given to `read -r x` ran `cmd` on `echo "$x"`, in
+// every dialect, and `y=$x` ran it too (#7602).
 func (r *Runner) resolvePending(v string) string {
+	if !r.deferredInThisWord {
+		return v
+	}
 	if strings.HasPrefix(v, headTokenMark) {
 		// A head the replacement wrote, read once the value is whole. See
 		// headTokenMark.

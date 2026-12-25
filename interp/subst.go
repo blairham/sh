@@ -313,6 +313,9 @@ func (r *Runner) runCommandSubst(ctx context.Context, span syntax.Span) string {
 	// The status of a substitution is the status of what ran inside it, which
 	// `x=$(false)` relies on.
 	r.status = sub.status
+	// And `$?` past a substitution a trapped signal ended where it landed,
+	// which one dialect goes on reading from before it.
+	r.keepStatusPastASignalEnd(sub, before)
 	// And a body that died of a signal it sent the shell's own group is
 	// reported as parentheses that did are, in the dialects that report it.
 	// See Semantics.ReportsAKilledCommandSubstitution.

@@ -7,7 +7,9 @@ import "context"
 
 // runHandlersAsASubstitutionEnds runs the handlers waiting as a command
 // substitution ends, in the dialect that runs them there rather than after the
-// command the substitution is in. See Semantics.HandlersRunAsASubstitutionEnds.
+// command the substitution is in. See Semantics.HandlersRunAsASubstitutionEnds,
+// and Semantics.HandlersForASubstitutionsOwnSignalRunAsItEnds for a signal the
+// substitution itself sent the shell.
 //
 // before is `$?` as it stood when the substitution began, which is what zsh
 // shows a handler there: the status from before the substitution, where its
@@ -25,35 +27,54 @@ func (r *Runner) runHandlersAsASubstitutionEnds(ctx context.Context, before int)
 	if r.inSubshell {
 		return
 	}
-	if s := r.signals; s == nil || s.nothingArrived() || !s.handlerWaitingFromElsewhere() {
+	s := r.signals
+	if s == nil || s.nothingArrived() {
 		return
 	}
-	if !r.ask(r.sem().HandlersRunAsASubstitutionEnds,
-		"when the handler of a signal that lands during a command substitution runs") {
+	switch elsewhere, raised := s.handlersWaitingAsASubstitutionEnds(); {
+	case elsewhere:
+		if !r.ask(r.sem().HandlersRunAsASubstitutionEnds,
+			"when the handler of a signal that lands during a command substitution runs") {
+			return
+		}
+	case raised:
+		if !r.ask(r.sem().HandlersForASubstitutionsOwnSignalRunAsItEnds,
+			"when the handler of a signal a command substitution sent the shell runs") {
+			return
+		}
+	default:
 		return
 	}
 	saved := r.statusBefore
 	r.statusBefore = before
+	// The handler's commands are not the interrupted command's, and each
+	// one clears what that command's assignments recorded: without this,
+	// zsh's `x=$(kill -USR1 0)` reported 0 for an assignment whose
+	// substitution had run, where zsh 5.9.3 reports 158.
+	putBack := r.assignBookkeeping()
 	r.runPendingTraps(ctx)
+	putBack()
 	r.statusBefore = saved
 }
 
-// handlerWaitingFromElsewhere reports whether a handler is waiting to run for
-// an arrival the shell's own command substitution did not raise with `kill
-// $$`: a signal from another process, or from one of the script's background
-// jobs, which are other processes in every shell this models.
+// handlersWaitingAsASubstitutionEnds reports whether a handler is waiting to
+// run for an arrival the shell's own command substitution did not raise with
+// `kill` — a signal from another process, or from one of the script's
+// background jobs, which are other processes in every shell this models — and
+// whether one is waiting for an arrival a substitution did raise, by `kill $$`
+// or by a `kill 0` that reached the shell as a member of its group.
 //
-// A substitution's own `kill $$` is left out because the columns split on it
-// for a reason of their own — zsh's substitution is a process of its own, so
-// the signal comes from another process there, and ksh93's runs in the shell's
-// own process and holds the handler until after the command — and that is not
-// this question. A child's death is never one either, as for pendingTrap.
+// The two are separate questions because the columns split on the second for
+// a reason of their own: zsh's substitution is a process of its own, so the
+// signal comes from another process there, and ksh93's runs in the shell's
+// own process and holds the handler until after the command. A child's death
+// is never either, as for pendingTrap.
 //
 // The origins are a queue per condition and say nothing about which arrival
 // on the list each belongs to, so the count decides: more arrivals of a
 // condition waiting than its substitutions raised means one came from
 // elsewhere.
-func (s *signalState) handlerWaitingFromElsewhere() bool {
+func (s *signalState) handlersWaitingAsASubstitutionEnds() (elsewhere, raised bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.drainForwarded()
@@ -61,7 +82,7 @@ func (s *signalState) handlerWaitingFromElsewhere() bool {
 		if name == "CHLD" || s.traps[name] == "" {
 			continue
 		}
-		waiting, raised := 0, 0
+		waiting, fromASubstitution := 0, 0
 		for _, other := range s.pending {
 			if other == name {
 				waiting++
@@ -69,12 +90,15 @@ func (s *signalState) handlerWaitingFromElsewhere() bool {
 		}
 		for _, o := range s.origins[name] {
 			if o == originSubstitution {
-				raised++
+				fromASubstitution++
 			}
 		}
-		if waiting > raised {
-			return true
+		if waiting > fromASubstitution {
+			return true, raised
+		}
+		if fromASubstitution > 0 {
+			raised = true
 		}
 	}
-	return false
+	return false, raised
 }

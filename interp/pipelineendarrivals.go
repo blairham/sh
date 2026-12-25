@@ -153,7 +153,7 @@ func (r *Runner) anArrivalFromAnotherProcessWaits() bool {
 // handlerWaitingFromAnotherProcess reports whether a handler is waiting for an
 // arrival that neither the shell's own `kill` nor a copy's raised: more
 // arrivals of a condition waiting than the shell recorded raising. A child's
-// death is never one, as for handlerWaitingFromElsewhere.
+// death is never one, as for handlersWaitingAsASubstitutionEnds.
 func (s *signalState) handlerWaitingFromAnotherProcess() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

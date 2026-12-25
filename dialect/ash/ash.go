@@ -2507,8 +2507,10 @@ func Semantics() interp.Semantics {
 	s.ReportsAKilledCommandSubstitution = interp.Yes
 	s.APipelineElementExecsItsTail = interp.No
 	s.StatusSkipsTheCommandsOwnSubstitutions = interp.Yes // #7573
-	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes      // #7088
-	s.FailingReturnIsJudgedInItsFrame = interp.Yes        // #7083
+	s.StatusSkipsASubstitutionItsSignalEnded = interp.No
+	s.HandlersForASubstitutionsOwnSignalRunAsItEnds = interp.No
+	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088
+	s.FailingReturnIsJudgedInItsFrame = interp.Yes   // #7083
 	s.ExitLeavesASourcedFilesOperands = interp.Yes
 	s.StartupFileReturnCarriesItsArgument = interp.Yes
 	// A startup file that runs no command keeps the status before it: measured,

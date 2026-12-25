@@ -20866,7 +20866,8 @@ type Semantics struct {
 	// handler as it arrives (#7224), while ksh93 runs it after the command,
 	// and loses it where a second substitution follows (#7225). ksh93 also
 	// loses the handler where the body starts another program after the
-	// signal lands (#7225). See docs/spec/semantics.md, "When a handler runs
+	// signal lands (#7225). HandlersForASubstitutionsOwnSignalRunAsItEnds
+	// asks that question. See docs/spec/semantics.md, "When a handler runs
 	// for a signal that lands during a command substitution".
 	//
 	// Asked only where the shell itself — not a subshell — finishes a command
@@ -37401,6 +37402,101 @@ type Semantics struct {
 	// 2026-12-25 under `-c`: dash 0.5.12 and BusyBox ash 1.37.0 yes; bash
 	// 5.3.20, bash 3.2.57, ksh93u+ and zsh 5.9.3 no (#7573).
 	StatusSkipsTheCommandsOwnSubstitutions Answer
+
+	// StatusSkipsASubstitutionItsSignalEnded is whether `$?` in a later word
+	// of the same command reads the status from before a command
+	// substitution that a trapped signal ended where it landed, rather than
+	// the killed status that substitution left. Such an end happens only in
+	// the dialect that runs `$( … )` in the shell's own process
+	// (SubshellEndsWhenItSendsTheShellATrappedSignal): the body's `kill $$`,
+	// or its `kill 0` to the group the shell leads. The command's own status
+	// is not in question: an assignment-only command still ends at 256 plus
+	// the signal's number.
+	//
+	// The signal decides, not the substitution's status: `$(exit 3)` in the
+	// same place shows 3, and so does a body whose last program died of an
+	// untrapped TERM (`$(sh -c 'kill -TERM $$')` shows 271). And it is the
+	// status from before that substitution, not before the command. Measured
+	// 2026-12-25 under `-c` on ksh93u+ 2012-08-01, the shell leading its own
+	// process group, `trap 'echo T' USR1` in front of each row:
+	//
+	//	false; echo $(kill -USR1 0; echo in1) out=$?          out=1, T
+	//	false; echo $(kill -USR1 $$; exit 3) out=$?           out=1, T
+	//	false; echo $(exit 4) $(kill -USR1 0) o=$?            o=4, T
+	//	false; x=$(kill -USR1 0) y=$?; echo $y $?             T, 1 286
+	//	false; x=$(kill -USR1 0) y=$(exit 5) z=$?             z=5
+	//	false; x=$(kill -USR1 0) y=$(echo $?)                 y=1
+	//	false; case $(kill -USR1 0) in *) echo c=$?;; esac    c=1, T
+	//	false; echo >/dev/null$(kill -USR1 0) $?; echo $?     T, 0
+	//
+	// The redirection row leaves nothing visible to grade. bash 5.3.20, bash
+	// 3.2.57, zsh 5.9.3 and dash never end a substitution this way, since
+	// each runs it in a child; here ksh93 showed 286 in every row (#7608).
+	//
+	// Not modeled: ksh93 holds the handler past a `case` or `for` whose word
+	// held the substitution, where this runs it before the body's first
+	// command.
+	//
+	// unpinned ksh: no corpus row has a substitution signal the shell. Pinned
+	// by TestStatusPastASubstitutionASignalEndedWhereTheShellsReadIt.
+	//
+	// unpinned bash: the same reach. Pinned by
+	// TestStatusPastASubstitutionASignalEndedWhereTheShellsReadIt.
+	//
+	// unpinned zsh: the same reach. Pinned by
+	// TestStatusPastASubstitutionASignalEndedWhereTheShellsReadIt.
+	//
+	// unpinned dash: the same reach. Pinned by
+	// TestStatusPastASubstitutionASignalEndedWhereTheShellsReadIt.
+	//
+	// unpinned ash: the same reach. Pinned by
+	// TestStatusPastASubstitutionASignalEndedWhereTheShellsReadIt.
+	StatusSkipsASubstitutionItsSignalEnded Answer
+
+	// HandlersForASubstitutionsOwnSignalRunAsItEnds is when the handler runs
+	// for a trapped signal a command substitution sent the shell itself — by
+	// `kill $$`, or by `kill 0` to the group the shell leads. Yes runs it as
+	// that substitution ends, before the rest of the command's words and the
+	// command itself, showing `$?` from before the substitution. No holds it
+	// until the command is over, as for any other arrival during a command.
+	// HandlersRunAsASubstitutionEnds is the same question for a signal from
+	// another process, and the columns split differently there.
+	//
+	// zsh 5.9.3 answers yes: its substitution is a process of its own, so
+	// the signal comes from another process. ksh93u+, whose substitution
+	// runs in the shell's own process, bash 5.3.20, bash 3.2.57 and dash
+	// answer no. Measured 2026-12-25 under `-c`, each shell leading its own
+	// process group, `trap 'echo T' USR1` in front of each row:
+	//
+	//	echo $(kill -USR1 0; echo in1) out=$?       zsh T, out=158; bash
+	//	                                            out=158, T; ksh93 out=0, T
+	//	false; echo $(kill -USR1 $$; echo in1) out=$?
+	//	                                            zsh T, in1 out=0; bash
+	//	                                            in1 out=0, T
+	//	trap 'echo T$?' USR1; false; echo $(kill -USR1 0) o=$?
+	//	                                            zsh T1, o=158
+	//	false; case $(kill -USR1 0) in *) echo c=$?;; esac
+	//	                                            zsh and bash T, c=158
+	//
+	// Not modeled: zsh runs it as the signal arrives, while the body is
+	// still running, so `$(kill -USR1 $$; echo M >&2)` writes `T` before `M`
+	// there and after it here (#7224).
+	//
+	// unpinned zsh: no corpus row has a substitution signal the shell.
+	// Pinned by TestAHandlerForASubstitutionsOwnSignalRunsWhereTheShellsRunIt.
+	//
+	// unpinned ksh: the same reach. Pinned by
+	// TestAHandlerForASubstitutionsOwnSignalRunsWhereTheShellsRunIt.
+	//
+	// unpinned bash: the same reach. Pinned by
+	// TestAHandlerForASubstitutionsOwnSignalRunsWhereTheShellsRunIt.
+	//
+	// unpinned dash: the same reach. Pinned by
+	// TestAHandlerForASubstitutionsOwnSignalRunsWhereTheShellsRunIt.
+	//
+	// unpinned ash: the same reach. Pinned by
+	// TestAHandlerForASubstitutionsOwnSignalRunsWhereTheShellsRunIt.
+	HandlersForASubstitutionsOwnSignalRunAsItEnds Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -40435,18 +40531,20 @@ func PosixSemantics() Semantics {
 		// The shortest suffix trim stays the shortest.
 		StartAnchoredSearchingSuffixTrimIsLongest: No,
 		// A forked body runs no job control of its own.
-		SetMInAForkedBodyTurnsOnJobControl:          No,
-		BrokenPipeHandlerRunsTwiceAtTheWrite:        No,
-		ForkedSimpleCommandSkipsItsExitTrap:         No,
-		AJobsTailCallFollowsIntoAParenFunction:      Yes,
-		ExitTrapInsideACallSeesTheScriptsParameters: No,
-		SetTestReadsAScalarAsElementZero:            No,
-		ExpansionStoreToTheWholeArrayIsRefused:      No,
-		BackgroundJobListsItsInterruptIgnores:       No,
-		BackgroundBodyExecsPastAHandlerItSet:        No,
-		ReportsAKilledCommandSubstitution:           No,
-		APipelineElementExecsItsTail:                No,
-		StatusSkipsTheCommandsOwnSubstitutions:      No,
+		SetMInAForkedBodyTurnsOnJobControl:            No,
+		BrokenPipeHandlerRunsTwiceAtTheWrite:          No,
+		ForkedSimpleCommandSkipsItsExitTrap:           No,
+		AJobsTailCallFollowsIntoAParenFunction:        Yes,
+		ExitTrapInsideACallSeesTheScriptsParameters:   No,
+		SetTestReadsAScalarAsElementZero:              No,
+		ExpansionStoreToTheWholeArrayIsRefused:        No,
+		BackgroundJobListsItsInterruptIgnores:         No,
+		BackgroundBodyExecsPastAHandlerItSet:          No,
+		ReportsAKilledCommandSubstitution:             No,
+		APipelineElementExecsItsTail:                  No,
+		StatusSkipsTheCommandsOwnSubstitutions:        No,
+		StatusSkipsASubstitutionItsSignalEnded:        No,
+		HandlersForASubstitutionsOwnSignalRunAsItEnds: No,
 	}
 }
 

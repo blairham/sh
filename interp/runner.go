@@ -4526,6 +4526,14 @@ type Runner struct {
 	// Semantics.StatusSkipsTheCommandsOwnSubstitutions.
 	statusHeldPastASubstitution    int
 	statusHeldPastASubstitutionSet bool
+	// statusPastASignalEnd is `$?` as it stood before a command
+	// substitution that a trapped signal ended where it landed, kept from
+	// that substitution until another one finishes or a command does. One
+	// dialect's `$?` reads it in place of the killed status, which the
+	// command itself still reports. See
+	// Semantics.StatusSkipsASubstitutionItsSignalEnded.
+	statusPastASignalEnd    int
+	statusPastASignalEndSet bool
 	// inExitTrap says the EXIT trap's body is running, and
 	// exitTrapEntryStatus is the status the shell had when it began. A bare
 	// `exit` in the body reports that rather than the body's own last
@@ -8438,6 +8446,13 @@ func (r *Runner) runTrapBody(ctx context.Context, cond, body string) {
 		r.statusHeldPastASubstitutionSet = false
 		defer func() { r.statusHeldPastASubstitution, r.statusHeldPastASubstitutionSet = held, true }()
 	}
+	// The same for what a substitution a signal ended is keeping from `$?`.
+	// See Semantics.StatusSkipsASubstitutionItsSignalEnded.
+	if r.statusPastASignalEndSet {
+		kept := r.statusPastASignalEnd
+		r.statusPastASignalEndSet = false
+		defer func() { r.statusPastASignalEnd, r.statusPastASignalEndSet = kept, true }()
+	}
 	// And one entry on the stack of what the shell is inside, which an
 	// action's own body carries and a function it calls carries on top of —
 	// measured, a trap action calling `f` reads two words. See
@@ -9256,6 +9271,7 @@ func (r *Runner) command(ctx context.Context, c syntax.Command) error {
 	// or a function the command called still reads what was held. See
 	// Semantics.StatusSkipsTheCommandsOwnSubstitutions.
 	r.statusHeldPastASubstitutionSet = false
+	r.statusPastASignalEndSet = false
 	return err
 }
 

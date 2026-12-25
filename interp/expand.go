@@ -8225,6 +8225,12 @@ func (r *Runner) specialParam(e *syntax.ParamExpr) (string, bool) {
 	case "#":
 		return itoa(len(r.params())), true
 	case "?":
+		// Set only where the dialect has already said so, when a trapped
+		// signal ended a substitution earlier in the command. See
+		// Semantics.StatusSkipsASubstitutionItsSignalEnded.
+		if r.statusPastASignalEndSet {
+			return itoa(r.statusPastASignalEnd), true
+		}
 		// Asked only where a substitution earlier in the command has moved
 		// the status, which is the one place the shells disagree. See
 		// Semantics.StatusSkipsTheCommandsOwnSubstitutions.

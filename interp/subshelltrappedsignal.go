@@ -122,3 +122,22 @@ func (r *Runner) takeOverAnEndWhereASignalLanded(sub *Runner) bool {
 	r.endedWhereItsSignalLanded = true
 	return true
 }
+
+// keepStatusPastASignalEnd settles what `$?` reads after sub, a command
+// substitution r has just finished, whose status r now holds. Where a trapped
+// signal ended sub where it landed and the dialect says so, `$?` goes on
+// reading before, the status as it stood when sub began, until another
+// substitution finishes or a command does; any other substitution lets `$?`
+// read what it left. See Semantics.StatusSkipsASubstitutionItsSignalEnded
+// (#7608).
+func (r *Runner) keepStatusPastASignalEnd(sub *Runner, before int) {
+	ended := sub.endedWhereItsSignalLanded &&
+		r.ask(r.sem().StatusSkipsASubstitutionItsSignalEnded,
+			"`$?` after a command substitution a trapped signal ended")
+	// A second such substitution in a row keeps what the first one kept:
+	// before is the killed status `$?` was not showing.
+	if ended && !r.statusPastASignalEndSet {
+		r.statusPastASignalEnd = before
+	}
+	r.statusPastASignalEndSet = ended
+}

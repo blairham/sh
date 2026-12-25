@@ -472,9 +472,11 @@ func (r *Runner) aCopysArrivalWaits() bool {
 //
 // So it is not a split, and nothing asks a Semantics axis: the five agree
 // wherever the moment is the command's end, ksh93 whose `$( … )` runs in the
-// shell's own process included. What zsh does with it sooner — as it arrives,
-// while the substitution still runs — is #7224's and is not modeled here, and
-// neither is ksh93 losing it to a second substitution (#7225).
+// shell's own process included. zsh runs it sooner, which is a split: as the
+// substitution ends here, by Semantics.HandlersForASubstitutionsOwnSignalRunAsItEnds
+// (#7608), and as it arrives, while the substitution still runs, there — not
+// modeled (#7224), and neither is ksh93 losing it to a second substitution
+// (#7225).
 // Semantics.HandlersRunAsASubstitutionEnds is the question for a signal from
 // elsewhere during a substitution, and is asked as it was.
 func (s *signalState) aCopysArrivalWaits() bool {

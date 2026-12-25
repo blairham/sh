@@ -2068,6 +2068,14 @@ func Semantics() interp.Semantics {
 	// `env -i HOME=… PATH=/usr/bin:/bin LC_ALL=C`, from a script file with
 	// each row in a subshell (#3241).
 	s.ErrorOperatorSeesOnlyTheBareElement = interp.Yes
+	// And when the subscript of `${x[sub]?word}` or `${x[sub]:?word}` came
+	// to that bare element, it is evaluated again, and a second answer
+	// naming any other element is refused outright with the subscript as
+	// written: `i=0; : ${x[i++]:?}` is `x[i++]: parameter not set` with
+	// `i=2`, even over `x=(a b c)`, where `i=0; : ${x[i]:?}` is
+	// `x: parameter not set` and `i=5; : ${x[i++]:?}` leaves `i=6`.
+	// Measured 2026-12-25 on ksh93u+ 2012-08-01 under `-c` (#7197).
+	s.ErrorOperatorReadsABareSubscriptAgain = interp.Yes
 	// And the **colon** form of the same operator tests the array's first
 	// element alone, however many non-empty elements follow it:
 	// `a=("" c); "${a[@]:-x}"` is `[x]` and `"${a[@]:+y}"` is `[]`, where

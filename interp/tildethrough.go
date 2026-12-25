@@ -24,16 +24,24 @@ import "strings"
 // tildeThroughColonMark is the same for an assignment's value and the words
 // shaped like one, where a `:` ends the name as well: `x=~"root":~"root"` is
 // two homes (#5655).
+//
+// These four, headTokenMark, equalsMark, pendingMark and liveMark are the
+// interpreter's in-band marks, and all eight are spelled U+FDE8–U+FDEF, the
+// top of the noncharacter block Unicode keeps for a program's internal use and
+// never assigns. They were U+F8F8–U+F8FF once, the top of the private-use
+// area, which real text does hold: a value carrying U+F8FF, the Apple logo on
+// macOS, was taken for a mark and lost (#7442). A value can still be given a
+// noncharacter on purpose, so this narrows the collision and does not end it.
 const (
-	tildeThroughMark      = "\uf8fb"
-	tildeThroughColonMark = "\uf8fa"
+	tildeThroughMark      = "\ufdeb"
+	tildeThroughColonMark = "\ufdea"
 	// tildeThroughWrittenMark opens a name that ends at tildeThroughEndMark,
 	// placed where the word writes the closing byte, or at the end of the
 	// text where it writes none — the dialect of
 	// Semantics.TildeNameEndsOnlyAtAWrittenSlash. A name holding a `/`
 	// there is no name, and the word stands as written.
-	tildeThroughWrittenMark = "\uf8f9"
-	tildeThroughEndMark     = "\uf8f8"
+	tildeThroughWrittenMark = "\ufde9"
+	tildeThroughEndMark     = "\ufde8"
 )
 
 // resolveTildesThrough reads every marked tilde in s, which is in the escaped
@@ -45,8 +53,8 @@ func (r *Runner) resolveTildesThrough(s string, escaped bool) string {
 // resolveTildesThroughWith is resolveTildesThrough with the escape a
 // directory takes in the escaped form named.
 func (r *Runner) resolveTildesThroughWith(s string, escaped bool, escape func(string) string) string {
-	if !holdsAPrivateMark(s) {
-		// All four marks are spelled in the private-use block, so a string
+	if !holdsAMark(s) {
+		// All four marks are spelled in the noncharacter block, so a string
 		// with none of that block's lead byte holds none of them and the
 		// four scans below are skipped (#6362).
 		return s
@@ -159,9 +167,9 @@ func (r *Runner) resolvePatternTildesThrough(s string) string {
 	return r.resolveTildesThroughWith(s, true, escapePatternMeta)
 }
 
-// holdsAPrivateMark reports whether s holds the lead byte of the private-use
-// characters the tilde marks are spelled with. False means none of them is
+// holdsAMark reports whether s holds the lead byte of the noncharacters
+// the tilde marks are spelled with. False means none of them is
 // there; true means only that one might be.
-func holdsAPrivateMark(s string) bool {
+func holdsAMark(s string) bool {
 	return strings.IndexByte(s, tildeThroughMark[0]) >= 0
 }

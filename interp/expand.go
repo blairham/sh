@@ -10949,7 +10949,7 @@ func (r *Runner) readingQuotedText() func() {
 // ${(q):-=}a` is `a not found`, as `=a` written there would be, while
 // `${(q):-=}` alone prints `=` and `${(qq):-=}a` prints `'='a`. Only the
 // flagged path at the head of a word sets it; see Runner.equalsHeadMark.
-const equalsMark = "\uf8fd"
+const equalsMark = "\ufded"
 
 // equalsHeadMark is equalsMark where a flagged word at the head of its word
 // opens on a live `=`, and nothing otherwise.

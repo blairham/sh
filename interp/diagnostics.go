@@ -4835,6 +4835,22 @@ type Diagnostics struct {
 	KilledPipelineJobRow          string
 	KilledPipelineJobRowUnchanged string
 
+	// KilledNoticeUnderLastpipeWaitsForTheNextRead holds the notice for a
+	// program a signal killed inside the last element of a pipeline the shell
+	// runs itself under `shopt -s lastpipe`, until the shell next reads a
+	// line of its program: written before that line runs, located at the
+	// line after the pipeline's, and under `-c` not at all where nothing
+	// follows. bash 5.3 alone; measured 2026-12-25 on GNU bash 5.3.20, K
+	// being `/bin/sh -c 'kill -USR1 $$'`:
+	//
+	//	shopt -s lastpipe; : | K; echo out=$?    out=158, nothing else
+	//	shopt -s lastpipe; : | K⏎echo next       bash: line 2: N User defined
+	//	                                         signal 1: 30  K, then next
+	//
+	// where every other row of lastpipenotice.go is too. False writes the
+	// notice as the program ends (#7617).
+	KilledNoticeUnderLastpipeWaitsForTheNextRead bool
+
 	// KilledCommandNoticeUnprefixed writes that notice with no location in
 	// front of it. dash alone, and unlike every other message it prints:
 	// this one carries neither the shell's name nor the line.

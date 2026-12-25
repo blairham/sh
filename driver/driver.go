@@ -4099,6 +4099,15 @@ func (sh *Shell) executeLines(
 		// interp.Runner.ReadingTheNextUnitOfInput.
 		r.ReadingTheNextUnitOfInput()
 		line, ok := pr.nextLine()
+		// And a killed program's notice the shell held for this read is
+		// written: before the line runs, or, at the end of a program not
+		// given by `-c`, as the read finds the end. Measured 2026-12-25 on GNU
+		// bash 5.3.20: `shopt -s lastpipe; : | K` as the last line of a
+		// script writes the notice, and as the whole of `-c` writes none. See
+		// interp/lastpipenotice.go (#7617).
+		if ok || in.invocationRoute() != interp.RouteCommandString {
+			r.WriteHeldNotices()
+		}
 		if !ok {
 			if err := pr.err(); err != nil {
 				// The input ended part-way through something. Reported here

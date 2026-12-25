@@ -211,10 +211,13 @@ func Diagnostics() interp.Diagnostics {
 		// two columns narrower than the field, the width of the bar.
 		KilledPipelineJobRow:          "     %5[1]d %-27[2]s| %[3]s",
 		KilledPipelineJobRowUnchanged: "     %5[1]d                          | %[2]s",
-		JobRunning:                    "Running",
-		JobStopped:                    "Stopped",
-		JobDone:                       "Done",
-		JobExited:                     "Exit %[1]d",
+		// And under `shopt -s lastpipe`, a program the last element runs is
+		// reported at the shell's next read, as a job's death is (#7617).
+		KilledNoticeUnderLastpipeWaitsForTheNextRead: true,
+		JobRunning: "Running",
+		JobStopped: "Stopped",
+		JobDone:    "Done",
+		JobExited:  "Exit %[1]d",
 		// A job a signal ended is named by the signal, the host's words
 		// and its number: `Terminated: 15`. Measured 2026-10-02 on bash
 		// 5.3.20 (#5389).

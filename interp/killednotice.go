@@ -88,6 +88,11 @@ func (r *Runner) reportKilled(sig syscall.Signal, pid int) {
 		r.status, r.unspecified = status, false
 		return
 	}
+	if r.holdsALastpipeNotice(sig, pid) {
+		// A program the last element of a pipeline the shell keeps ran,
+		// reported at the shell's next read. See lastpipenotice.go (#7617).
+		return
+	}
 	if dg := r.diag(); dg.KilledCommandNoticeForATrappedSignal != "" && r.diedAsTheLastElement(sig) {
 		// The same notice, for a death that is the pipeline's: the shell
 		// reaps the element as its job, so its own trap table decides and

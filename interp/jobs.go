@@ -1768,6 +1768,10 @@ func (r *Runner) collectedBeforeABareWait(j *Job) bool {
 // bare `wait` a status of its own.
 func biWait(r *Runner, _ context.Context, args []string) int {
 	r.forgetANumberNobodyHolds()
+	// And a killed program's notice held for the next read is let go of:
+	// measured, `shopt -s lastpipe; : | K; wait⏎echo next` writes none, and
+	// `wait $!` none either. See lastpipenotice.go (#7617).
+	r.letHeldNoticesGo()
 	r.reportFinishedJobsAtAJobBuiltin()
 	// Whatever this wait is for, the shell is about to reap what it can —
 	// which is where a coprocess that ended is noticed. See

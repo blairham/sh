@@ -4479,7 +4479,16 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 			r.storingThroughExpansion = true
 			defer func() { r.storingThroughExpansion = false }()
 			if subscript {
+				givingUpBefore := r.givingUpAlready()
 				r.assignSubscript(e, v)
+				if !givingUpBefore && r.givingUpAlready() {
+					// Refused, and nothing was stored: the expansion comes
+					// to nothing rather than to the word. Measured
+					// 2026-12-25 on zsh 5.9.3, `set -x; readonly a; ((
+					// b=15 + ${a[1]:=x}0 ))` traces `b=15 +` with the
+					// expansion empty (#7192).
+					return ""
+				}
 				if listed, ok := r.firedWholeArrayStoreRereads(e, v); ok {
 					// The list read again, not the word. See
 					// Semantics.AFiredWholeArrayStoreYieldsTheList.

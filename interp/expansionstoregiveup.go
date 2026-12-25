@@ -44,6 +44,35 @@ func (r *Runner) settleAnExpansionStoreGiveUp(here bool) {
 	}
 }
 
+// catchAStoreRefusalInArithCommandText takes back the give-up a refused store
+// made by `${name=word}` or `${name:=word}` raised while the text of `(( ))`
+// expanded, so the construct fails on its own terms instead. Called only where
+// Semantics.FailedExpansionEscapesAnArithmeticCommand has answered No: the
+// failure is the construct's, and a refused store is a failure like any other
+// there, not the end of the shell it is as a simple command's word.
+//
+// Measured 2026-12-25 on zsh 5.9.3 under `-c`, `readonly a` first (#7192):
+//
+//	(( b = 15 + ${a[1]:=x}0 )); echo "st=$?"   the refusal, st=2
+//	(( a[${a[1]:=x}]=5 )); echo "st=$?"        the refusal, st=2
+//	(( b = $(( ${a[1]:=x} )) )); echo "st=$?"  the refusal, st=2
+//	f() { (( b = ${a[1]:=x} )); echo in; }; f  the refusal, in
+//	echo ${a[1]:=x}; echo next                 the refusal, ends at 1
+//	echo $(( ${a[1]:=x} )); echo next          the refusal, ends at 1
+//	[[ ${a[1]:=x} = y ]]; echo next            the refusal, ends at 1
+//	(( b = ${x:?boom} )); echo next            `x: boom`, ends at 1
+//
+// So the `(( ))` command decides, holding the refusal fixed, and the kind of
+// failure decides, holding the command fixed: `${x:?}` ends the shell from
+// inside the text too, and is left alone here because it is no store refusal.
+func (r *Runner) catchAStoreRefusalInArithCommandText() {
+	if !r.storeRefusalGaveUp || !r.givingUpAlready() || r.abandon != abandonError {
+		return
+	}
+	r.storeRefusalGaveUp = false
+	r.ctl = controlNone
+}
+
 // storeGiveUpReader is what reads the text a forked simple command came from,
 // as far as a refused store's give-up ending that command goes.
 type storeGiveUpReader uint8

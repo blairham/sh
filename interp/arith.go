@@ -3598,6 +3598,7 @@ func (r *Runner) arithCmd(ctx context.Context, c *syntax.ArithCmdClause) error {
 		// the text's own first. See Runner.inArithCommandText (#3810).
 		putBackLine := r.inArithCommandText(c.Pos())
 		failedBefore := r.expansionHasFailed()
+		storeGaveUpBefore := r.storeRefusalGaveUp
 		// The line is held open as `((` while the text expands, where the
 		// trace stream is buffered. See Runner.holdArithCommandLine.
 		held := r.holdArithCommandLine()
@@ -3612,6 +3613,9 @@ func (r *Runner) arithCmd(ctx context.Context, c *syntax.ArithCmdClause) error {
 			// Semantics.FailedExpansionEscapesAnArithmeticCommand (#7189).
 			r.failedHeading()
 			return nil
+		}
+		if expansionFailed && !storeGaveUpBefore {
+			r.catchAStoreRefusalInArithCommandText()
 		}
 		// Traced from the expanded text and after the expansion, which is
 		// where the shells put it: `(( $(echo 1) ))` traces the substitution

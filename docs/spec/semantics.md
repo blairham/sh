@@ -28662,6 +28662,27 @@ modeled: bash's own `kill` gives the same split, `true; ! kill -USR1 $$`
 being `U 1` there and `U 0` in the others, and this shell answers it as the
 builtin returns, before the `!`.
 
+**`BackgroundNegationInvertsTheJobsStatus`** — dash yes · ksh93 yes · bash
+no · zsh no
+
+Whether a `!` that is the whole of a background job's statement reaches the
+status the job reports. Measured 2026-12-25 under `-c` on GNU bash 5.3.20,
+bash 3.2.57, zsh 5.9.2, dash and ksh93u+ (#7644):
+
+| row | bash · zsh | dash · ksh93 |
+| --- | --- | --- |
+| `! /bin/sh -c 'exit 3' & wait $!` | 3 | 0 |
+| `! /bin/sh -c 'exit 3' & wait %1` | 3 | 0 |
+| `! true & wait $!` | 0 | 1 |
+| `! /bin/sh -c 'exit 3' \| cat & wait $!` | 0 | 1 |
+| `! /bin/sh -c 'exit 3' &`, then `jobs` | bash `Exit 3` | dash `Done` |
+
+The rule is keyed on the job's statement being the negated pipeline. `{ !
+/bin/sh -c 'exit 3'; } & wait $!` is 0 in all five, and so is `! /bin/sh -c
+'exit 3' && echo x &`, which prints `x` in all five. A bare `wait` is 0
+everywhere. Without the `!` the first row is 3 in all five. BusyBox ash is
+not measured and holds the standard's yes.
+
 **`WaitingHandlersRun`** — bash, dash, ash up the signal numbers · ksh93
 down them · zsh as they arrived
 

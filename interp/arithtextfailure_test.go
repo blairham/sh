@@ -106,3 +106,49 @@ func TestAFailedExpansionInAnArithmeticExpansionStopsTheExpression(t *testing.T)
 		}
 	}
 }
+
+// A refused store through `${name:=word}` in the text is a failed expansion
+// like any other there, in the dialect where a readonly reassignment ends the
+// shell. Caught by the construct, it leaves the construct's own 2 and the line
+// runs on; given up, it goes as far as the refusal takes it. A failure that is
+// no store refusal — `${x:?}` — ends the shell from inside the text under
+// either answer (#7192).
+func TestARefusedStoreInAnArithmeticCommandsText(t *testing.T) {
+	t.Parallel()
+	run := func(escapes Answer, src string) (string, int) {
+		t.Helper()
+		return optRunAs(t, func(s *Semantics) {
+			s.FailedExpansionEscapesAnArithmeticCommand = escapes
+			s.ArithCommandErrorStatusIsTwo = Yes
+			s.ArithCommandErrorIsFatal = No
+			s.FailedExpansionAbandonsTheLine = Yes
+			s.FatalErrorStatusIsOne = Yes
+			s.ReadonlyReassignmentFatal = Yes
+		}, Diagnostics{}, src, RouteUnspecified)
+	}
+	const store = `readonly a; (( b = 15 + ${a[1]:=x}0 )); echo "same=$? b=$b"` + "\n" + `echo "next=$?"`
+	t.Run("caught by the construct", func(t *testing.T) {
+		out, st := run(No, store)
+		if !strings.HasSuffix(out, "same=2 b=\nnext=0\n") || st != 0 {
+			t.Errorf("got %q (status %d), want the construct's own 2 and the line carrying on", out, st)
+		}
+	})
+	t.Run("given up", func(t *testing.T) {
+		out, st := run(Yes, store)
+		if strings.Contains(out, "same=") || strings.Contains(out, "next=") || st != 1 {
+			t.Errorf("got %q (status %d), want the refusal ending the shell", out, st)
+		}
+	})
+	t.Run("a simple command's word is not caught", func(t *testing.T) {
+		out, st := run(No, `readonly a; echo ${a[1]:=x}; echo "next=$?"`)
+		if strings.Contains(out, "next=") || st != 1 {
+			t.Errorf("got %q (status %d), want the refusal ending the shell", out, st)
+		}
+	})
+	t.Run("an exit is not caught", func(t *testing.T) {
+		out, st := run(No, `(( b = ${x:?boom} )); echo "next=$?"`)
+		if strings.Contains(out, "next=") || st != 1 {
+			t.Errorf("got %q (status %d), want the `:?` ending the shell", out, st)
+		}
+	})
+}

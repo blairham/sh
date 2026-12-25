@@ -3771,12 +3771,46 @@ func (r *Runner) arithCommandBadSubscript(sentence string) int {
 // An empty sentence is a failure that has already said itself — a store
 // refused inside the brackets — and nothing more is written.
 func (r *Runner) badSubscriptInAnArithmeticConstruct(sentence string) bool {
+	if r.badSubscriptEscapesTheArithmetic(sentence) {
+		return true
+	}
 	if sentence != "" {
 		r.diagf("%s\n", sentence)
 	}
+	return false
+}
+
+// badSubscriptEscapesTheArithmetic is the give-up itself, for the column that
+// gives a bad subscript up wherever one is written: it writes the sentence
+// bare and gives up, and reports false having written nothing where the
+// dialect lets the construct or builtin around the subscript answer instead.
+//
+// `let` asks it as well as the two constructs, and that is the measurement
+// rather than a reuse: `let` is an arithmetic command for this give-up.
+// Measured 2026-12-25, bash 5.3.20 and 3.2.57, `CASE; echo "same $?"` then
+// `echo "line2 st=$?"` on the next line:
+//
+//	                         -c                       script file, stdin
+//	let "x[1+]"              `1+: …`, nothing, 1      `1+: …`, line2 st=1
+//	let "y = 1 + x[1+]"      the same                 the same
+//	let "a=1" "x[1+]"        the same                 the same
+//	(( x[1+] ))              the same                 the same
+//	let "1+"                 `let: 1+: …`, same 1     the same
+//
+// so the subscript decides and `let`'s own arithmetic is the control that
+// keeps its prefix and carries on. A store refused inside the brackets, `let
+// "x[r=5]"` on a frozen `r`, is the same give-up in 5.3.20 with the refusal
+// as its only sentence; 3.2.57 carries on there, as it does for `(( x[r=5]
+// ))`. Where the give-up is not taken the builtin words the failure as its
+// own, which is what ksh93u+ (`let: 1+: more tokens expected`, `same 1`) and
+// zsh 5.9.3 (silent, `same 1`) do (#7627).
+func (r *Runner) badSubscriptEscapesTheArithmetic(sentence string) bool {
 	if !r.ask(r.sem().BadSubscriptEscapesAnArithmeticCommand,
-		"a bad subscript inside `(( ))` being given up as the subscript's failure") {
+		"a bad subscript inside `(( ))` or `let` being given up as the subscript's failure") {
 		return false
+	}
+	if sentence != "" {
+		r.diagf("%s\n", sentence)
 	}
 	r.giveUpForABadSubscript()
 	return true

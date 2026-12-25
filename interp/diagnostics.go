@@ -7670,6 +7670,29 @@ type Diagnostics struct {
 	// status and the carrying-on are the same, so only the sentence moves.
 	// The same two verbs; empty falls back to ReadonlyVariableInRead (#6811).
 	ReadonlyVariableInReadArray string
+	// ReadonlyRefusalInAnOperandsSubscriptNamesTheBuiltin names the builtin,
+	// in the sentence and in its location, when the store refused is one
+	// made inside the subscript of that builtin's operand: `r=5` in `read
+	// "x[r=5]"` over a frozen `r`. The wording is ReadonlyVariableInDeclaration
+	// with the builtin as its second verb, never ReadonlyVariableInRead.
+	//
+	// Measured 2026-12-25, `readonly r=1` first, `-c` and a script file:
+	//
+	//	                        ksh93u+                      bash 5.3.20, zsh 5.9.3
+	//	read "x[r=5]" <<< v     [2]: read: r: is read only   the bare refusal
+	//	read -A "x[r=5]" <<< v  [2]: read: r: is read only   -
+	//	typeset "x[r=5]=v"      [2]: typeset: r: is read only the bare refusal
+	//	export, readonly        the same, each naming itself -
+	//	x[r=5]=v                line 2: r: is read only       the bare refusal
+	//
+	// So the operand decides, holding the store fixed: the same `r=5` in
+	// an assignment's subscript names nothing, and in ksh93u+ the builtin is
+	// named even where its own refusal of a frozen operand is worded apart
+	// — `read r` is `read: warning: r: is read only` — or not named at all
+	// — `typeset r=2` is `r: is read only`. bash names `declare` for a
+	// frozen operand and still writes the bare refusal here. dash and
+	// BusyBox ash have no such subscript (#7628).
+	ReadonlyRefusalInAnOperandsSubscriptNamesTheBuiltin bool
 	// FrozenElementRefusalNamesTheElement names the element, rather than the
 	// array, in the refusal of three writes to a frozen name, and only those
 	// three. Measured 2026-10-16 on ksh93u+ 2012-08-01, `-c`:

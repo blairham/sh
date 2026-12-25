@@ -6137,6 +6137,11 @@ func Diagnostics() interp.Diagnostics {
 		// And the array `read -A` fills, which is not called a warning. See
 		// ReadonlyVariableInReadArray (#6811).
 		ReadonlyVariableInReadArray: "%[2]s: %[1]s: is read only",
+		// And a store refused inside an operand's subscript is the
+		// builtin's, whichever builtin: `read "x[r=5]"` is `read: r: is read
+		// only`. See ReadonlyRefusalInAnOperandsSubscriptNamesTheBuiltin
+		// (#7628).
+		ReadonlyRefusalInAnOperandsSubscriptNamesTheBuiltin: true,
 		// A frozen table's element named on three routes. See
 		// FrozenElementRefusalNamesTheElement (#6734, #6774, #6775).
 		FrozenElementRefusalNamesTheElement: true,

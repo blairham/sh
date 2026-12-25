@@ -33,7 +33,11 @@ func (r *Runner) badSubscriptGivesUp(p BadSubscriptPolicy, what, sentence string
 		r.status, r.unspecified = 2, true
 		return 2
 	}
-	r.diagf("%s\n", sentence)
+	if sentence != "" {
+		// Empty is a failure that has already said itself: a store refused
+		// inside the brackets (#7628).
+		r.diagf("%s\n", sentence)
+	}
 	switch p {
 	case BadSubscriptEndsTheScript:
 		r.fatalQuiet()

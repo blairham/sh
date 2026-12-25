@@ -118,9 +118,9 @@ func (r *Runner) readArrayIntoAnIndexedElement(array string, elems []string, gav
 func (r *Runner) readArrayElementIndex(builtin, sub string, gaveUp *int) (int, bool) {
 	idx, err := r.subscriptValueOfReference(sub)
 	if err != nil {
-		*gaveUp = r.readArrayElementGivesUp(builtin, r.sem().BadSubscriptToAnOutputOperand,
+		*gaveUp = r.storeRefusalStatus(builtin, r.badSubscriptGivesUp(r.sem().BadSubscriptToAnOutputOperand,
 			"how much a store through a builtin's operand gives up for an unevaluable subscript",
-			r.subscriptFailure(sub, err))
+			r.storeOperandSubscriptSentence(builtin, sub, err)))
 		return 0, false
 	}
 	return idx, true

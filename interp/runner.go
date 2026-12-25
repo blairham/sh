@@ -15228,6 +15228,18 @@ func (r *Runner) reportFreezeRefusal(name string, form assignForm, fatal bool, s
 	// and the builtin keeps the location. Measured on ksh93u+, `typeset +x
 	// PATH` in the mode is `<script>[2]: typeset: PATH: restricted` and
 	// `readonly PATH` is `<script>[2]: readonly: PATH: restricted` (#5506).
+	if speaker := r.operandSubscriptSpeaker(); speaker != "" && sentence == "" {
+		// A store refused inside the subscript of a builtin's operand, in
+		// the dialect that calls it the builtin's: the builtin in front of
+		// the sentence and in the location, whatever that builtin's own
+		// refusals look like. See
+		// Diagnostics.ReadonlyRefusalInAnOperandsSubscriptNamesTheBuiltin.
+		msg = Wording(r.diag().ReadonlyVariableInDeclaration, "%[2]s: %[1]s: readonly variable", name, speaker)
+		namesBuiltin = true
+		outer := r.inBuiltin
+		r.inBuiltin = speaker
+		defer func() { r.inBuiltin = outer }()
+	}
 	restrictedLetter := form == attributeRatherThanAValue && r.inBuiltin != "" && r.restrictedFreeze(name)
 	if restrictedLetter {
 		msg = Wording(r.diag().RestrictedOperand, "%[1]s: %[2]s: restricted", r.inBuiltin, name)

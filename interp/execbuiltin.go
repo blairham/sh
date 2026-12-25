@@ -219,16 +219,17 @@ func (r *Runner) replaceSelfWith(ctx context.Context, argv []string, flags execF
 		// that stands in its place is not one deeper than it was. See
 		// Semantics.ShellLevelExec — the fallback below is a child and keeps
 		// the count, which is measured and not an omission.
-		name, env := r.namedByTheEnvironment(argv[0], r.replacementEnviron(flags))
+		name, env, byEnv := r.namedByTheEnvironment(argv[0], r.replacementEnviron(flags))
 		env = r.underscoreForAProgram(path, env, &flags)
 		files := r.replacementFiles()
+		named := r.execNameFlags(flags, byEnv)
 		// A number the replacement cannot be given is said out loud, in the
 		// sentence bash uses for a number it cannot hold, and the exec goes
 		// ahead without it. See Runner.UnplaceableDescriptor.
 		for _, fd := range r.unplaceableIn(files) {
 			r.diagf("%v\n", r.errBadFd(fd, "", fd))
 		}
-		args := r.execArgv(argv, flags, name)
+		args := r.execArgv(argv, named, name)
 		// And the dispositions the script set, which cleanUpAtEnd has just
 		// handed back to the process: an execve keeps an ignore, and `trap ''
 		// INT; exec cmd` is how a script hands one to the program that takes
@@ -277,10 +278,10 @@ func (r *Runner) replaceSelfWith(ctx context.Context, argv []string, flags execF
 	// that was typed. os/exec puts the resolved path there, which is the one
 	// thing it should never be. The environment comes back with the name
 	// spent, so the two are read together.
-	name, env := r.namedByTheEnvironment(argv[0], r.execEnviron(flags))
+	name, env, byEnv := r.namedByTheEnvironment(argv[0], r.execEnviron(flags))
 	env = r.underscoreForAProgram(path, env, &flags)
 	cmd := exec.CommandContext(ctx, path, argv[1:]...)
-	cmd.Args[0] = r.execArgv(argv, flags, name)[0]
+	cmd.Args[0] = r.execArgv(argv, r.execNameFlags(flags, byEnv), name)[0]
 	// Started by the spelling, set after construction so os/exec never
 	// searches its own PATH for a bare one; cmd.Dir below is where it is
 	// relative to. See Runner.runSpelling.

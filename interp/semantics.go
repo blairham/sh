@@ -36829,6 +36829,26 @@ type Semantics struct {
 	// nothing at all, here or in a subshell (#7537).
 	ExecClearedReplacementIsHandedItsPathAsUnderscore Answer
 
+	// ExecNameReachesTheProgramsItsCommandStarts is whether the name `exec
+	// -a` gives reaches every program this shell starts while that `exec` is
+	// set up and run — a substitution in its later words or in a redirection
+	// target, and the programs in a function or builtin it names — rather
+	// than the program it replaces the shell with alone. The noun is the
+	// **exec in force**, not the program: hold the program fixed and only
+	// whether it starts inside the `exec`'s command decides. Measured
+	// 2026-12-25 under `env -i PATH=/usr/bin:/bin`, the program asking for
+	// `$0` (#7121):
+	//
+	//	exec -a zz /bin/echo $(/bin/bash -c 'echo $0')       zsh 5.9.3: zz
+	//	                                                     bash 5.3.20, bash 3.2.57, ksh93u+: /bin/bash
+	//	f() { /bin/bash -c 'echo $0'; }; exec -a zz f        zsh: zz, twice for two programs
+	//	(exec -a zz f); /bin/bash -c 'echo $0'               zsh: zz, then /bin/bash
+	//
+	// bash and ksh93 cannot `exec` a function at all; the substitution row is
+	// the one all four columns answer. The `-` modifier and `exec -l` do not
+	// do this. Yes in zsh. See interp/execnameinforce.go.
+	ExecNameReachesTheProgramsItsCommandStarts Answer
+
 	// ExitLeavesASourcedFilesOperands is whether an `exit` that ends the shell
 	// inside a file `.` gave operands of its own leaves those operands as the
 	// positional parameters, where the EXIT trap then reads them, rather than
@@ -40322,6 +40342,9 @@ func PosixSemantics() Semantics {
 		ProgramUnderscoreCarriesTheShellsPID:              No,
 		ExecReplacementIsHandedItsPathAsUnderscore:        No,
 		ExecClearedReplacementIsHandedItsPathAsUnderscore: No,
+		// The name `exec -a` gives is the replacement's alone, as four of
+		// the five columns have it.
+		ExecNameReachesTheProgramsItsCommandStarts: No,
 		// The caller's parameters come back however the file is left; one
 		// column keeps the file's own when `exit` is what left it.
 		ExitLeavesASourcedFilesOperands: No,

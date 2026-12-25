@@ -721,6 +721,11 @@ type Runner struct {
 	// for the modifiers standing behind it. See PrecommandDash.
 	dashPrecommand bool
 
+	// execName is the name an `exec -a` gives every program this shell
+	// starts while that `exec`'s words expand and its command runs, in the
+	// dialect that reads it that way. See interp/execnameinforce.go.
+	execName execNameInForce
+
 	// procSubs are the named pipes this command's process substitutions made,
 	// waiting to be removed once it is done with them.
 	procSubs []procSubPipe
@@ -9598,6 +9603,7 @@ func (r *Runner) simple(ctx context.Context, c *syntax.SimpleCmd, fired bool) er
 	// call rather than one each, because a defer is a cost every command
 	// pays and the six are independent fields restored in any order (#6353).
 	savedDash := r.dashPrecommand
+	savedExecName := r.execName
 	savedOperands, savedDeclArgv := r.declarationOperands, r.declarationArgv
 	savedLexed := r.lexedSubscriptOperands
 	savedSourceClosed := r.sourceClosedSubscriptOperands
@@ -9621,6 +9627,7 @@ func (r *Runner) simple(ctx context.Context, c *syntax.SimpleCmd, fired bool) er
 	defer func() {
 		r.expandingSimple = savedSimple
 		r.dashPrecommand = savedDash
+		r.execName = savedExecName
 		r.declarationOperands, r.declarationArgv = savedOperands, savedDeclArgv
 		r.lexedSubscriptOperands = savedLexed
 		r.sourceClosedSubscriptOperands = savedSourceClosed
@@ -10080,6 +10087,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 			n := execScan.take(fields)
 			argv = append(argv, r.globFieldsUnlessSuppressed(fields[:n], true)...)
 			fields = fields[n:]
+			r.takeExecName(&execScan)
 		}
 		if builtinNameNext && len(fields) > 0 {
 			builtinNameNext = false
@@ -10123,6 +10131,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 				n := execScan.take(fields)
 				argv = append(argv, r.globFieldsUnlessSuppressed(fields[:n], true)...)
 				fields = fields[n:]
+				r.takeExecName(&execScan)
 			}
 			if builtinNameNext && len(fields) > 0 {
 				builtinNameNext = false
@@ -12179,10 +12188,10 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 	// there: what named the child must not also reach it, and the doors
 	// below that fall back to running the file another way are handed the
 	// same environment this one is.
-	name, env := r.namedByTheEnvironment(argv[0], env)
+	name, env, byEnv := r.namedByTheEnvironment(argv[0], env)
 	env = r.underscoreForAProgram(path, env, nil)
 	cmd := exec.CommandContext(ctx, path, argv[1:]...)
-	cmd.Args[0] = r.dashed(name)
+	cmd.Args[0] = r.programName(name, byEnv)
 	// Started by the spelling and not by the path that was looked up, set
 	// after the construction so os/exec never searches its own PATH for a
 	// bare one; the child starts in cmd.Dir, below, so a relative spelling

@@ -20,6 +20,11 @@ type execOptionScan struct {
 	// nameNext says the word before was a bundle ending in `a`, so this one
 	// is the name and not an option.
 	nameNext bool
+	// name is the last name an `-a` among the words gave, and named says
+	// there was one, which an empty name cannot say for itself. See
+	// interp/execnameinforce.go.
+	name  string
+	named bool
 }
 
 // take answers how many of fields are exec's options or the operand of its
@@ -31,11 +36,12 @@ type execOptionScan struct {
 // the word behind it, one with text after the `a` has its name inside it.
 func (s *execOptionScan) take(fields []string) int {
 	for i, f := range fields {
+		f = globUnescape(f)
 		if s.nameNext {
 			s.nameNext = false
+			s.name, s.named = f, true
 			continue
 		}
-		f = globUnescape(f)
 		if !strings.HasPrefix(f, "-") || f == "-" {
 			s.reading = false
 			return i
@@ -44,7 +50,13 @@ func (s *execOptionScan) take(fields []string) int {
 			s.reading = false
 			return i + 1
 		}
-		s.nameNext = strings.IndexByte(f, 'a') == len(f)-1
+		a := strings.IndexByte(f, 'a')
+		s.nameNext = a == len(f)-1
+		if a > 0 && !s.nameNext {
+			// The name is the rest of the bundle, as Runner.execOptions
+			// reads it.
+			s.name, s.named = f[a+1:], true
+		}
 	}
 	return len(fields)
 }

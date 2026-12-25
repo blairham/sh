@@ -3640,6 +3640,11 @@ type Runner struct {
 	// liveMarksFor is the expansion the word loop is expanding, whose `:s`
 	// replacement may mark the pattern characters it wrote. See liveMark.
 	liveMarksFor *syntax.ParamExpr
+	// deferredInThisWord says a `:s` replacement in the word being expanded
+	// wrote pendingMark or headTokenMark, so the word's values are read for
+	// them. A value only ever holds one the interpreter wrote while this is
+	// set; see Runner.resolvePending (#7602).
+	deferredInThisWord bool
 	// subscriptValuesHeld is what each subscript expression came to while one
 	// subscript is being read, so its readers share one evaluation. See
 	// Runner.holdSubscriptValues.

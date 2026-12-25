@@ -6,7 +6,7 @@ package driver
 import (
 	"io"
 	"os"
-	"os/signal"
+	"sync"
 	"time"
 
 	"github.com/blairham/sh/interp"
@@ -93,28 +93,7 @@ const AnchorArgForTest = anchorArg
 // that asks is in the same process. A test that returned and let its process
 // exit could end it before the watch had answered, and that read as a watch
 // that never heard the signal (#7391).
-func WatchHasAnsweredForTest(sig os.Signal) {
-	// signal.Stop returns only once os/signal has handed every arrival the
-	// runtime had received to every subscribed channel, the watch's among
-	// them: sigbook.Settle, for one signal.
-	if !signal.Ignored(sig) {
-		probe := make(chan os.Signal, 1)
-		signal.Notify(probe, sig)
-		signal.Stop(probe)
-	}
-	// Under mu, so the watch cannot be taken down and ch closed between the
-	// look and the send.
-	fatalWatch.mu.Lock()
-	ch := fatalWatch.ch
-	if ch == nil {
-		fatalWatch.mu.Unlock()
-		return
-	}
-	done := make(answeredSoFar)
-	ch <- done
-	fatalWatch.mu.Unlock()
-	<-done
-}
+func WatchHasAnsweredForTest(sig os.Signal) { answeredSoFarFor(sig) }
 
 // HoldTheWatchForTest has the fatal-signal watch take the signals the runtime
 // drops only after d, which is far longer than a start takes — so a shell
@@ -122,4 +101,17 @@ func WatchHasAnsweredForTest(sig os.Signal) {
 // awaitTheWatch.
 func HoldTheWatchForTest(d time.Duration) {
 	holdTheRestOfTheWatch = func() { time.Sleep(d) }
+}
+
+// HearInterruptsLateForTest has the fatal-signal watch sit on every SIGINT it
+// receives until the hold it may belong to is ending, or until release is
+// called, whichever is first — which is how late it hears of one on a loaded
+// machine, made certain rather than likely (#7556).
+func HearInterruptsLateForTest() (release func()) {
+	ch := make(chan struct{})
+	var once sync.Once
+	release = func() { once.Do(func() { close(ch) }) }
+	beforeTheWatchAnswersAnInterrupt = func() { <-ch }
+	asTheHoldEnds = release
+	return release
 }

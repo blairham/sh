@@ -482,7 +482,7 @@ func (r *Runner) takeOutsideDeath() bool {
 func (r *Runner) actOnOutsideDeath() bool {
 	s := r.signals
 	if r.inSubshell {
-		if r.bg != nil || r.outOfADeathsReach() {
+		if r.bg != nil || r.outOfADeathsReach() || r.leftByItsPipeline {
 			return false
 		}
 		if r.inAnUnforkedSubshell() {
@@ -581,7 +581,7 @@ func (r *Runner) abandonsForADeath() <-chan struct{} {
 	if r.inExitTrap && s.outside.trapRunning.Load() {
 		return s.outside.trapEnd.dying
 	}
-	if s.outside.armed.Load() == armedForNothing || r.outOfADeathsReach() {
+	if s.outside.armed.Load() == armedForNothing || r.outOfADeathsReach() || r.leftByItsPipeline {
 		return nil
 	}
 	// Under the lock, because a death a call ended puts a fresh one in its

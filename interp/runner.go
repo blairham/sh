@@ -2149,6 +2149,18 @@ type Runner struct {
 	// that ends such an element is announced by one dialect and passed over
 	// by the rest.
 	midPipeline bool
+	// leftByItsPipeline says this runner is, or is inside, an element but
+	// the last of a pipeline that may end with its last element and leave
+	// it running. It is a process of its own in the dialect that does that,
+	// out of reach of a fatal signal sent to the shell: none of its waits is
+	// given up for a death handed over from outside and it never stops for
+	// one, and the shell dies without waiting for it. Measured 2026-12-25
+	// on ksh93u+, `trap 'echo "bye $?"' EXIT; ( /bin/sleep 2; echo in ) |
+	// /bin/cat; echo after` with TERM, HUP or INT from another process
+	// 0.4 s in: `bye 0` and the death at 0.4 s, and `in` written by the
+	// orphaned element at 2 s. Here the element is a goroutine and goes
+	// with the process, as it does where no EXIT trap is set (#7510).
+	leftByItsPipeline bool
 	// elementCmd is the pipeline element this runner is the copy for, nil
 	// in any other runner. A program the element runs is a command of its
 	// own and is reported as one, naming the program; only the element
@@ -8084,8 +8096,12 @@ func (r *Runner) Finish(ctx context.Context) int {
 	// that used `<(…)` left its directory in /tmp. See #1284.
 	// The pipeline elements this shell left running, after the EXIT trap as
 	// ksh93 writes them and before anything below takes the streams away.
-	// See strayelements.go.
-	r.joinStrayElements()
+	// See strayelements.go. Not where the shell is about to die of a
+	// signal: the elements are processes that signal never reached, and
+	// the shell dies without waiting for them. See leftByItsPipeline.
+	if !r.diedOfItsOwnSignal() || r.inSubshell || r.DieBySignal == nil {
+		r.joinStrayElements()
+	}
 	// Before the directory goes, and after the EXIT trap has had its say —
 	// the trap writes to the shell's standard output, which for the shape
 	// this is about *is* the pipe a body is reading. See endHeldProcSubs.

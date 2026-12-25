@@ -132,6 +132,11 @@ type armSearch struct {
 	// stops is the unit boundaries of the subject last asked about, which a
 	// substitution asks about at every match it finds.
 	stops *subjectStops
+	// prio is the priority search, for a pattern where a choice stands in
+	// front of an alternation — see interp/trimpriority.go — and vm its
+	// working memory. Where prio is set, nothing above it is.
+	prio *prioProgram
+	vm   *prioVM
 }
 
 // subjectStops is unitStops of one subject, kept for the next question about
@@ -174,6 +179,9 @@ func newArmSearch(pattern string, o patternOpts) (armSearch, bool) {
 	t := armTemplateFor(pattern, &o)
 	if t == nil {
 		return armSearch{}, false
+	}
+	if t.prio != nil {
+		return armSearch{prio: t.prio, vm: newPrioVM(len(t.prio.insts)), stops: &subjectStops{}}, true
 	}
 	where := make([]*matchWhere, len(t.variants))
 	for i := range t.variants {
@@ -236,6 +244,9 @@ type armTemplate struct {
 	// autos is each unbounded variant's end analysis, nil for a variant it
 	// does not read.
 	autos []*reachAutomaton
+	// prio is the priority search where the pattern needs one, and then the
+	// template has no variants. See interp/trimpriority.go.
+	prio *prioProgram
 }
 
 // armTemplateFor is pattern's template under o, or nil where there is no
@@ -257,7 +268,7 @@ func armTemplateFor(pattern string, o *patternOpts) *armTemplate {
 }
 
 func nonEmptyTemplate(t *armTemplate) *armTemplate {
-	if len(t.variants) == 0 {
+	if len(t.variants) == 0 && t.prio == nil {
 		return nil
 	}
 	return t
@@ -267,6 +278,12 @@ func nonEmptyTemplate(t *armTemplate) *armTemplate {
 // Nothing here reads match state: the analyses split and bound pattern text,
 // and the plan numbers its groups.
 func buildArmTemplate(pattern string, o patternOpts) *armTemplate {
+	// A choice in front of an alternation, or an alternation that repeats,
+	// is where the variants stop being the reading: see
+	// interp/trimpriority.go.
+	if prog, ok := compilePriority(pattern, o); ok {
+		return &armTemplate{prio: prog}
+	}
 	variants, ok := armVariants(pattern, o)
 	if !ok || len(variants) < 2 {
 		return &armTemplate{}
@@ -324,6 +341,9 @@ func (s armSearch) endAt(value string, o patternOpts, start, limit int) (int, bo
 	stops := s.stops.stops
 	from := sort.SearchInts(stops, start)
 	top := sort.SearchInts(stops, limit+1) - 1
+	if s.prio != nil {
+		return s.vm.end(s.prio, value, stops, from, top, &o)
+	}
 	// Where only one variant could begin here at all, the search is
 	// already decided. The variants between them match every piece the
 	// pattern matches — an alternation resolved each way it can be is the
@@ -461,7 +481,9 @@ var armShortcutDisabled bool
 //
 // Those are the shapes where the arm order and the length order are hardest
 // to tell apart and the rarest in a script; recording the limit here is
-// better than a search that reaches the wrong one of them quietly.
+// better than a search that reaches the wrong one of them quietly. The first
+// two are answered by the priority search in interp/trimpriority.go before
+// this is asked, wherever that search speaks for the rest of the pattern.
 func armVariants(pattern string, o patternOpts) ([]string, bool) {
 	var out []string
 	if !expandArms(pattern, o, &out) {

@@ -42,7 +42,7 @@ func setSignalDisposition(sig syscall.Signal, ignore bool) {
 		if sig == syscall.SIGPROF {
 			profToTheRuntime()
 		}
-		signal.Ignore(sig)
+		ignoreSignals(sig)
 		return
 	}
 	signal.Reset(sig)

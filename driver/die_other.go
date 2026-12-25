@@ -16,3 +16,5 @@ import "syscall"
 func restoreDefaultDisposition(syscall.Signal) error { return nil }
 
 func ignoredByTheKernel(syscall.Signal) bool { return false }
+
+func ignoreInTheKernel(syscall.Signal) error { return nil }

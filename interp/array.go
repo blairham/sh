@@ -3892,7 +3892,9 @@ func (r *Runner) subscriptTextAsWritten(w *syntax.Word) string {
 	if w != nil && len(w.Spans) == 1 && w.Spans[0].Kind == syntax.Literal {
 		return w.Spans[0].Value
 	}
-	return strings.Join(r.expandWordNoSplit(w), "")
+	// The text is expanded inside the expansion the brackets belong to, so
+	// that expansion keeps its holds across it (#7649).
+	return r.keepingSpanHolds(func() string { return strings.Join(r.expandWordNoSplit(w), "") })
 }
 
 // trimSubscript takes the blanks off a subscript, and leaves a subscript that

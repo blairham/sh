@@ -10895,6 +10895,27 @@ func (r *Runner) forgetSpanHolds() {
 	r.sourceHeld, r.subscriptHeld = sourceHold{}, subscriptHold{}
 }
 
+// keepingSpanHolds runs read, which expands the text **inside** a
+// subscript, and gives the expansion around it back the holds it had.
+//
+// A subscript's own text is a span read inside another span's expansion, and
+// every road that starts reading a span lets go of what the last one held —
+// see forgetSpanHolds. That is right for the inner read and wrong for the one
+// around it: `${x[ i++ ]:-d}` asks for its subscript from the operator's test
+// and again from the expansion, and the hold is what makes those one read.
+// Expanding the text between the brackets — which a subscript with a blank,
+// a `$`, a quote, or anything but one plain literal needs — dropped it after
+// the test had read, so the expansion evaluated `i++` a second time: measured
+// 2026-12-25, `x=(a b c); i=0; echo ${x[ i++ ]:-d} $i` is `a 1` in bash
+// 5.3.20, bash 3.2.57 and ksh93u+ and was `b 2` here, where `${x[i++]:-d}`
+// was already `a 1` (#7649).
+func (r *Runner) keepingSpanHolds(read func() string) string {
+	nested, source, subscript := r.nestedHeld, r.sourceHeld, r.subscriptHeld
+	text := read()
+	r.nestedHeld, r.sourceHeld, r.subscriptHeld = nested, source, subscript
+	return text
+}
+
 // holdSource keeps a parameter's source for the rest of this span.
 func (r *Runner) holdSource(e *syntax.ParamExpr, value string, set, subscript bool) {
 	r.sourceHeld = sourceHold{node: e, value: value, set: set, subscript: subscript, held: true}

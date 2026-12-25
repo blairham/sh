@@ -35720,6 +35720,13 @@ type Semantics struct {
 	// arithmetic, is `((: b c : …`, and zsh and ksh93 write the bare sentence
 	// for both. So the prefix is dropped at the site whenever the failure was
 	// a subscript's, unanimously (#3507).
+	//
+	// **`let` asks it too**, as an arithmetic command: bash 5.3.20 gives up
+	// `let "x[1+]"` exactly as it gives up `(( x[1+] ))`, with no `let:` in
+	// front, where `let "1+"` keeps its prefix and carries on at 1. There the
+	// prefix does follow the answer, because the No columns let the builtin
+	// word the failure as its own — ksh93u+ writes `let: 1+: more tokens
+	// expected` at 1. See Runner.badSubscriptEscapesTheArithmetic (#7627).
 	BadSubscriptEscapesAnArithmeticCommand Answer
 
 	// FailedExpansionEscapesAnArithmeticCommand lets an expansion that fails

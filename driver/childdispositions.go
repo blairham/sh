@@ -47,8 +47,11 @@ func startWithDispositions(ignore, reset []syscall.Signal, start func() error) e
 		signal.Notify(make(chan os.Signal, 1), defaulted...)
 	}
 	err := start()
-	for _, sig := range defaulted {
-		ignoreSignals(sig.(syscall.Signal))
+	if len(defaulted) > 0 {
+		// Not ignoreSignals: the subscription above found these ignored
+		// and recorded SIG_IGN as what the runtime forwards to, so an
+		// arrival in its gap is dropped already.
+		signal.Ignore(defaulted...)
 	}
 	for _, sig := range ignored {
 		handBack(sig)

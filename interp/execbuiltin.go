@@ -701,10 +701,19 @@ func (r *Runner) execArgv(argv []string, flags execFlags, base string) []string 
 // over everything and looked like it worked.
 func (r *Runner) execEnviron(flags execFlags) []string {
 	if flags.clearEnv {
-		// And the prefix goes with everything else, measured rather than
-		// carved out: `V=1 exec -c /usr/bin/printenv V` writes nothing and
-		// exits 1 in bash 5.3.20, the one column with the letter.
-		return []string{}
+		// What was exported goes in every column with the letter. The
+		// exec's own prefix goes with it in bash and zsh — `V=1 exec -c
+		// /usr/bin/printenv V` writes nothing and exits 1 — and stays in
+		// ksh93, which writes `1`. See
+		// Semantics.ExecClearedEnvironmentKeepsTheExecsPrefix.
+		if len(r.prefixHeldNames) == 0 {
+			return []string{}
+		}
+		keeps := r.sem().ExecClearedEnvironmentKeepsTheExecsPrefix
+		if !r.ask(keeps, "`exec -c` and the exec's own assignment prefix") {
+			return []string{}
+		}
+		return r.prefixReachesTheReplacement([]string{})
 	}
 	return r.prefixReachesTheReplacement(r.environ())
 }

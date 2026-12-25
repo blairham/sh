@@ -62,6 +62,35 @@ func TestExecDashCHandsItsProgramItsPathAsUnderscore(t *testing.T) {
 	}
 }
 
+// **`exec -c` keeps the exec's own prefix in ksh93 alone** —
+// Semantics.ExecClearedEnvironmentKeepsTheExecsPrefix. Measured 2026-12-25
+// under `env -i PATH=/usr/bin:/bin`: ksh93u+ hands `FOO=1` and `A=1 B=2`,
+// GNU bash 5.3.20, bash 3.2.57 and zsh 5.9.3 hand nothing (#7621). The pair
+// holds the name fixed: exported and not written in front of the `exec`,
+// FOO goes in every column; written there, unexported or over an exported
+// value, it stays in ksh93. `_` is #7537's and filtered out here.
+func TestExecDashCKeepsTheExecsOwnPrefix(t *testing.T) {
+	src := "PATH=/usr/bin:/bin\nexport E=1\n" +
+		"(FOO=1 exec -c env) | grep -v '^_=' | sort\necho :\n" +
+		"(B=2 A=1 exec -c env) | grep -v '^_=' | sort\necho :\n" +
+		"(export FOO=x; exec -c env) | grep -v '^_=' | sort\necho :\n" +
+		"(export FOO=x; FOO=1 exec -c env) | grep -v '^_=' | sort\necho :\n" +
+		"(FOO=1 exec -c printenv FOO); echo $?\n"
+	for name, want := range map[string]string{
+		"bash": ":\n:\n:\n:\n1\n",
+		"zsh":  ":\n:\n:\n:\n1\n",
+		"ksh":  "FOO=1\n:\nA=1\nB=2\n:\n:\nFOO=1\n:\n1\n0\n",
+	} {
+		out, _, err := presets[name].Combined(t, dialecttest.Base{Dir: t.TempDir()}, src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out != want {
+			t.Errorf("%s: got %q, want %q", name, out, want)
+		}
+	}
+}
+
 // **`exec` hands its program its path as `_` in zsh and ksh93, and bash
 // hands it nothing** — Semantics.ExecReplacementIsHandedItsPathAsUnderscore.
 // Measured 2026-12-01, `(exec env) | grep ^_=`: zsh 5.9.2 prints the path,

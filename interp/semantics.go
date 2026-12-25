@@ -36833,6 +36833,27 @@ type Semantics struct {
 	// nothing at all, here or in a subshell (#7537).
 	ExecClearedReplacementIsHandedItsPathAsUnderscore Answer
 
+	// ExecClearedEnvironmentKeepsTheExecsPrefix is whether the empty
+	// environment `exec -c` hands its program still carries the `exec`'s own
+	// assignment prefix. The noun is the **prefix**, not the export: hold the
+	// name fixed and only whether it was written in front of this `exec`
+	// decides. Measured 2026-12-25 under `env -i PATH=/usr/bin:/bin`, the
+	// program `/usr/bin/env` (#7621):
+	//
+	//	FOO=1 exec -c env                        ksh93u+: FOO=1
+	//	export FOO=x; exec -c env                ksh93u+: nothing
+	//	export FOO=x; FOO=1 exec -c env          ksh93u+: FOO=1
+	//	FOO=y; FOO=1 exec -c env                 ksh93u+: FOO=1, unexported
+	//	B=2 A=1 C=3 exec -c env                  ksh93u+: A=1 B=2 C=3
+	//
+	// GNU bash 5.3.20, bash 3.2.57 and zsh 5.9.3 hand nothing on any row, at
+	// the top level and in a subshell alike; dash and BusyBox ash have no
+	// `-c`. ksh93 also writes `_` (ExecClearedReplacementIsHandedItsPathAsUnderscore)
+	// first and the rest sorted by name, an order this shell does not keep
+	// for any environment. Asked only where `-c` cleared the environment
+	// and the `exec` carries a prefix. Yes in ksh. See Runner.execEnviron.
+	ExecClearedEnvironmentKeepsTheExecsPrefix Answer
+
 	// ExecNameReachesTheProgramsItsCommandStarts is whether the name `exec
 	// -a` gives reaches every program this shell starts while that `exec` is
 	// set up and run — a substitution in its later words or in a redirection
@@ -40365,6 +40386,8 @@ func PosixSemantics() Semantics {
 		ProgramUnderscoreCarriesTheShellsPID:              No,
 		ExecReplacementIsHandedItsPathAsUnderscore:        No,
 		ExecClearedReplacementIsHandedItsPathAsUnderscore: No,
+		// And `-c` clears the prefix with everything else, as bash has it.
+		ExecClearedEnvironmentKeepsTheExecsPrefix: No,
 		// The name `exec -a` gives is the replacement's alone, as bash and
 		// ksh93 have it.
 		ExecNameReachesTheProgramsItsCommandStarts: No,

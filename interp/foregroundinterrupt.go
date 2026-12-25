@@ -109,10 +109,25 @@ func (r *Runner) holdingInterrupts() bool {
 		if r.inCommandSubst {
 			return false
 		}
-		if r.inSubshell && !r.inParensBody {
+		if r.inSubshell && (!r.inParensBody || r.midPipeline) {
 			// Inside parentheses it is held as at the top: that dialect
 			// runs them in its own process. Not in a pipeline element or
-			// anything else that forks. See interruptAtParenthesesEnd.
+			// anything else that forks — parentheses that are an element
+			// but the last included, which are that fork. Measured
+			// 2026-12-25 on ksh93u+, INT from another process 0.4 s in,
+			// `trap 'echo "bye $?"' EXIT; (exit 7);` in front (#7510):
+			//
+			//	( /bin/sleep 2; echo in ) | /bin/cat; echo after
+			//	                        bye 0, killed by INT at 0.4 s
+			//	: | ( … ) | /bin/cat, { ( … ); } | /bin/cat,
+			//	( ( … ) ) | /bin/cat    the same
+			//	: | ( /bin/sleep 2; echo in ); echo after
+			//	                        in, bye 258, killed at 2 s
+			//
+			// The forked element writes `in` at 2 s as an orphan there.
+			// Here it is a goroutine and ends with the process, as an
+			// element does when no EXIT trap is set. See
+			// interruptAtParenthesesEnd.
 			return false
 		}
 	default:

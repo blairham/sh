@@ -477,6 +477,30 @@ func TestAnInterruptFromOutsideHeldForParenthesesInOneDialect(t *testing.T) {
 			"ksh", "TERM, parentheses ending a pipeline", trap + `: | ( ` + wait + `; echo in ); echo after`,
 			syscall.SIGTERM, syscall.SIGTERM, "in\nbye 0\n",
 		},
+		// Parentheses as an earlier element are a fork the interrupt never
+		// reaches, so it ends the shell at once: `bye 0`, and `in` never
+		// written here, where ksh93's orphaned element writes it later
+		// (#7510).
+		{
+			"ksh", "INT, parentheses before the end of a pipeline",
+			trap + `( ` + wait + `; echo in ) | /bin/cat; echo after`,
+			syscall.SIGINT, syscall.SIGINT, "bye 0\n",
+		},
+		{
+			"ksh", "INT, parentheses in the middle of a pipeline",
+			trap + `: | ( ` + wait + `; echo in ) | /bin/cat; echo after`,
+			syscall.SIGINT, syscall.SIGINT, "bye 0\n",
+		},
+		{
+			"ksh", "INT, parentheses inside braces before the end of a pipeline",
+			trap + `{ ( ` + wait + `; echo in ); } | /bin/cat; echo after`,
+			syscall.SIGINT, syscall.SIGINT, "bye 0\n",
+		},
+		{
+			"ksh", "TERM, parentheses before the end of a pipeline",
+			trap + `( ` + wait + `; echo in ) | /bin/cat; echo after`,
+			syscall.SIGTERM, syscall.SIGTERM, "bye 0\n",
+		},
 		{
 			"bash", "INT, parentheses", trap + `( ` + wait + `; echo in ); echo after`,
 			syscall.SIGINT, 0, "in\nafter\nbye 0\n",

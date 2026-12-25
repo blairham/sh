@@ -4480,7 +4480,7 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 			defer func() { r.storingThroughExpansion = false }()
 			if subscript {
 				r.assignSubscript(e, v)
-				if listed, ok := r.firedWholeArrayStoreRereads(e); ok {
+				if listed, ok := r.firedWholeArrayStoreRereads(e, v); ok {
 					// The list read again, not the word. See
 					// Semantics.AFiredWholeArrayStoreYieldsTheList.
 					return r.expandParam(listed)

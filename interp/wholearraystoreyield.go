@@ -12,14 +12,20 @@ import "github.com/blairham/sh/syntax"
 // indirection, a store that failed, and every dialect that substitutes the
 // word. See Semantics.AFiredWholeArrayStoreYieldsTheList.
 //
-// Asked only once the store has landed, which is the one place the columns
-// disagree: a store one column refuses never reaches the question, and an
-// element spelling is the word in all of them.
-func (r *Runner) firedWholeArrayStoreRereads(e *syntax.ParamExpr) (*syntax.ParamExpr, bool) {
+// Asked only once the store has landed and only where the two readings come
+// to different text, which is the one place the columns disagree: a store
+// one column refuses never reaches the question, an element spelling is the
+// word in all of them, and a list that is now just the word — an unset name
+// made a scalar, an empty array given one element — reads back as the word
+// either way. `unset a; "${a[@]:=d}"` is `d` in every shell that stores.
+func (r *Runner) firedWholeArrayStoreRereads(e *syntax.ParamExpr, word string) (*syntax.ParamExpr, bool) {
 	if e.Indirect || e.Length || !r.wholeArrayIndex(e) {
 		return nil, false
 	}
 	if r.unspecified || r.expansionHasFailed() {
+		return nil, false
+	}
+	if elems, _, ok := r.wholeListElements(e); !ok || len(elems) == 1 && elems[0] == word {
 		return nil, false
 	}
 	if !r.ask(r.sem().AFiredWholeArrayStoreYieldsTheList,

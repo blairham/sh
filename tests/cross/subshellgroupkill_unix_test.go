@@ -694,11 +694,14 @@ func TestABackgroundPipelinesLastElementThatDiesIsListedByWait(t *testing.T) {
 		{"a bare wait", `: | ` + k + ` & wait`, "out=0\n", listing},
 		{"wait for its pid", `: | ` + k + ` & wait $!`, died, listing},
 		{"wait for the job", `false | ` + k + ` & wait %1`, died, first(1, "Exit 1", "false") + row(usr1, k)},
-		{"the wait on the next line", `: | ` + k + ` &` + "\n" + `wait`, "out=0\n", first(2, "Done", ":") + row(usr1, k)},
-		{"two before it", `: | : | ` + k + ` & wait`, "out=0\n", first(1, "Done", ":") + same(":") + row(usr1, k)},
-		{"parentheses whose fork became it", `: | ( ` + k + ` ) & wait`, "out=0\n", first(1, "Done", ":") + row(usr1, "( "+k+" )")},
-		{"two jobs", `: | ` + k + ` & : | ` + k + ` & wait`, "out=0\n", listing + listing},
-		{"listed once", `: | ` + k + ` & wait; wait`, "out=0\n", listing},
+		// The rest name the job: a bare `wait` reports only a job it reaps
+		// itself, in bash as here, and one that has ended before the `wait`
+		// begins is not that — a race the rows above leave to K's start-up.
+		{"the wait on the next line", `: | ` + k + ` &` + "\n" + `wait $!`, died, first(2, "Done", ":") + row(usr1, k)},
+		{"two before it", `: | : | ` + k + ` & wait $!`, died, first(1, "Done", ":") + same(":") + row(usr1, k)},
+		{"parentheses whose fork became it", `: | ( ` + k + ` ) & wait $!`, died, first(1, "Done", ":") + row(usr1, "( "+k+" )")},
+		{"two jobs", `: | ` + k + ` & p=$!; : | ` + k + ` & wait $p $!`, died, listing + listing},
+		{"listed once", `: | ` + k + ` & wait $!; wait`, "out=0\n", listing},
 		// The signals a `wait` says nothing about.
 		{"terminated", `: | /bin/sh -c 'kill $$' & wait`, "out=0\n", ""},
 		{"trapped", `trap 'echo T' USR1; : | ` + k + ` & wait`, "out=0\n", ""},

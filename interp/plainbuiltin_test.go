@@ -323,7 +323,7 @@ var theRoadToAPlainBuiltin = []string{
 	"runAPrefixedProgram", "runJobSpecWord", "scopeProcSubs", "sem", "shFileExpansion", "sourceClosedSubscriptOperands",
 	"specialBuiltinOutranksAFunction", "startSimpleCommand", "status", "storeOperandInTurn",
 	"storeTheAssignmentsAlone", "storeThePrefixAheadOfTheRedirections", "tableLetterHere",
-	"takeProgramGlobRefusal", "traceCommand", "traceDestination", "traceEmptyCommand",
+	"takeExecName", "takeProgramGlobRefusal", "traceCommand", "traceDestination", "traceEmptyCommand",
 	"tracePrefixAndCommand", "tracePrefixAsItGoes", "tracePrefixFollowsTheCommand", "traceTo",
 	"tracesEachPrefixEntryOnItsOwnLine", "tracesItsPrefix", "tracesPrefixAsItGoes", "tracing",
 	"underscoreAcrossABuiltinsOwnCommands", "underscoreBeforeADeclarationsAssignment", "unspecified",

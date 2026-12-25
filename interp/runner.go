@@ -11844,7 +11844,8 @@ func (r *Runner) runAPrefixedProgram(
 			}
 			prefixEnv = append(prefixEnv, landsOn+"="+value)
 		}
-		if name, ok := r.prefixHoldableName(a, heldExportRoute{}); ok && !ex.holdPrefixThroughAnElementReference(&held, a, value) {
+		name, ok := r.prefixHoldableName(a, heldExportRoute{})
+		if ok && !ex.holdPrefixThroughAnElementReference(&held, a, value) {
 			held.hold(ex, name, value)
 		}
 	}

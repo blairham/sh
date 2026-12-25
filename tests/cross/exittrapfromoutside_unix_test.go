@@ -501,6 +501,39 @@ func TestAnInterruptFromOutsideHeldForParenthesesInOneDialect(t *testing.T) {
 			trap + `( ` + wait + `; echo in ) | /bin/cat; echo after`,
 			syscall.SIGTERM, syscall.SIGTERM, "bye 0\n",
 		},
+		// A program alone in braces ending a pipeline is that program
+		// ending it, which holds nothing; anything more in or on the braces
+		// is the shell running them, which holds it (#7663).
+		{
+			"ksh", "INT, a program alone in braces ending a pipeline",
+			trap + wait + ` | { /bin/cat; }; echo after`,
+			syscall.SIGINT, syscall.SIGINT, "bye 0\n",
+		},
+		{
+			"ksh", "INT, a program alone in braces in braces ending a pipeline",
+			trap + wait + ` | { { /bin/cat; }; }; echo after`,
+			syscall.SIGINT, syscall.SIGINT, "bye 0\n",
+		},
+		{
+			"ksh", "INT, redirected braces ending a pipeline",
+			trap + wait + ` | { /bin/cat; } 2>/dev/null; echo after`,
+			syscall.SIGINT, 0, "after\nbye 0\n",
+		},
+		{
+			"ksh", "INT, braces of two commands ending a pipeline",
+			trap + wait + ` | { :; /bin/cat; }; echo after`,
+			syscall.SIGINT, 0, "after\nbye 0\n",
+		},
+		{
+			"ksh", "INT, a program alone in braces ending a pipeline in parentheses",
+			trap + `( ` + wait + ` | { /bin/cat; }; echo in ); echo after`,
+			syscall.SIGINT, syscall.SIGINT, "in\nbye 0\n",
+		},
+		{
+			"bash", "INT, a program alone in braces ending a pipeline",
+			trap + wait + ` | { /bin/cat; }; echo after`,
+			syscall.SIGINT, 0, "after\nbye 0\n",
+		},
 		{
 			"bash", "INT, parentheses", trap + `( ` + wait + `; echo in ); echo after`,
 			syscall.SIGINT, 0, "in\nafter\nbye 0\n",

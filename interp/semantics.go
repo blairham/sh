@@ -37207,6 +37207,38 @@ type Semantics struct {
 	// unpinned dash, ash: neither has tables.
 	ExpansionStoreToTheWholeTable ExpansionStoreToTheWholeTablePolicy
 
+	// AFiredWholeArrayStoreYieldsTheList is whether `${a[@]:=word}` and
+	// `${a[*]=word}`, once the test has fired and the store has landed,
+	// expand to the array **read again** rather than to the word.
+	//
+	// Measured 2026-12-25 from a script file:
+	//
+	//	                                       ksh93u+     bash 5.3.20  zsh 5.9.3
+	//	a=("" b); echo "<${a[@]:=x}>"          <x b>       refused      < b> (no fire)
+	//	a=("" b); echo "<${a[@]:=}>"           < b>        refused      < b>
+	//	a=("" ""); IFS=:; echo "<${a[*]:=x}>"  <x:>        refused      <:>
+	//	typeset -A j=([z]="" [y]="")
+	//	  for w in "${j[@]:=w}"; do …          [w], []     [], []       [], []
+	//	declare -A g=([a]="")
+	//	  echo "<${g[@]:=w}>"                  —           <w>          —
+	//
+	// The store is the same in every shell that makes one — ksh93 leaves
+	// `a=(x b)` and `j[y]=w` — so only the value differs, and the first key
+	// decides nothing: ksh93 answers `<x>` to `${a[0]:=x}`, the word, so it
+	// is the **whole-array spelling** that re-reads. bash refuses the store
+	// over an indexed array (ExpansionStoreToTheWholeArrayIsRefused), and
+	// over a table stores a key named `@` and answers the word `<w>` where
+	// the table read again is `w ` (#7606). zsh's colon test counts
+	// elements (WholeArrayColonTest), so it fires only on a list with none,
+	// and the word and the list read again are then the same text —
+	// `a=(); "${a[@]:=p q}"` is the one field `p q` and leaves `a=('p q')` —
+	// and its table store is refused, so the two answers cannot be told
+	// apart there; it is answered no, the reading of the other column that
+	// is not ksh93's.
+	//
+	// unpinned dash, ash: neither has arrays.
+	AFiredWholeArrayStoreYieldsTheList Answer
+
 	// BackgroundJobListsItsInterruptIgnores is whether the INT and QUIT
 	// ignores an asynchronous list takes on, where there is no job control,
 	// are entries of the job's own trap table — listed by `trap`, taken back

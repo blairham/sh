@@ -2504,14 +2504,34 @@ func (r *Runner) expandAtList(s syntax.Span, sp splitPolicy, head bool) ([]strin
 	// below — the slice, the element filter, the per-element operators, the
 	// join and the splitting — is the same question it is for an array. See
 	// listBase, which is the one place the two sources meet.
+	//
+	// A fired `${a[@]:=word}` in the dialect where it yields the list read
+	// again is that list, fields and all, once the store has been made. See
+	// Runner.storeThenReadTheWholeArray.
+	if listed, stop := r.storeThenReadTheWholeArray(e); stop {
+		return nil, true
+	} else if listed != nil {
+		e = listed
+	}
 	failedBefore := r.expansionHasFailed()
 	elems, listed := r.listBase(e)
-	if listed && r.expansionFailedHere(failedBefore) {
+	if r.expansionFailedHere(failedBefore) {
 		// The subscript would not expand, which has been said where it
 		// failed. Everything below reads the subscript again — whether it
 		// joins, whether it is a range — and each reading expands it again,
 		// reporting the same failure a second time and running any
 		// substitution in it twice (#5608).
+		//
+		// And whether or not listBase took the expansion as a list: deciding
+		// that runs the operator's test, which reads the element, so a read
+		// that ends the script has already done so by the time the answer is
+		// no. Handing it on to the scalar path read it a second time there:
+		// measured 2026-12-25 on ksh93u+ from a script file, `a=(1); :
+		// ${a[-5]:=x}`, `${a[-5]=x}` and `${a[-5]:?m}` each write `a:
+		// subscript out of range` once and stop, where this wrote that line
+		// and then the store's refusal or the `?`'s sentence (#7548). bash
+		// 5.3.20's read only reports and goes on, so it is not stopped here
+		// and writes its two lines as before.
 		return nil, true
 	}
 	if listed {
@@ -4460,6 +4480,11 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 			defer func() { r.storingThroughExpansion = false }()
 			if subscript {
 				r.assignSubscript(e, v)
+				if listed, ok := r.firedWholeArrayStoreRereads(e, v); ok {
+					// The list read again, not the word. See
+					// Semantics.AFiredWholeArrayStoreYieldsTheList.
+					return r.expandParam(listed)
+				}
 				return v
 			}
 			// Through an indirection the store lands on the name the

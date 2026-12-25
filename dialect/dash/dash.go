@@ -2440,6 +2440,8 @@ func Semantics() interp.Semantics {
 	s.ExpansionStoreToTheWholeArrayIsRefused = interp.No
 	// unanswered ExpansionStoreToTheWholeTable: there are no tables, so no
 	// whole-table store is ever reached (#7549).
+	// unanswered AFiredWholeArrayStoreYieldsTheList: there are no arrays, so
+	// no whole-array store is ever reached (#7606).
 	s.BackgroundJobListsItsInterruptIgnores = interp.No
 	s.BackgroundBodyExecsPastAHandlerItSet = interp.No
 	s.ReportsAKilledCommandSubstitution = interp.Yes

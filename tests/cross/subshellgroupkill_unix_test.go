@@ -515,31 +515,33 @@ func TestACommandKilledByASignalTheShellTrapsIsReportedBare(t *testing.T) {
 //
 // Measured 2026-12-25 under `-c`, the shell the leader of its own process
 // group, on GNU bash 5.3.20, K being `/bin/sh -c 'kill -USR1 $$'`; every row
-// is what it wrote, and on the first five this shell wrote the located notice
+// is what it wrote (the status is 128 plus the signal's number), and on the first five this shell wrote the located notice
 // naming K, and on the sixth the notice named `! : | K`. With USR2 trapped
 // instead, bash lists `: | K` as a two-line job, which is #7575's.
 func TestAPipelinesLastElementThatDiesIsReportedAsThePipeline(t *testing.T) {
 	const k = `/bin/sh -c 'kill -USR1 $$'`
 	const trapped = `trap 'echo T' USR1; `
+	// 158 here, 138 on Linux, where USR1 is 10.
+	died := "out=" + strconv.Itoa(128+int(syscall.SIGUSR1)) + "\n"
 	for _, c := range []struct {
 		name, script, out string
 		bare              string // the command the bare notice names; empty means located, naming K
 	}{
-		{"the program", `: | ` + k + `; echo out=$?`, "out=158\n", `: | ` + k},
-		{"three elements", `: | : | ` + k + `; echo out=$?`, "out=158\n", `: | : | ` + k},
-		{"parentheses whose fork became it", `: | ( ` + k + ` ); echo out=$?`, "out=158\n", `: | ( ` + k + ` )`},
-		{"in a list", `: | ` + k + ` && echo y; echo out=$?`, "out=158\n", `: | ` + k},
-		{"in a function", `f() { : | ` + k + `; echo out=$?; }; f`, "out=158\n", `: | ` + k},
+		{"the program", `: | ` + k + `; echo out=$?`, died, `: | ` + k},
+		{"three elements", `: | : | ` + k + `; echo out=$?`, died, `: | : | ` + k},
+		{"parentheses whose fork became it", `: | ( ` + k + ` ); echo out=$?`, died, `: | ( ` + k + ` )`},
+		{"in a list", `: | ` + k + ` && echo y; echo out=$?`, died, `: | ` + k},
+		{"in a function", `f() { : | ` + k + `; echo out=$?; }; f`, died, `: | ` + k},
 		{"negated", `! : | ` + k + `; echo out=$?`, "out=0\n", `: | ` + k},
 		// And the two the element fork reports itself.
-		{"a group", `: | { ` + k + `; }; echo out=$?`, "out=158\n", ""},
-		{"a function", `f() { ` + k + `; }; : | f; echo out=$?`, "out=158\n", ""},
+		{"a group", `: | { ` + k + `; }; echo out=$?`, died, ""},
+		{"a function", `f() { ` + k + `; }; : | f; echo out=$?`, died, ""},
 		// The issue's own spelling: the group kill reaches the shell too,
 		// and its handler runs, which changes nothing about the notice.
 		{
 			"a group kill reaching the shell",
 			`{ read r <@fifo@; kill -USR1 0; } | /bin/sh -c 'echo >@fifo@; exec /bin/cat'; echo out=$?`,
-			"T\nout=158\n",
+			"T\n" + died,
 			`{ read r < @fifo@; kill -USR1 0; } | /bin/sh -c 'echo >@fifo@; exec /bin/cat'`,
 		},
 	} {

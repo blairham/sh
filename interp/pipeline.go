@@ -642,6 +642,13 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		// And the last one is a pipeline's last element, which one answer
 		// about a held interrupt reads. See unforkeddeath.go.
 		sub.runningAPipelinesLastElement = i == n-1
+		// And which pipeline that is, with the signals this shell traps,
+		// for the dialect whose notice for the element's own death reads
+		// them. See Runner.diedAsTheLastElement (#7597).
+		sub.lastElementOf, sub.shellTrapsAtTheElement = nil, 0
+		if i == n-1 && r.diag().KilledCommandNoticeForATrappedSignal != "" {
+			sub.lastElementOf, sub.shellTrapsAtTheElement = p, r.trappedSignals()
+		}
 		// Every element but the first is drawn as inside the pipe. See
 		// openruntime.go.
 		if i > 0 {

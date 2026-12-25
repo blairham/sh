@@ -3528,6 +3528,10 @@ type Runner struct {
 	// runningAPipelinesLastElement says the shell is running the last
 	// element of a pipeline itself. See unforkeddeath.go.
 	runningAPipelinesLastElement bool
+	// lastElementsCommand is the simple command the last element this
+	// shell is running itself comes to once braces that hold nothing else
+	// are taken off, nil where it is anything more. See holdingInterrupts.
+	lastElementsCommand *syntax.SimpleCmd
 	// writeFailedOnItsOwnDescriptor says the running builtin writes to a
 	// descriptor it was given by number, so a failed write of its draws no
 	// stream sentence. Cleared when builtinWriteStatus reads it. See
@@ -9624,9 +9628,11 @@ func (r *Runner) simple(ctx context.Context, c *syntax.SimpleCmd, fired bool) er
 		r.reservedCommand = r.declaresByReservedWord(c)
 		defer func() { r.reservedCommand = saved }()
 	}
-	if r.inbox != nil || r.tailCmd != nil {
+	if r.inbox != nil || r.tailCmd != nil || r.lastElementsCommand != nil {
 		// And where this shell has a last command, which it may become
-		// rather than fork. See tailexec.go.
+		// rather than fork. See tailexec.go. And where it is running a
+		// pipeline's last element that is one command in braces, which a
+		// held interrupt reads. See holdingInterrupts.
 		saved := r.runningSimple
 		r.runningSimple = c
 		defer func() { r.runningSimple = saved }()

@@ -880,7 +880,8 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		// And it is a pipeline's last element while it runs, which one
 		// answer about a held interrupt reads. See unforkeddeath.go.
 		r.runningAPipelinesLastElement = true
-		defer func() { r.runningAPipelinesLastElement = false }()
+		r.lastElementsCommand = commandInBraces(p.Cmds[i])
+		defer func() { r.runningAPipelinesLastElement, r.lastElementsCommand = false, nil }()
 		// And a program it runs holds its notice for the shell's next read,
 		// in the dialect that does. See lastpipenotice.go (#7617).
 		if r.keepsTheLastElementForNotices() {

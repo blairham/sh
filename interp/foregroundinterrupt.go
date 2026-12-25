@@ -6,6 +6,8 @@ package interp
 import (
 	"sync/atomic"
 	"syscall"
+
+	"github.com/blairham/sh/syntax"
 )
 
 // InterruptDeferral is what a shell does with an interrupt — SIGINT, from
@@ -130,6 +132,28 @@ func (r *Runner) holdingInterrupts() bool {
 			// interruptAtParenthesesEnd.
 			return false
 		}
+		if !r.inSubshell && r.lastElementsCommand != nil && r.runningSimple == r.lastElementsCommand {
+			// The last element of a pipeline, run here, that is one command
+			// in braces with nothing else in them: that dialect reads `{ P;
+			// }` as `P`, and a program ending a pipeline holds nothing.
+			// What decides is the braces holding the one command and
+			// nothing on them. Measured 2026-12-25 on ksh93u+, INT from
+			// another process 0.4 s into `/bin/sleep 2` writing to the
+			// pipe (#7663):
+			//
+			//	P | { /bin/cat; }; echo after   killed by INT at 0.4 s
+			//	P | { { /bin/cat; }; }, P | { x=1 /bin/cat; },
+			//	P | { command /bin/cat; }       the same
+			//	P | { /bin/cat; } 2>/dev/null   after, exit 0 at 2 s
+			//	P | { :; /bin/cat; }, P | { ! /bin/cat; },
+			//	P | { f; } with f running cat   the same
+			//
+			// Only at the top: inside parentheses, which that dialect runs
+			// in a process of its own, the signal never reaches the
+			// pipeline at all, and `( P | { /bin/cat; }; echo in )` writes
+			// `in` and dies at 2 s there.
+			return false
+		}
 	default:
 		return false
 	}
@@ -141,6 +165,34 @@ func (r *Runner) holdingInterrupts() bool {
 	}
 	r.interrupts.waits.Add(1)
 	return true
+}
+
+// commandInBraces is the simple command c comes to once braces holding it
+// alone, with no redirection on them, are taken off — c itself where it is
+// one — and nil where c is anything more: a second statement, a `!`, a
+// `time`, a `&`, or a pipeline of more than one element.
+func commandInBraces(c syntax.Command) *syntax.SimpleCmd {
+	for {
+		switch x := c.(type) {
+		case *syntax.SimpleCmd:
+			return x
+		case *syntax.Group:
+			if len(x.Redirs) > 0 || len(x.List) != 1 {
+				return nil
+			}
+			st := x.List[0]
+			if st.Background || st.Coprocess || st.Disown {
+				return nil
+			}
+			p, ok := st.Expr.(*syntax.Pipeline)
+			if !ok || p.Negated || len(p.Cmds) != 1 {
+				return nil
+			}
+			c = p.Cmds[0]
+		default:
+			return nil
+		}
+	}
 }
 
 // foregroundProgramEnded is the wait over: an interrupt that arrived during

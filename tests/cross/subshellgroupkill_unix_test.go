@@ -664,6 +664,63 @@ func TestAPipelinesLastElementThatDiesIsListedAsTheJob(t *testing.T) {
 	}
 }
 
+// **A backgrounded pipeline its last element's death ended is listed by the
+// `wait` that reaps it** (#7618). bash 5.3 writes the same rows it writes for
+// the pipeline in the foreground, located at the line of the `wait` rather
+// than where the pipeline ends; a TERM and a trapped signal, which a `wait`
+// keeps quiet about, write nothing.
+//
+// Measured 2026-12-25 under `-c`, the shell the leader of its own process
+// group, on GNU bash 5.3.20, K being `/bin/sh -c 'kill -USR1 $$'`; every row
+// is what it wrote, PIDs aside, where this shell wrote nothing on any row.
+func TestABackgroundPipelinesLastElementThatDiesIsListedByWait(t *testing.T) {
+	const k = `/bin/sh -c 'kill -USR1 $$'`
+	words := func(sig syscall.Signal, base string) string {
+		if runtime.GOOS == "darwin" {
+			return base + ": " + strconv.Itoa(int(sig))
+		}
+		return base
+	}
+	usr1 := words(syscall.SIGUSR1, "User defined signal 1")
+	died := "out=" + strconv.Itoa(128+int(syscall.SIGUSR1)) + "\n"
+	first := func(line int, state, cmd string) string {
+		return fmt.Sprintf("bash: line %d: PID %-27s%s\n", line, state, cmd)
+	}
+	row := func(state, cmd string) string { return fmt.Sprintf("     PID %-27s| %s\n", state, cmd) }
+	same := func(cmd string) string { return "     PID " + strings.Repeat(" ", 25) + "| " + cmd + "\n" }
+	pids := regexp.MustCompile(`(?m)^(bash: line [0-9]+: |     ) *[0-9]+ `)
+	listing := first(1, "Done", ":") + row(usr1, k)
+	for _, c := range []struct{ name, script, out, errs string }{
+		{"a bare wait", `: | ` + k + ` & wait`, "out=0\n", listing},
+		{"wait for its pid", `: | ` + k + ` & wait $!`, died, listing},
+		{"wait for the job", `false | ` + k + ` & wait %1`, died, first(1, "Exit 1", "false") + row(usr1, k)},
+		// The rest name the job: a bare `wait` reports only a job it reaps
+		// itself, in bash as here, and one that has ended before the `wait`
+		// begins is not that — a race the rows above leave to K's start-up.
+		{"the wait on the next line", `: | ` + k + ` &` + "\n" + `wait $!`, died, first(2, "Done", ":") + row(usr1, k)},
+		{"two before it", `: | : | ` + k + ` & wait $!`, died, first(1, "Done", ":") + same(":") + row(usr1, k)},
+		{"parentheses whose fork became it", `: | ( ` + k + ` ) & wait $!`, died, first(1, "Done", ":") + row(usr1, "( "+k+" )")},
+		{"two jobs", `: | ` + k + ` & p=$!; : | ` + k + ` & wait $p $!`, died, listing + listing},
+		{"listed once", `: | ` + k + ` & wait $!; wait`, "out=0\n", listing},
+		// The signals a `wait` says nothing about.
+		{"terminated", `: | /bin/sh -c 'kill $$' & wait`, "out=0\n", ""},
+		{"trapped", `trap 'echo T' USR1; : | ` + k + ` & wait`, "out=0\n", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ws, out, errs := runInAGroup(t, "bash", c.script+`; echo out=$?`)
+			if ws.Signaled() || ws.ExitStatus() != 0 {
+				t.Errorf("ended %v, want an exit at 0 (stderr %q)", ws, errs)
+			}
+			if out != c.out {
+				t.Errorf("wrote %q, want %q (stderr %q)", out, c.out, errs)
+			}
+			if got := pids.ReplaceAllString(errs, "${1}PID "); got != c.errs {
+				t.Errorf("wrote\n%s\nwant\n%s", got, c.errs)
+			}
+		})
+	}
+}
+
 // **Under the monitor, a `( … )` or a background job is a process group of its
 // own**, so a group kill inside it reaches that group and not the shell, whose
 // handler does not run (#7246).

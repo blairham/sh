@@ -246,6 +246,14 @@ type Job struct {
 	// program. See bodyinbox.go.
 	inbox *bodyInbox
 
+	// listsItsPipeline is the job's whole command where that is a pipeline of
+	// several, in the dialect that lists one its last element's death ended;
+	// killedListing is that listing, rendered by the job's goroutine before
+	// the job finishes and written by the `wait` that reaps it. See
+	// Runner.writeAJobsKilledListing (#7618).
+	listsItsPipeline *syntax.Pipeline
+	killedListing    *killedListing
+
 	stopExpected bool
 	// noticedStop says the shell has already taken that note into the job's
 	// own Stopped and StopSig. Written only on the shell's own goroutine,
@@ -868,6 +876,11 @@ func (r *Runner) background(ctx context.Context, st *syntax.Stmt) error {
 	// And the elements of a pipeline, in the dialect that lists one a row
 	// at a time. See jobelements.go.
 	r.trackElements(job, st)
+	// And the pipeline the job is, in the dialect that lists one its last
+	// element's death ended. See killedpipeline.go.
+	if p, ok := st.Expr.(*syntax.Pipeline); ok && len(p.Cmds) > 1 && r.diag().KilledPipelineJobRow != "" {
+		job.listsItsPipeline = p
+	}
 	// The DEBUG firing a backgrounded pipeline makes in the shell starting
 	// it, before the fork. See debugBackgroundPipeline.
 	fired := r.debugBackgroundPipeline(ctx, st)
@@ -1649,6 +1662,11 @@ func (r *Runner) noticeWaitedSignal(j *Job, status int) {
 		// A foreground command's reap got to the death first, and this
 		// `wait` is not the one to say it. See
 		// Semantics.WaitIsQuietForADeathAForegroundReapSaw.
+		return
+	}
+	if r.writeAJobsKilledListing(j) {
+		// A pipeline its last element's death ended, which is listed as
+		// the job. See killedpipeline.go (#7618).
 		return
 	}
 	r.noticeWaitedSignalIn(j, status, r.diag().WaitSignalNotice)

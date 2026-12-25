@@ -118,6 +118,46 @@ func (r *Runner) holdForTheListing() {
 	r.elementEnd.listed = true
 }
 
+// noteAJobsProgramDeath is reportKilled's record of an element's end, for a
+// program a background job ran, whose death is the job's to report and is
+// not said as it happens: the last element's own death is held for the
+// listing the `wait` that reaps the job writes (#7618).
+func (r *Runner) noteAJobsProgramDeath(sig syscall.Signal, pid int) {
+	r.noteElementDeath(sig, pid)
+	if sig != syscall.SIGINT && !quietSignal(sig) && r.diag().KilledPipelineJobRow != "" &&
+		r.isTheLastElementsOwnDeath() {
+		r.holdForTheListing()
+	}
+}
+
+// writeAJobsKilledListing writes, for a background job whose pipeline was
+// ended by its last element's death, the listing reportAKilledPipeline
+// rendered, and reports whether there was one. Located at the line the
+// shell stands at, which is the `wait`'s: measured 2026-12-25 under `-c`
+// on GNU bash 5.3.20, K being `/bin/sh -c 'kill -USR1 $$'`,
+//
+//	: | K & wait; echo out=$?     bash: line 1: N Done                       :
+//	                                   N User defined signal 1: 30  | K
+//	                              out=0
+//	: | K &⏎wait                  the same, at line 2
+//	: | K & wait $!               the same, and out=158
+//
+// The signals a `wait` keeps quiet about are quiet here too: a TERM, and a
+// signal the shell traps, write nothing.
+func (r *Runner) writeAJobsKilledListing(j *Job) bool {
+	l := j.killedListing
+	if l == nil {
+		return false
+	}
+	dg := r.diag()
+	if quietSignal(l.sig) || (l.sig == syscall.SIGTERM && dg.WaitIsQuietForTerminate) ||
+		(dg.WaitIsQuietForATrappedSignal && r.trapsTheSignal(l.sig)) {
+		return true
+	}
+	r.writeKilledPipelineListing(l)
+	return true
+}
+
 // reportAKilledPipeline writes the job listing for a pipeline whose last
 // element held its notice back for it, every element having been reaped.
 // statuses are the elements' own.
@@ -131,12 +171,54 @@ func (r *Runner) reportAKilledPipeline(p *syntax.Pipeline, subs []*Runner, statu
 	if !lastEnd.listed {
 		return
 	}
-	l := r.killedCommandLayout()
+	listing := r.killedPipelineListing(p, subs, statuses, lastEnd)
+	if r.bg != nil && r.bg.listsItsPipeline == p {
+		// The job's own pipeline, which the shell lists when it reaps the
+		// job rather than as it ends: `: | K & wait` writes the listing at
+		// the `wait`, located where the `wait` is (#7618). See
+		// Runner.writeAJobsKilledListing.
+		r.bg.killedListing = listing
+		return
+	}
 	// Located where the pipeline ends, which is where the shell has read to
 	// when it reaps the job: measured, `: |` over K on the next line is that
 	// line, and `( K )` written over three lines is the line of its `)`.
 	defer func(line int) { r.line = line }(r.line)
 	r.line = r.lineOf(p.End())
+	r.writeKilledPipelineListing(listing)
+}
+
+// killedListing is the job listing for a pipeline whose last element a
+// signal ended, rendered and not yet written: the first row without the
+// location in front of it, which is the reader's to add where it writes the
+// listing, and the rows under it. sig is the signal that ended the last
+// element.
+type killedListing struct {
+	first string
+	rows  []string
+	sig   syscall.Signal
+}
+
+// writeKilledPipelineListing writes a listing, the first row located at the
+// line the runner stands at.
+func (r *Runner) writeKilledPipelineListing(l *killedListing) {
+	if r.diag().KilledCommandNoticeUnprefixed {
+		r.noticef("%s\n", l.first)
+	} else {
+		r.diagf("%s\n", l.first)
+	}
+	for _, row := range l.rows {
+		r.noticef("%s\n", row)
+	}
+}
+
+// killedPipelineListing renders the listing reportAKilledPipeline writes.
+func (r *Runner) killedPipelineListing(
+	p *syntax.Pipeline, subs []*Runner, statuses []int, lastEnd elementEndRecord,
+) *killedListing {
+	dg := r.diag()
+	l := r.killedCommandLayout()
+	listing := &killedListing{sig: lastEnd.sig}
 	first := ""
 	for i, sub := range subs {
 		var end elementEndRecord
@@ -167,17 +249,14 @@ func (r *Runner) reportAKilledPipeline(p *syntax.Pipeline, subs []*Runner, statu
 		switch {
 		case i == 0:
 			first = state
-			notice := Wording(dg.KilledCommandNotice, "%5[1]d %-27[2]s%[3]s", pid, state, text)
-			if dg.KilledCommandNoticeUnprefixed {
-				r.noticef("%s\n", notice)
-			} else {
-				r.diagf("%s\n", notice)
-			}
+			listing.first = Wording(dg.KilledCommandNotice, "%5[1]d %-27[2]s%[3]s", pid, state, text)
 		case state == first:
-			r.noticef("%s\n", Wording(dg.KilledPipelineJobRowUnchanged,
+			listing.rows = append(listing.rows, Wording(dg.KilledPipelineJobRowUnchanged,
 				"     %5[1]d                          | %[2]s", pid, text))
 		default:
-			r.noticef("%s\n", Wording(dg.KilledPipelineJobRow, "     %5[1]d %-27[2]s| %[3]s", pid, state, text))
+			listing.rows = append(listing.rows,
+				Wording(dg.KilledPipelineJobRow, "     %5[1]d %-27[2]s| %[3]s", pid, state, text))
 		}
 	}
+	return listing
 }

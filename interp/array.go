@@ -686,10 +686,19 @@ func (r *Runner) elementValueFolded(name, value string) (string, bool) {
 // own: whether name carries any attribute that could rewrite a value written
 // to one of its elements. Where it does not, no fold can change anything, and
 // a caller placing many elements may skip asking per element (#6362).
+//
+// The **float** letters are among them, and were missing (#7651): the integer
+// letter rewrote an element while `-F` and `-E` stored it as written, so
+// `typeset -F2 -a fl=(1 2+2)` read back `1 2+2` where ksh93u+ 2012-08-01
+// writes `1.00 4.00`. attributeWouldChange and attributeFolded already knew a
+// float name; only this gate did not, so no element ever reached them. A
+// float precision is recorded for every float name, `-E` with none and `-F`
+// with none included, so the one table answers for both letters.
 func (r *Runner) foldsElements(name string) bool {
 	_, width := r.fieldWidth[name]
+	_, float := r.floatPrecision[name]
 	return r.attrHas(name, attrInteger) || r.attrHas(name, attrLower) || r.attrHas(name, attrUpper) ||
-		r.capitalized[name] || width
+		r.capitalized[name] || width || float
 }
 
 // stringWritten is what a *string* write leaves in an element, which is not
@@ -4427,9 +4436,10 @@ func (r *Runner) compoundElemsFolded(name string, a Array) Array {
 	// The width letters are in the list because the column that has them
 	// stores the presentation, which is a change attributeWouldChange reports
 	// — measured, `typeset -a n; typeset -L 3 n; n=(abcd efgh)` is `(abc
-	// efg)` on ksh93u+ (#2859).
-	_, width := r.fieldWidth[name]
-	if !r.attrHas(name, attrInteger) && !r.attrHas(name, attrLower) && !r.attrHas(name, attrUpper) && !width {
+	// efg)` on ksh93u+ (#2859). The list is foldsElements', so a letter added
+	// there reaches a whole-array write too — a second copy of it here is
+	// what left the float letters out of both (#7651).
+	if !r.foldsElements(name) {
 		return a
 	}
 	changed := false

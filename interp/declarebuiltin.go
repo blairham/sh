@@ -2541,7 +2541,7 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 		if r.optindCursorMadeHere && name == "OPTIND" {
 			r.optindDeclaredAsTheCursor(df, hasValue)
 		}
-		if hasValue && !fresh && r.compoundNameHolds(name) && r.declaresAType(name) {
+		if hasValue && !fresh && r.compoundNameHolds(name) && r.foldsElements(name) {
 			// An attribute **arriving** over a standing array or table reaches
 			// the elements already there, in the column that answers
 			// CompoundAttribute that way, and it arrives whether or not the
@@ -6523,7 +6523,7 @@ func (r *Runner) compoundBecomesAScalar(name string) {
 // declaration continues as though the name had been holding nothing, which is
 // the caller's business and not this function's.
 func (r *Runner) rereadStandingValue(name string) (startedOver bool) {
-	if r.compoundNameHolds(name) && r.declaresAType(name) {
+	if r.compoundNameHolds(name) && r.foldsElements(name) {
 		// A compound value is a question of its own, with three answers
 		// where the scalar one has two — see compoundMeetingAnAttribute. It
 		// stands ahead of the scalar read rather than inside it because an
@@ -6536,6 +6536,13 @@ func (r *Runner) rereadStandingValue(name string) (startedOver bool) {
 		// "nothing happens" — so a bare `typeset -A m` must not be made to
 		// ask, and it was: `markAssoc` puts the empty table there before
 		// this runs, so every declaration of a table reached the question.
+		//
+		// The letters are foldsElements', the ones an element *write* goes
+		// through, and not declaresAType's three: the float letters and the
+		// width letters reach a standing array's elements on arrival exactly
+		// as `-i` does. Measured on ksh93u+ 2012-08-01, `a=(1 2); typeset
+		// -F2 a` lists `(1.00 2.00)` and `n=(abcd efgh); typeset -L3 n`
+		// lists `(abc efg)`, where both were left as written here (#7651).
 		return r.compoundMeetingAnAttribute(name)
 	}
 	// The value the name holds, wherever it is being held. A name the script

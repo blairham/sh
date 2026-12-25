@@ -490,6 +490,8 @@ func Semantics() interp.Semantics {
 	s.PrefixEntriesStayWhenAnInteractiveShellCarriesOn = interp.No
 	s.PrefixExportAtABuiltin = interp.PrefixExportAtABuiltinUnchanged
 	s.DeclarationPromotesThePrefixEntry = interp.No
+	// unanswered PrefixToARegularBuiltinFollowsAReference: there are no name
+	// references here; `typeset` is `not found` in BusyBox ash 1.37.0 (#7650).
 	// unanswered SubscriptedAssignmentPrefix, SubscriptedPrefixIsTakenBack,
 	// SubscriptedPrefixToABuiltinIsAFreshArray: a subscripted word is no
 	// assignment in this grammar, so `a[1]=v f` is the *command* `a[1]=v`

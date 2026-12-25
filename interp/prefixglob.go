@@ -160,7 +160,7 @@ func (r *Runner) prefixAppendsAnElement(a *syntax.Assign) (Array, bool) {
 	if _, globbed := r.prefixGlobFields(a); globbed {
 		return nil, false
 	}
-	name := r.prefixEntryName(a.Name)
+	name, _ := r.prefixEntryName(a.Name, heldExportRoute{})
 	if r.assocDeclared(name) {
 		return nil, false
 	}

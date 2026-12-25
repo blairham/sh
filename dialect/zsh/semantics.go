@@ -1716,6 +1716,9 @@ func Semantics() interp.Semantics {
 	// status is 1 rather than the 127 a name nothing can run would earn:
 	// the lookup never happens (#1219).
 	s.PrefixToARegularBuiltinIsRefused = interp.Yes
+	// unanswered PrefixToARegularBuiltinFollowsAReference: there are no name
+	// references to follow; `typeset -n u=b` is `bad option: -n` on zsh
+	// 5.9.3, measured 2026-12-25 (#7650).
 	s.PrefixRefusalFatality = interp.PrefixRefusalFatalOnACommandThisShellRuns
 	s.PrefixRefusalCostsTheCommand = interp.Yes
 	// hash counts only what PATH holds: a builtin or a function is "no

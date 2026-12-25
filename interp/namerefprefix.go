@@ -64,14 +64,77 @@ package interp
 // Both fall out of Semantics.AssignmentPrefixMakesAFreshCell, which is already
 // Yes in the one column and No in the other — see interp/prefixfreshcell.go.
 
-// prefixEntryName is the name a call's assignment prefix makes its entry on,
-// which is where its value lands and not the word the script wrote.
+// # Where the prefix is a cell of the command's own
 //
-// The rule itself is Runner.assignmentLandsOn — deliberately the same
+// One route in one column follows no reference at all, and its cell is on
+// the name as written. Measured 2026-12-25 on ksh93u+ 2012-08-01, `-c`,
+// with `b=x; typeset -n u=b` first (#7650):
+//
+//	function g { typeset -p u; echo $b; }; u=Z g   typeset -x u=Z, x
+//	u=Z y=$b g                                     the body sees y=x
+//	typeset -n u=IFS; u=, read a b <<< "p,q"       a=p,q
+//	b=(x y z); typeset -n u=b[1]; u=Z true         x y z, and $u is y after
+//
+// against `u=Z :`, `u=Z f` with a POSIX-form `f`, and `u=Z eval`, which all
+// write `b` there. So in front of a `function`-form call that is scoped to
+// the call (Semantics.PrefixToAKeywordFunctionIsScopedToTheCall), and in
+// front of a regular builtin where
+// Semantics.PrefixToARegularBuiltinFollowsAReference says no, the entry is
+// the reference's own name, emptied of the reference letter for the length
+// of the command and given back with it afterwards. The trace already writes
+// these routes as the word the script spelled (interp/xtracenameref.go).
+// What decides is the route: the same reference, the same value and the
+// same `b` go through in front of `:`.
+
+// prefixEntryName is the name a call's assignment prefix makes its entry on,
+// which is where its value lands and not the word the script wrote. own
+// says the entry is a cell of the command's own over a name reference, which
+// the caller empties of the letter once it has saved the binding. route is
+// the command the prefix stands in front of, and its zero value is a caller
+// that holds no such route — a program's environment, say — so every
+// reference is followed.
+//
+// The rule otherwise is Runner.assignmentLandsOn — deliberately the same
 // function a plain assignment's freeze asks, and not a second copy of the
 // walk, because the two answers to "where does this write go" have to be one
 // answer. A reference the prefix followed while the take-back saved the name
 // as written is exactly the bug this is here to stop.
-func (r *Runner) prefixEntryName(name string) string {
-	return r.assignmentLandsOn(name)
+func (r *Runner) prefixEntryName(name string, route heldExportRoute) (landsOn string, own bool) {
+	if route.set && r.isNameref(name) && r.prefixCellIsTheCommandsOwn(route) {
+		return name, true
+	}
+	return r.assignmentLandsOn(name), false
+}
+
+// prefixWritesAnElementThroughItsReference reports whether a prefix entry made
+// on name, a reference aimed at an element, writes that element rather than a
+// fresh cell of its own — the column where
+// Semantics.AssignmentPrefixMakesAFreshCell says no.
+func (r *Runner) prefixWritesAnElementThroughItsReference(name string) bool {
+	if !r.isNameref(name) {
+		return false
+	}
+	target, cycle, aimed := r.namerefWalk(name)
+	if cycle || !aimed {
+		return false
+	}
+	if _, _, element := r.indirectElement(target); !element {
+		return false
+	}
+	return !r.prefixEntryIsFresh(name)
+}
+
+// prefixCellIsTheCommandsOwn reports whether a prefix in front of this route
+// is a cell of the command's own, which no name reference reaches. Asked only
+// of a name that is a reference, so the axis is put where the two readings
+// part and nowhere else.
+func (r *Runner) prefixCellIsTheCommandsOwn(route heldExportRoute) bool {
+	if route.scoped {
+		return true
+	}
+	if route.kind.kind != prefixBeforeRegularBuiltin {
+		return false
+	}
+	return !r.ask(r.sem().PrefixToARegularBuiltinFollowsAReference,
+		"an assignment prefix to a regular builtin following a name reference")
 }

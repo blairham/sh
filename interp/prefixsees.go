@@ -133,9 +133,16 @@ func (r *Runner) holdPrefixEntry(h *heldPrefix, a *syntax.Assign, joined string)
 		}
 		return
 	}
-	name, ok := r.prefixHoldableName(a)
+	name, ok := r.prefixHoldableName(a, h.route)
 	if !ok {
 		return
+	}
+	if _, own := r.prefixEntryName(a.Name, h.route); own {
+		// A cell of the command's own over a name reference, which starts
+		// with no value and without the reference letter: the entries behind
+		// read the reference's own name as a plain scalar and its target as
+		// it stands. See interp/namerefprefix.go (#7650).
+		h.holdTheCommandsOwnArray(r, name)
 	}
 	if elems, isArray := r.prefixArrayLiteral(a); isArray {
 		var values []string
@@ -261,8 +268,10 @@ func (h *heldPrefix) release(r *Runner) {
 //
 // A **name reference** moves the cell off the word the script wrote, so the
 // hold follows it for the same reason the store does — see
-// interp/namerefprefix.go.
-func (r *Runner) prefixHoldableName(a *syntax.Assign) (string, bool) {
+// interp/namerefprefix.go. route is the command the walk holds the entry in
+// front of, which says whether the cell is the command's own and so on the
+// name as written.
+func (r *Runner) prefixHoldableName(a *syntax.Assign, route heldExportRoute) (string, bool) {
 	if a.Operand || prefixIsSubscripted(a) {
 		return "", false
 	}
@@ -274,7 +283,8 @@ func (r *Runner) prefixHoldableName(a *syntax.Assign) (string, bool) {
 		// entry to see: the name keeps what the shell holds.
 		return "", false
 	}
-	return r.prefixEntryName(a.Name), true
+	name, _ := r.prefixEntryName(a.Name, route)
+	return name, true
 }
 
 // prefixExpansionShell is the shell an external command's assignment prefix

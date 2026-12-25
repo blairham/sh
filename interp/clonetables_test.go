@@ -175,6 +175,7 @@ func seedStacks(r *Runner) {
 	r.prefixTraceJoins = append(make([]string, 0, 4), "seed")
 	r.prefixGlobMatches = append(make([]prefixGlobMatch, 0, 4), prefixGlobMatch{})
 	r.prefixSubscripts = append(make([]*prefixSubscriptRead, 0, 4), &prefixSubscriptRead{})
+	r.prefixHeldFolds = append(make([]prefixHeldFold, 0, 4), prefixHeldFold{})
 	r.coprocOwnEnds = append(make([]coprocNearEnd, 0, 4), coprocNearEnd{})
 	r.prefixHeldNames = append(make([]string, 0, 4), "seed")
 	r.scriptParamsUnderCalls = append(make([]string, 0, 4), "seed")

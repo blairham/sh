@@ -158,6 +158,12 @@ func (r *Runner) holdPrefixEntry(h *heldPrefix, a *syntax.Assign, joined string)
 		h.holdArray(r, name, append(r.readArray(arr), joined))
 		return
 	}
+	if r.prefixHoldFolds(h, a, name) {
+		// The number the name's letter makes of it. See
+		// interp/prefixheldfold.go.
+		r.holdPrefixFolded(h, a, name, joined)
+		return
+	}
 	h.hold(r, name, joined)
 }
 

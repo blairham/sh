@@ -439,6 +439,8 @@ func (c *Runner) ownTables(r *Runner) {
 	c.prefixGlobMatches = slices.Clone(r.prefixGlobMatches)
 	// And what its prefix walk read of each subscript, the same reading.
 	c.prefixSubscripts = slices.Clone(r.prefixSubscripts)
+	// And what its hold folded, the same reading.
+	c.prefixHeldFolds = slices.Clone(r.prefixHeldFolds)
 	// The coprocess near ends a shell is to close at the end of its life, and
 	// the one stack here that is **emptied** rather than copied.
 	//

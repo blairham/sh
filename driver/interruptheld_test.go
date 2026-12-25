@@ -5,6 +5,7 @@ package driver_test
 
 import (
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -178,6 +179,86 @@ func TestAnInterruptEndsTheShellOnlyOnceTheProgramIsDone(t *testing.T) {
 			if !ws.Signaled() || ws.Signal() != syscall.SIGINT || out != c.out || waited != c.waited {
 				t.Errorf("%s: %v, wrote %q, waited for the program %v; want %q, killed by SIGINT, waited %v",
 					c.src, ws, out, waited, c.out, c.waited)
+			}
+		})
+	}
+}
+
+// lateInterrupt, set, has the shell half hear of SIGINT only once the hold it
+// arrived during is ending, or once the shell has written something.
+const lateInterrupt = "SH_TEST_INTERRUPT_HEARD_LATE"
+
+// releasingWriter calls release before its first write goes through.
+type releasingWriter struct {
+	w       io.Writer
+	release func()
+}
+
+func (rw releasingWriter) Write(p []byte) (int, error) {
+	rw.release()
+	return rw.w.Write(p)
+}
+
+// runLateAsAShell is the shell half of TestAnInterruptSentAsTheProgramExits:
+// runHeldAsAShell, with the watch made to hear of the interrupt late.
+func runLateAsAShell() {
+	src := os.Getenv(heldScript)
+	if src == "" || os.Getenv(lateInterrupt) == "" {
+		return
+	}
+	writeNoCore()
+	sh := shell()
+	n, _ := strconv.Atoi(os.Getenv(heldDeferral))
+	sh.Semantics.InterruptWaitsForTheProgram = interp.InterruptDeferral(n)
+	sh.Semantics.SignalDeathStatusIsTwoFiftySix = interp.No
+	sh.Semantics.ChildInterruptEndsTheScript = interp.No
+	// Released by the end of the hold, where the shell asks for it, and
+	// otherwise by the first thing the script writes after the program —
+	// by when a shell that did not ask has long since dropped its hold.
+	release := driver.HearInterruptsLateForTest()
+	sh.Stdout = releasingWriter{w: os.Stdout, release: release}
+	os.Exit(driver.MainArgs(sh, []string{"testsh", "-c", src}))
+}
+
+// **An interrupt a program sends as it exits is held for that program, however
+// late the shell hears of it** (#7556). The kernel marks the signal pending
+// before the program exits, so the reference sees it while still waiting for
+// the program; this shell hears of it on a goroutine, and under load that ran
+// after the hold had ended, so the interrupt was taken as one that came after
+// the program. Measured 2026-12-02 under 24 busy loops,
+// `/bin/sh -c "kill -INT $$"; echo after`: bash 5.3.20 survived 60 of 60, this
+// shell died 1 time in 40.
+//
+// The shell half makes the late hearing certain rather than likely: the watch
+// sits on the interrupt until the hold is ending, or until the script writes.
+func TestAnInterruptSentAsTheProgramExits(t *testing.T) {
+	runLateAsAShell()
+	const name = "TestAnInterruptSentAsTheProgramExits"
+	const lone = `/bin/sh -c "kill -INT $$"; echo after`
+	for _, c := range []struct {
+		name string
+		src  string
+		d    interp.InterruptDeferral
+		out  string // empty: the shell dies of SIGINT, having written nothing
+	}{
+		{"a lone program: dropped", lone, interp.InterruptWaitsForAnyProgram, "after\n"},
+		{"a lone program: dropped where only a lone one holds", lone, interp.InterruptWaitsForALoneProgram, "after\n"},
+		{"parentheses: dropped as they end", `( /bin/sh -c "kill -INT $$" ); echo after`, interp.InterruptWaitsForAnyProgram, "after\n"},
+		// Where the interrupt ends the shell, it does so once the program
+		// is done and before the next command, not after it.
+		{"ends the shell before the next command", lone, interp.InterruptEndsTheShell, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv(lateInterrupt, "1")
+			ws, out := heldRun(t, name, c.src, c.d)
+			if c.out == "" {
+				if !ws.Signaled() || ws.Signal() != syscall.SIGINT || out != "" {
+					t.Errorf("%s: %v, wrote %q; want nothing and killed by SIGINT", c.src, ws, out)
+				}
+				return
+			}
+			if ws.Signaled() || ws.ExitStatus() != 0 || out != c.out {
+				t.Errorf("%s: %v, wrote %q; want %q at 0", c.src, ws, out, c.out)
 			}
 		})
 	}

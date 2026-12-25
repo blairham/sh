@@ -401,6 +401,7 @@ func watchFatalSignals(r *interp.Runner) {
 	fatalWatch.hangup.Store(&hangup)
 	tellTheWatchWhatTheShellIgnores(r)
 	r.HoldInterrupts = holdInterrupts
+	r.SettleInterrupts = settleInterrupts
 	if fatalWatch.ch == nil {
 		// Read before anything here first subscribes, because a subscription
 		// is what would take an inherited ignore away. `nohup` is the shape:
@@ -473,6 +474,9 @@ func watchFatalSignals(r *interp.Runner) {
 					// subshell's, say, which must not end the shell.
 					continue
 				}
+				if sig == syscall.SIGINT && beforeTheWatchAnswersAnInterrupt != nil {
+					beforeTheWatchAnswersAnInterrupt()
+				}
 				if held := fatalWatch.held.Load(); sig == syscall.SIGINT && held != nil && (*held)() {
 					// Held until the program the shell waits for is done,
 					// which decides whether the shell dies of it. See
@@ -518,9 +522,10 @@ func watchFatalSignals(r *interp.Runner) {
 // answeredSoFar is not a signal. Queued on the watch's channel behind the
 // arrivals os/signal has already handed it, it is closed once the watch has
 // answered everything ahead of it, so it is never closed if one of those
-// arrivals is a death. Nothing in a binary sends it. It exists for a test that
-// has to know the watch has answered, and cannot learn that by letting its
-// process end first (#7391). See WatchHasAnsweredForTest.
+// arrivals is a death. It is how the end of a hold waits for an interrupt
+// already on its way (#7556; see settleInterrupts), and how a test learns the
+// watch has answered without letting its process end first (#7391; see
+// WatchHasAnsweredForTest).
 type answeredSoFar chan struct{}
 
 func (answeredSoFar) String() string { return "what the watch has answered so far" }
@@ -595,6 +600,119 @@ func holdInterrupts() {
 	fatalWatch.holding = true
 	if !signal.Ignored(syscall.SIGINT) {
 		signal.Notify(fatalWatch.ch, syscall.SIGINT)
+	}
+}
+
+// settleInterrupts is interp.Runner.SettleInterrupts for a shell that owns the
+// process: it returns once the watch has answered every SIGINT the process had
+// received when it was called, so one a program sent as it exited is answered
+// while the shell still holds it (#7556).
+//
+// No timer: signal.Stop on a subscription of its own returns only once
+// os/signal has handed everything the runtime had received to every channel,
+// and the marker queued behind those on the watch's channel is closed once the
+// watch has answered them.
+func settleInterrupts() {
+	if asTheHoldEnds != nil {
+		asTheHoldEnds()
+	}
+	fatalWatch.mu.Lock()
+	holding := fatalWatch.ch != nil && fatalWatch.holding
+	fatalWatch.mu.Unlock()
+	if !holding {
+		return
+	}
+	answeredSoFarFor(syscall.SIGINT, true)
+}
+
+// asTheHoldEnds, when set, runs as settleInterrupts starts. Nil outside tests:
+// it is how one lets an interrupt the watch is made to sit on through, once the
+// hold it arrived during is ending.
+var asTheHoldEnds func()
+
+// beforeTheWatchAnswersAnInterrupt, when set, runs on the watch's goroutine
+// before it answers a SIGINT. Nil outside tests: it is how one makes the
+// watch hear of an interrupt late, as it does under load.
+var beforeTheWatchAnswersAnInterrupt func()
+
+// answeredSoFarFor returns once the watch, where one is up, has answered every
+// arrival of sig this process had received when it was called. With no watch
+// up it returns at once, and where the watch's answer is a death it does not
+// return at all. With giveWay it also returns once the watch is waiting
+// for the shell to take a death, which a caller on the shell's side must not
+// hold up.
+func answeredSoFarFor(sig os.Signal, giveWay bool) {
+	// signal.Stop returns only once os/signal has handed every arrival the
+	// runtime had received to every subscribed channel, the watch's among
+	// them: sigbook.Settle, for one signal.
+	if !signal.Ignored(sig) {
+		probe := make(chan os.Signal, 1)
+		signal.Notify(probe, sig)
+		signal.Stop(probe)
+	}
+	// Under mu, so the watch cannot be taken down and ch closed between the
+	// look and the send.
+	fatalWatch.mu.Lock()
+	ch := fatalWatch.ch
+	if ch == nil {
+		fatalWatch.mu.Unlock()
+		return
+	}
+	done := make(answeredSoFar)
+	ch <- done
+	fatalWatch.mu.Unlock()
+	var busy <-chan struct{}
+	if giveWay {
+		busy = waitingOnTheShell()
+	}
+	select {
+	case <-done:
+	case <-busy:
+		// The watch is waiting for the shell to take a death it handed
+		// over, and has answered every arrival ahead of that one. The
+		// shell is on its way out, and waiting for the rest would keep it
+		// from taking the death the watch waits on until the grace ran out.
+	}
+}
+
+// watchBusy says when the watch is waiting on the shell, in handedOver, so
+// that the shell does not wait on the watch in turn.
+var watchBusy struct {
+	mu     sync.Mutex
+	busy   bool
+	notify chan struct{}
+}
+
+// waitingOnTheShell returns a channel that is closed once the watch is
+// waiting on the shell, and already closed if it is now.
+func waitingOnTheShell() <-chan struct{} {
+	watchBusy.mu.Lock()
+	defer watchBusy.mu.Unlock()
+	if watchBusy.busy {
+		c := make(chan struct{})
+		close(c)
+		return c
+	}
+	if watchBusy.notify == nil {
+		watchBusy.notify = make(chan struct{})
+	}
+	return watchBusy.notify
+}
+
+// handingOver marks the watch as waiting on the shell until the function it
+// returns is called.
+func handingOver() (done func()) {
+	watchBusy.mu.Lock()
+	watchBusy.busy = true
+	if watchBusy.notify != nil {
+		close(watchBusy.notify)
+		watchBusy.notify = nil
+	}
+	watchBusy.mu.Unlock()
+	return func() {
+		watchBusy.mu.Lock()
+		watchBusy.busy = false
+		watchBusy.mu.Unlock()
 	}
 }
 
@@ -702,6 +820,7 @@ func handedOver(takes takesAFatalSignal, sig syscall.Signal) bool {
 	if !taken {
 		return false
 	}
+	defer handingOver()()
 	grace := time.NewTimer(handOverGrace)
 	defer grace.Stop()
 	select {

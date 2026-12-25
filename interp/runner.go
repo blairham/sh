@@ -497,6 +497,14 @@ type Runner struct {
 	// interp/foregroundinterrupt.go.
 	HoldInterrupts func()
 
+	// SettleInterrupts returns once the front end has answered every SIGINT
+	// the process had received when it was called. It is called as the
+	// last hold HoldInterrupts arranged is about to end, so an interrupt a
+	// program sent as it exited is answered as one held for that program
+	// and not as one that came after it. Nil holds nothing up. See
+	// Runner.foregroundProgramEnded.
+	SettleInterrupts func()
+
 	// ListenForFatalSignals arranges for the untrapped fatal signals the
 	// process would otherwise end on where they land — TERM and INT — to be
 	// asked about first, through TakesAFatalSignal, so that a shell with an

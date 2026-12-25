@@ -166,6 +166,20 @@ func (r *Runner) holdingInterrupts() bool {
 // the reference's child was never sent the signal at all.
 func (r *Runner) foregroundProgramEnded(diedOfInterrupt bool) {
 	box := r.interrupts
+	if r.SettleInterrupts != nil && box.waits.Load() <= 1 {
+		// The last hold is ending, and an interrupt the program sent as it
+		// exited may still be on its way to the front end: the kernel
+		// marked it pending before the program's exit, but the front end
+		// hears of it on a goroutine. Answered after the count below, it
+		// would be taken as one that came after the program and end the
+		// shell, which the reference never does — it sees the interrupt
+		// while it is still waiting. So let every interrupt received so far
+		// be answered first, while it is still held. Measured 2026-12-02
+		// under 24 busy loops, `/bin/sh -c "kill -INT $$"; echo after`:
+		// bash 5.3.20 survived 60 of 60, this shell died 1 time in 40
+		// (#7556).
+		r.SettleInterrupts()
+	}
 	left := box.waits.Add(-1)
 	if !box.pending.Load() {
 		return

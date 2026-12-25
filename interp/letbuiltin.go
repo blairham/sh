@@ -97,6 +97,24 @@ func biLet(r *Runner, _ context.Context, args []string) int {
 		if r.unspecified {
 			return 2
 		}
+		if err != nil && r.badSubscript {
+			// A subscript's failure and not this builtin's, in the column
+			// that gives one up: `let "x[1+]"` goes as far as `(( x[1+] ))`
+			// with no `let:` in front of it, and a store refused inside the
+			// brackets has already said itself. See
+			// Runner.badSubscriptEscapesTheArithmetic (#7627).
+			sentence := ""
+			if !errors.Is(err, errReadonlyRefusedInACommand) {
+				sentence = r.arithFailure(text, err)
+			}
+			if r.badSubscriptEscapesTheArithmetic(sentence) {
+				r.refusedInACommand = false
+				return r.status
+			}
+			if r.unspecified {
+				return 2
+			}
+		}
 		if errors.Is(err, errReadonlyRefusedInACommand) {
 			return 1
 		}

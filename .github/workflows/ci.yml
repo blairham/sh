@@ -128,7 +128,7 @@ jobs:
   # meant to hold, so a route that got out is a regression by definition.
   ci:
     name: CI
-    uses: blairham/.github/.github/workflows/go-ci.yml@ed30c1599f3dae98165801429893d397069b433c # v0.0.4
+    uses: blairham/.github/.github/workflows/go-ci.yml@2153272b0201b125bdc7e86f60741df1be8a6f6d # v0.0.8
     with:
       os: '["ubuntu-latest","macos-latest"]'
       golangci-lint-hook: false
@@ -191,7 +191,7 @@ jobs:
   # job.
   changes:
     name: Changes
-    uses: blairham/.github/.github/workflows/go-changes.yml@ed30c1599f3dae98165801429893d397069b433c # v0.0.4
+    uses: blairham/.github/.github/workflows/go-changes.yml@2153272b0201b125bdc7e86f60741df1be8a6f6d # v0.0.8
     with:
       filters: >-
         {"packaging": ["^\\.goreleaser\\.yaml$", "^\\.github/workflows/(release|ci)\\.yml$"]}
@@ -422,7 +422,7 @@ jobs:
     if: fromJSON(needs.changes.outputs.matches).packaging == 'true'
     permissions:
       contents: read
-    uses: blairham/.github/.github/workflows/go-release.yml@ed30c1599f3dae98165801429893d397069b433c # v0.0.4
+    uses: blairham/.github/.github/workflows/go-release.yml@2153272b0201b125bdc7e86f60741df1be8a6f6d # v0.0.8
     with:
       snapshot: true
       # .goreleaser.yaml uses homebrew_bottles, which only blairham/goreleaser

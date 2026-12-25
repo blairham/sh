@@ -26734,6 +26734,17 @@ ksh93u+ writes the first key in its order — the element its colon test read �
 and spins on a table with no key at all, which this shell refuses as
 unanswered rather than follows (#7549).
 
+**`AFiredWholeArrayStoreYieldsTheList`** — bash no · dash n/a · ksh93 yes · zsh no
+
+What a fired `${a[@]:=word}` expands to once its store has landed. Measured
+2026-12-25 from a script file: ksh93u+ expands to the array read again, so
+`a=("" b); echo "<${a[@]:=x}>"` is `<x b>` and `"${a[@]:=x}"` over `("" "")`
+is the two fields `x` and the empty one; bash 5.3.20 expands to the word
+(`declare -A g=([a]=""); echo "<${g[@]:=w}>"` is `<w>`), and zsh 5.9.3 fires
+only on a list with no elements, where the word and the list read again are
+the same text. The whole-array spelling decides it: ksh93's `${a[0]:=x}`
+over the same array is `<x>` (#7606).
+
 **`${!v}` with a list target carries its operator with it.** An operator
 written around an indirection acts on what the target came to, so a target
 naming `@` or `a[@]` maps the operator over the elements. Measured

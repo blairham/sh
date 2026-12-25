@@ -4192,6 +4192,7 @@ func Semantics() interp.Semantics {
 	s.SetTestReadsAScalarAsElementZero = interp.No
 	s.ExpansionStoreToTheWholeArrayIsRefused = interp.No
 	s.ExpansionStoreToTheWholeTable = interp.ExpansionStoreToTheWholeTableIsASlice
+	s.AFiredWholeArrayStoreYieldsTheList = interp.No
 	s.BackgroundJobListsItsInterruptIgnores = interp.Yes
 	s.BackgroundBodyExecsPastAHandlerItSet = interp.No
 	s.ReportsAKilledCommandSubstitution = interp.No

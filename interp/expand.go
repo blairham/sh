@@ -2504,6 +2504,15 @@ func (r *Runner) expandAtList(s syntax.Span, sp splitPolicy, head bool) ([]strin
 	// below — the slice, the element filter, the per-element operators, the
 	// join and the splitting — is the same question it is for an array. See
 	// listBase, which is the one place the two sources meet.
+	//
+	// A fired `${a[@]:=word}` in the dialect where it yields the list read
+	// again is that list, fields and all, once the store has been made. See
+	// Runner.storeThenReadTheWholeArray.
+	if listed, stop := r.storeThenReadTheWholeArray(e); stop {
+		return nil, true
+	} else if listed != nil {
+		e = listed
+	}
 	failedBefore := r.expansionHasFailed()
 	elems, listed := r.listBase(e)
 	if r.expansionFailedHere(failedBefore) {
@@ -4471,6 +4480,11 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 			defer func() { r.storingThroughExpansion = false }()
 			if subscript {
 				r.assignSubscript(e, v)
+				if listed, ok := r.firedWholeArrayStoreRereads(e); ok {
+					// The list read again, not the word. See
+					// Semantics.AFiredWholeArrayStoreYieldsTheList.
+					return r.expandParam(listed)
+				}
 				return v
 			}
 			// Through an indirection the store lands on the name the

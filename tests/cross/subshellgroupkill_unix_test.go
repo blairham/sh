@@ -721,6 +721,74 @@ func TestABackgroundPipelinesLastElementThatDiesIsListedByWait(t *testing.T) {
 	}
 }
 
+// **Under `shopt -s lastpipe`, a program the last element runs and a signal
+// kills is reported at the shell's next read** (#7617). bash 5.3 writes that
+// program's own notice — never the job listing — before the next line of the
+// program runs, located at the line after the pipeline's; under `-c` with
+// nothing after it, nothing at all. A subshell inside the element reaps what
+// it ran and reads no line, and a `wait` lets the notice go.
+//
+// Measured 2026-12-25 under `-c`, the shell the leader of its own process
+// group, on GNU bash 5.3.20, K being `/bin/sh -c 'kill -USR1 $$'`; every row
+// is what it wrote, PIDs aside. Here, every row with lastpipe on wrote the
+// job listing, or K's located notice, as K ended, at line 1.
+func TestUnderLastpipeAKilledProgramWaitsForTheNextRead(t *testing.T) {
+	const k = `/bin/sh -c 'kill -USR1 $$'`
+	const lp = "shopt -s lastpipe; "
+	words := func(sig syscall.Signal, base string) string {
+		if runtime.GOOS == "darwin" {
+			return base + ": " + strconv.Itoa(int(sig))
+		}
+		return base
+	}
+	usr1 := words(syscall.SIGUSR1, "User defined signal 1")
+	died := "out=" + strconv.Itoa(128+int(syscall.SIGUSR1)) + "\n"
+	notice := func(line int, cmd string) string {
+		return fmt.Sprintf("bash: line %d: PID %-27s%s\n", line, usr1, cmd)
+	}
+	pids := regexp.MustCompile(`(?m)^(bash: line [0-9]+: |     ) *[0-9]+ `)
+	for _, c := range []struct{ name, script, out, errs string }{
+		{"nothing after it", lp + `: | ` + k + `; echo out=$?`, died, ""},
+		{"the next line", lp + `: | ` + k + "\necho next", "next\n", notice(2, k)},
+		{"the rest of its line first", lp + `: | ` + k + "; echo a\necho b", "a\nb\n", notice(2, k)},
+		{"blank lines after it", lp + `: | ` + k + "\n\n\necho next", "next\n", notice(2, k)},
+		{"inside a loop", lp + "for i in 1 2; do\n: | " + k + "\ndone\necho next", "next\n", notice(4, k) + notice(4, k)},
+		{"a function", lp + `f() { ` + k + `; }; : | f` + "\necho next", "next\n", notice(2, k)},
+		{"a group", lp + `: | { ` + k + `; echo x; }` + "\necho next", "x\nnext\n", notice(2, k)},
+		{"parentheses whose fork became it", lp + `: | ( ` + k + ` )` + "\necho next", "next\n", notice(2, "( "+k+" )")},
+		{
+			"trapped", lp + `trap 'echo T' USR1; : | ` + k + "\necho next", "next\n",
+			fmt.Sprintf("%-27s%s\n", usr1, k),
+		},
+		{
+			"terminated", lp + `: | /bin/sh -c 'kill $$'` + "\necho next", "next\n",
+			fmt.Sprintf("%-27s%s\n", words(syscall.SIGTERM, "Terminated"), `/bin/sh -c 'kill $$'`),
+		},
+		// The notices nobody writes.
+		{"parentheses that reaped it", lp + `: | ( ` + k + `; echo x )` + "\necho next", "x\nnext\n", ""},
+		{"a subshell around the pipeline", lp + `( : | ` + k + ` )` + "\necho next", "next\n", ""},
+		{"let go by a wait", lp + `: | ` + k + "; wait\necho next", "next\n", ""},
+		// And without lastpipe, the listing as the pipeline ends.
+		{
+			"no lastpipe", `: | ` + k + "\necho next", "next\n",
+			fmt.Sprintf("bash: line 1: PID %-27s:\n     PID %-27s| %s\n", "Done", usr1, k),
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ws, out, errs := runInAGroup(t, "bash", c.script)
+			if ws.Signaled() || ws.ExitStatus() != 0 {
+				t.Errorf("ended %v, want an exit at 0 (stderr %q)", ws, errs)
+			}
+			if out != c.out {
+				t.Errorf("wrote %q, want %q (stderr %q)", out, c.out, errs)
+			}
+			if got := pids.ReplaceAllString(errs, "${1}PID "); got != c.errs {
+				t.Errorf("wrote\n%s\nwant\n%s", got, c.errs)
+			}
+		})
+	}
+}
+
 // **Under the monitor, a `( … )` or a background job is a process group of its
 // own**, so a group kill inside it reaches that group and not the shell, whose
 // handler does not run (#7246).

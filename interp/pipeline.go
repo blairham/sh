@@ -656,6 +656,13 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		if r.diag().KilledPipelineJobRow != "" {
 			sub.elementEnd = &pipelineElementEnd{}
 		}
+		// And, where the shell keeps the last element, the list a program
+		// that element runs holds its notice on — the shell's own, which this
+		// copy stands in for. See lastpipenotice.go (#7617).
+		sub.lastpipeHeld = nil
+		if i == n-1 && r.keepsTheLastElementForNotices() {
+			sub.lastpipeHeld, sub.lastpipeDepth = r.ownHeldNotices(), sub.subshellDepth
+		}
 		// Every element but the first is drawn as inside the pipe. See
 		// openruntime.go.
 		if i > 0 {
@@ -871,6 +878,15 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		// answer about a held interrupt reads. See unforkeddeath.go.
 		r.runningAPipelinesLastElement = true
 		defer func() { r.runningAPipelinesLastElement = false }()
+		// And a program it runs holds its notice for the shell's next read,
+		// in the dialect that does. See lastpipenotice.go (#7617).
+		if r.keepsTheLastElementForNotices() {
+			savedHeld, savedDepth := r.lastpipeHeld, r.lastpipeDepth
+			defer func() {
+				r.lastpipeHeld, r.lastpipeDepth = savedHeld, savedDepth
+			}()
+			r.lastpipeHeld, r.lastpipeDepth = r.ownHeldNotices(), r.subshellDepth
+		}
 		// And it reads a zero `$?`, in the dialect whose later elements do,
 		// the status the pipeline ends with being what it leaves. See
 		// Semantics.LaterPipelineElementsReadAZeroStatus.

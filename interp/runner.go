@@ -2173,6 +2173,14 @@ type Runner struct {
 	// pipeline its last element's death ended; shared with every copy, nil
 	// anywhere else. See killedpipeline.go (#7575).
 	elementEnd *pipelineElementEnd
+	// heldNotices is the killed-command notices this runner owes at its next
+	// read of the program, its own and never a copy's; lastpipeHeld is the
+	// list a program run inside the last element of a pipeline the shell
+	// keeps reports to, and lastpipeDepth the subshell depth that element
+	// runs at. See lastpipenotice.go (#7617).
+	heldNotices   *heldNotices
+	lastpipeHeld  *heldNotices
+	lastpipeDepth int
 	// timedPipeline is set by a `time` clause whose layout reports per
 	// pipeline element, and consumed by the next pipeline dispatched — the
 	// clause's own body and nothing nested inside it.
@@ -6537,6 +6545,9 @@ func (r *Runner) clone() *Runner {
 	c.plainTail, c.tailInALoop = nil, false
 	c.pendingPipeJob = nil
 	c.traceTo = nil
+	// A copy's held notices are its own process's, owed at a read it never
+	// makes. See lastpipenotice.go.
+	c.heldNotices = nil
 	// A box of its own, filled from the hook the copy carries. Sharing the
 	// shell's would let a subshell copied before the front end wired the hook
 	// put its nil back over the front end's the next time it starts a job.

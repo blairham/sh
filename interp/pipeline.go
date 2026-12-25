@@ -714,6 +714,9 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 			sub.pipeMultio.in = readers[i]
 		}
 		if tail != nil && i < n-1 {
+			// The process ksh93 forks for it is one a signal sent to the
+			// shell never reaches. See Runner.leftByItsPipeline.
+			sub.leftByItsPipeline = true
 			// An element the pipeline may leave running holds its own copy
 			// of its error stream, as the process ksh93 forks for it does.
 			// What it writes after it has been left then still reaches a

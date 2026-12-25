@@ -37631,7 +37631,7 @@ type Semantics struct {
 	// K; }; }; f`, where `K`, `( true && K )`, `f() { :; K; }; f` and `f() {
 	// true && K; }; f` are the job in every column. A program left running
 	// shows it too: `{ /bin/sleep 2; } & kill $!` leaves the sleep running
-	// in bash, and ends it in the other three. Measured 2026-12-25 under
+	// in bash, and ends it in ksh93, dash and zsh. Measured 2026-12-25 under
 	// `-c`: bash yes (5.3.20 and 3.2.57 alike); ksh93, dash and zsh no
 	// (#7653). See Runner.tailsOfAJobsCommand.
 	//

@@ -130,6 +130,11 @@ func biLet(r *Runner, _ context.Context, args []string) int {
 		if errors.Is(err, errReadonlyRefusedInACommand) {
 			return 1
 		}
+		if errors.Is(err, errLetsExpansionFailed) {
+			// Said as this builtin's failure already. See
+			// sayArithSpanFailure (#7640).
+			return orDefault(r.diag().LetFailureStatus, 1)
+		}
 		if err != nil {
 			if r.arithNounsetNamedTheParameter {
 				// Not this builtin's failure where `set -u` calls the
@@ -175,6 +180,41 @@ func biLet(r *Runner, _ context.Context, args []string) int {
 // which is how every other builtin's complaint already works.
 func (r *Runner) mathDiagf(format string, args ...any) {
 	r.mathWrite(r.diagf, format, args...)
+}
+
+// sayArithSpanFailure writes the sentence a `$(( ))` that would not evaluate
+// says about itself, and names `let` in front of it where the expansion ran
+// inside `let`'s own arithmetic — a subscript's brackets, or a value read
+// again as an expression — in the column that leaves that failure the
+// builtin's (Semantics.FailedExpansionEscapesLet answered No).
+//
+// Measured 2026-12-25 on ksh93u+, `CASE; echo "same $?"`, the same on `-c`,
+// a script file and standard input:
+//
+//	let 'x[$((1+))]'                  let: 1+: more tokens expected, same 1
+//	v='x[$((1+))]'; let 'y=v'         the same
+//	let 'x[$((1 2))]'                 let: 1 2: arithmetic syntax error, same 1
+//	let 'x[$((1+))]' 2                let: 1+: …, same 1
+//	let "$((1+))"                     1+: more tokens expected, ends
+//
+// So the builtin running when the `$(( ))` fails decides, holding the text
+// fixed: the same `$((1+))` written in `let`'s word is expanded before the
+// builtin starts and is the bare expansion failure. bash 5.3.20 gives the
+// first row up as the expansion's and writes it bare, and zsh 5.9.3's
+// mathDiagf names no builtin, so only the ksh column moves (#7640).
+func (r *Runner) sayArithSpanFailure(sentence string) {
+	if r.letOwnsAFailedExpansion() {
+		r.mathDiagf("%s", sentence)
+		return
+	}
+	r.diagf("%s\n", sentence)
+}
+
+// letOwnsAFailedExpansion reports whether an expansion failing now does so
+// inside `let`'s arithmetic, in the column that keeps that failure the
+// builtin's. Asked only at the failure. See sayArithSpanFailure.
+func (r *Runner) letOwnsAFailedExpansion() bool {
+	return r.inBuiltin == "let" && r.sem().FailedExpansionEscapesLet == No
 }
 
 // mathFatalf is mathDiagf for a site that ends the script with the complaint.

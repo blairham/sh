@@ -3458,7 +3458,7 @@ func (r *Runner) arithSpanValue(s syntax.Span) (string, bool) {
 		// A failure to *read* the expression, which can only happen once
 		// it has been expanded — so it is reported here rather than by
 		// the parser, exactly as the shells report it.
-		r.diagf("%s\n", r.diag().ParseFailure(perr))
+		r.sayArithSpanFailure(r.diag().ParseFailure(perr))
 		r.expandErr = true
 		return "", false
 	}
@@ -3470,7 +3470,7 @@ func (r *Runner) arithSpanValue(s syntax.Span) (string, bool) {
 			// it came out as a second complaint, `r=5: readonly refusal
 			// already reported`, behind bash 5.3.20's single `r: readonly
 			// variable` for `read 'x[$((r=5))]'` (#7633).
-			r.diagf("%s\n", r.arithFailure(text, err))
+			r.sayArithSpanFailure(r.arithFailure(text, err))
 		}
 		// The command must not run: `echo $((1/0))` fails in every shell
 		// in the panel rather than echoing an empty string.

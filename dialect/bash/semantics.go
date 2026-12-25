@@ -1250,6 +1250,12 @@ func Semantics() interp.Semantics {
 	// Measured 2026-11-02 on 5.3.20 and 3.2.57; see
 	// interp.Semantics.SignalHandlerSeesTheNegatedStatus (#7365).
 	s.SignalHandlerSeesTheNegatedStatus = interp.Yes
+	// A `!` that is the whole of a background job's statement does not
+	// reach the job's status: `! /bin/sh -c 'exit 3' & wait $!` is 3, and
+	// `jobs` lists the job `Exit 3`. Inside a list or a brace group it
+	// inverts as anywhere. Measured 2026-12-25 on 5.3.20 and 3.2.57; see
+	// interp.Semantics.BackgroundNegationInvertsTheJobsStatus (#7644).
+	s.BackgroundNegationInvertsTheJobsStatus = interp.No
 	// A directory the PATH search walked past leaves no trace: with nothing
 	// runnable anywhere, bash says the name was never found at all.
 	s.DirectoryOnPathIsACandidate = interp.No

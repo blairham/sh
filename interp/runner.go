@@ -2193,6 +2193,11 @@ type Runner struct {
 	heldNotices   *heldNotices
 	lastpipeHeld  *heldNotices
 	lastpipeDepth int
+	// jobsOwnBang is the negated pipeline a background job's statement is,
+	// in the dialect whose `!` there does not reach the job's status; nil
+	// anywhere else. Set on the job's own copy only. See
+	// Semantics.BackgroundNegationInvertsTheJobsStatus (#7644).
+	jobsOwnBang *syntax.Pipeline
 	// timedPipeline is set by a `time` clause whose layout reports per
 	// pipeline element, and consumed by the next pipeline dispatched — the
 	// clause's own body and nothing nested inside it.
@@ -9167,7 +9172,7 @@ func (r *Runner) pipeline(ctx context.Context, p *syntax.Pipeline) error {
 	// it ends and before a `!` inverts its status — after it, in the one case
 	// of one dialect's. See answerArrivalsAsThePipelineEnds.
 	r.settleWhatAChildSent()
-	inverts := p.Negated && r.negationInverts()
+	inverts := p.Negated && p != r.jobsOwnBang && r.negationInverts()
 	afterTheNegation := inverts && r.handlerSeesTheNegatedStatus(p)
 	if !afterTheNegation && r.ctl == controlNone {
 		if r.answerArrivalsAsThePipelineEnds(ctx); r.ctl != controlNone {

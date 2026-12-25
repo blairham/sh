@@ -935,6 +935,15 @@ func (r *Runner) background(ctx context.Context, st *syntax.Stmt) error {
 	// parentheses there are the fork itself and their arrays are its own
 	// copy. See Runner.unsetEmptiesAnUnwrittenArray.
 	sub.forkedForABackgroundJob = true
+	// And a `!` that is the whole of the job's statement, which one panel
+	// half leaves out of the job's status. Asked only there: inside a list
+	// or a brace group every shell inverts. See
+	// Semantics.BackgroundNegationInvertsTheJobsStatus (#7644).
+	if p, ok := st.Expr.(*syntax.Pipeline); ok && p.Negated &&
+		!r.ask(r.sem().BackgroundNegationInvertsTheJobsStatus,
+			"whether a backgrounded `!` reaches the job's status") {
+		sub.jobsOwnBang = p
+	}
 	if r.savesRedirectedStreams() {
 		// A fork, so the job's own redirection list saves nothing. See
 		// elementEntry: `{ echo <(true); } </dev/null & wait` is 11.

@@ -926,6 +926,12 @@ func (r *Runner) blamedOnTheSubscript(x *syntax.ArithIndex, n arithNum, err erro
 	if err == nil || x.Sub == "" {
 		return n, err
 	}
+	if errors.Is(err, errReadonlyRefusedInACommand) {
+		// A store refused inside the brackets, which has written its own
+		// refusal: worded again, the marker's text came out as a second
+		// complaint (#7193). Handed on as it is, still marked a subscript's.
+		return n, err
+	}
 	if ae, ok := err.(arithError); ok && ae.complete {
 		// Already the whole diagnostic — a refusal worded by name further
 		// in, or a nested subscript that has been through here — so the
@@ -3670,6 +3676,13 @@ func (r *Runner) arithCmd(ctx context.Context, c *syntax.ArithCmdClause) error {
 		}
 		if errors.Is(err, errReadonlyRefusedInACommand) {
 			r.refusedInACommand = false
+			if r.badSubscript {
+				// Refused inside an element's brackets, so the subscript's
+				// failure, already worded: `(( x[r=5] ))` on a frozen `r`
+				// goes as far as `(( x[1+] ))` does (#7193).
+				r.status = r.arithCommandBadSubscript("")
+				return nil
+			}
 			r.status = r.arithCmdFailed(1)
 			return nil
 		}
@@ -3754,8 +3767,13 @@ func (r *Runner) arithCommandBadSubscript(sentence string) int {
 // does, where `for (( i=b c; … ))` — the header's own arithmetic — is `((:
 // i=b c: …` with the line still running. zsh and ksh93 end the input at the
 // header either way, which is what they already did here.
+//
+// An empty sentence is a failure that has already said itself — a store
+// refused inside the brackets — and nothing more is written.
 func (r *Runner) badSubscriptInAnArithmeticConstruct(sentence string) bool {
-	r.diagf("%s\n", sentence)
+	if sentence != "" {
+		r.diagf("%s\n", sentence)
+	}
 	if !r.ask(r.sem().BadSubscriptEscapesAnArithmeticCommand,
 		"a bad subscript inside `(( ))` being given up as the subscript's failure") {
 		return false

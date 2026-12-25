@@ -88,6 +88,15 @@ func (r *Runner) wholeListElements(e *syntax.ParamExpr) ([]string, bool, bool) {
 	if !r.wholeArrayIndex(e) {
 		return nil, false, false
 	}
+	if _, isArr := r.arrayElementCount(e.Name); !isArr {
+		// A scalar behind the whole-array spelling is one value and not a
+		// list of one, so the colon reads it as it reads the bare name, and
+		// all three readings agree on that: measured 2026-12-25, `d="";
+		// echo "<${d[@]:-def}>"` is `<def>` in bash 5.3.20, ksh93u+ and zsh
+		// 5.9.3 alike, where zsh's `a=("")` beside it is `<>`. Counting the
+		// scalar as an element answered zsh `<>` for both (#7547).
+		return nil, false, false
+	}
 	elems, ok := r.arraySubscript(e)
 	return elems, r.atArrayIndex(e), ok
 }

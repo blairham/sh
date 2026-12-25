@@ -37157,6 +37157,30 @@ type Semantics struct {
 	// Runner.storeThroughTheWholeArray.
 	ExpansionStoreToTheWholeArrayIsRefused Answer
 
+	// ExpansionStoreToTheWholeTable is what `${m[@]:=word}` and
+	// `${m[*]=word}` do when the test fires on a name **declared a table**,
+	// the half ExpansionStoreToTheWholeArrayIsRefused leaves alone.
+	//
+	// Measured 2026-12-25 from a script file, with `typeset -A m` (bash:
+	// `declare -A m`) in front of each:
+	//
+	//	                    `: ${m[@]:=x}`              `m=([a]="" [b]=1)`, then the same
+	//	bash 5.3.20         a key named `@`, at 0       a key named `@` beside them
+	//	ksh93u+             hangs, no output            `a` holds `x`
+	//	zsh 5.9.3           `m: attempt to set slice    (does not fire: two elements)
+	//	                    of associative array`, the
+	//	                    input ends at 1
+	//
+	// bash stores `*` for `${m[*]:=y}` and answers `<y>` for the
+	// expansion; zsh refuses `${m[@]::=x}` the same way and refuses inside
+	// `$( … )` with the subshell's 1. ksh93 writes the first key in its
+	// order — the element its colon test reads, see WholeArrayColonTest —
+	// and spins on a table with no key to write, which is nobody's answer
+	// to follow, so that one shape is refused as unanswered (#7549).
+	//
+	// unpinned dash, ash: neither has tables.
+	ExpansionStoreToTheWholeTable ExpansionStoreToTheWholeTablePolicy
+
 	// BackgroundJobListsItsInterruptIgnores is whether the INT and QUIT
 	// ignores an asynchronous list takes on, where there is no job control,
 	// are entries of the job's own trap table — listed by `trap`, taken back
@@ -43295,6 +43319,39 @@ func (p StoreOperandWholeArraySubscriptPolicy) String() string {
 		return "an arithmetic expression"
 	case StoreOperandWholeArraySubscriptNamesEveryElement:
 		return "names every element"
+	}
+	return "unspecified"
+}
+
+// ExpansionStoreToTheWholeTablePolicy is what an assigning expansion over a
+// whole table stores — see Semantics.ExpansionStoreToTheWholeTable for the
+// rows.
+type ExpansionStoreToTheWholeTablePolicy int
+
+const (
+	// ExpansionStoreToTheWholeTableUnspecified is no answer, and it is
+	// refused rather than guessed at: one column writes a key named for the
+	// spelling, one refuses and ends the input, and one writes the first key.
+	ExpansionStoreToTheWholeTableUnspecified ExpansionStoreToTheWholeTablePolicy = iota
+	// ExpansionStoreToTheWholeTableIsAnOrdinaryKey stores the word under
+	// the one-character key `@` or `*`, silently and at 0. bash.
+	ExpansionStoreToTheWholeTableIsAnOrdinaryKey
+	// ExpansionStoreToTheWholeTableIsASlice refuses by name — a table has no
+	// slice to set — and ends the input. zsh.
+	ExpansionStoreToTheWholeTableIsASlice
+	// ExpansionStoreToTheWholeTableWritesTheFirstKey stores the word under
+	// the table's first key in its reading order. ksh93.
+	ExpansionStoreToTheWholeTableWritesTheFirstKey
+)
+
+func (p ExpansionStoreToTheWholeTablePolicy) String() string {
+	switch p {
+	case ExpansionStoreToTheWholeTableIsAnOrdinaryKey:
+		return "an ordinary key"
+	case ExpansionStoreToTheWholeTableIsASlice:
+		return "a slice of a table"
+	case ExpansionStoreToTheWholeTableWritesTheFirstKey:
+		return "writes the first key"
 	}
 	return "unspecified"
 }

@@ -154,6 +154,7 @@ ash   EmptyParamSubscriptIsAnError
 ash   EmptySubscriptTextIsAMathError
 ash   EmptySubscriptToAnAssignment
 ash   ExpansionResultSuppliesGroupSyntax
+ash   ExpansionStoreToTheWholeTable
 ash   ExportContainerLetterNeedsAValue
 ash   ExportLetterDeclaresAGlobal
 ash   ExportOrReadonlyTakesAReferenceToAnElement
@@ -587,6 +588,7 @@ dash  ExecOptionsRequireACommand
 dash  ExitTrapFiresPastTheEnd
 dash  ExitTrapFiresWhereTheScriptStopped
 dash  ExpansionResultSuppliesGroupSyntax
+dash  ExpansionStoreToTheWholeTable
 dash  ExportContainerLetterNeedsAValue
 dash  ExportLetterDeclaresAGlobal
 dash  ExportOrReadonlyTakesAReferenceToAnElement

@@ -3802,6 +3802,7 @@ func (r *Runner) applyAttributes(name string, f declareFlags) {
 	// case letters below ask. See caseLettersKeptApart.
 	_, floatBefore := r.floatPrecision[name]
 	numericBefore := r.attrHas(name, attrInteger) || floatBefore
+	defer r.noteAFloatLetterArriving(name, floatBefore)
 	if f.integer {
 		if f.integerComesOff(r) && !f.integerForced {
 			r.attrClear(name, attrInteger)

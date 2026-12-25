@@ -1369,6 +1369,10 @@ func Semantics() interp.Semantics {
 	s.AttributeRereadsTheValueItFinds = interp.Yes
 	s.InheritedValueSurvivesADeclaredType = interp.Yes
 	s.CompoundElementsGoThroughTheAttribute = interp.No
+	// unanswered KeyedFloatElementIsListedAtPrecisionZero: this shell never
+	// holds a float table. Measured 2026-12-25 on 5.9.3, `typeset -F2 -A m`
+	// makes a float scalar and `m[a]=1` is `assignment to invalid subscript
+	// range`, and `typeset -F2 m; typeset -A m` takes the letter off (#7668).
 	// The case attributes fold on every *read* here and never touch the
 	// store: `typeset -l lo=AB` lists back as `typeset -l lo=AB`, and
 	// `typeset +l lo` reveals `AB`. See Semantics.CaseAttributeFoldsWhenRead

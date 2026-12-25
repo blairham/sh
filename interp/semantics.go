@@ -16387,6 +16387,33 @@ type Semantics struct {
 	// Asked only where a name with one of these attributes has an element
 	// written to it, so an array with no attribute needs no dialect.
 	CompoundElementsGoThroughTheAttribute Answer
+	// KeyedFloatElementIsListedAtPrecisionZero gives an element a float
+	// table gains after its letter a precision of its own, 0, which the
+	// listing writes it at and a read does not. The other answer lists every
+	// element at the name's precision.
+	//
+	// Measured 2026-12-25 on ksh93u+ 2012-08-01, `-c`:
+	//
+	//	typeset -F2 -A m; m[a]=1.256; typeset -p m   ([a]=1)
+	//	  echo ${m[a]}                               1.26
+	//	typeset -E3 -A e; e[a]=1234.5; typeset -p e  ([a]=1e+03)
+	//	typeset -A m=([a]=1.256); typeset -F2 m;
+	//	  typeset -p m                               ([a]=1.26)
+	//	typeset -F2 -A m=([a]=1); m[a]=2.567;
+	//	  typeset -p m                               ([a]=2.57)
+	//
+	// What decides is whether the element was standing when the letter
+	// arrived: the third row holds the literal fixed and moves the letter
+	// after it, and the fourth writes an element that was. The route does
+	// not: `typeset m[a]=`, `m+=([a]=…)`, `(( m[a]=… ))` and a prefix in
+	// front of `:` all list at 0. See interp/keyedfloatelement.go (#7668).
+	//
+	// Asked only where a keyed write leaves a number in a table carrying a
+	// float letter. unanswered bash, dash and ash: none of them has a float
+	// letter. unanswered zsh: it never holds a float table, since `typeset
+	// -F2 -A m` there is a float scalar and `-A` over a float name takes the
+	// letter off, measured on zsh 5.9.3.
+	KeyedFloatElementIsListedAtPrecisionZero Answer
 
 	// CaseAttributeFoldsWhenRead decides *when* the case attributes act:
 	// once, on the value being stored, or on every read of it.

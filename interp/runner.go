@@ -5948,6 +5948,11 @@ type Runner struct {
 	// assignOperands, so it lives as long as literalOperands does: one
 	// simple command, restored behind it. See Runner.frozenScalarRetyped.
 	containerByThisLinesLetter map[string]bool
+	// floatLetterByThisLine holds the names a declaration's own float letter
+	// has just arrived on, for the same lifetime and the same reason: the
+	// operand's literal is stored after the letter, and what it places is
+	// standing when the letter arrives. See Runner.keyedFloatElementListed.
+	floatLetterByThisLine map[string]bool
 	// badNameWordedAs is the builtin whose bad-name *sentence* a declaration
 	// now in progress borrows, while still naming itself. Empty is the
 	// ordinary case. See Diagnostics.ExportLetterTakesExportsBadName.
@@ -11418,6 +11423,8 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		r.assignmentWordsOf = r.declarationWithAssignmentWords(c, argv)
 		outerLetterContainers := r.containerByThisLinesLetter
 		r.containerByThisLinesLetter = nil
+		outerFloatLetters := r.floatLetterByThisLine
+		r.floatLetterByThisLine = nil
 		outerOverANonArray := r.operandsOverANonArray
 		r.operandsOverANonArray = r.literalOperandsOverANonArray(argv)
 		defer func() { r.operandsOverANonArray = outerOverANonArray }()
@@ -11589,6 +11596,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		r.literalOperands = outerLiterals
 		r.assignmentWordsOf = outerAssignments
 		r.containerByThisLinesLetter = outerLetterContainers
+		r.floatLetterByThisLine = outerFloatLetters
 		r.declarationArgvLen = outerArgvLen
 		r.compoundOperands = outerCompounds
 		r.compoundOperandUnset = outerCompoundUnset

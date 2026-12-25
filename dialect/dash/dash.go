@@ -965,6 +965,8 @@ func Semantics() interp.Semantics {
 	// unanswered FloatFormatLetterE: there is no declaration command to write
 	// the letter on. Measured 2026-09-15, `typeset -E 3 a=1.5` is `typeset:
 	// not found` at 127 (#2559).
+	// unanswered KeyedFloatElementIsListedAtPrecisionZero: the same wall,
+	// and no keyed table either (#7668).
 	// unanswered DeclareNumberDetachedOnlyAtTheWordEnd: the same wall — no
 	// declaration builtin, so no option word for a number to stand at the
 	// end of.

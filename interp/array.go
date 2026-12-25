@@ -78,6 +78,12 @@ type Element struct {
 	// existed, so Element{}, Scalar(v) and Element{Nested: built} all keep
 	// their exact meaning.
 	Kind ElementKind
+	// listed is what a listing writes for the element in place of Str, and
+	// empty where the listing writes Str. Only a float table's element has
+	// one: an element the table gains after its letter carries a precision
+	// of its own, which the listing writes and a read does not. See
+	// Runner.keyedFloatElementListed (#7668).
+	listed string
 }
 
 // ElementKind distinguishes elements that hold the same *value* and are not
@@ -184,7 +190,8 @@ func (e Element) scalar() string {
 // arrays built the same way are the same element and would have compared
 // different.
 func (e Element) equal(f Element) bool {
-	if e.Str != f.Str || e.Kind != f.Kind || (e.Nested == nil) != (f.Nested == nil) ||
+	if e.Str != f.Str || e.Kind != f.Kind || e.listed != f.listed ||
+		(e.Nested == nil) != (f.Nested == nil) ||
 		(e.Table == nil) != (f.Table == nil) {
 		return false
 	}

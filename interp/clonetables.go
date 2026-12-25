@@ -149,6 +149,7 @@ func (c *Runner) ownTables(r *Runner) {
 	// Written by key, one name at a time, as the declaration lands each
 	// operand's letters — see noteALetterMakingAFrozenScalarAContainer.
 	c.containerByThisLinesLetter = maps.Clone(r.containerByThisLinesLetter)
+	c.floatLetterByThisLine = maps.Clone(r.floatLetterByThisLine)
 	c.operandsOverANonArray = maps.Clone(r.operandsOverANonArray)
 	c.compoundOperands = maps.Clone(r.compoundOperands)
 	c.compoundOperandUnset = maps.Clone(r.compoundOperandUnset)

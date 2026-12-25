@@ -378,6 +378,7 @@ ash   FunctionBodyListingWritesItsAttributes
 ash   OptindUnsetInACallStaysUnbound
 ash   FdMoveSuffixMustBeWritten
 ash   PrefixToARegularBuiltinFollowsAReference
+ash   KeyedFloatElementIsListedAtPrecisionZero
 
 bash  ALoneTrapCommandKeepsTrapListing
 bash  ArithDivisionByZeroYieldsAValue
@@ -432,6 +433,7 @@ bash  WidthNumberPrecedence
 bash  ZeroFillGoesAfterAnIntegersSign
 bash  ZeroFillKeepsLeadingBlanks
 bash  OptindUnsetInACallStaysUnbound
+bash  KeyedFloatElementIsListedAtPrecisionZero
 
 dash  AFiredWholeArrayStoreYieldsTheList
 dash  ASubshellAsTheLastPipelineElementJudgesItself
@@ -835,6 +837,7 @@ dash  SubstringCountsBytes
 dash  OptindUnsetInACallStaysUnbound
 dash  FdMoveSuffixMustBeWritten
 dash  PrefixToARegularBuiltinFollowsAReference
+dash  KeyedFloatElementIsListedAtPrecisionZero
 
 ksh   AppendingSubscriptedLiteralStoresFromTheFirstPosition
 ksh   ArithSubscriptSkippedWhenNameUnset
@@ -969,3 +972,4 @@ zsh   FdMoveSuffixMustBeWritten
 zsh   ValueThroughAReferenceAimsTheUnaimedEnd
 zsh   ValuelessLocalKeepsAFrozenBinding
 zsh   PrefixToARegularBuiltinFollowsAReference
+zsh   KeyedFloatElementIsListedAtPrecisionZero

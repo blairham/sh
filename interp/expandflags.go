@@ -1012,7 +1012,7 @@ func (r *Runner) assignThroughFlags(e *syntax.ParamExpr, indirect *indirectTarge
 			return nil, false, false
 		}
 	case writesOneElement(e, r):
-		r.assignSubscript(e, v)
+		r.assignSubscript(e, v, subscriptIndexRecord{})
 	default:
 		// The name check, through the same door the route without a flag
 		// group uses: a `${(U)#::=w}` that answered `W`, or a `${(U):=w}`

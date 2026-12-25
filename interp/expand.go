@@ -1887,10 +1887,11 @@ func (r *Runner) testFires(e *syntax.ParamExpr) bool {
 // because the colon-less form asks a Semantics axis that the colon form must
 // not — see listOfNoPositionalsIsSet.
 func (r *Runner) conditionalFires(e *syntax.ParamExpr, value string, set bool) bool {
-	if r.errorOperatorRefusesTheSecondRead(e) {
+	if r.bareSubscriptSecondReadRefuses(e) {
 		// A second read of a subscript that named the bare element, landing
 		// anywhere else, refuses whatever the element holds. See
-		// Semantics.ErrorOperatorReadsABareSubscriptAgain.
+		// Semantics.ErrorOperatorReadsABareSubscriptAgain and
+		// Semantics.AssignOperatorStoresWhereTheReadLanded.
 		return true
 	}
 	if e.Colon {
@@ -4484,6 +4485,20 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 		return value
 	case syntax.ParamAssign:
 		if fires {
+			if r.bareSubscriptSecondReadRefuses(e) {
+				// A second read of a subscript that named the bare element,
+				// landing anywhere else, and the store has nowhere to go:
+				// measured 2026-12-25 on ksh93u+, `i=0; echo ${x[i++]:=v}`
+				// is `${x[i++]:=v}: bad substitution` at 1 with `i=2`, over
+				// `x=(a b c)` as well. See
+				// Semantics.AssignOperatorStoresWhereTheReadLanded (#7652).
+				r.reportBadSubstitution(e)
+				return ""
+			}
+			// Where the read landed, taken before the word is expanded: the
+			// word is a span of its own, and reading it lets go of this
+			// expansion's holds. See storeWhereTheReadLanded.
+			landed := r.storeWhereTheReadLanded(e)
 			v := r.substitutedWordText(e.Arg)
 			// The side effect that outlives the expansion — and with a
 			// subscript it belongs to the *element*. Assigning to the name
@@ -4496,7 +4511,7 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 			defer func() { r.storingThroughExpansion = outerStoring }()
 			if subscript {
 				givingUpBefore := r.givingUpAlready()
-				r.assignSubscript(e, v)
+				r.assignSubscript(e, v, landed)
 				if !givingUpBefore && r.givingUpAlready() {
 					// Refused, and nothing was stored: the expansion comes
 					// to nothing rather than to the word. Measured
@@ -4705,7 +4720,7 @@ func (r *Runner) refuseUnreadableOperand(e *syntax.ParamExpr) {
 func (r *Runner) assignAlways(e *syntax.ParamExpr, subscript bool) string {
 	v := r.substitutedWordText(e.Arg)
 	if subscript {
-		r.assignSubscript(e, v)
+		r.assignSubscript(e, v, subscriptIndexRecord{})
 		return v
 	}
 	if !r.assignableParamName(e.Name) {
@@ -4923,7 +4938,11 @@ func (r *Runner) refuseAssignableName(name string) bool {
 // Only a numeric subscript: `${a[@]:=v}` is a question about the whole array
 // that the panel does not answer alike, and guessing at it would be worse than
 // leaving it alone.
-func (r *Runner) assignSubscript(e *syntax.ParamExpr, v string) {
+//
+// landed, where it holds a number, is the element the operator's test read,
+// which the store goes to without evaluating the brackets again. See
+// storeWhereTheReadLanded.
+func (r *Runner) assignSubscript(e *syntax.ParamExpr, v string, landed subscriptIndexRecord) {
 	if e.IndexFlags != nil {
 		// A flag group names the element, exactly as it does on the left of
 		// an ordinary assignment: `${b[(r)y]:=V}` writes where the search
@@ -4953,7 +4972,10 @@ func (r *Runner) assignSubscript(e *syntax.ParamExpr, v string) {
 		r.setAssocElem(e.Name, idx, v)
 		return
 	}
-	n, ok := r.subscriptIndex(idx)
+	n, ok := landed.n, landed.ok
+	if !ok {
+		n, ok = r.subscriptIndex(idx)
+	}
 	if !ok {
 		return
 	}
@@ -9136,12 +9158,17 @@ func (r *Runner) paramErrorWord(e *syntax.ParamExpr, set bool) string {
 	if !e.Colon {
 		return notSet
 	}
-	if r.errorOperatorRefusesTheSecondRead(e) {
+	if r.bareSubscriptSecondReadRefuses(e) {
 		// Refused for the second read and not for an empty value, so the
 		// colon form says what the colon-less one does: measured 2026-12-25
 		// on ksh93u+, `x=(a b c); i=0; : ${x[i++]:?}` is
 		// `x[i++]: parameter not set` over elements that are all set.
 		set = false
+	} else if !set && r.errorOperatorAimMisses(e) {
+		// The element the brackets reached is one the colon-less form would
+		// call set, so the colon form calls it null. See
+		// errorOperatorAimMisses (#7652).
+		set = true
 	}
 	d := r.diag()
 	// Whether an empty positional list counts as set is the axis
@@ -10947,7 +10974,7 @@ type subscriptHold struct {
 	// index is the number the read's arithmetic came to, where it came to
 	// one. See subscriptIndexRecord.
 	index subscriptIndexRecord
-	// reread is Runner.errorOperatorRefusesTheSecondRead's answer, once it
+	// reread is Runner.bareSubscriptSecondReadRefuses's answer, once it
 	// has been given: the second evaluation it stands for happens once per
 	// expansion however many roads ask.
 	reread rereadVerdict

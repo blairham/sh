@@ -33,6 +33,11 @@ func (r *Runner) underscoreForAProgram(path string, env []string, replacing *exe
 		}
 		return r.underscoreOnlyFromTheExecsPrefix(env)
 	}
+	if replacing != nil && replacing.clearEnv && sem.ExecClearedReplacementIsHandedItsPathAsUnderscore != Yes {
+		// And where the replacement is handed its path, `-c` can still mean
+		// nothing at all. See Semantics.ExecClearedReplacementIsHandedItsPathAsUnderscore.
+		return env
+	}
 	value := path
 	if sem.ProgramUnderscoreCarriesTheShellsPID == Yes {
 		value = "*" + itoa(os.Getpid()) + "*" + path

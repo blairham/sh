@@ -36820,6 +36820,15 @@ type Semantics struct {
 	// do for any program, and bash 5.3 prints nothing at all.
 	ExecReplacementIsHandedItsPathAsUnderscore Answer
 
+	// ExecClearedReplacementIsHandedItsPathAsUnderscore is whether a program
+	// `exec -c` starts is handed its path as `_` in the empty environment the
+	// letter asks for. Asked only where ExecReplacementIsHandedItsPathAsUnderscore
+	// is Yes. Measured 2026-12-25 under `env -i PATH=/usr/bin:/bin`,
+	// `_=zz exec -c env`, `exec -c env` and `export _=ex; exec -c env`:
+	// ksh93u+ prints `_=*N*/usr/bin/env` on every row, and zsh 5.9.3 prints
+	// nothing at all, here or in a subshell (#7537).
+	ExecClearedReplacementIsHandedItsPathAsUnderscore Answer
+
 	// ExitLeavesASourcedFilesOperands is whether an `exit` that ends the shell
 	// inside a file `.` gave operands of its own leaves those operands as the
 	// positional parameters, where the EXIT trap then reads them, rather than
@@ -40309,9 +40318,10 @@ func PosixSemantics() Semantics {
 		QuotedSubscriptKeepsTheField: No,
 		// The standard says nothing of `_`, and the two shells that follow it
 		// most closely hand on only what the script exported.
-		ProgramIsHandedItsPathAsUnderscore:         No,
-		ProgramUnderscoreCarriesTheShellsPID:       No,
-		ExecReplacementIsHandedItsPathAsUnderscore: No,
+		ProgramIsHandedItsPathAsUnderscore:                No,
+		ProgramUnderscoreCarriesTheShellsPID:              No,
+		ExecReplacementIsHandedItsPathAsUnderscore:        No,
+		ExecClearedReplacementIsHandedItsPathAsUnderscore: No,
 		// The caller's parameters come back however the file is left; one
 		// column keeps the file's own when `exit` is what left it.
 		ExitLeavesASourcedFilesOperands: No,

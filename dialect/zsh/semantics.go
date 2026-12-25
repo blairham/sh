@@ -4904,5 +4904,10 @@ func Semantics() interp.Semantics {
 	s.UnsetExpandsAFlatSubscript = interp.No
 	s.OutputOperandExpandsAFlatSubscript = interp.Yes
 	s.TestIsSetExpandsAFlatSubscript = interp.Yes
+	// A `!` that is the whole of a background job's statement does not
+	// reach the job's status: `! /bin/sh -c 'exit 3' & wait $!` is 3.
+	// Measured 2026-12-25 on 5.9.2; see
+	// interp.Semantics.BackgroundNegationInvertsTheJobsStatus (#7644).
+	s.BackgroundNegationInvertsTheJobsStatus = interp.No
 	return s
 }

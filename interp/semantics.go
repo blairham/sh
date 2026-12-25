@@ -6582,6 +6582,43 @@ type Semantics struct {
 	// See Runner.killIsTheNegatedCommand and
 	// TestTheNegatedSelfKillIsAnsweredAfterTheNegation.
 	SignalHandlerSeesTheNegatedStatus Answer
+
+	// BackgroundNegationInvertsTheJobsStatus applies the `!` in front of a
+	// backgrounded pipeline to the status the job reports: what `wait $!`,
+	// `wait %1` and a `jobs` listing say. Under No the job's status is the
+	// pipeline's own, and the `!` changes nothing anybody can see. Measured
+	// 2026-12-25 under `-c`:
+	//
+	//	! /bin/sh -c 'exit 3' & wait $!     3 in GNU bash 5.3.20, bash 3.2.57
+	//	                                    and zsh 5.9.2; 0 in dash and
+	//	                                    ksh93u+
+	//	! true & wait $!                    0 there; 1 in dash and ksh93
+	//	! : | false & wait $!               1 there; 0 in dash and ksh93
+	//	! ( exit 3 ) & wait $!, … & wait %1  the same split
+	//	! /bin/sh -c 'exit 3' & sleep; jobs bash 5.3 lists `Exit 3`, dash
+	//	                                    `Done`
+	//
+	// and `/bin/sh -c 'exit 3' & wait $!` without the `!` is 3 in all five,
+	// so the bang alone decides it. A bare `wait` is 0 everywhere. Yes is
+	// dash's and ksh93's, and the standard's: the job is the pipeline, `!`
+	// included. Asked only where a `&` job's statement is a negated pipeline
+	// (#7644).
+	//
+	// unpinned bash: no corpus row backgrounds a negated pipeline. Pinned by
+	// TestANegatedBackgroundJobsStatus.
+	//
+	// unpinned zsh: the same reach. Pinned by
+	// TestANegatedBackgroundJobsStatus.
+	//
+	// unpinned dash: the same reach. Pinned by
+	// TestANegatedBackgroundJobsStatus.
+	//
+	// unpinned ksh: the same reach. Pinned by
+	// TestANegatedBackgroundJobsStatus.
+	//
+	// unpinned ash: the same reach, and not measured: BusyBox ash holds
+	// PosixSemantics' answer.
+	BackgroundNegationInvertsTheJobsStatus Answer
 	// WaitingHandlersRun is the order the handlers of several signals run
 	// in when they are waiting together — arrived while a foreground command
 	// ran, and run when it is done. See WaitingHandlerOrder for the
@@ -39038,6 +39075,8 @@ func PosixSemantics() Semantics {
 		// And a signal from another process during a negated command is
 		// answered before the `!`: zsh, ksh93 and dash. See the field.
 		SignalHandlerSeesTheNegatedStatus: No,
+		// The standard's job is the pipeline, `!` included.
+		BackgroundNegationInvertsTheJobsStatus: Yes,
 		// POSIX says a bare `exit` reports the status of the last command,
 		// and in an EXIT trap it names the value `$?` had when the trap was
 		// entered — which is what six of the seven columns do. Measured

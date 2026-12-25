@@ -1827,6 +1827,10 @@ func Semantics() interp.Semantics {
 	// exactly — the narrower question is behind a `no` to the one above, and
 	// this shell takes every shadow. Measured 2026-09-21 with a keyword
 	// function, which is the spelling that declares a local here.
+	// unanswered ValuelessLocalKeepsAFrozenBinding: asked only behind a
+	// `no` to the field above;
+	// a valueless `typeset a` in a keyword function is a fresh empty local
+	// here, measured 2026-12-25 on ksh93u+ (#7552).
 	// And the keyword is what carries `$0` too. Measured 2026-09-15 from a
 	// script, and each line is a separate claim:
 	//

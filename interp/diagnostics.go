@@ -4851,6 +4851,24 @@ type Diagnostics struct {
 	// notice as the program ends (#7617).
 	KilledNoticeUnderLastpipeWaitsForTheNextRead bool
 
+	// KilledJobNoticeWaitsForTheNextRead reports a background job a signal
+	// ended, where no `wait` or `jobs` has reported it, when the shell next
+	// reads a line of its program: written before that line runs, located at
+	// the line after the last one the shell ran, and under `-c` not at all
+	// where nothing follows. A backgrounded pipeline its last element's death
+	// ended gets its listing there instead. No monitor, and no prompt. bash
+	// 5.3 alone: bash 3.2 writes the notice as the shell learns of the death,
+	// and dash, ksh93 and zsh write nothing. Measured 2026-12-25 on GNU bash
+	// 5.3.20, K being `/bin/sh -c 'kill -USR1 $$'`:
+	//
+	//	K & /bin/sleep 0.3; echo a⏎echo b    a, bash: line 2: N User defined
+	//	                                     signal 1: 30  K, then b
+	//	K & /bin/sleep 0.3; echo a           a, and nothing else
+	//
+	// See jobreadnotice.go for the rest (#7645). False writes nothing unless
+	// a `wait` or `jobs` reports the job.
+	KilledJobNoticeWaitsForTheNextRead bool
+
 	// KilledCommandNoticeUnprefixed writes that notice with no location in
 	// front of it. dash alone, and unlike every other message it prints:
 	// this one carries neither the shell's name nor the line.

@@ -51,6 +51,10 @@ type heldNotice struct {
 	pid     int
 	command string
 	trapped bool
+	// job, where set, is a background job a signal ended that a bare `wait`
+	// took out of the table before the read that reports it. The rest of
+	// the fields are unused then. See jobreadnotice.go.
+	job *Job
 }
 
 // heldNotices is the shell's list of them, shared with the copies that run
@@ -110,13 +114,21 @@ func (r *Runner) holdsALastpipeNotice(sig syscall.Signal, pid int) bool {
 }
 
 // letHeldNoticesGo forgets the notices the shell holds, which a `wait` does.
+// Not a job's: measured, `K & /bin/sleep 0.3; wait; wait⏎echo b` still
+// writes K's notice at line 2. See jobreadnotice.go.
 func (r *Runner) letHeldNoticesGo() {
 	if r.heldNotices == nil {
 		return
 	}
 	r.heldNotices.mu.Lock()
 	defer r.heldNotices.mu.Unlock()
-	r.heldNotices.list = nil
+	kept := r.heldNotices.list[:0]
+	for _, n := range r.heldNotices.list {
+		if n.job != nil {
+			kept = append(kept, n)
+		}
+	}
+	r.heldNotices.list = kept
 }
 
 // WriteHeldNotices writes the killed-command notices the shell has held for
@@ -125,13 +137,15 @@ func (r *Runner) letHeldNoticesGo() {
 // Each is located at the line after the last one the shell ran, which is
 // where it has read to.
 func (r *Runner) WriteHeldNotices() {
-	if r.heldNotices == nil {
-		return
+	var list []heldNotice
+	if r.heldNotices != nil {
+		r.heldNotices.mu.Lock()
+		list = r.heldNotices.list
+		r.heldNotices.list = nil
+		r.heldNotices.mu.Unlock()
 	}
-	r.heldNotices.mu.Lock()
-	list := r.heldNotices.list
-	r.heldNotices.list = nil
-	r.heldNotices.mu.Unlock()
+	// And the background jobs a signal ended that are still in the table.
+	list = append(list, r.jobsKilledBeforeTheRead()...)
 	if len(list) == 0 {
 		return
 	}
@@ -139,6 +153,10 @@ func (r *Runner) WriteHeldNotices() {
 	r.line = r.programEnd
 	dg := r.diag()
 	for _, n := range list {
+		if n.job != nil {
+			r.noticeAJobAtTheRead(n.job)
+			continue
+		}
 		if n.trapped && dg.KilledCommandNoticeForATrappedSignal != "" {
 			r.noticef("%s\n", Wording(dg.KilledCommandNoticeForATrappedSignal, "%-27[1]s%[2]s",
 				r.signalDescription(n.sig), n.command))

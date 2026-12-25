@@ -253,6 +253,11 @@ type Job struct {
 	// Runner.writeAJobsKilledListing (#7618).
 	listsItsPipeline *syntax.Pipeline
 	killedListing    *killedListing
+	// saidAtARead says the shell has reported the job's death at a read of
+	// its program, so a `wait` naming it afterwards says nothing more.
+	// Written and read only on the shell's own goroutine. See
+	// jobreadnotice.go.
+	saidAtARead bool
 
 	stopExpected bool
 	// noticedStop says the shell has already taken that note into the job's
@@ -1658,6 +1663,12 @@ func (r *Runner) waitOutPolledJob(j *Job) {
 // ambiguity is not reachable. If one ever gains one, the signal wants carrying
 // on the Job instead.
 func (r *Runner) noticeWaitedSignal(j *Job, status int) {
+	if j.saidAtARead {
+		// Already reported at a read: measured, `K & p=$!; /bin/sleep
+		// 0.3⏎wait $p` writes the notice at line 2 and the wait nothing.
+		// See jobreadnotice.go.
+		return
+	}
 	if j.endSeenByAForegroundReap && r.sem().WaitIsQuietForADeathAForegroundReapSaw == Yes {
 		// A foreground command's reap got to the death first, and this
 		// `wait` is not the one to say it. See
@@ -1859,11 +1870,18 @@ func biWait(r *Runner, _ context.Context, args []string) int {
 			r.bareWaitLeavesJobs = true
 			defer func() { r.bareWaitLeavesJobs = false }()
 		}
+		// The jobs that ended before this wait began, which it does not report
+		// and which are still owed a notice at the next read. See
+		// jobreadnotice.go.
+		var endedBeforeTheWait []*Job
 		for _, j := range slices.Clone(r.jobs) {
 			if j == nil {
 				continue
 			}
 			endedBefore := r.collectedBeforeABareWait(j)
+			if endedBefore {
+				endedBeforeTheWait = append(endedBeforeTheWait, j)
+			}
 			st, sig, hit, stopped := r.waitFor(j)
 			if r.unspecified {
 				return r.status
@@ -1929,6 +1947,11 @@ func biWait(r *Runner, _ context.Context, args []string) int {
 			// command holds a slot, they are numbers that outlive the jobs
 			// they were on. See Semantics.ACommandHoldsAJobSlot.
 			for _, j := range slices.Clone(r.jobs) {
+				// A job a signal ended before this `wait` began is still
+				// reported at the next read. See jobreadnotice.go.
+				if slices.Contains(endedBeforeTheWait, j) {
+					r.holdAJobForTheRead(j)
+				}
 				r.Forget(j)
 			}
 			r.jobs, r.jobOrder = nil, nil

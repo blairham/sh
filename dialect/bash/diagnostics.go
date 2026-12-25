@@ -214,6 +214,10 @@ func Diagnostics() interp.Diagnostics {
 		// And under `shopt -s lastpipe`, a program the last element runs is
 		// reported at the shell's next read, as a job's death is (#7617).
 		KilledNoticeUnderLastpipeWaitsForTheNextRead: true,
+		// And a background job a signal ended, which no `wait` or `jobs`
+		// reported, is reported at that read too (#7645).
+		KilledJobNoticeWaitsForTheNextRead: true,
+
 		JobRunning: "Running",
 		JobStopped: "Stopped",
 		JobDone:    "Done",

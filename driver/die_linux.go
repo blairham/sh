@@ -40,6 +40,22 @@ func restoreDefaultDisposition(sig syscall.Signal) error {
 	return nil
 }
 
+// ignoreInTheKernel sets sig's disposition to SIG_IGN, asked of the kernel
+// directly so that it holds before the runtime's own ignore begins. See
+// ignoreSignals for the gap it closes (#7637). The handler is the first word;
+// the flags, restorer and mask mean nothing for SIG_IGN and stay zero.
+func ignoreInTheKernel(sig syscall.Signal) error {
+	var act [dispositionBytes]byte
+	*(*uintptr)(unsafe.Pointer(&act)) = 1
+	if _, _, errno := syscall.Syscall6(
+		syscall.SYS_RT_SIGACTION, uintptr(sig), uintptr(unsafe.Pointer(&act)), 0,
+		sigsetBytes, 0, 0,
+	); errno != 0 {
+		return errno
+	}
+	return nil
+}
+
 // ignoredByTheKernel reports whether sig's disposition is SIG_IGN, asked of
 // the kernel for the reason restoreDefaultDisposition sets it there: what
 // os/signal reports is its own bookkeeping, and after a subscription has come

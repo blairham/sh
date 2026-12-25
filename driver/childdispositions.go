@@ -41,15 +41,14 @@ func startWithDispositions(ignore, reset []syscall.Signal, start func() error) e
 			defaulted = append(defaulted, sig)
 		}
 	}
-	for _, sig := range ignored {
-		signal.Ignore(sig)
-	}
+	// Kernel first, then the runtime: see ignoreSignals (#7637).
+	ignoreSignals(ignored...)
 	if len(defaulted) > 0 {
 		signal.Notify(make(chan os.Signal, 1), defaulted...)
 	}
 	err := start()
-	if len(defaulted) > 0 {
-		signal.Ignore(defaulted...)
+	for _, sig := range defaulted {
+		ignoreSignals(sig.(syscall.Signal))
 	}
 	for _, sig := range ignored {
 		handBack(sig)

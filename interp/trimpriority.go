@@ -60,12 +60,20 @@ const (
 	prioSplit
 	prioJmp
 	prioMatch
+	// prioAssert consumes nothing and continues at the next instruction
+	// only where its anchor holds: a `(#s)` or an `(#e)`.
+	prioAssert
 )
 
 type prioInst struct {
 	op   prioOp
 	atom string
 	x, y int
+	// fold is the case comparison a `(#i)`, `(#I)` or `(#l)` in force where
+	// a literal or an escape was written asks for, and anchor is a
+	// prioAssert's assertion.
+	fold   caseFolding
+	anchor patternAnchor
 }
 
 // prioProgram is a pattern compiled for the priority search.
@@ -200,7 +208,20 @@ func (c *prioCompiler) group(body string, quant byte, o patternOpts) bool {
 
 // seq compiles one branch, reading it in the order matchBranch does and
 // refusing what this program does not speak for: an exclusion, a negation,
-// a flag group, a count, a numeric range and a negated group.
+// a flag this matcher does not answer, a count, a numeric range and a
+// negated group.
+//
+// The flags it does answer are the ones that change how a literal compares
+// — `(#i)`, `(#I)`, `(#l)`, each atom carrying the fold it was written
+// under — the two anchors, and the reporting flags, which change nothing
+// about which match is found (#7611). Measured 2026-12-25 on zsh 5.9.3,
+// q=foobazbarqux and Q its uppercase:
+//
+//	${q##(#i)FOO*(baz|qux)}      empty   the closure decides first, folded
+//	${Q##FOO*((#i)baz|QUX)}      empty   an arm's flag ends at the arm
+//	${Q##FOO*((#i)baz|qux)}      BARQUX  so qux keeps its exact case
+//	${q##*(baz|(#e))}            empty   the longest `*` an anchor allows
+//	${q##(#b)foo*(baz|qux)}      empty   and $match[1] is qux
 func (c *prioCompiler) seq(p string, o patternOpts) bool {
 	for len(p) > 0 {
 		if o.extended {
@@ -210,8 +231,25 @@ func (c *prioCompiler) seq(p string, o patternOpts) bool {
 			if p[0] == '^' {
 				return false
 			}
-			if _, _, ok := splitPatternFlags(p, o.emptyBracket); ok {
-				return false
+			if body, rest, ok := splitPatternFlags(p, o.emptyBracket); ok {
+				if a := anchorPatternFlag(body); a != anchorNone {
+					c.emit(prioInst{op: prioAssert, anchor: a})
+					p = rest
+					continue
+				}
+				next, unknown := applyPatternFlags(body, o)
+				if unknown != 0 {
+					return false
+				}
+				// The fold holds for the rest of this branch and no
+				// further: o is this branch's own, so an arm's flag ends
+				// at the arm, as zsh's does — `FOO*((#i)baz|QUX)` on
+				// FOOBAZBARQUX takes QUX by its exact case. The
+				// reporting flags change nothing here; armEnd re-matches
+				// the piece this search chose, and that match is the one
+				// that fills $match.
+				o, p = next, rest
+				continue
 			}
 			if item, rest, ok := splitClosableItem(p, -1, &o); ok {
 				if lo, hi, after, isClosure := closureBounds(rest, &o); isClosure {
@@ -261,11 +299,11 @@ func (c *prioCompiler) seq(p string, o patternOpts) bool {
 			if len(p) < 2 || !o.escapeReaches(p[1]) {
 				return false
 			}
-			c.emit(prioInst{op: prioEscape, atom: p[:2]})
+			c.emit(prioInst{op: prioEscape, atom: p[:2], fold: o.litFold})
 			p = p[2:]
 		default:
 			w := o.unitWidth(p)
-			c.emit(prioInst{op: prioLiteral, atom: p[:w]})
+			c.emit(prioInst{op: prioLiteral, atom: p[:w], fold: o.litFold})
 			p = p[w:]
 		}
 	}
@@ -287,17 +325,28 @@ func newPrioVM(n int) *prioVM {
 // add puts the thread at pc on list, following splits and jumps in priority
 // order. A pc already on the list this step is not added again, which is
 // what ends a repetition whose body matched nothing.
-func (m *prioVM) add(prog []prioInst, list []int32, pc int) []int32 {
+//
+// pos is where the list stands in a subject of total bytes, which only an
+// anchor reads: `(#s)` holds at the start of the whole subject and `(#e)` at
+// its end, wherever the match began — measured on zsh 5.9.3,
+// `${q//(#s)*(baz|ba)/X}` on foobazbarqux is `Xrqux` and
+// `${(S)q##(#s)o*(baz|ba)}` leaves the value alone.
+func (m *prioVM) add(prog []prioInst, list []int32, pc, pos, total int) []int32 {
 	if m.mark[pc] == m.gen {
 		return list
 	}
 	m.mark[pc] = m.gen
 	switch in := &prog[pc]; in.op {
 	case prioJmp:
-		return m.add(prog, list, in.x)
+		return m.add(prog, list, in.x, pos, total)
 	case prioSplit:
-		list = m.add(prog, list, in.x)
-		return m.add(prog, list, in.y)
+		list = m.add(prog, list, in.x, pos, total)
+		return m.add(prog, list, in.y, pos, total)
+	case prioAssert:
+		if (in.anchor == anchorStart && pos != 0) || (in.anchor == anchorEnd && pos != total) {
+			return list
+		}
+		return m.add(prog, list, pc+1, pos, total)
 	}
 	return append(list, int32(pc))
 }
@@ -317,7 +366,7 @@ func (m *prioVM) end(p *prioProgram, value string, stops []int, from, top int, o
 	prog := p.insts
 	best := -1
 	m.step()
-	cur := m.add(prog, m.cur[:0], 0)
+	cur := m.add(prog, m.cur[:0], 0, stops[from], len(value))
 	next := m.next[:0]
 	for k := from; ; k++ {
 		pos := stops[k]
@@ -333,7 +382,7 @@ func (m *prioVM) end(p *prioProgram, value string, stops []int, from, top int, o
 				break threads
 			default:
 				if k < top && prioUnitMatches(in, value, pos, stops[k+1], o) {
-					next = m.add(prog, next, int(pc)+1)
+					next = m.add(prog, next, int(pc)+1, stops[k+1], len(value))
 				}
 			}
 		}
@@ -356,9 +405,14 @@ func prioUnitMatches(in *prioInst, value string, at, end int, o *patternOpts) bo
 	case prioAny:
 		return true
 	case prioLiteral:
+		// The flag fold the literal was written under, not the caller's:
+		// a flag group earlier in the pattern changed it for this atom
+		// alone. o is endAt's own copy, so the store reaches nothing else.
+		o.litFold = in.fold
 		_, sw, ok := o.eqPatternHere(in.atom, unit)
 		return ok && sw == len(unit)
 	case prioEscape:
+		o.litFold = in.fold
 		return len(unit) == 1 && o.eqPatternByte(in.atom[1], unit[0])
 	case prioBracket:
 		_, ok := matchBracket(in.atom, unit, o)

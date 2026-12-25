@@ -53,3 +53,36 @@ print -r -- "[${a##(a|ab)#}][${a##(a|ab)##}][${a##(a|bc)#}]"`)
 		t.Errorf("repeating group = %q (status %d), want %q", out, st, want)
 	}
 }
+
+// A flag group does not take a pattern out of the priority search: the
+// closure in front of the alternation is still decided first, each literal
+// compares under the fold in force where it was written, an arm's flag ends
+// at the arm, and an anchor is a position the search asks about (#7611).
+// Measured 2026-12-25 against zsh 5.9.3 (`zsh -f`), every value.
+//
+// `FOO*((#i)baz|qux)` against `FOO*((#i)baz|QUX)` is the pair that holds
+// the flag fixed and moves the case of the other arm: the flag does not
+// reach it, so only the second reaches past BAZ. The `(#b)` row checks the
+// captures come from the match the search chose.
+func TestAFlagGroupKeepsTheClosureBeforeTheArms(t *testing.T) {
+	t.Parallel()
+	out, st := runZsh(t, t.TempDir(), `setopt extendedglob
+q=foobazbarqux Q=FOOBAZBARQUX M=FooBazBarQux
+print -r -- "[${q##(#i)FOO*(baz|qux)}][${Q##(#i)foo*(baz|qux)}][${Q##(#l)foo*(baz|qux)}][${M##(#l)F*(baz|qux)}]"
+print -r -- "[${Q##FOO*((#i)baz|qux)}][${Q##FOO*((#i)baz|QUX)}][${Q##FOO*(#i)(baz|qux)}][${Q##(#i)foo(#I)*(BAZ|QUX)}]"
+print -r -- "[${Q##(F|f)(#i)o*(baz|ba)}][${Q##(#i)f[O]*(baz|ba)}][${Q##(#i)f[o]*(baz|ba)}][${Q##((#i)fo)#*(BAZ|BA)}]"
+print -r -- "[${(S)Q##(#i)foo*(baz|qux)}][${(SM)Q##(#i)o*(baz|qux)}][${(S)Q%%(#i)o*(baz|qux)}][${(SM)Q%%(#i)o*(baz|ba)}]"
+print -r -- "[${Q/(#i)foo*(baz|qux)/X}][${Q//(#i)o*(baz|ba)/X}][${Q//(#i)*(baz|ba)/X}][${Q//(#i)a*(z|r)/_}]"
+print -r -- "[${q##(#s)*(baz|ba)}][${q##*(baz|(#e))}][${q##f*(baz|qux(#e))}][${q//(#s)*(baz|ba)/X}][${q//a*(z|x(#e))/_}]"
+print -r -- "[${q##(#b)foo*(baz|qux)}:$match[1]][${q##(#b)f(o*)(z|r)}:$match[1]:$match[2]][${q##(#m)*(baz|ba)}:$MATCH]"`)
+	want := "[][][][]\n" +
+		"[BARQUX][][][]\n" +
+		"[RQUX][RQUX][FOOBAZBARQUX][RQUX]\n" +
+		"[][OOBAZBARQUX][FO][OBAZBA]\n" +
+		"[X][FXRQUX][XRQUX][FOOB_QUX]\n" +
+		"[rqux][][][Xrqux][foob_]\n" +
+		"[:qux][qux:oobazba:r][rqux:foobazba]\n"
+	if out != want || st != 0 {
+		t.Errorf("flag group before an alternation = %q (status %d), want %q", out, st, want)
+	}
+}

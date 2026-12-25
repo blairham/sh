@@ -4896,9 +4896,7 @@ func (r *Runner) assignSubscript(e *syntax.ParamExpr, v string) {
 			r.storeThroughTheWholeArray(e, idx, v)
 			return
 		}
-		// The rule above, made explicit for the associative path too — and
-		// re-measured there: one shell stores a literal `@` key and another
-		// hangs outright, which is nobody's answer to follow.
+		r.storeThroughTheWholeTable(e, idx, v)
 		return
 	}
 	if r.assocDeclared(e.Name) {
@@ -4914,6 +4912,32 @@ func (r *Runner) assignSubscript(e *syntax.ParamExpr, v string) {
 		return
 	}
 	r.setArrayElem(e.Name, n, subscriptSubject(e.IndexText, idx), v)
+}
+
+// storeThroughTheWholeTable is `${m[@]:=v}` firing on a name declared a
+// table: a key named for the spelling in one dialect, a refused slice in
+// another, the first key in a third. See
+// Semantics.ExpansionStoreToTheWholeTable.
+func (r *Runner) storeThroughTheWholeTable(e *syntax.ParamExpr, idx, v string) {
+	switch r.sem().ExpansionStoreToTheWholeTable {
+	case ExpansionStoreToTheWholeTableIsAnOrdinaryKey:
+		r.setAssocElem(e.Name, idx, v)
+		return
+	case ExpansionStoreToTheWholeTableIsASlice:
+		r.fatal("%s\n", Wording(r.diag().SliceOfAnAssociativeArray,
+			"%[1]s: attempt to set slice of associative array", e.Name))
+		return
+	case ExpansionStoreToTheWholeTableWritesTheFirstKey:
+		if a, ok := r.assocsLookup(e.Name); ok && len(a) > 0 {
+			r.setAssocElem(e.Name, r.assocKeys(e.Name, a)[0], v)
+			return
+		}
+		// A table with no key to write is where that column spins rather
+		// than answering, so there is nothing to follow and it is refused
+		// as the unanswered question it is.
+	}
+	r.diagf("%s\n", r.unanswered("what `${m[@]:=word}` stores over a table"))
+	r.status, r.unspecified = 2, true
 }
 
 // storeThroughTheWholeArray is `${a[@]:=v}` firing on a name that is not an

@@ -26719,6 +26719,21 @@ One row is measured and not matched: `e=(); n "${e[@]:+y}"` is `1:<>` in zsh
 `UnsetNameAtIsOneEmptyField` and `EmptyArrayIsSet` sit on, unchanged by this
 axis in either direction.
 
+**A scalar behind the spelling is one value, not a list of one**, and all
+three readings agree on it: measured 2026-12-25, `d=""; "${d[@]:-def}"` is
+`<def>` in bash 5.3.20, ksh93u+ and zsh 5.9.3, where zsh's `a=("")` is `<>`.
+So a scalar never reaches the axis (#7547).
+
+**`ExpansionStoreToTheWholeTable`** — bash a key named `@` · dash n/a · ksh93 the first key · zsh refused
+
+What `${m[@]:=word}` stores when the test fires on a name declared a table.
+Measured 2026-12-25 from a script file: bash 5.3.20 stores the word under a
+key named `@` (`*` for `${m[*]:=word}`) at 0; zsh 5.9.3 refuses with
+`m: attempt to set slice of associative array` and the input ends at 1;
+ksh93u+ writes the first key in its order — the element its colon test read —
+and spins on a table with no key at all, which this shell refuses as
+unanswered rather than follows (#7549).
+
 **`${!v}` with a list target carries its operator with it.** An operator
 written around an indirection acts on what the target came to, so a target
 naming `@` or `a[@]` maps the operator over the elements. Measured

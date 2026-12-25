@@ -2497,6 +2497,8 @@ func Semantics() interp.Semantics {
 	s.ExitTrapInsideACallSeesTheScriptsParameters = interp.Yes
 	s.SetTestReadsAScalarAsElementZero = interp.No
 	s.ExpansionStoreToTheWholeArrayIsRefused = interp.No
+	// unanswered ExpansionStoreToTheWholeTable: there are no tables, so no
+	// whole-table store is ever reached (#7549).
 	s.BackgroundJobListsItsInterruptIgnores = interp.No
 	s.BackgroundBodyExecsPastAHandlerItSet = interp.No
 	s.ReportsAKilledCommandSubstitution = interp.Yes

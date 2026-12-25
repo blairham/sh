@@ -3932,6 +3932,7 @@ func Semantics() interp.Semantics {
 	s.ExitTrapInsideACallSeesTheScriptsParameters = interp.No
 	s.SetTestReadsAScalarAsElementZero = interp.Yes
 	s.ExpansionStoreToTheWholeArrayIsRefused = interp.Yes
+	s.ExpansionStoreToTheWholeTable = interp.ExpansionStoreToTheWholeTableIsAnOrdinaryKey
 	s.BackgroundJobListsItsInterruptIgnores = interp.No
 	s.BackgroundBodyExecsPastAHandlerItSet = interp.No
 	s.ReportsAKilledCommandSubstitution = interp.No

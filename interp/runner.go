@@ -8403,6 +8403,16 @@ func (r *Runner) fireExitHook(ctx context.Context) {
 // when the trap is set and refuses one that will not parse.
 func (r *Runner) runTrapBody(ctx context.Context, cond, body string) {
 	defer r.enterTrapBody(cond)()
+	// A handler reads the live status, not one a substitution in the
+	// interrupted command is holding: measured on dash, `trap 'echo U $?'
+	// USR1; false; x=$(kill -USR1 $$; exit 3)` writes `U 3`. The hold is the
+	// interrupted command's and is put back for it. See
+	// Semantics.StatusSkipsTheCommandsOwnSubstitutions.
+	if r.statusHeldPastASubstitutionSet {
+		held := r.statusHeldPastASubstitution
+		r.statusHeldPastASubstitutionSet = false
+		defer func() { r.statusHeldPastASubstitution, r.statusHeldPastASubstitutionSet = held, true }()
+	}
 	// And one entry on the stack of what the shell is inside, which an
 	// action's own body carries and a function it calls carries on top of —
 	// measured, a trap action calling `f` reads two words. See

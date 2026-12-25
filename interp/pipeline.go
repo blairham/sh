@@ -881,8 +881,10 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		// And a program it runs holds its notice for the shell's next read,
 		// in the dialect that does. See lastpipenotice.go (#7617).
 		if r.keepsTheLastElementForNotices() {
-			defer func(held *heldNotices, depth int) { r.lastpipeHeld, r.lastpipeDepth = held, depth }(
-				r.lastpipeHeld, r.lastpipeDepth)
+			savedHeld, savedDepth := r.lastpipeHeld, r.lastpipeDepth
+			defer func() {
+				r.lastpipeHeld, r.lastpipeDepth = savedHeld, savedDepth
+			}()
 			r.lastpipeHeld, r.lastpipeDepth = r.ownHeldNotices(), r.subshellDepth
 		}
 		// And it reads a zero `$?`, in the dialect whose later elements do,

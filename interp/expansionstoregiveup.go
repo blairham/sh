@@ -65,12 +65,52 @@ func (r *Runner) settleAnExpansionStoreGiveUp(here bool) {
 // So the `(( ))` command decides, holding the refusal fixed, and the kind of
 // failure decides, holding the command fixed: `${x:?}` ends the shell from
 // inside the text too, and is left alone here because it is no store refusal.
+//
+// A store refused inside a `$(( ))` nested in the text is the same failed
+// expansion there, given up through the refusal's own fatal path rather than
+// through `${name:=word}`'s, so storingInArithCommandText marks it as a store
+// made through an expansion for the length of the text (#7642).
 func (r *Runner) catchAStoreRefusalInArithCommandText() {
 	if !r.storeRefusalGaveUp || !r.givingUpAlready() || r.abandon != abandonError {
 		return
 	}
 	r.storeRefusalGaveUp = false
 	r.ctl = controlNone
+}
+
+// storingInArithCommandText marks every store the text of `(( ))` makes while
+// it expands — `$((r=5))` in `(( b = $((r=5)) ))` as well as `${a[1]:=x}` — as
+// one made through an expansion, so a refusal it meets is the give-up
+// catchAStoreRefusalInArithCommandText takes back. It returns the undo.
+//
+// Only where Semantics.FailedExpansionEscapesAnArithmeticCommand is No, the
+// one column that takes the give-up back: read rather than asked, because
+// the mark changes nothing until a store is refused, and the catch asks it
+// there. Elsewhere a refused `$(( ))` store is not `${name:=word}`'s: bash
+// 5.3.20 leaves `next=1` behind `readonly r=1; (( b = $((r=5)) ))` in a script
+// file, where `${a[1]:=x}` in the same place settles at 2.
+//
+// Measured 2026-12-25 on zsh 5.9.3, `readonly r=1` first, `-c` and a script
+// file alike:
+//
+//	(( b = $((r=5)) )); echo "same $?"            the refusal, same 2
+//	(( x[$((r=5))] )); echo "same $?"             the refusal, same 2
+//	(( b = $(( $((r=5)) + 1 )) )); echo "same $?" the refusal, same 2
+//	f() { (( b = $((r=5)) )); echo "in $?"; }; f  the refusal, in 2
+//	(( b = $((r=5)) )) || echo caught             the refusal, caught
+//	echo $((r=5)); echo next                      the refusal, ends at 1
+//	for (( i = $((r=5)); i<1; i++ )); do :; done  the refusal, ends at 1
+//	[[ $((r=5)) = 1 ]]                            the refusal, ends at 1
+//
+// So the `(( ))` command decides, holding the refused store fixed: the same
+// `$((r=5))` in a simple command's word, a `for (( ))` header or `[[ ]]` ends
+// the shell (#7642).
+func (r *Runner) storingInArithCommandText() (undo func()) {
+	if r.sem().FailedExpansionEscapesAnArithmeticCommand != No || r.storingThroughExpansion {
+		return func() {}
+	}
+	r.storingThroughExpansion = true
+	return func() { r.storingThroughExpansion = false }
 }
 
 // storeGiveUpReader is what reads the text a forked simple command came from,

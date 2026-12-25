@@ -31,6 +31,16 @@ func TestAFailedExpansionInAnArithmeticCommandIsTheConstructs(t *testing.T) {
 		{"readonly a; echo ${a[1]:=x}; echo next", "zsh:1: read-only variable: a\n", 1},
 		{"readonly a; echo $(( ${a[1]:=x} )); echo next", "zsh:1: read-only variable: a\n", 1},
 		{"(( b = ${x:?boom} )); echo next", "zsh:1: x: boom\n", 1},
+		// A store refused inside a nested `$(( ))` is the same failed
+		// expansion and is caught the same way, where the same `$((r=5))`
+		// in a command's word ends the shell. Measured 2026-12-25 on zsh
+		// 5.9.3 under `-c` and a script file (#7642).
+		{"readonly r=1; (( b = $((r=5)) )); echo \"same=$?\"\necho \"next=$?\"", "zsh:1: read-only variable: r\nsame=2\nnext=0\n", 0},
+		{"readonly r=1; (( x[$((r=5))] )); echo \"same=$?\"", "zsh:1: read-only variable: r\nsame=2\n", 0},
+		{"readonly r=1; (( b = $(( $((r=5)) + 1 )) )); echo \"same=$?\"", "zsh:1: read-only variable: r\nsame=2\n", 0},
+		{"readonly r=1; (( b = ${c:=1} + $((r=5)) )); echo \"same=$?\"", "zsh:1: read-only variable: r\nsame=2\n", 0},
+		{"readonly r=1; f() { (( b = $((r=5)) )); echo \"in=$?\"; }; f; echo \"next=$?\"", "f: read-only variable: r\nin=2\nnext=0\n", 0},
+		{"readonly r=1; echo $((r=5)); echo next", "zsh:1: read-only variable: r\n", 1},
 		// And the subscript on a name holding nothing runs once, as it
 		// already did here: this column never asked the reach.
 		{`i=0; : ${x[i++]}; echo $i`, "1\n", 0},

@@ -4483,8 +4483,11 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 			// subscript it belongs to the *element*. Assigning to the name
 			// would replace the whole array with one string, which is worse
 			// than the nothing this used to do.
+			// Put back rather than cleared: the text of `(( ))` holds the
+			// mark around this store. See storingInArithCommandText.
+			outerStoring := r.storingThroughExpansion
 			r.storingThroughExpansion = true
-			defer func() { r.storingThroughExpansion = false }()
+			defer func() { r.storingThroughExpansion = outerStoring }()
 			if subscript {
 				givingUpBefore := r.givingUpAlready()
 				r.assignSubscript(e, v)

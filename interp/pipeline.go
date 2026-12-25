@@ -639,6 +639,13 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		if i != n-1 && r.sem().APipelineElementExecsItsTail == Yes {
 			sub.elementTails = tailsOfABody(p.Cmds[i])
 		}
+		// And, where the pipeline is a job's whole body, the last element's
+		// fork is the job's: a program it would exec is the job, and any
+		// other it runs is a child it reports. See jobbodykilled.go (#7653).
+		sub.jobsLastElement = i == n-1 && p == r.jobsPipeline
+		if sub.jobsLastElement {
+			sub.jobTails = r.tailsOfAJobsCommand(p.Cmds[i])
+		}
 		// And the last one is a pipeline's last element, which one answer
 		// about a held interrupt reads. See unforkeddeath.go.
 		sub.runningAPipelinesLastElement = i == n-1

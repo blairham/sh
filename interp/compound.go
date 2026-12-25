@@ -286,6 +286,13 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		// last command a signal killed is a signal death out here too, and
 		// a pipeline substituting the status has to know that.
 		r.status, r.diedOfSig = sub.status, sub.diedOfSig
+		// And a program the parentheses ran as a child of a job's and
+		// reported is not their death either: measured, `( { K; } ) & wait
+		// $!` writes K's notice alone in bash 5.3.20, at 158. See
+		// jobbodykilled.go (#7653).
+		if sub.killedNoticed && sub.killedBySig == 0 {
+			r.killedNoticed = true
+		}
 		// A status of 256 + N ending parentheses that are the last thing the
 		// shell runs is read as their own death by N, in the dialect that
 		// reads it so. See dieOfTheExitStatus.

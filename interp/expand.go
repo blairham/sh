@@ -444,7 +444,9 @@ func (r *Runner) expandWordFieldsTracked(w *syntax.Word, track bool) ([]string, 
 	fields := r.wordResult(&b)
 	// A tilde whose name ran through a quote or an expansion, read now that
 	// the word has come to its text. See tildeThroughMark.
-	fields = r.resolveFieldsTildesThrough(fields)
+	if wroteTildeMarks(w.Spans) {
+		fields = r.resolveFieldsTildesThrough(fields)
+	}
 	if fields == nil && r.braceNameCameToNothing(&b, braceName) {
 		// The quoted null every column keeps, for an alternative that came
 		// to nothing rather than for one somebody wrote.
@@ -1238,6 +1240,9 @@ func (r *Runner) wordTextUnsplit(
 	}
 	// The same cut an ordinary word's fields get, on the one text this
 	// reading makes. See Runner.cutAtNul.
+	if !wroteTildeMarks(w.Spans) {
+		return r.cutAtNul(b.String(), keepMarks)
+	}
 	return r.resolveTildesThrough(r.cutAtNul(b.String(), keepMarks), keepMarks)
 }
 
@@ -1398,13 +1403,17 @@ func (r *Runner) expandRedirectTargetViews(w *syntax.Word) (fields, words []stri
 	}
 	// A substituted NUL ends a target's name where it ends any other word's,
 	// in every one of the three views. See Runner.cutAtNul.
-	plain = r.resolveTildesThrough(r.cutAtNul(globUnescape(b.String()), false), false)
-
-	words = r.resolveFieldsTildesThrough(r.cutFieldsAtNul(u.result()))
+	plain = r.cutAtNul(globUnescape(b.String()), false)
+	words = r.cutFieldsAtNul(u.result())
+	fields = r.cutFieldsAtNul(f.result())
+	if wroteTildeMarks(w.Spans) {
+		plain = r.resolveTildesThrough(plain, false)
+		words = r.resolveFieldsTildesThrough(words)
+		fields = r.resolveFieldsTildesThrough(fields)
+	}
 	if words != nil {
 		words = r.globFields(words)
 	}
-	fields = r.resolveFieldsTildesThrough(r.cutFieldsAtNul(f.result()))
 	if fields == nil {
 		return nil, words, plain
 	}

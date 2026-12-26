@@ -239,7 +239,11 @@ func (r *Runner) patternOf(w *syntax.Word) string {
 		}
 		b.WriteString(escapePatternMetaIn(text, meta))
 	}
-	return r.markWrittenBars(r.resolvePatternTildesThrough(b.String()), fromValue)
+	text := b.String()
+	if wroteTildeMarks(spans) {
+		text = r.resolvePatternTildesThrough(text)
+	}
+	return r.markWrittenBars(text, fromValue)
 }
 
 // markWrittenBars escapes every top-level `|` that the script *wrote*, leaving

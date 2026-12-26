@@ -2507,6 +2507,10 @@ type Runner struct {
 	// own can hand the take-back over to that scope. See
 	// Runner.scopeTakesOverThePrefixEntry.
 	prefixHeldUndo []savedVar
+	// prefixHeldAssigns is the running builtin's prefix whose names
+	// prefixHeldNames are, for `exec` to ask which of them its replacement is
+	// handed. See Runner.prefixNamesNoReplacementIsHanded (#7682).
+	prefixHeldAssigns []*syntax.Assign
 	// globalUnderItsOwnPrefix are the names a `-g` declaration has lifted
 	// that prefix off, for the length of the declaration. The promotion
 	// question is not put for one of them: a declaration writing the cell
@@ -11373,16 +11377,16 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		// that may keep one of them — and the outer pair put back first,
 		// because a builtin can run another one. See Runner.prefixHeldNames.
 		outerHeld, outerKept, outerShadowed := r.prefixHeldNames, r.prefixKeptNames, r.prefixShadowed
-		outerUndo := r.prefixHeldUndo
+		outerUndo, outerAssigns := r.prefixHeldUndo, r.prefixHeldAssigns
 		r.prefixHeldNames, r.prefixKeptNames, r.prefixShadowed = held, nil, nil
-		r.prefixHeldUndo = undo
+		r.prefixHeldUndo, r.prefixHeldAssigns = undo, c.Assigns
 		// Whether a failed value is ending the shell where the entries the
 		// walk did apply stay as they are. See interp/prefixentriesstay.go.
 		stays := false
 		defer func() {
 			kept, shadowed := r.prefixKeptNames, r.prefixShadowed
 			r.prefixHeldNames, r.prefixKeptNames, r.prefixShadowed = outerHeld, outerKept, outerShadowed
-			r.prefixHeldUndo = outerUndo
+			r.prefixHeldUndo, r.prefixHeldAssigns = outerUndo, outerAssigns
 			if !stays {
 				r.restoreVarsExcept(undo, kept, shadowed)
 			}
@@ -13186,6 +13190,16 @@ func (r *Runner) exportedCompound(name string) (string, bool) {
 	if len(values) == 0 {
 		return "", true
 	}
+	if a, ok := r.arraysLookup(name); ok && !a.Has(0) {
+		// An indexed array reaches a child as what it reads as, which is
+		// its element 0, and an unset element 0 is no entry rather than the
+		// first element that is set. Measured 2026-12-25 on ksh93u+
+		// 2012-08-01, `b=(x y z); unset "b[0]"; export b; printenv b` is
+		// status 1 with nothing written, where `b=(x y z); export b` hands
+		// `b=x`. The same reading SubscriptedPrefixHandsAProgramItsArray
+		// hands a program through prefixElementBaseForAChild (#7682).
+		return "", true
+	}
 	return values[0], true
 }
 
@@ -14725,7 +14739,13 @@ func (r *Runner) applyTheBuiltinPrefix(
 			// otherwise, and drops one the name had. See
 			// Runner.prefixStoresAnArray.
 			r.exportedPut(landsOn, false)
-		} else if on, moves := r.prefixExportAtThisBuiltin(kind, landsOn, true); moves {
+		} else if on, moves := r.prefixExportAtThisBuiltin(kind, landsOn, true); moves &&
+			(on || (!a.Append && !prefixIsSubscripted(a))) {
+			// The column that takes the attribute off takes it off for an
+			// assignment and not for an append or an element write: measured
+			// 2026-12-25 on ksh93u+ 2012-08-01, `export b=x; b=Q :; printenv
+			// b` finds nothing, `export b=x; b+=Q :` finds `xQ`, and `b=(x y
+			// z); export b; b[1]=Z :` finds `x` (#7682).
 			// The attribute is put back by restoreVars along with the
 			// value: savedVar records the export tri-state precisely so
 			// a name that was never exported goes back to unspoken

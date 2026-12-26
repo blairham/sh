@@ -744,7 +744,14 @@ func (r *Runner) execEnviron(flags execFlags) []string {
 // the replacement is given is read out of the environment this builds, so a
 // prefix that sets it is read there like any other (#4626).
 func (r *Runner) prefixReachesTheReplacement(env []string) []string {
+	unhanded := r.prefixNamesNoReplacementIsHanded(r.prefixHeldAssigns, r.prefixHeldNames)
 	for _, name := range r.prefixHeldNames {
+		if slices.Contains(unhanded, name) {
+			// An element write, an array, or an append the dialect does not
+			// hand on: the name goes only as exported, which env already
+			// says. See Runner.prefixNamesNoReplacementIsHanded (#7682).
+			continue
+		}
 		value, _ := r.getVar(name)
 		entry := name + "=" + value
 		i := slices.IndexFunc(env, func(kv string) bool {

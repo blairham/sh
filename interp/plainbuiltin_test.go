@@ -312,7 +312,7 @@ var theRoadToAPlainBuiltin = []string{
 	"plainLiteralFields", "plainLiteralWord", "plainParamWord", "plainScratch", "precommand",
 	"precommands", "prefixBeforeADeclarationsOperand", "prefixCheckedFirst", "prefixCommandOf",
 	"prefixEntriesStay", "prefixExpandedBeforeTheRedirections", "prefixFailureSpeaker",
-	"prefixHeldNames", "prefixHeldUndo", "prefixKeptNames", "prefixLocalDeclaration",
+	"prefixHeldAssigns", "prefixHeldNames", "prefixHeldUndo", "prefixKeptNames", "prefixLocalDeclaration",
 	"prefixShadowed", "prefixSpeaker", "prefixTraceStoppedForNoParent", "prefixWalkFailed",
 	"presentedButSwitchedOff", "privateDeclarationRan", "raiseHeldRefusal", "reachOperandInTurn",
 	"readonlyScopesItsOperands", "redirErr", "redirFailureStatusOfItsOwn", "redirFds",

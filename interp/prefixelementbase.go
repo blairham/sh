@@ -3,7 +3,11 @@
 
 package interp
 
-import "github.com/blairham/sh/syntax"
+import (
+	"slices"
+
+	"github.com/blairham/sh/syntax"
+)
 
 // prefixElementBaseForAChild is the environment entry a program is handed for
 // the array that an element write in its prefix wrote, and false where it is
@@ -65,4 +69,62 @@ func (r *Runner) prefixElementBaseForAChild(ex *Runner, a *syntax.Assign) (strin
 		return "", false
 	}
 	return base + "=" + v, true
+}
+
+// prefixNamesNoReplacementIsHanded is those of held, the names a builtin's
+// prefix is holding, that the program `exec` replaces this shell with is not
+// handed by being in the prefix: every entry for the name is an element
+// write, a store of an array, or an append where the dialect hands none.
+// Such a name reaches the replacement only by having been exported, which
+// the environment itself already says. See Runner.prefixReachesTheReplacement.
+//
+// Measured 2026-12-25 on ksh93u+ 2012-08-01, `-c`, the program
+// `/usr/bin/printenv b` in a subshell behind each prefix:
+//
+//	b=(x y z); b[1]=Z exec          nothing   (a program run directly: x)
+//	b=(x y z); b[0]=W exec          nothing
+//	b=(x y z); b=W exec             W         (the array is (W y z) either way)
+//	b=(x y z); b=(p q) exec         nothing
+//	b=(x y z); export b; b[1]=Z exec  x
+//	b=(x y z); b=Q b[1]=Z exec      Q
+//
+// So it is the entry and not the array that decides: `b[0]=W` and `b=W` leave
+// the same array behind, and only the second is handed. zsh 5.9.3 hands
+// nothing for `b[1]=Z exec` or `b=(p q) exec` either, and nothing for a
+// scalar `+=` that appends an element to an array; bash refuses the element
+// write and keeps an array literal in a prefix as a string. The scalar `+=`
+// is where the columns part — see Semantics.AppendPrefixReachesExecsReplacement.
+func (r *Runner) prefixNamesNoReplacementIsHanded(assigns []*syntax.Assign, held []string) []string {
+	var unhanded, handed []string
+	for _, a := range assigns {
+		if a.Operand {
+			continue
+		}
+		name, _ := r.prefixEntryName(a.Name, heldExportRoute{})
+		if !slices.Contains(held, name) {
+			continue
+		}
+		if r.prefixEntryHandsAReplacement(a) {
+			handed = append(handed, name)
+			continue
+		}
+		unhanded = append(unhanded, name)
+	}
+	return slices.DeleteFunc(unhanded, func(name string) bool {
+		return slices.Contains(handed, name)
+	})
+}
+
+// prefixEntryHandsAReplacement reports whether a, one entry of an `exec`'s
+// prefix, puts its name in the replacement's environment. See
+// Runner.prefixNamesNoReplacementIsHanded.
+func (r *Runner) prefixEntryHandsAReplacement(a *syntax.Assign) bool {
+	if prefixIsSubscripted(a) || a.IsArray || r.prefixStoresAnArray(a) {
+		return false
+	}
+	if a.Append {
+		return r.ask(r.sem().AppendPrefixReachesExecsReplacement,
+			"an append in front of `exec` handing the replacement its name")
+	}
+	return true
 }

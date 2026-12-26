@@ -500,6 +500,8 @@ func Semantics() interp.Semantics {
 	// 2026-09-16 on BusyBox ash 1.37.0 (#3433).
 	// unanswered SubscriptedPrefixHandsAProgramItsArray: the same wall, and
 	// no arrays to hand a program (#7669).
+	// unanswered AppendPrefixReachesExecsReplacement: `v+=b` is a command
+	// this shell cannot find, so there is no append to hand on (#7682).
 	// POSIX makes an unquoted `$@` behave as `$*` where nothing is split, and
 	// this shell complies: `IFS=-; set -- x y z; v=${@}` is `x-y-z`.
 	s.UnsplitAtListJoinsOnIFS = interp.Yes

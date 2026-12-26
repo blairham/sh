@@ -100,7 +100,9 @@ func (c *Runner) inheritTraps(r *Runner) {
 	// waiting for a child takes what it is holding with it. See
 	// Runner.selfHeldForInput.
 	c.selfHeldForInput = nil
-	for name, action := range r.trapTable() {
+	// The listed table, so that an ignore the shell was started with and
+	// lists comes across as the ignores it set do. See ignoreonentry.go.
+	for name, action := range r.listedTrapTable() {
 		if action == "" {
 			c.traps[name] = ""
 			c.inheritedIgnored[name] = true
@@ -247,7 +249,7 @@ func (r *Runner) entryTrapListing() []savedTrap {
 	if r.exitTrap != nil {
 		entries = append(entries, savedTrap{action: *r.exitTrap, cond: "EXIT"})
 	}
-	t := r.trapTable()
+	t := r.listedTrapTable()
 	for _, name := range sortedKeys(t) {
 		entries = append(entries, savedTrap{action: t[name], cond: name})
 	}

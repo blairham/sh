@@ -2521,6 +2521,11 @@ func Semantics() interp.Semantics {
 	// QUIT; kill -QUIT $$; echo after` prints after and exits 0, with or
 	// without a handler having been installed and removed first.
 	s.QuitResetRestoresTheDefault = interp.No
+	// Started with HUP or INT ignored, it keeps the ignore and lists it as
+	// `trap -- '' SIGHUP` from the start, whatever `trap` is asked to do:
+	// measured 2026-12-26 on 5.3.20 under `-c` (#7721). See
+	// interp.Semantics.TrapOverAnIgnoreOnEntry.
+	s.TrapOverAnIgnoreOnEntry = interp.TrapOverAnIgnoreOnEntryStands
 	// Interactive, an untrapped XCPU, XFSZ or ALRM ends it as it ends a
 	// shell that is not, in 5.3.20 and 3.2.57 alike: measured 2026-10-30 under `-i -c` and from another
 	// process during a `read`, a `sleep` and a busy loop (#7058). See

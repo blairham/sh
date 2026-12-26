@@ -1294,6 +1294,12 @@ func (r *Runner) sendSignal(pid int, name string, sig syscall.Signal) error {
 	key := trapKey(name, sig)
 	s.mu.Lock()
 	body, trapped := s.traps[key]
+	if r.keepsTheIgnoreOnEntry(s, key, sig) {
+		// Still ignored because the process was started ignoring it, so
+		// what lands is an ignore whatever the table lists — every column
+		// writes `alive` after `kill -s HUP $$` there. See ignoreonentry.go.
+		body, trapped = "", true
+	}
 	s.mu.Unlock()
 	if !catchableSignal(sig) {
 		// `trap` takes KILL and STOP because every shell on the panel does,

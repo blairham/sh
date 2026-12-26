@@ -3200,6 +3200,10 @@ func Semantics() interp.Semantics {
 	// untrapped QUIT kills it with or without the reset, so that route asks
 	// nothing.
 	s.QuitResetRestoresTheDefault = interp.No
+	// Started with HUP or INT ignored, a handler set for it is listed as the
+	// ignore and never runs: measured 2026-12-26 on ksh93u+ under `-c`
+	// (#7721). See interp.Semantics.TrapOverAnIgnoreOnEntry.
+	s.TrapOverAnIgnoreOnEntry = interp.TrapOverAnIgnoreOnEntryIsAnIgnore
 	// Interactive, it ignores an untrapped XCPU and XFSZ as it does TERM —
 	// the reset above keeps that ignore too, and `( … )` ends on one at 256
 	// plus the number — and keeps a handler for ALRM that does nothing,

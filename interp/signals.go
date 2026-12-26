@@ -98,6 +98,10 @@ var signalNumbers = func() map[string]string {
 type signalState struct {
 	mu    sync.Mutex
 	traps map[string]string
+	// entryIgnoreTaken is the signals ignored on entry that a `trap` has
+	// taken the ignore away from, in the dialect where one can. See
+	// ignoreonentry.go.
+	entryIgnoreTaken map[string]bool
 	// origins is where each self-raised arrival came from, a queue per
 	// condition in the order they were raised: a TRAP function's return
 	// interrupts the shell with a status that depends on it. See
@@ -556,6 +560,12 @@ func (r *Runner) trapSignal(name string, sig syscall.Signal, body *string) {
 		}
 		r.noteTrappedSignal(sig)
 	}
+	if r.traps != nil {
+		// And in a subshell of a shell that was started ignoring the
+		// signal, the dialects that list that ignore list it here too. See
+		// ignoreonentry.go.
+		body = r.subshellTrapOverAnIgnoreOnEntry(name, sig, body)
+	}
 	if body != nil {
 		// Caught from here on, whatever happens to the trap. See
 		// keywordcalldeath.go.
@@ -596,6 +606,11 @@ func (r *Runner) trapSignal(name string, sig syscall.Signal, body *string) {
 		// another process neither runs the trap nor gives up a `read -t`
 		// there (#7058). See Semantics.InteractiveAlarm.
 		s.alarmKept = r.Interactive && r.sem().InteractiveAlarm == InteractiveAlarmIsIgnored
+	}
+	// A signal the shell was started ignoring keeps its ignore in most
+	// dialects, whatever `trap` says. See ignoreonentry.go.
+	if r.trapOverAnIgnoreOnEntry(s, name, sig, body) {
+		return
 	}
 	// The table first, because every condition `trap` takes gets an entry:
 	// the entry is what a listing prints and what `trap -` takes away, and

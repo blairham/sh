@@ -3465,6 +3465,10 @@ func Semantics() interp.Semantics {
 	// during one `/bin/sleep`. Measured 2026-11-01 on 5.9.2; see
 	// interp/waitingsignalagain.go (#7166).
 	s.WaitingSignalArrivingAgainRunsOnce = interp.No
+	// And `CHLD` once per child too: two background children ending during
+	// one `/bin/sleep` are `C C`. Measured 2026-12-25 on 5.9.3; see
+	// interp/waitingsignalagain.go (#7242).
+	s.WaitingChildConditionArrivingAgainRunsOnce = interp.No
 	s.ErrTrapFiresForAnErrorTheShellGaveUpOver = interp.Yes
 	// A pipeline whose last element ran here is judged once, by its status,
 	// unless that element is a compound whose body judged itself: `true | {

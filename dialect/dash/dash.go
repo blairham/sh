@@ -1817,6 +1817,10 @@ func Semantics() interp.Semantics {
 	// `/bin/sleep`. Measured 2026-11-01; see interp/waitingsignalagain.go
 	// (#7166).
 	s.WaitingSignalArrivingAgainRunsOnce = interp.Yes
+	// And so does `CHLD`, for every child that ended while it waited:
+	// `/usr/bin/true | /usr/bin/true` is `C after`. Measured 2026-12-25; see
+	// interp/waitingsignalagain.go (#7242).
+	s.WaitingChildConditionArrivingAgainRunsOnce = interp.Yes
 	// unanswered ArithStoreRefusalIsAnError: there are no arrays to store an
 	// element of.
 	// unanswered PrintfQuoteOfNoArgumentIsEmpty: `%q` is `invalid

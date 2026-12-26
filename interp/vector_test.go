@@ -255,6 +255,10 @@ func testSemantics() Semantics {
 	// count against. The suite that is *about* it sets both — see
 	// childcondition_test.go.
 	s.ChildConditionCountsEveryReapedChild = Yes
+	// And each of those children runs the handler, however many ended while
+	// it waited: a pipeline of two counts two. The suite that is *about* it
+	// sets both — see waitingchildagain_test.go.
+	s.WaitingChildConditionArrivingAgainRunsOnce = No
 
 	// `read` — the option letters decide which of its axes are even
 	// reachable, and the four below are the ones the letters open up.

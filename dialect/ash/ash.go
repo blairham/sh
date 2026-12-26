@@ -2025,6 +2025,10 @@ func Semantics() interp.Semantics {
 	// `/bin/sleep`. Measured 2026-11-01 on BusyBox 1.38.0 in
 	// `busybox:latest`; see interp/waitingsignalagain.go (#7166).
 	s.WaitingSignalArrivingAgainRunsOnce = interp.Yes
+	// And so does `CHLD`, for every child that ended while it waited:
+	// `/bin/true | /bin/true` is `C after`. Measured 2026-12-25 on BusyBox
+	// 1.37.0 in `busybox:1.37`; see interp/waitingsignalagain.go (#7242).
+	s.WaitingChildConditionArrivingAgainRunsOnce = interp.Yes
 	s.ErrTrapFiresForAnErrorTheShellGaveUpOver = interp.No
 	// The ERR trap stays in the frame that set it, and errtrace carries it
 	// into a function but not into a subshell. Measured 2026-10-03 in the

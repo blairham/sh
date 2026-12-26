@@ -8703,7 +8703,11 @@ func (r *Runner) runTrapBody(ctx context.Context, cond, body string) {
 	if cond != "EXIT" {
 		// Where the action stands on that stack, and the status it began
 		// with. See Runner.deathInATrapActionShows.
-		defer r.enterTrapAction()()
+		defer r.enterTrapAction(cond)()
+		// A death that ends an ERR action rather than the shell ends it
+		// here, once the death has been taken below and while the action
+		// still stands. See Runner.endTheErrActionOnADeath.
+		defer r.endTheErrActionOnADeath()
 		// And a death another process sent while the action's last command
 		// was a program the shell gave up waiting for, or one a copy the
 		// action made left, taken as the action ends with it still standing,

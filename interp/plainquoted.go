@@ -88,6 +88,31 @@ func (r *Runner) plainQuotedSpan(s *syntax.Span) (string, bool) {
 	return "", false
 }
 
+// plainUnsplitParamValue is the value of a word that is one unquoted bare read
+// of an ordinary scalar or positional parameter that is set, for a caller that
+// neither splits the word nor matches it: a condition's operand, read through
+// markedSubscriptWord. With no splitting, an unquoted read differs from a
+// quoted one only where the dialect takes an expansion's result as a pattern
+// (Semantics.GlobExpansionResults, zsh's `globsubst`), so the route is taken
+// only where it does not, and the value is then its own text — whatever its
+// characters, which is what plainParamValue's alphabet cannot say about a word
+// that might be split (#6423).
+func (r *Runner) plainUnsplitParamValue(w *syntax.Word) (string, bool) {
+	if !plainQuotedShortcut || w == nil || len(w.Spans) != 1 || !r.readsAreOnlyReads() ||
+		r.sem().GlobExpansionResults != No {
+		return "", false
+	}
+	s := &w.Spans[0]
+	if s.Kind != syntax.ParamExp || s.Quoting != syntax.Unquoted || !plainParamShortcut || !bareParamOnly(s.Param) {
+		return "", false
+	}
+	v, ok := r.plainScalarRead(s.Param.Name)
+	if !ok || holdsAnOwnByte(v) {
+		return "", false
+	}
+	return v, true
+}
+
 // plainScalarRead is the value of a positional parameter or an ordinary
 // scalar that is set, read the way plainParamSpan reads one; anything else is
 // not answered.

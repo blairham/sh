@@ -31,7 +31,7 @@ func TestAnEmptyReturnLeavesWhatTheFullReturnLeaves(t *testing.T) {
 	extras := []extra{
 		{"nothing else", func(*Runner) {}, true},
 		{"a value", func(r *Runner) { r.varsPut("n", "v") }, true},
-		{"an integer base", func(r *Runner) { r.integerBase = map[string]int{"n": 16} }, false},
+		{"an integer base", func(r *Runner) { r.setIntegerBase("n", 16) }, false},
 		{"a float precision", func(r *Runner) { r.floatPrecision = map[string]int{"n": 2} }, false},
 		{"a case listing", func(r *Runner) { r.caseListing = map[string]byte{"n": caseListingRecorded} }, false},
 		{"an assigned message", func(r *Runner) { r.assigned = map[string]string{"n": "m"} }, false},

@@ -76,16 +76,13 @@ const alwaysBlockAbsent = -1
 // what makes an assignment of `1+1` two rather than the text.
 func (r *Runner) SetAlwaysBlockStatus(errName, interruptName string) {
 	r.alwaysErrName, r.alwaysInterruptName = errName, interruptName
-	if r.integerBase == nil {
-		r.integerBase = map[string]int{}
-	}
 	for _, name := range []string{errName, interruptName} {
 		r.attrSet(name, attrInteger)
 		// Base ten written down, which is what separates a special integer
 		// from one a script declared — `typeset -p TRY_BLOCK_ERROR` is
 		// `typeset -i10 TRY_BLOCK_ERROR=-1`. The same rule ProvideWindowSize
 		// records for `$COLUMNS`.
-		r.integerBase[name] = 10
+		r.setIntegerBase(name, 10)
 	}
 	r.SetDynamic(errName, func(r *Runner) string {
 		return r.alwaysBlockValue(errName, r.alwaysErrValue).read()

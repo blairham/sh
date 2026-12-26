@@ -203,7 +203,7 @@ func (r *Runner) validIntegerBase(base int) bool {
 // read sees these characters, `${#h}` counts them, a child is told them, and
 // arithmetic parses them back. Measured in both shells that have the feature.
 func (r *Runner) integerRendered(name string, v int) string {
-	base := r.integerBase[name]
+	base := r.integerBaseNamed(name)
 	if base != 0 && name == "OPTIND" && r.optindKeptThroughDeclarations {
 		// The cursor is the shell's number and is written in decimal
 		// whatever base a declaration gave the name, which only the listing
@@ -619,7 +619,7 @@ func (r *Runner) refuseAHeldBase(builtin string, f declareFlags, operands []stri
 // integerRenderedText is integerRendered over the decimal text integerValue
 // produced, which is the shape attributeFolded has to hand.
 func (r *Runner) integerRenderedText(name, decimal string) string {
-	if r.integerBase[name] == 0 {
+	if r.integerBaseNamed(name) == 0 {
 		// The common case by far: no base was named and none was learned, so
 		// there is nothing to render and nothing to parse back.
 		return decimal
@@ -708,7 +708,7 @@ func (r *Runner) learnIntegerBase(name, text string) {
 		// field is nil by then, the expansion having finished.
 		return
 	}
-	if r.integerBase[name] != 0 {
+	if r.integerBaseNamed(name) != 0 {
 		// The name has one, from the letter or from an earlier assignment,
 		// and it sticks: measured, a name that learned 16 renders a later
 		// plain `5` as `16#5`.
@@ -788,10 +788,7 @@ func (r *Runner) learnIntegerBase(name, text string) {
 		// spellsIntegerBase.
 		return
 	}
-	if r.integerBase == nil {
-		r.integerBase = map[string]int{}
-	}
-	r.integerBase[name] = base
+	r.setIntegerBase(name, base)
 }
 
 // rerenderInTheNewBase writes a value the name is already holding back out in

@@ -3843,10 +3843,7 @@ func (r *Runner) applyAttributes(name string, f declareFlags) {
 				delete(r.integerBase, name)
 				r.rerenderInTheNewBase(name)
 			case f.baseNamed:
-				if r.integerBase == nil {
-					r.integerBase = map[string]int{}
-				}
-				r.integerBase[name] = f.base
+				r.setIntegerBase(name, f.base)
 				// The base applies to what the name already holds, not only
 				// to what is written next: measured, `typeset -i i=5;
 				// typeset -i16 i` reads back `16#5`, and `typeset -i16
@@ -3855,7 +3852,7 @@ func (r *Runner) applyAttributes(name string, f declareFlags) {
 				// one line covers both spellings — the same shape `-U` has
 				// just below.
 				r.rerenderInTheNewBase(name)
-			case r.integerBase[name] != 0 && r.integerBaseTenIsNone():
+			case r.integerBaseNamed(name) != 0 && r.integerBaseTenIsNone():
 				// The letter with no base is the letter naming ten, where
 				// ten is what it names by default — so it takes the base off
 				// a name that had one and re-renders what is standing there:
@@ -4235,7 +4232,7 @@ func (r *Runner) producedParameterRetyped(name string, f declareFlags, before pr
 // the snapshot holds them, and the line's own letters back on afterwards.
 func (r *Runner) withProducedLetters(name string, before producedLetters, read func() string) string {
 	prec, float := r.floatPrecision[name]
-	integer, base, exponent := r.attrHas(name, attrInteger), r.integerBase[name], r.floatIsExponent(name)
+	integer, base, exponent := r.attrHas(name, attrInteger), r.integerBaseNamed(name), r.floatIsExponent(name)
 	put := func(p producedLetters) {
 		if p.float {
 			if r.floatPrecision == nil {
@@ -4252,10 +4249,7 @@ func (r *Runner) withProducedLetters(name string, before producedLetters, read f
 			r.attrClear(name, attrInteger)
 		}
 		if p.base != 0 {
-			if r.integerBase == nil {
-				r.integerBase = map[string]int{}
-			}
-			r.integerBase[name] = p.base
+			r.setIntegerBase(name, p.base)
 		} else {
 			delete(r.integerBase, name)
 		}
@@ -6287,7 +6281,7 @@ func (r *Runner) plusLetterComesOffAfterTheValue(name string, f declareFlags) bo
 // `-Z3`, `-L4`, `-R4`, `-t` and `-H` all list as the bare `s=7` after
 // `typeset s=7` (#5647).
 func (r *Runner) carriesAValueAttribute(name string) bool {
-	_, base := r.integerBase[name]
+	_, base := r.integerBaseOf(name)
 	_, float := r.floatPrecision[name]
 	_, width := r.fieldWidth[name]
 	return r.attrHas(name, attrInteger) || base || float || width || r.attrHas(name, attrFloatExponent) ||

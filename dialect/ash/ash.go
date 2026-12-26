@@ -2219,6 +2219,10 @@ func Semantics() interp.Semantics {
 	// interp.Semantics.InteractiveAlarm.
 	s.InteractiveIgnoresResourceLimitSignals = interp.No
 	s.InteractiveAlarm = interp.InteractiveAlarmKills
+	// An untrapped PIPE kills an interactive shell as it kills one that is
+	// not: measured 2026-12-26 on BusyBox 1.37.0 in the pinned image under
+	// `-i -c` (#7109). See interp.Semantics.InteractivePipe.
+	s.InteractivePipe = interp.InteractivePipeKills
 	s.HangupIsAnOrderlyExit = interp.No
 	s.ExitInTrapReportsEarlierStatus = interp.Yes
 	// A subshell's own EXIT trap runs however the subshell ended. Measured

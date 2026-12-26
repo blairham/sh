@@ -2975,6 +2975,12 @@ func Semantics() interp.Semantics {
 	// (#7058). See interp.Semantics.InteractiveAlarm.
 	s.InteractiveIgnoresResourceLimitSignals = interp.No
 	s.InteractiveAlarm = interp.InteractiveAlarmTimesOut
+	// An untrapped PIPE does nothing to an interactive shell that holds a
+	// terminal, and ends one that holds none at 13 the way its HUP ends it,
+	// EXIT trap and zshexit and all. `trap - PIPE` changes neither. Measured
+	// 2026-12-26 on zsh 5.9.3 under `-i -c` over pipes and at a
+	// pseudo-terminal (#7109). See interp.Semantics.InteractivePipe.
+	s.InteractivePipe = interp.InteractivePipeIgnoredAtATerminal
 	// This shell alone: an untrapped SIGHUP ends the shell with 1 and runs
 	// the EXIT trap, rather than killing it with 128 plus the number. The
 	// EXIT trap is why it is not simply a different number — the line above

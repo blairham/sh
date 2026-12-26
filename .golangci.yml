@@ -39,7 +39,6 @@ linters:
     #   goconst
     #   revive
     #   contextcheck
-    #   sqlclosecheck
     #   errname
     #   errorlint
     #   forcetypeassert
@@ -72,6 +71,7 @@ linters:
     # Bug detection
     - bodyclose # Check whether HTTP response body is closed
     - rowserrcheck # Check whether Err of rows is checked
+    - sqlclosecheck # Check that sql.Rows and sql.Stmt are closed
 
     # Performance
 

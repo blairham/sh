@@ -608,6 +608,8 @@ func (r *Runner) forClause(ctx context.Context, c *syntax.ForClause) error {
 			r.raiseHeldRefusal()
 			closeList()
 			endGlobUnit()
+			// The list is behind us. See headerhandler.go.
+			r.holdAHeaderHandlerForACommand()
 		} else {
 			// The list a loop over the parameters walks is fixed when the
 			// loop starts, which matters in the one dialect whose loop
@@ -1208,6 +1210,9 @@ func (r *Runner) caseClause(ctx context.Context, c *syntax.CaseClause) error {
 			if !matched {
 				continue
 			}
+			// The subject and this arm's pattern are behind us. See
+			// headerhandler.go.
+			r.holdAHeaderHandlerForACommand()
 			// Hand the body the status it would have seen with no `case`
 			// around it.
 			//

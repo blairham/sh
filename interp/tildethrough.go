@@ -3,7 +3,11 @@
 
 package interp
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/blairham/sh/syntax"
+)
 
 // tildeThroughMark stands in front of a `~` whose prefix runs on through a
 // quote or an expansion, in the dialect that reads the name through them
@@ -43,6 +47,23 @@ const (
 	tildeThroughWrittenMark = "\ufde9"
 	tildeThroughEndMark     = "\ufde8"
 )
+
+// wroteTildeMarks reports whether a tilde pass marked any of these spans: the
+// marks are only ever written into a word's own literal text. A word with none
+// holds the four code points only where a value brought them, and those are
+// the value's characters. Read as marks they were dropped from every
+// assignment and word, and a value `\ufdeb~root` expanded as a home (#7602).
+func wroteTildeMarks(spans []syntax.Span) bool {
+	for i := range spans {
+		v := spans[i].Value
+		if spans[i].Kind == syntax.Literal && holdsAMark(v) &&
+			(strings.Contains(v, tildeThroughMark) || strings.Contains(v, tildeThroughColonMark) ||
+				strings.Contains(v, tildeThroughWrittenMark) || strings.Contains(v, tildeThroughEndMark)) {
+			return true
+		}
+	}
+	return false
+}
 
 // resolveTildesThrough reads every marked tilde in s, which is in the escaped
 // form when escaped says so, and takes the marks out.

@@ -24,7 +24,10 @@
 // after it was made, the 2026-10-16 profile was worth 1–2% on the gate loop
 // over no profile at all. A fresh one was worth 6–7%. Measured on the x86
 // runner, profiles trained on x86 and on arm64 were equal: the architecture
-// that trains the profile does not matter, and its age does (#6496).
+// that trains the profile does not matter, and its age does (#6496). So it
+// is remade on a schedule rather than by memory: .github/workflows/pgo.yml
+// runs `make pgo` weekly and keeps one pull request open with the result
+// (#7272).
 //
 // The programs are chosen to look like what the shell spends its life doing,
 // rather than any one benchmark, so that the compiler is not taught to win one

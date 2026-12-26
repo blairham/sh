@@ -775,7 +775,11 @@ full-tree run. `drift.yml` is a different question again: weekly,
 deliberately non-gating, and watching the oracle *panel* rather than this
 tree. `suites.yml` is the third: the suite reports, on every merge
 and nightly, split out of `ci.yml` in #4428 so that the gating workflow holds
-only what can gate.
+only what can gate. `pgo.yml` is the fourth and writes rather than reports:
+weekly it runs `make pgo` and keeps one pull request, `build/pgo-retrain`,
+reset onto `main` with the fresh profile, opened on the release App's token so
+its required checks run (#7272). Merge it whenever convenient; a profile two
+weeks old has lost most of its value.
 
 `go vet` is deliberately not a step of its own: `govet` is one of the
 linters `.golangci.yml` enables, so the lint job already runs it over the

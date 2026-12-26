@@ -1,0 +1,137 @@
+name: PGO profile
+
+# Every shell is built with internal/pgo/default.pgo, and that profile goes
+# stale on the edits' clock rather than anyone's memory: the compiler matches a
+# hot call by its line offset within the function, so ordinary changes detach
+# it. Two weeks after it was made, the 2026-10-16 profile was worth 1–2% on the
+# gate loop; a fresh one was worth 6–7% (#6496, #7272; the rate is recorded in
+# internal/pgo's package comment).
+#
+# So this remakes it on a schedule with `make pgo` and proposes the result as a
+# pull request, rather than retraining it inside the release workflow. A tag
+# then always builds exactly the committed tree, and every profile that ships
+# was reviewed and merged like any other change.
+#
+# One standing pull request, not one a week: the branch below is reset onto
+# main and the new profile committed over it on every run, so an unmerged
+# proposal is replaced by a fresher one instead of piling up beside it. A CPU
+# profile is sampled, so two runs essentially never produce the same bytes;
+# the "unchanged" exit below is for a run that somehow did, not a measure of
+# whether the profile still fits. In practice every run updates the pull
+# request, and merging it whenever convenient keeps the shipped profile at
+# most a week old.
+#
+# The pull request is opened with the blairham-release GitHub App's token, the
+# same one release-please uses (RELEASE_APP_CLIENT_ID variable,
+# RELEASE_APP_PRIVATE_KEY secret), not GITHUB_TOKEN: a pull request GITHUB_TOKEN
+# opens or pushes to never triggers workflows, so its required checks would
+# never report and the main ruleset would block it forever. The commit is made
+# through the Git Data API, which needs no git credentials on the runner.
+on:
+  schedule:
+    # Weekly: the measured decay is a few points over two weeks, so a week
+    # keeps the shipped profile inside the first half of that, and a run is a
+    # full `make pgo` plus one review, which a daily cadence would turn into
+    # noise. Sunday, at a minute nobody else picked, clear of drift.yml's
+    # Monday slot and of the merge traffic.
+    - cron: '41 5 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pgo
+  cancel-in-progress: false
+
+jobs:
+  retrain:
+    name: Retrain the PGO profile
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BRANCH: build/pgo-retrain
+      PROFILE: internal/pgo/default.pgo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+          cache: true
+      - name: Remake the profile
+        # The architecture that trains it does not matter (#6496), so the
+        # ordinary x86 Linux runner is as good as any.
+        run: make pgo
+      - name: Did it change
+        id: diff
+        run: |
+          if git diff --quiet -- "$PROFILE"; then
+            echo "::notice::the remade profile is byte-identical to the committed one"
+            echo changed=false >> "$GITHUB_OUTPUT"
+          else
+            echo changed=true >> "$GITHUB_OUTPUT"
+          fi
+      # A profile proposed against anything but main would be trained on the
+      # wrong tree, so a dispatch on another ref remakes it and stops there.
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        if: steps.diff.outputs.changed == 'true' && github.ref == 'refs/heads/main'
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Open or update the pull request
+        if: steps.app.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          short=${BASE_SHA:0:9}
+          title="build(pgo): retrain the profile on main at $short"
+          body=$(cat <<EOF
+          ## What
+
+          \`make pgo\`, run by the scheduled PGO profile workflow on main at $BASE_SHA ([run]($GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID)). Only \`$PROFILE\` changes.
+
+          ## Why
+
+          The profile detaches as the code it describes is edited: after two weeks it is worth 1–2% on the gate loop, fresh it is worth 6–7% (#6496, #7272). This pull request is reset and refreshed every week, so merging it whenever convenient keeps the shipped profile at most a week old.
+
+          ## How verified
+
+          The profile only steers inlining and layout; it cannot change what the program does. The required checks on this pull request build and test every shell with it.
+          EOF
+          )
+
+          # The blob, a tree that is main's with the profile replaced, and a
+          # commit whose only parent is main: the branch never holds anything
+          # but main plus this one file.
+          blob=$(base64 -w0 "$PROFILE" | jq -Rs '{content: ., encoding: "base64"}' |
+            gh api "repos/$REPO/git/blobs" --input - --jq .sha)
+          base_tree=$(gh api "repos/$REPO/git/commits/$BASE_SHA" --jq .tree.sha)
+          tree=$(jq -n --arg base "$base_tree" --arg blob "$blob" --arg path "$PROFILE" \
+            '{base_tree: $base, tree: [{path: $path, mode: "100644", type: "blob", sha: $blob}]}' |
+            gh api "repos/$REPO/git/trees" --input - --jq .sha)
+          commit=$(jq -n --arg msg "$title" --arg tree "$tree" --arg parent "$BASE_SHA" \
+            '{message: $msg, tree: $tree, parents: [$parent]}' |
+            gh api "repos/$REPO/git/commits" --input - --jq .sha)
+
+          if gh api "repos/$REPO/git/ref/heads/$BRANCH" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$REPO/git/refs/heads/$BRANCH" -f sha="$commit" -F force=true > /dev/null
+          else
+            gh api "repos/$REPO/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$commit" > /dev/null
+          fi
+
+          pr=$(gh pr list -R "$REPO" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" -R "$REPO" --title "$title" --body "$body"
+            echo "::notice::updated #$pr"
+          else
+            gh pr create -R "$REPO" --base main --head "$BRANCH" --title "$title" --body "$body"
+          fi

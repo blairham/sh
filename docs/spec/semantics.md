@@ -28934,13 +28934,39 @@ and `U1 U2 U1` in zsh. A forked body answers the same way: `( trap … USR1; kil
 -USR1 <own pid> <own pid> )` runs it once in bash with `$BASHPID` and twice in
 zsh with `$sysparams[pid]`.
 
-Not a child's state change, which this shell raises once per child reaped. bash
-5.3 and ksh93 run a CHLD handler once per child as well — three background
-children ending during one `/bin/sleep` are `C C C C` and `C C C` — while dash
-and ash run it once there, which is not modeled.
+Not a child's state change, which is the next axis.
 
 Asked only where one batch of waiting arrivals holds a condition with a handler
 more than once.
+
+**`WaitingChildConditionArrivingAgainRunsOnce`** — dash, ash yes · bash, ksh93,
+zsh no
+
+How often a `CHLD` handler runs for several children that ended while the
+condition was already waiting. This shell raises it once per child reaped, and
+dash and ash fold those children into one run where bash, ksh93 and zsh run one
+per child. Measured 2026-12-25 under `-c`, each shell in a process group of its
+own, `trap "echo C" CHLD` in front of each row:
+
+| row | dash · BusyBox ash 1.37.0 | bash 5.3.20 | ksh93u+ · zsh 5.9.3 |
+| --- | --- | --- | --- |
+| `/bin/echo x \| /bin/cat >/dev/null` | C after | C C after | after |
+| `/bin/sleep 0.1 & /bin/sleep 0.3 & /bin/sleep 0.6` | C after | C C C after | C C after |
+| `/bin/sleep 0.1 & /bin/sleep 0.6 & /bin/sleep 0.3; echo mid; /bin/sleep 0.5` | C mid C after | C C mid C C after | C mid C after |
+| `/bin/echo x >/dev/null`, `/bin/echo y >/dev/null` on two lines | C C after | C C after | after |
+
+The first and the last rows hold the children fixed and change only whether
+the handler had a turn between them. ksh93 and zsh count background children
+alone (`ChildConditionCountsEveryReapedChild`), and run one per background
+child that ended during one foreground command. Their `C mid C` in the third row
+is one child on each side of `mid`, not a fold.
+
+dash's and ash's `wait` comes back on a trapped CHLD with 128 plus the signal's
+number, so children still running when it comes back wait for the next turn.
+That is a separate question and is not modeled here.
+
+Asked only where one batch of waiting arrivals holds a handled `CHLD` more than
+once.
 
 **`ReadHandlersRun`** — bash when a wait is interrupted · zsh, ksh93 as soon
 as they arrive · dash, ash after the read

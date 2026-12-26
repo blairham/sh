@@ -3014,6 +3014,10 @@ func Semantics() interp.Semantics {
 	// `/bin/sleep`. Measured 2026-11-01 on 5.3.20 and 3.2.57; see
 	// interp/waitingsignalagain.go (#7166).
 	s.WaitingSignalArrivingAgainRunsOnce = interp.Yes
+	// But `CHLD` runs once per child, however many ended while it waited:
+	// `/usr/bin/true | /usr/bin/true` is `C C after`. Measured 2026-12-25 on
+	// 5.3.20; see interp/waitingsignalagain.go (#7242).
+	s.WaitingChildConditionArrivingAgainRunsOnce = interp.No
 	s.ErrTrapFiresForAnErrorTheShellGaveUpOver = interp.No
 	// `read -d £` stops at the first byte of the `£`, under a UTF-8 locale
 	// too, and the second begins the next record. Measured 2026-10-02 on

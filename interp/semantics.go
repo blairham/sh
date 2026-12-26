@@ -6791,8 +6791,23 @@ type Semantics struct {
 	//
 	// Asked only where it decides something: a batch of waiting arrivals
 	// that holds one condition with a handler more than once. Not a child's
-	// state change, which is counted per child (Runner.childReaped).
+	// state change, which is WaitingChildConditionArrivingAgainRunsOnce's.
 	WaitingSignalArrivingAgainRunsOnce Answer
+	// WaitingChildConditionArrivingAgainRunsOnce runs a `CHLD` handler once
+	// for every child that ended while the condition was already waiting —
+	// before its handler had a turn. No runs it once per child. See
+	// waitingsignalagain.go for the measurements (#7242).
+	//
+	// dash and BusyBox ash 1.37.0 run it once: `/usr/bin/true |
+	// /usr/bin/true` is `C after`, and so are two background children that
+	// end during one `/bin/sleep` together with the sleep itself. bash 5.3.20
+	// runs `C C` and `C C C` for those, and ksh93u+ and zsh 5.9.2, which count
+	// background children alone, run one per child that ended during the
+	// sleep. A turn between the children makes them two in every column.
+	//
+	// Asked only where it decides something: a batch of waiting arrivals that
+	// holds a handled `CHLD` more than once.
+	WaitingChildConditionArrivingAgainRunsOnce Answer
 	// ArithInfAndNaNAreConstants reads the names `inf` and `nan`, in any
 	// case, as the two floating constants rather than as parameters — before
 	// any parameter of that name. Measured 2026-10-02: with `Inf=4`, zsh

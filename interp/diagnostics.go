@@ -4869,6 +4869,34 @@ type Diagnostics struct {
 	// a `wait` or `jobs` reports the job.
 	KilledJobNoticeWaitsForTheNextRead bool
 
+	// KilledNoticeIsLocatedAtTheEnclosingMark locates a notice written once
+	// a foreground program or pipeline has ended, the program's or the job
+	// listing's, at a line that the construct around the command decides
+	// rather than at the command's own line. A complete command read at the
+	// top of a script, a sourced file or an `eval`'s text sets it to the line
+	// that command ends on. A function call sets the line its body opens on,
+	// a `for … in`, a `select` and a `case` set their own first line, and a
+	// `( … )` sets the line of its `)` for what its copy reports — the
+	// program it would have exec'd is its own death, at the parent's line.
+	// Every other construct leaves it as it was, and
+	// each one that sets it puts it back as it ends. bash alone; the others
+	// write no line in the notice. Measured 2026-12-25 under `-c`, from a
+	// script file and on standard input alike, on GNU bash 5.3.20, K being
+	// `/bin/sh -c 'kill -USR1 $$'`, with the numbers being the line each row
+	// writes:
+	//
+	//	f() {⏎:⏎K⏎}⏎echo⏎f                    1, the line `f() {` opens on
+	//	h()⏎{⏎:; K⏎}⏎h                        2, the line of `{`
+	//	f() {⏎:⏎if :; then⏎K⏎fi⏎}⏎f           1: an `if` sets nothing
+	//	f() {⏎for i in 1; do⏎K⏎done⏎K⏎}⏎f    2, then 1 once the loop is over
+	//	f() {⏎:⏎(⏎K⏎:⏎)⏎}⏎f                   6, the line of `)`
+	//	:⏎if :; then⏎:⏎K⏎fi                  5, the line of `fi`
+	//	K &&⏎:                               2
+	//
+	// See noticeline.go for the rest (#7619). False locates the notice at the
+	// command's own line.
+	KilledNoticeIsLocatedAtTheEnclosingMark bool
+
 	// KilledCommandNoticeUnprefixed writes that notice with no location in
 	// front of it. dash alone, and unlike every other message it prints:
 	// this one carries neither the shell's name nor the line.

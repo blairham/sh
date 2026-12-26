@@ -162,6 +162,9 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		// for the reason above: a command substitution and a pipeline element
 		// are copies too and neither is a `( )`. See Runner.subshellLine.
 		sub.subshellLine = r.lineOf(c.End())
+		// Which is also where the copy's killed notices are located, in
+		// the dialect that keeps a mark for them. See noticeline.go.
+		r.markAForksOwnLine(sub, c)
 		// And the arrays it inherited are a *view* rather than a fork's copy,
 		// which one column's element unset is about — the same reading a
 		// `$( … )` gets and a background job, a pipeline element and a
@@ -2249,6 +2252,7 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	frameSerial := r.currentFrameSerial()
 	r.depth++
 	defer r.enterACallInAJob(fn)()
+	defer r.leaveANoticeScope(r.enterACallsNoticeScope(fn))
 	defer r.enterACallInAnElement(fn)()
 	// And that a call has been made at all, which the depth cannot say once
 	// it comes back down. See Runner.HasEnteredAFunction.

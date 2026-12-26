@@ -217,6 +217,9 @@ func Diagnostics() interp.Diagnostics {
 		// And a background job a signal ended, which no `wait` or `jobs`
 		// reported, is reported at that read too (#7645).
 		KilledJobNoticeWaitsForTheNextRead: true,
+		// And the notice for a foreground program is located at the line
+		// the construct around it set, not at its own (#7619).
+		KilledNoticeIsLocatedAtTheEnclosingMark: true,
 
 		JobRunning: "Running",
 		JobStopped: "Stopped",

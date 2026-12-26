@@ -5014,6 +5014,9 @@ type Runner struct {
 	// selfHandlersAfterTheNegation says the negated `kill` left what it sent
 	// the shell for after the `!`. See Runner.killIsTheNegatedCommand.
 	selfHandlersAfterTheNegation bool
+	// handlerAwaitsACommand says a handler for a signal a compound's word sent
+	// the shell is held until the next command ends. See headerhandler.go.
+	handlerAwaitsACommand bool
 	// killQueuedAHandler says the running `kill` queued a handler for a
 	// signal it aimed at this shell. See Runner.killIsTheNegatedCommand.
 	killQueuedAHandler bool
@@ -6659,6 +6662,9 @@ func (r *Runner) clone() *Runner {
 	// copy's own rather than the one this shell was holding. See
 	// interp/unitstatus.go for the rows and for the columns that do not.
 	c.unitRanACommand = false
+	// A handler a compound's word held is the shell's to run, not a copy's.
+	// See headerhandler.go.
+	c.handlerAwaitsACommand = false
 	// And nothing it has written *itself* yet, which is what one column's
 	// element unset turns on: an array this shell has not touched is one it
 	// is only looking at, and removing an element of it there takes the whole
@@ -8758,7 +8764,11 @@ func (r *Runner) stmt(ctx context.Context, st *syntax.Stmt) error {
 	// Whatever arrived while the previous command ran. A shell finishes what
 	// it is doing and runs the handler between commands, which is measured
 	// and unanimous — so this is the point where a signal becomes visible.
-	r.runPendingTraps(ctx)
+	// Unless a compound's word held a handler for the first command after
+	// it to finish. See headerhandler.go.
+	if !r.handlerAwaitsACommand {
+		r.runPendingTraps(ctx)
+	}
 	if r.ctl != controlNone {
 		return nil
 	}
@@ -9126,6 +9136,7 @@ func (r *Runner) expr(ctx context.Context, e syntax.Expr) error {
 func (r *Runner) pipeline(ctx context.Context, p *syntax.Pipeline) error {
 	// Whether this pipeline waits for a child is its own question, and the
 	// answer is the enclosing one's too: a call that ran a program has.
+	r.runAHeldHeaderHandlerBeforeAPipe(ctx, p)
 	outerWaited := r.waitedForAChild
 	r.waitedForAChild = false
 	defer func() { r.waitedForAChild = r.waitedForAChild || outerWaited }()
@@ -9548,10 +9559,16 @@ func (r *Runner) commandAt(ctx context.Context, c syntax.Command) error {
 			return nil
 		}
 	}
+	var err error
 	if holdsAJobSlot(c) && c != r.bodyHoldsNoSlot {
-		return r.dispatchHoldingAJobSlot(ctx, c, fired)
+		err = r.dispatchHoldingAJobSlot(ctx, c, fired)
+	} else {
+		err = r.dispatch(ctx, c, fired)
 	}
-	return r.dispatch(ctx, c, fired)
+	// What a compound's word sent the shell and held for a command to end.
+	// See headerhandler.go.
+	r.runAHeldHeaderHandler(ctx)
+	return err
 }
 
 // dispatchHoldingAJobSlot runs a command that holds a job slot while it runs.

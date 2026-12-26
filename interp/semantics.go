@@ -37948,6 +37948,52 @@ type Semantics struct {
 	// unpinned ash: the same reach. Pinned by
 	// TestAHandlerForASubstitutionsOwnSignalRunsWhereTheShellsRunIt.
 	HandlersForASubstitutionsOwnSignalRunAsItEnds Answer
+
+	// HandlerForASubstitutionsOwnSignalInACompoundsWordWaitsForACommand is
+	// where the handler runs for a trapped signal a command substitution sent
+	// the shell from a compound's word — a `case` subject or the pattern of
+	// the arm that matched, or the list of a `for` or a `select` — where
+	// HandlersForASubstitutionsOwnSignalRunAsItEnds holds it past the
+	// substitution. Yes holds it until the first command after the word has
+	// run to its end: inside the body that is the body's first command, and
+	// with no body to run it is the compound itself. No runs it before the
+	// body's first command, as between any two commands.
+	//
+	// ksh93u+ answers yes; bash 5.3.20, dash and BusyBox ash answer no. zsh
+	// 5.9.3 writes T before the body too, and runs it sooner still, as the
+	// substitution ends (HandlersForASubstitutionsOwnSignalRunAsItEnds), so
+	// nothing is left waiting by the time this is asked there. Measured 2026-12-25 under `-c`, `trap 'echo T' USR1` in front of each
+	// row and K standing for `$(kill -USR1 $$)`:
+	//
+	//	case K in *) echo c1; echo c2;; esac       ksh93 c1 T c2; others T c1 c2
+	//	for i in K a b; do echo i=$i; done        ksh93 i=a T i=b
+	//	case K in *) echo c1 && echo c2;; esac     ksh93 c1 T c2
+	//	case K in *) { echo i; }; echo j;; esac    ksh93 i T j
+	//	case K in *) x=1; echo j;; esac            ksh93 T j
+	//	case Kx in x) echo pat;; esac              ksh93 pat T
+	//	case K in nomatch) ;; esac; echo after     every shell T after
+	//	case K in *) echo c1 | cat; echo c3;; esac every shell T c1 c3
+	//
+	// A pipeline is a point where ksh93 forks, and it runs the handler there
+	// before the pipeline starts. Not modeled: a subshell as the body's first
+	// command, `(echo i); echo j`, loses the handler in ksh93, which writes `i
+	// j`, where this writes `i T j`.
+	//
+	// unpinned ksh: no corpus row has a substitution signal the shell.
+	// Pinned by TestAHandlerACompoundsWordRaisedRunsWhereTheShellsRunIt.
+	//
+	// unpinned bash: the same reach. Pinned by
+	// TestAHandlerACompoundsWordRaisedRunsWhereTheShellsRunIt.
+	//
+	// unpinned dash: the same reach. Pinned by
+	// TestAHandlerACompoundsWordRaisedRunsWhereTheShellsRunIt.
+	//
+	// unpinned ash: the same reach. Pinned by
+	// TestAHandlerACompoundsWordRaisedRunsWhereTheShellsRunIt.
+	//
+	// unpinned zsh: the same reach. Pinned by
+	// TestAHandlerACompoundsWordRaisedRunsWhereTheShellsRunIt.
+	HandlerForASubstitutionsOwnSignalInACompoundsWordWaitsForACommand Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -41009,6 +41055,8 @@ func PosixSemantics() Semantics {
 		StatusSkipsTheCommandsOwnSubstitutions:        No,
 		StatusSkipsASubstitutionItsSignalEnded:        No,
 		HandlersForASubstitutionsOwnSignalRunAsItEnds: No,
+		// The handler runs between commands, before the body.
+		HandlerForASubstitutionsOwnSignalInACompoundsWordWaitsForACommand: No,
 	}
 }
 

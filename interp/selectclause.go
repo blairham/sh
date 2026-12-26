@@ -47,6 +47,8 @@ func (r *Runner) selectClause(ctx context.Context, c *syntax.SelectClause) error
 			for _, w := range c.Items {
 				items = append(items, r.expandWord(w)...)
 			}
+			// The list is behind us. See headerhandler.go.
+			r.holdAHeaderHandlerForACommand()
 		} else {
 			items = r.Params
 		}

@@ -3534,7 +3534,14 @@ func (r *Runner) unsetName(name string) int {
 			if !t.special {
 				r.untie(name)
 			}
+			orphans := r.unsetOrphansTheArrayHalf(t)
 			r.unsetOneName(other)
+			if orphans {
+				// A local of the scalar half, which held the array half
+				// only as its mirror: the caller's array half goes too, and
+				// stays gone. See interp/tieorphan.go (#6838).
+				r.orphanTheArrayHalf(t)
+			}
 		}
 	}
 	// Read before the removal, which is what clears the record: it says

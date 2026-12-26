@@ -90,6 +90,11 @@ type tie struct {
 	// scope *deeper* than that can be told from the one the declaration
 	// itself took — see tieShadowedInItsScope.
 	depth int
+	// orphaned says an `unset` from inside a call took the array half of one
+	// of the shell's own pairs away past every call that only mirrored it,
+	// so a write to the scalar half while it holds a value no longer reaches
+	// the array half. See interp/tieorphan.go (#6838).
+	orphaned bool
 }
 
 // tieOf is the tie a name is half of, and whether it is one at all.
@@ -141,7 +146,8 @@ func (r *Runner) untie(name string) {
 // assignment can be written and neither knows who called it.
 func (r *Runner) mirrorScalarToArray(name, value string) {
 	t, ok := r.tied[name]
-	if !ok || t.scalar != name || r.mirroring || r.tieDetached(t) || r.pairHalfWasRemoved(t, t.array) {
+	if !ok || t.scalar != name || r.mirroring || r.tieDetached(t) || r.pairHalfWasRemoved(t, t.array) ||
+		t.orphaned {
 		return
 	}
 	r.mirroring = true
@@ -160,6 +166,12 @@ func (r *Runner) mirrorArrayToScalar(name string, a Array) {
 	t, ok := r.tied[name]
 	if !ok || t.array != name || r.mirroring || r.tieDetached(t) || r.pairHalfWasRemoved(t, t.scalar) {
 		return
+	}
+	if t.orphaned {
+		// A write to the orphaned half itself brings it back, and the
+		// scalar takes the mirror as it always does. See tieorphan.go.
+		t.orphaned = false
+		r.tieNames(t)
 	}
 	r.mirroring = true
 	defer func() { r.mirroring = false }()

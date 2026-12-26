@@ -93,7 +93,14 @@ func TestTheWatchSubscribesOverAnIgnore(t *testing.T) {
 			notifyPrimed(ch, sig)
 			signal.Stop(ch)
 		}},
-		{"a signal primed alone", func() { primeAlone(sig) }},
+		{"a signal primed ahead of its subscription", func() {
+			// The prime is spent here, so the subscription after it, as
+			// the goroutine's is, asks only what the prime left.
+			primeAhead(sig)
+			ch := make(chan os.Signal, 1)
+			notifyPrimed(ch, sig)
+			signal.Stop(ch)
+		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			// Whatever an earlier watch in this binary primed, this row asks

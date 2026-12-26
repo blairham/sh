@@ -423,6 +423,10 @@ func watchFatalSignals(r *interp.Runner) {
 		// one of these is dropped rather than ending the shell; see
 		// primeTheForward.
 		notifyPrimed(ch, fatalSignals...)
+		// And the dropped class, which the goroutine below subscribes to:
+		// primed here, on the start's own path, where nothing else can have
+		// subscribed to them yet for the ignore to take away.
+		primeAhead(discardedSignals...)
 		settled := make(chan struct{})
 		fatalWatch.settled = settled
 		hangup := !fatalWatch.bornIgnoring[syscall.SIGHUP]
@@ -432,10 +436,7 @@ func watchFatalSignals(r *interp.Runner) {
 			if holdTheRestOfTheWatch != nil {
 				holdTheRestOfTheWatch()
 			}
-			notifyPrimed(ch, discardedSignals...)
-			// And the two a window may ignore that the watch does not take
-			// at the start, primed the same way and left as they were.
-			primeAlone(syscall.SIGTERM, syscall.SIGPIPE)
+			signal.Notify(ch, discardedSignals...)
 			if hangup {
 				// HUP is the runtime's to end the process with, and it
 				// does — by the signal. One shell in the panel ends on it

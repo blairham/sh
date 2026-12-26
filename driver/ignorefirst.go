@@ -138,13 +138,19 @@ func notifyPrimed(ch chan<- os.Signal, sigs ...os.Signal) {
 	sigbook.PutBack(sigs...)
 }
 
-// primeAlone primes the forward for signals nothing in the watch subscribes
-// to at the start: a subscription taken and dropped again records the ignore
-// and leaves the runtime's own handler, and its default, as they were.
-func primeAlone(sigs ...os.Signal) {
-	c := make(chan os.Signal, 1)
-	notifyPrimed(c, sigs...)
-	signal.Stop(c)
+// primeAhead primes the forward for signals the watch subscribes to later, on
+// its own goroutine, and puts back what the ignore took from interp's own
+// subscriptions. Until that subscription the kernel drops them, which is
+// what the runtime did with them before the watch was up. And whichever
+// subscription comes first after the ignore, the watch's or another's,
+// records the ignore as the forward.
+//
+// Not TERM or PIPE: the front end subscribes to TERM for an interactive shell
+// beside the watch, and a prime made there would take that subscription away.
+// Their first ignore keeps the narrower gap.
+func primeAhead(sigs ...os.Signal) {
+	primeTheForward(sigs...)
+	sigbook.PutBack(sigs...)
 }
 
 // beforeTheRuntimeSubscribes, when set, runs just before notifyPrimed

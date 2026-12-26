@@ -3454,6 +3454,12 @@ func (r *Runner) unsetName(name string) int {
 	if r.unsetTakesAnEnclosingLocal(name) {
 		return 0
 	}
+	// And in one column a local PATH of the running scope is not unset at
+	// all but handed the global's value. See
+	// Semantics.UnsetOfALocalPathTakesTheGlobalValue.
+	if status, took := r.unsetGivesALocalPathTheGlobalValue(name); took {
+		return status
+	}
 	// And the parameter whose patterns take names out of a pathname
 	// expansion stops where it is unset — taking the hidden-name switch back
 	// off with it, whoever turned that on. See interp/ignorednames.go.

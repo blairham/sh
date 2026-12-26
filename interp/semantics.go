@@ -18100,6 +18100,46 @@ type Semantics struct {
 	// over it.
 	UnsetRemovesAnEnclosingLocal Answer
 
+	// UnsetOfALocalPathTakesTheGlobalValue says that `unset PATH`, reaching
+	// a local `PATH` of the scope that is running while that local holds a
+	// value, stores the global `PATH`'s value in the local rather than
+	// unsetting it. Where the global is unset the local is unset as any
+	// other name is.
+	//
+	// ksh93 alone. Measured 2026-12-26 on ksh93u+ (`/bin/ksh`, `93u+
+	// 2012-08-01`) under `-c` and `env -i PATH=/usr/bin:/bin HOME=/h
+	// V2=/v2`, `function f { typeset V=/x; unset V; echo "in [${V-U}]"; };
+	// f; echo "after [${V-U}]"`:
+	//
+	//	V=PATH                               in [/usr/bin:/bin]
+	//	V=V2, HOME, IFS, FPATH, CDPATH, …    in [U]
+	//	V=PATH, `typeset -x PATH=/x`         in [/usr/bin:/bin]
+	//	V=PATH, `f() { … }` (no local)       in [U], after [U]
+	//	V=PATH, `unset PATH` first           in [U], after [U]
+	//	V=PATH, `PATH=/a:/b` first           in [/a:/b]
+	//	V=PATH, then `ls`                    found, inside and after
+	//	V=PATH, then `typeset -p PATH`       PATH=/usr/bin:/bin
+	//	V=PATH, unset twice                  in [/usr/bin:/bin] both times
+	//	V=PATH, then `PATH=/q`               in [/q], after [/usr/bin:/bin]
+	//	V=PATH, `typeset -L3 PATH=/x`        in [/us]
+	//	V=PATH, `typeset -i PATH=1`          `unset: /usr/bin:/bin:
+	//	                                     arithmetic syntax error`, in [1],
+	//	                                     status 1
+	//	V=PATH from a `function g` with      in [/usr/bin:/bin] — the global,
+	//	  its own local PATH=/g calling f    not g's
+	//
+	// So holding the operand fixed, the name decides (PATH alone of thirty
+	// names tried), and holding the name fixed, whether the running scope
+	// holds a local of it with a value decides. The last two rows say the
+	// value is *stored* through the local's attributes, not that the local
+	// goes and the global shows through. A local declared with no value,
+	// `typeset PATH`, is left unset; with an attribute and no value the
+	// reference answers inconsistently (`-x` and `-L3` give the global, `-i`
+	// prints a number nobody stored and `-u` ends the shell on a signal),
+	// so those are not modeled (#7727). bash, zsh, dash and ash leave the
+	// local unset in every row.
+	UnsetOfALocalPathTakesTheGlobalValue Answer
+
 	// ReadonlyDeclaresALocal gives `readonly` inside a function a scope of
 	// its own, the way every other declaration word has one.
 	//
@@ -40372,7 +40412,10 @@ func PosixSemantics() Semantics {
 		// the column that parts, by taking the binding away. See
 		// UnsetRemovesAnEnclosingLocal for the rows.
 		UnsetRemovesAnEnclosingLocal: No,
-		ArrayBaseIsZero:              Yes,
+		// And an `unset` of the running scope's own local leaves it unset,
+		// whatever its name. See UnsetOfALocalPathTakesTheGlobalValue.
+		UnsetOfALocalPathTakesTheGlobalValue: No,
+		ArrayBaseIsZero:                      Yes,
 		// The standard has no subscript, and the nearest reading it does
 		// have is its arithmetic: a comma there is the operator whose value
 		// is its right operand, and a string is not a sequence a subscript

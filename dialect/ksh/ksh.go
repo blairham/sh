@@ -2496,6 +2496,11 @@ func Semantics() interp.Semantics {
 	// alone in a panel of six. See
 	// [interp.Semantics.CallerLocalsReachTheCallee] (#2865).
 	s.CallerLocalsReachTheCallee = interp.No
+	// And `unset PATH` on such a body's own `typeset PATH=…` stores the
+	// global PATH's value in the local instead of unsetting it — PATH alone
+	// of every name measured. See
+	// [interp.Semantics.UnsetOfALocalPathTakesTheGlobalValue] (#7727).
+	s.UnsetOfALocalPathTakesTheGlobalValue = interp.Yes
 	// There is no `local` here, so this is reached only through `typeset` in
 	// a keyword function — where a child is told nothing about the shadowed
 	// name, as in zsh. This shell arrives at that from further away, and the

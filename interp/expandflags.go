@@ -72,7 +72,7 @@ func (r *Runner) expandFlagged(s syntax.Span, sp splitPolicy, head bool) ([]stri
 		// A `:s` replacement's live marks are read here, where the words
 		// are escaped, and nowhere further on. See liveMark.
 		for i, w := range words {
-			if strings.Contains(w, liveMark) && quoted {
+			if quoted && r.liveMarksRead(w) {
 				words[i] = stripLiveMarks(w)
 			}
 		}
@@ -93,7 +93,7 @@ func (r *Runner) expandFlagged(s syntax.Span, sp splitPolicy, head bool) ([]stri
 			// An unquoted expansion of an empty value is no field at all.
 			return nil, true
 		}
-		if !escaped && strings.Contains(v, liveMark) {
+		if !escaped && r.liveMarksRead(v) {
 			v = r.equalsHeadMark(head, v) + escapeWithLiveMarks(v)
 		} else if !escaped &&
 			!r.ask(r.globSubstAnswer(s), "globbing the result of an expansion") {
@@ -172,7 +172,7 @@ func (r *Runner) expandFlagged(s syntax.Span, sp splitPolicy, head bool) ([]stri
 			nulls = append(nulls, true)
 			continue
 		}
-		if strings.Contains(w, liveMark) {
+		if r.liveMarksRead(w) {
 			w = escapeWithLiveMarks(w)
 		} else if quoted || !r.ask(r.globSubstAnswer(s), "globbing the result of an expansion") {
 			w = r.globEscape(w)
@@ -702,7 +702,7 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 		for i, w := range words {
 			doubled := r.DoubledQuoteInSingleQuotes()
 			empty := nothing || bare != nil && bare[i]
-			if strings.Contains(w, liveMark) {
+			if r.liveMarksRead(w) {
 				// An operand's own pattern characters: the single `q`
 				// leaves them as they are, live, and every other style
 				// quotes them with the rest. See operandTokenWords.
@@ -2529,6 +2529,7 @@ func (r *Runner) operandTokenWords(e *syntax.ParamExpr, quoted bool) ([]string, 
 	for _, f := range fields {
 		out = append(out, markOperandTokens(f))
 	}
+	r.liveMarkedInThisWord = true
 	if len(out) == 0 {
 		out = []string{""}
 	}

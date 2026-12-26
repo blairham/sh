@@ -3649,6 +3649,11 @@ type Runner struct {
 	// them. A value only ever holds one the interpreter wrote while this is
 	// set; see Runner.resolvePending (#7602).
 	deferredInThisWord bool
+	// liveMarkedInThisWord says the word being expanded, or an operand in
+	// it, wrote liveMark, so its values are read for live pattern characters
+	// and an `=cmd` head. Anywhere else liveMark and equalsMark are a value's
+	// own characters; see Runner.liveMarksRead (#7602).
+	liveMarkedInThisWord bool
 	// subscriptValuesHeld is what each subscript expression came to while one
 	// subscript is being read, so its readers share one evaluation. See
 	// Runner.holdSubscriptValues.

@@ -148,10 +148,10 @@ func (r *Runner) expandWordEscaped(w *syntax.Word) []string {
 func (r *Runner) inWord(w *syntax.Word) func() {
 	prevWord, prevSpan := r.expandingWord, r.expandingSpan
 	prevOuter, prevArith := r.expandingOuterWord, r.expandingArith
-	prevDeferred := r.deferredInThisWord
+	prevDeferred, prevLive := r.deferredInThisWord, r.liveMarkedInThisWord
 	r.expandingWord, r.expandingSpan = w, 0
 	r.expandingArith = ""
-	r.deferredInThisWord = false
+	r.deferredInThisWord, r.liveMarkedInThisWord = false, false
 	if r.expandingOuterWord == nil {
 		r.expandingOuterWord = w
 	}
@@ -159,6 +159,10 @@ func (r *Runner) inWord(w *syntax.Word) func() {
 		r.expandingWord, r.expandingSpan = prevWord, prevSpan
 		r.expandingOuterWord, r.expandingArith = prevOuter, prevArith
 		r.deferredInThisWord = prevDeferred
+		// Live marks an operand wrote are carried out into the word around
+		// it — `${${s:s/Q/?/}}` and `${x:-${s:s/Q/?/}}` glob — so the
+		// enclosing word reads them too. A word of its own reads none.
+		r.liveMarkedInThisWord = prevLive || prevWord != nil && r.liveMarkedInThisWord
 	}
 }
 
@@ -3548,7 +3552,7 @@ func (r *Runner) escapeResult(v string, glob Answer) string {
 	// `:s` replacement's deferred expansions are run here too. See
 	// pendingMark.
 	v = r.resolvePending(v)
-	if strings.Contains(v, liveMark) {
+	if r.liveMarksRead(v) {
 		// A `:s` replacement's pattern characters, which stay live in a
 		// result that is otherwise text. See liveMark.
 		return escapeWithLiveMarks(v)
@@ -3594,7 +3598,7 @@ func (r *Runner) escapeResult(v string, glob Answer) string {
 		// s='a(b)'; print $s` writes `a(b)` (#5155).
 		esc = markLiveBytes(esc, groupSyntax)
 	}
-	return r.markPatternLeavesBehindABrace(r.markGroupSyntaxFromTheValue(esc))
+	return escapeEqualsMarks(r.markPatternLeavesBehindABrace(r.markGroupSyntaxFromTheValue(esc)))
 }
 
 // markLiveBytes puts a backslash in front of every byte of set that no
@@ -10647,6 +10651,7 @@ func (r *Runner) nestedInnerFields(e *syntax.ParamExpr) []string {
 	// pattern the shell is about to escape for someone: leaving them on
 	// answered `${${v}}` on `a*b` with a backslash in it.
 	if carry {
+		r.liveMarkedInThisWord = true
 		words = liveMarkedFields(words)
 	} else {
 		words = unescapeAll(words)
@@ -11139,7 +11144,7 @@ const equalsMark = "\ufded"
 // equalsHeadMark is equalsMark where a flagged word at the head of its word
 // opens on a live `=`, and nothing otherwise.
 func (r *Runner) equalsHeadMark(head bool, v string) string {
-	if head && strings.HasPrefix(v, liveMark+"=") {
+	if head && r.liveMarkedInThisWord && strings.HasPrefix(v, liveMark+"=") {
 		return equalsMark
 	}
 	return ""

@@ -602,7 +602,7 @@ func (r *Runner) patternSpan(s syntax.Span) (text string, live bool) {
 		r.liveMarksFor, r.liveMarksAtHead = savedLive, savedHead
 		var text string
 		var live bool
-		if strings.Contains(v, liveMark) {
+		if r.liveMarksRead(v) {
 			// A replacement's pattern characters stay live in a pattern
 			// too: `s=xQy; [[ xay = ${s:s/Q/?/} ]]` matches. See liveMark.
 			text, live = r.liveMarkedPattern(v), true

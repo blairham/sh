@@ -57,6 +57,84 @@ func (r *Runner) runHandlersAsASubstitutionEnds(ctx context.Context, before int)
 	r.statusBefore = saved
 }
 
+// loseAHeldHandlerToASubshell drops the handlers held past an earlier command
+// substitution, for a signal that substitution sent the shell, as another
+// subshell begins: a `$( … )` with a body, or a `( … )` the shell runs in its
+// own process. Only in the dialect that loses them there. See
+// Semantics.HandlerHeldPastASubstitutionIsLostToASubshell.
+//
+// Only the shell itself asks. Inside a substitution's body the arrival that
+// body raised has not been held past anything yet: `$(kill -USR1 $$; echo
+// "$(:)")` keeps its handler.
+func (r *Runner) loseAHeldHandlerToASubshell() {
+	if r.inSubshell {
+		return
+	}
+	s := r.signals
+	if s == nil || s.nothingArrived() {
+		return
+	}
+	if s.dropRaisedBySubstitutions(true) == 0 {
+		return
+	}
+	if !r.ask(r.sem().HandlerHeldPastASubstitutionIsLostToASubshell,
+		"whether a subshell loses the handler held past a substitution for its own signal") {
+		return
+	}
+	s.dropRaisedBySubstitutions(false)
+	// And nothing is left for a compound's word to hold for a command. See
+	// holdAHeaderHandlerForACommand.
+	r.handlerAwaitsACommand = false
+}
+
+// dropRaisedBySubstitutions takes off the pending list each arrival of a
+// trapped condition that a command substitution raised with `kill`, with its
+// origin, and reports how many there were. With dry set it only counts.
+//
+// The origins are a queue per condition, and runPendingTraps hands them out
+// to that condition's arrivals in the order they stand on the list, so an
+// arrival is taken where its position in that order meets a substitution's
+// origin.
+func (s *signalState) dropRaisedBySubstitutions(dry bool) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.drainForwarded()
+	dropped := 0
+	seen := map[string]int{}
+	taken := map[string]map[int]bool{}
+	kept := s.pending[:0:0]
+	for _, name := range s.pending {
+		i := seen[name]
+		seen[name] = i + 1
+		q := s.origins[name]
+		if name != "CHLD" && s.traps[name] != "" && i < len(q) && q[i] == originSubstitution {
+			dropped++
+			if taken[name] == nil {
+				taken[name] = map[int]bool{}
+			}
+			taken[name][i] = true
+			continue
+		}
+		kept = append(kept, name)
+	}
+	if dry || dropped == 0 {
+		return dropped
+	}
+	for name, at := range taken {
+		q := s.origins[name]
+		left := q[:0:0]
+		for i, o := range q {
+			if !at[i] {
+				left = append(left, o)
+			}
+		}
+		s.origins[name] = left
+	}
+	s.pending = kept
+	s.settleQueued()
+	return dropped
+}
+
 // handlersWaitingAsASubstitutionEnds reports whether a handler is waiting to
 // run for an arrival the shell's own command substitution did not raise with
 // `kill` — a signal from another process, or from one of the script's

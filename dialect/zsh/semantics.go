@@ -4233,6 +4233,8 @@ func Semantics() interp.Semantics {
 	s.HandlersForASubstitutionsOwnSignalRunAsItEnds = interp.Yes // #7608
 	// T before the body, and sooner still, as the substitution ends.
 	s.HandlerForASubstitutionsOwnSignalInACompoundsWordWaitsForACommand = interp.No
+	// Nothing is held past a substitution: it runs as the substitution ends.
+	s.HandlerHeldPastASubstitutionIsLostToASubshell = interp.No
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetAlways
 	s.SubshellPassesAnInheritedIgnoreOn = interp.No // #7088
 	s.FailingReturnIsJudgedInItsFrame = interp.Yes  // #7083

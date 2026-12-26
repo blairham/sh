@@ -36940,13 +36940,22 @@ from inside one. These ask nothing:
 A handler that runs `exit 3` there ends the shell at once. zsh and ksh93 write
 `T` and nothing more, and exit 3.
 
+ksh93 holds the handler for a substitution's own `kill $$` until the command
+ends, and loses it entirely when another subshell begins first. That includes
+a later `$( … )` or backquoted substitution with a body in the same command,
+and a `( … )` that is the first command of a compound whose word held the
+handler. So `echo Y "$(kill -USR1 $$)" "$(:)"` writes `Y` and no `T`. The trap
+is still set for the next arrival. A body run in no subshell loses nothing:
+`$(< file)`, an empty `$( )`, `${ :; }` and `$((1))` all keep the handler.
+Neither does a substitution nested inside the one that sent the signal.
+bash, dash and BusyBox ash keep the handler. zsh never holds it
+(Semantics.HandlerHeldPastASubstitutionIsLostToASubshell).
+
 **Not modeled**:
 
 - zsh runs the handler as soon as the signal arrives, while the substitution
   is still running. `$(/bin/kill -INT $$; sleep 1; echo M >&3)` writes `T`
   before `M` in zsh, and after it in ksh93 and here (#7224).
-- ksh93 loses the handler for a substitution's own `kill $$` entirely when a
-  second substitution follows (#7225).
 - ksh93 loses the handler when the substitution starts another program after
   the signal lands (`/bin/sleep 1` after the `kill`). It also does not run the
   rest of a body whose builtin `sleep` the signal interrupts (#7225).

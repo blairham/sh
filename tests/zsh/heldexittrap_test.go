@@ -70,3 +70,41 @@ func TestAStopInsideACallLosesTheExitTrapTheCallHeld(t *testing.T) {
 		}
 	}
 }
+
+// **A stop that ends the shell from inside a call fires the call's own EXIT
+// trap in the call's frame** (#7148). The stop decides, not the trap: the
+// same trap left by an ordinary return or by `exit` fires in the caller,
+// after the locals and parameters are gone.
+//
+// Measured 2026-12-26 on zsh 5.9.3 under `-f`, `-c`, a script file and
+// standard input alike. ksh93u+'s `function` scope fires its trap in the
+// caller for every row, and bash and dash scope no EXIT trap to a call. See
+// Runner.callFuncInPlace.
+func TestAStopEndingTheShellInsideACallFiresItsOwnExitTrapInTheFrame(t *testing.T) {
+	routes := []interp.Route{interp.RouteCommandString, interp.RouteScriptFile, interp.RouteStandardInput}
+	const trap = `trap 'echo "x=$x a=$1 ft=$funcstack"' EXIT`
+	for _, c := range []struct {
+		src    string
+		want   string
+		status int
+	}{
+		{"f() { local x=in; " + trap + "; false; }; x=out; set -- top; set -e; f arg; echo after", "x=in a=arg ft=f\n", 1},
+		{"f() { local x=in; " + trap + "; : ${q?b}; }; x=out; set -- top; f arg; echo after", "x=in a=arg ft=f\n", 1},
+		{"f() { local x=in; " + trap + "; kill -HUP $$; }; x=out; set -- top; f arg; echo after", "x=in a=arg ft=f\n", 1},
+		{`f() { local x=in; TRAPEXIT() { echo "x=$x" }; false; }; x=out; set -e; f; echo after`, "x=in\n", 1},
+		// The caller's trap is lost as before, whatever the call's own sees.
+		{"trap 'echo T' EXIT; f() { local x=in; " + trap + "; false; }; x=out; set -- top; set -e; f arg", "x=in a=arg ft=f\n", 1},
+		// The innermost call's own, in its own frame.
+		{`g() { local y=gin; trap 'echo "G y=$y"' EXIT; false; }; f() { local y=fin; trap 'echo "F y=$y"' EXIT; g; }; set -e; f`, "G y=gin\n", 1},
+		// Controls: the same trap, left by an ordinary return and by exit.
+		{"f() { local x=in; " + trap + "; }; x=out; set -- top; f arg; echo after", "x=out a=top ft=\nafter\n", 0},
+		{"f() { local x=in; " + trap + "; exit 3; }; x=out; set -- top; f arg; echo after", "x=out a=top ft=\n", 3},
+	} {
+		for _, route := range routes {
+			out, st, _ := runZshSplitOnRoute(t, route, c.src)
+			if out != c.want || st != c.status {
+				t.Errorf("%v %q: wrote %q at %d, want %q at %d", route, c.src, out, st, c.want, c.status)
+			}
+		}
+	}
+}

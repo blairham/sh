@@ -6773,6 +6773,13 @@ func biRead(r *Runner, ctx context.Context, args []string) int {
 	// paths that return before then.
 	next, giveBack := lineByteSource(in)
 	defer giveBack()
+	// A regular file read in the dialect that holds what it read of one in
+	// blocks, where a counted read that stopped on its count left a NUL in
+	// the place of a newline (#7216). See countedreadnul.go.
+	var inBlocks *heldRead
+	if coprocSource < 0 && !readsKeys && !buffered && !stuck {
+		inBlocks = r.holdRead(in, timed)
+	}
 	// What a trapped signal that gives this read up looks at, in the dialect
 	// that gives one up: the number the stream was named by and whether the
 	// read counts. See Semantics.ReadAbandonedWhen. The signal itself is
@@ -6855,6 +6862,7 @@ func biRead(r *Runner, ctx context.Context, args []string) int {
 			defer stop()
 		}
 	}
+	next = inBlocks.source(next)
 	// What a `-N` read a trapped signal gave up had taken from this number,
 	// in the dialect that keeps it, is read ahead of the stream (#7177). See
 	// Runner.keptRead.
@@ -6875,7 +6883,7 @@ func biRead(r *Runner, ctx context.Context, args []string) int {
 		// A NUL that is not the delimiter is a byte of the record, and what
 		// the dialect does with one is asked as it arrives. See
 		// Runner.readDropsNul.
-		next = r.readNulFilter(next)
+		next = r.readNulFilter(next, count >= 0)
 	}
 	text, lits, end := "", []bool(nil), endDelim
 	if !stuck {
@@ -6883,6 +6891,12 @@ func biRead(r *Runner, ctx context.Context, args []string) int {
 			r.countsTheLocalesCharacters, r.readCharacterWidth)
 	}
 	giveBack()
+	inBlocks.finish(end == endCount && count > 0 && !exact)
+	// A NUL a counted read took ends its value, in the dialect where it does.
+	// See Semantics.CountedReadEndsItsValueAtANul.
+	if count >= 0 && r.sem().CountedReadEndsItsValueAtANul == Yes {
+		text, lits = cutAtANul(text, lits, exact)
+	}
 	// What this read did not take of the kept bytes is still the number's.
 	left := ""
 	if kept != nil {
@@ -7795,7 +7809,11 @@ const (
 // with none in it — every ordinary `read` — asks nothing. An unanswered vector
 // ends the read as end of input does, with the refusal already said; the
 // caller sees r.unspecified.
-func (r *Runner) readNulFilter(next func() (byte, int)) func() (byte, int) {
+//
+// A counted read, in the dialect where a NUL ends its value, keeps the NUL
+// for the caller to cut the value at, so that it is counted. See
+// Semantics.CountedReadEndsItsValueAtANul.
+func (r *Runner) readNulFilter(next func() (byte, int), counted bool) func() (byte, int) {
 	asked, drop := false, false
 	return func() (byte, int) {
 		for {
@@ -7805,6 +7823,9 @@ func (r *Runner) readNulFilter(next func() (byte, int)) func() (byte, int) {
 			}
 			if !asked {
 				asked = true
+				if counted && r.sem().CountedReadEndsItsValueAtANul == Yes {
+					return b, ev
+				}
 				switch r.sem().NulInAValue {
 				case NulKept:
 				case NulDropped, NulCutInASubstitution:

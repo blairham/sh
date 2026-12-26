@@ -3528,6 +3528,11 @@ type Runner struct {
 	// Semantics.ReadCountAtTheEndSticksTheDescriptor and
 	// ReadExactCountGivenUpKeepsWhatItTook.
 	readMarks map[int]readMark
+	// readBuffers is what this shell keeps of the blocks ksh93 reads a
+	// regular file in, shared with every clone, in the dialect where a
+	// counted read's stop turns the next newline into a NUL. See
+	// countedreadnul.go.
+	readBuffers *readBuffers
 	// cloexecFds are the numbers in that table a builtin has marked as not
 	// reaching what this shell runs — `sysopen -o cloexec` and nothing else
 	// so far. See Runner.KeepDescriptorFromChildren, which is the only
@@ -6886,6 +6891,10 @@ func (r *Runner) clone() *Runner {
 		r.strays, r.ownsStrays = &strayElements{}, true
 	}
 	c.strays, c.ownsStrays = r.strays, false
+	// And the blocks ksh93 holds of the files a `read` reads, made on the
+	// parent so that a subshell's read is the shell's. See
+	// countedreadnul.go.
+	c.readBuffers = r.readBuffersFor()
 	// Every table the clone must own rather than share. One list, in one
 	// place, with a test that fails when a new one is added — see
 	// clonetables.go for why that is a check rather than a convention.
@@ -12631,6 +12640,9 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 	}
 
 	r.emit(ctx, Event{Kind: EventCommandStart, Action: action})
+	// A program started lets go of what ksh93 held of the files it was
+	// reading. See countedreadnul.go.
+	r.dropReadBuffers()
 
 	// The last thing this shell runs, in the dialects that become it rather
 	// than fork it. Nothing after a successful replacement is this shell.

@@ -2636,6 +2636,9 @@ func (r *Runner) dupFd(fd int, target, written string, write bool, opened map[in
 	if _, closed := src.(closedFd); closed {
 		return r.errBadFd(m, written, fd)
 	}
+	// A copy of a file a `read` holds blocks of lets go of that file's
+	// blocks, in the dialect that holds them. See countedreadnul.go.
+	r.forgetReadBuffer(src)
 	switch fd {
 	case 0:
 		rd, ok := src.(io.Reader)

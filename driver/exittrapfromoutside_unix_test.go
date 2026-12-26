@@ -445,3 +445,29 @@ func diedOfAfter(t *testing.T, ws syscall.WaitStatus, out string, sig syscall.Si
 		t.Errorf("wrote %q, want %q", out, want)
 	}
 }
+
+// **A death a program sends the shell as it exits landed during the wait for
+// that program, however late the shell hears of it** (#7767). The program
+// sends the signal before its exit can wake the wait, and a shell of one
+// thread runs its handler before the wait returns, so the EXIT trap reads the
+// status from before the program: bash 5.3.20, bash 3.2.57 and ksh93u+ print
+// `bye 1` for this script every time, 2026-12-26, and ksh93 reads 271 in a `.`
+// file for the same reason. This shell hears of the signal on a goroutine, and
+// under load the wait answered first: `bye 0` after `inf`'s status here, and
+// 15 in the `.` file, about one run in sixty.
+//
+// The shell half makes the late hearing certain rather than likely: the watch
+// sits on the TERM until the wait settles, or until the script writes.
+func TestADeathSentAsTheProgramExitsLandedDuringTheWait(t *testing.T) {
+	dieRunningAsAShell()
+	ws, out := signaledInAGroupOfItsOwn(t, "^TestADeathSentAsTheProgramExitsLandedDuringTheWait$",
+		outsideSignal{
+			setup:    `trap 'echo "bye $?"' EXIT; printf r >"$READY"; `,
+			hold:     `false; /bin/kill -TERM $$; echo inf`,
+			ownReady: true,
+			env: []string{
+				dyingExitTrapRuns + "=yes", dyingHangupExits + "=no", dyingDeathHeardLate + "=yes",
+			},
+		})
+	diedOfAfter(t, ws, out, syscall.SIGTERM, "bye 1\n")
+}

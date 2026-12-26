@@ -613,6 +613,32 @@ func (r *Runner) abandonsForADeath() <-chan struct{} {
 	return s.outside.dying
 }
 
+// deathSentAsTheProgramEnded reports whether a fatal signal from outside was
+// handed over by the time a wait that dying could give up has answered, once
+// the front end has answered every one the process had received (#7767).
+//
+// A program that sends the shell a signal and exits, `/bin/kill -TERM $$`,
+// sends it before its exit can wake the wait. A shell of one thread runs its
+// handler before the wait returns, so the death has always landed during the
+// wait: ksh93u+ read 271 for it in a `.` file every time, 100 runs loaded or
+// not. Here the handler is the runtime's, and the front end hears of it on a
+// goroutine, so the wait's answer and the handover raced: under load 1 run in
+// 6 of `trap 'echo "bye $?"' EXIT; . ./f`, f running `! true; /bin/kill -TERM
+// $$`, read 15, the death taken as one that came after the program, and `bye
+// 0` against `bye 1` at the top in bash and ksh alike. Settled first, a death
+// already sent is on dying before the wait decides what it was.
+func (r *Runner) deathSentAsTheProgramEnded(dying <-chan struct{}) bool {
+	if r.SettleDeaths != nil {
+		r.SettleDeaths()
+	}
+	select {
+	case <-dying:
+		return true
+	default:
+		return false
+	}
+}
+
 // waitAbandonedForADeath records that a wait was given up for the signal
 // handed over, and hands back its signal.
 func (r *Runner) waitAbandonedForADeath() syscall.Signal {

@@ -217,6 +217,8 @@ func (r *Runner) inheritJobsFor(kind jobBoundary, loneJobs bool) {
 	r.reaped = nil
 	// And the dropped ones, for the same reason: a forked body dropped none.
 	r.dropped = nil
+	// And the listed ones: a forked body listed none.
+	r.listed = nil
 	if len(r.jobs) == 0 {
 		return
 	}

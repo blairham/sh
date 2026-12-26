@@ -2441,6 +2441,8 @@ func Semantics() interp.Semantics {
 	s.EmptyCommandTrace = interp.EmptyCommandTracesThePrefix
 	// And a job it has already reported stays waitable by its process id.
 	s.WaitRemembersAReapedJob = interp.Yes
+	// But not one a `jobs` listing reported: 127 there.
+	s.WaitRemembersAListedJob = interp.No
 	// `sh -c 'kill -TERM $$' &` then `wait $!` writes `Terminated` here,
 	// which is the sentence a killed foreground command earns.
 	s.WaitReportsTheSignalThatEndedTheJob = interp.Yes

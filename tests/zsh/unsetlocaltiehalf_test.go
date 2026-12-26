@@ -88,3 +88,30 @@ func TestUnsetOfALocalPathTakesTheCallersArrayHalf(t *testing.T) {
 		}
 	}
 }
+
+// With the array half orphaned, the tie's listing still writes the elements
+// the scalar holds, split on the separator: an empty field is listed as an empty
+// quoted word, and so is an empty value. It wrote `path=(  )` whatever `PATH` held. An
+// unset `PATH` lists nothing. Measured 2026-12-26 on zsh 5.9.3 under `env -i
+// PATH=/usr/bin:/bin`, `-f`, `-c` (#6838).
+func TestAnOrphanedTieListsTheScalarsElements(t *testing.T) {
+	t.Parallel()
+	// The fixture's PATH is not exported, where a real shell's comes from its
+	// environment; `export PATH` first makes the two the same.
+	const orphan = `export PATH; f(){ local PATH=/x; unset PATH; }; f; `
+	for _, c := range []struct{ src, want string }{
+		{`PATH=/a:/b; typeset -p PATH`, "export -T PATH path=( /a /b )\n"},
+		{`PATH=/a::/b; typeset -p path PATH`, "export -T PATH path=( /a '' /b )\n"},
+		{`PATH=; typeset -p PATH`, "export -T PATH path=( '' )\n"},
+		{`PATH='/a b:/c'; typeset -p PATH`, "export -T PATH path=( '/a b' /c )\n"},
+		{`PATH=/a:/b; typeset -p1 PATH`, "export -T PATH path=(\n  /a\n  /b\n)\n"},
+		{`unset PATH; typeset -p PATH; echo rc=$?`, "rc=0\n"},
+		// The control: a write to path ends the orphaning, and the array is
+		// listed as it always was.
+		{`path=(/q); typeset -p PATH`, "export -T PATH path=( /q )\n"},
+	} {
+		if out, _ := runZshRoute(t, t.TempDir(), orphan+c.src, interp.RouteCommandString); out != c.want {
+			t.Errorf("%s\n got %q\nwant %q", c.src, out, c.want)
+		}
+	}
+}

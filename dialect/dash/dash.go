@@ -2033,6 +2033,9 @@ func Semantics() interp.Semantics {
 	s.WaitRemembersAReapedJob = interp.Yes
 	// But not one a `jobs` listing reported: 127 there.
 	s.WaitRemembersAListedJob = interp.No
+	// A bare `wait` keeps every job it reaped for the listing, the `$!` one
+	// among them (#7679).
+	s.BareWaitKeepsTheLastJobThatEndedBeforeIt = interp.Yes
 	// `Terminated: 15` on the reap, which is the same sentence this shell
 	// writes for a foreground command a signal ended.
 	s.WaitReportsTheSignalThatEndedTheJob = interp.Yes

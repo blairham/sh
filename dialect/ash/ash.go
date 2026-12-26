@@ -2449,6 +2449,9 @@ func Semantics() interp.Semantics {
 	s.WaitRemembersAReapedJob = interp.Yes
 	// But not one a `jobs` listing reported: 127 there.
 	s.WaitRemembersAListedJob = interp.No
+	// A bare `wait` keeps every job it reaped for the listing, the `$!` one
+	// among them (#7679).
+	s.BareWaitKeepsTheLastJobThatEndedBeforeIt = interp.Yes
 	// `sh -c 'kill -TERM $$' &` then `wait $!` writes `Terminated` here,
 	// which is the sentence a killed foreground command earns.
 	s.WaitReportsTheSignalThatEndedTheJob = interp.Yes

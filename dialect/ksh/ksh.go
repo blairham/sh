@@ -1482,6 +1482,9 @@ func Semantics() interp.Semantics {
 	s.WaitRemembersAReapedJob = interp.No
 	// But it remembers one a `jobs` listing reported, under the monitor.
 	s.WaitRemembersAListedJob = interp.Yes
+	// A finished job has left the table before a bare `wait` reaches it, so
+	// the wait has none to keep (#7679).
+	s.BareWaitKeepsTheLastJobThatEndedBeforeIt = interp.No
 	// And it says so in a sentence of its own — see
 	// Diagnostics.WaitSignalNotice.
 	s.WaitReportsTheSignalThatEndedTheJob = interp.Yes

@@ -53,6 +53,12 @@ func TestABackgroundJobASignalEndedIsReportedAtTheNextRead(t *testing.T) {
 			fmt.Sprintf("bash: line 2: PID %-27s:\n     PID %-27s| %s\n", "Done", usr1, k),
 		},
 		{"after a bare wait", k + ` & ` + ended + "; wait\necho b", "b\n", notice(2)},
+		// A bare `wait` kept it because `$!` names it, so a listing after the
+		// wait reports it and the read does not. With `$!` naming a job that
+		// was running at the wait instead, the wait let it go in silence. See
+		// interp.Semantics.BareWaitKeepsTheLastJobThatEndedBeforeIt (#7679).
+		{"listed after a bare wait", k + ` & ` + ended + "; wait; jobs\necho b", fmt.Sprintf("[1]+  %-27s%s\nb\n", usr1, k), ""},
+		{"a bare wait after a later job", k + ` & ` + ended + "; /bin/sleep 1 & wait\necho b", "b\n", ""},
 		{
 			"a wait for its pid on the next line", k + ` & p=$!; ` + ended + "\nwait $p; echo st=$?",
 			"st=" + strconv.Itoa(128+int(syscall.SIGUSR1)) + "\n", notice(2),

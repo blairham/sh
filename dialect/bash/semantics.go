@@ -769,6 +769,10 @@ func Semantics() interp.Semantics {
 	s.WaitRemembersAReapedJob = interp.Yes
 	// And so is a job a `jobs` listing reported (#7680).
 	s.WaitRemembersAListedJob = interp.Yes
+	// And a bare `wait` keeps the job `$!` names for a later listing, if it
+	// had already ended, where it lets the rest go: `false & sleep 0.3; wait;
+	// jobs` lists `[1]+  Exit 1` (#7679).
+	s.BareWaitKeepsTheLastJobThatEndedBeforeIt = interp.Yes
 	// A named `wait` says which signal ended the job it reaped, in the
 	// foreground's sentence, and keeps quiet for a TERM. Measured
 	// 2026-10-02 on bash 5.3.20 with a job killed after it started: `sleep 1

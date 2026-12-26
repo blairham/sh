@@ -4215,6 +4215,13 @@ type Runner struct {
 	// and let go in runWithoutFunctions at the first `command` that did not
 	// name the one inside it directly. It cannot outlive the error it marks.
 	frozenOperandOutlivesTheWord bool
+	// writeGiveUpOutlivesTheWord marks the fatal error unwinding as a failed
+	// write the shell gave up over once the builtin `command` named had
+	// returned, which the word does not reach: `command set > f` past
+	// `ulimit -f` ends ksh93 as `set > f` does. Set and let go exactly where
+	// frozenOperandOutlivesTheWord is. See
+	// Semantics.UnlistedBuiltinWriteFailureIsAFatalError.
+	writeGiveUpOutlivesTheWord bool
 	// defaultPathSearch is `command -p`: the lookup walks the standard
 	// utility path rather than this shell's PATH, so a script that cannot
 	// trust PATH can still reach a standard utility. Set around the lookup

@@ -1352,6 +1352,9 @@ func Semantics() interp.Semantics {
 	// `trap 'echo t $?' EXIT; ulimit -f 1; printf '%4000s' x > f` dies of
 	// XFSZ with no trap run (#7173).
 	s.CaughtWritePastTheFileSizeLimitIsAFatalError = interp.No
+	// Every builtin's failed write fails it at 1, so none is outside a
+	// failing list to give up over (#7230).
+	s.UnlistedBuiltinWriteFailureIsAFatalError = interp.No
 	// And a `-c` string ending over an error the shell reported still runs
 	// it: measured 2026-10-16 on dash, a division by zero, a readonly
 	// reassignment and an unset name under `set -u` each print the handler

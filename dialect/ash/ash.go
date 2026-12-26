@@ -2174,6 +2174,9 @@ func Semantics() interp.Semantics {
 	s.DeathDuringAPipelineShowsTheStatusBeforeIt = interp.No
 	// Nor a write past `ulimit -f` to give up over instead of dying (#7173).
 	s.CaughtWritePastTheFileSizeLimitIsAFatalError = interp.No
+	// Every builtin's failed write fails it at 1, so none is outside a
+	// failing list to give up over (#7230).
+	s.UnlistedBuiltinWriteFailureIsAFatalError = interp.No
 	// And a `-c` string ending over an error the shell reported still runs
 	// it: measured 2026-10-16 on BusyBox ash 1.37.0 in alpine:3, a division by zero, a readonly
 	// reassignment and an unset name under `set -u` each print the handler

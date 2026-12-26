@@ -497,6 +497,7 @@ func (r *Runner) runWithoutFunctions(ctx context.Context, args []string, default
 			// a later failure to be misread by. See
 			// Runner.frozenOperandOutlivesTheWord.
 			r.frozenOperandOutlivesTheWord = false
+			r.writeGiveUpOutlivesTheWord = false
 		}
 		r.throughCommandWord = outerCommand
 		r.inBuiltin = outer
@@ -579,6 +580,11 @@ func (r *Runner) runWithoutFunctions(ctx context.Context, args []string, default
 // somewhere under this `command` whatever the flag says.
 func (r *Runner) takeSpecialBuiltinFailure() {
 	if !r.pendingFileError() {
+		return
+	}
+	if r.writeGiveUpOutlivesTheWord {
+		// Raised by the shell after the builtin returned, not by the
+		// builtin. See Runner.writeGiveUpOutlivesTheWord.
 		return
 	}
 	if r.frozenOperandOutlivesTheWord &&

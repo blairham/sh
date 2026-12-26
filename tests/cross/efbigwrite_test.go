@@ -71,11 +71,12 @@ func TestAWritePastTheFileSizeLimitIsAnOrdinaryFailedWrite(t *testing.T) {
 
 // The rows that say what the two odd dialects are keyed on. zsh and ksh93 each
 // treat EBADF as the exception and every other errno as the rule; a listing
-// builtin keeps its own status in both; and ksh93's `print -u` off 1 checks
+// builtin keeps its own status in zsh; and ksh93's `print -u` off 1 checks
 // nothing but the descriptor. Measured 2026-11-01, zsh 5.9.2 and ksh93u+:
 //
 //	x=$(printf %2000s); trap '' XFSZ; ulimit -f 1; <row>; echo after=$?
-//	  set > f                      zsh 0, silent    ksh93 ends the shell, not modeled
+//	  set > f                      zsh 0, silent    ksh93 ends the shell (see
+//	                                                TestAnUnlistedBuiltinsWritePastTheLimitGivesUpInOneDialect)
 //	  exec 4>f; print -u4 -r -- "$x"                ksh93 0, silent
 //	  print -u1 -r -- "$x" > f                      ksh93 1, write to 1 failed
 //	echo hi >&-                    zsh 0, silent    ksh93 1, silent
@@ -232,4 +233,61 @@ func overrunWithATrap(t *testing.T, dialect, src string) caughtOverrun {
 	}
 	got.errs, got.status = e.String(), st
 	return got
+}
+
+// **A builtin outside ksh93's failing list gives up over a write past the
+// limit**, where the same write into a closed descriptor leaves it at 0 in
+// silence: the errno decides, and one builtin shows both (#7230). See
+// interp.Semantics.UnlistedBuiltinWriteFailureIsAFatalError.
+//
+// Measured 2026-12-25, ksh93u+, each run in a session of its own, with x a
+// 2000-byte value set before the limit:
+//
+//	trap '' XFSZ; ulimit -f 1; <row>; echo after=$?
+//	  typeset -p x > f        ksh: write to 1 failed [File too large], exit 1
+//	  set > f                 the same
+//	  command set > f         the same: `command` does not catch it
+//	  typeset -p x >&-        after=0, silent
+//	  echo "$x" > f           ksh: echo: write to 1 failed […], after=1
+//	  the trap row            the complaint, t 5, exit 1
+//	  function f { …; }; f    ksh: f: line 1: write to 1 failed […], caller=1
+//	  eval '…'                ksh: eval: line 1: …, evald=1
+//
+// zsh 5.9.2 leaves `typeset -p x > f` at 0 and says nothing.
+func TestAnUnlistedBuiltinsWritePastTheLimitGivesUpInOneDialect(t *testing.T) {
+	const (
+		x         = `x=1; trap '' XFSZ; `
+		after     = `; echo "after=$?" >&2`
+		complaint = "ksh: write to 1 failed [File too large]\n"
+	)
+	for _, c := range []struct {
+		dialect, src string
+		want         caughtOverrun
+	}{
+		{"ksh", x + `typeset -p x 1>&1` + after, caughtOverrun{complaint, 1, 0}},
+		{"ksh", x + `set 1>&1` + after, caughtOverrun{complaint, 1, 0}},
+		{"ksh", x + `command set 1>&1` + after, caughtOverrun{complaint, 1, 0}},
+		{"ksh", x + `typeset -p x >&-` + after, caughtOverrun{"after=0\n", 0, 0}},
+		{
+			"ksh", x + `echo "$x" 1>&1` + after,
+			caughtOverrun{"ksh: echo: write to 1 failed [File too large]\nafter=1\n", 0, 0},
+		},
+		{
+			"ksh", `trap 'echo "t $?" >&2' EXIT; ` + x + `(exit 5); typeset -p x 1>&1` + after,
+			caughtOverrun{complaint + "t 5\n", 1, 0},
+		},
+		{
+			"ksh", x + `function f { typeset -p x 1>&1; echo in >&2; }; f; echo "caller=$?" >&2`,
+			caughtOverrun{"ksh: f: line 1: write to 1 failed [File too large]\ncaller=1\n", 0, 0},
+		},
+		{
+			"ksh", x + `eval 'typeset -p x 1>&1'; echo "evald=$?" >&2`,
+			caughtOverrun{"ksh: eval: line 1: write to 1 failed [File too large]\nevald=1\n", 0, 0},
+		},
+		{"zsh", x + `typeset -p x 1>&1` + after, caughtOverrun{"after=0\n", 0, 0}},
+	} {
+		if got := overrunWithATrap(t, c.dialect, c.src); got != c.want {
+			t.Errorf("%s: %s\n got %+v\nwant %+v", c.dialect, c.src, got, c.want)
+		}
+	}
 }

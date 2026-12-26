@@ -6207,6 +6207,10 @@ type Runner struct {
 	// end before the line is abandoned. See
 	// Semantics.ConditionFinishesAfterAFailure.
 	condFinishing bool
+	// condArithWhileFinishing says an arithmetic comparison in the `[[ ]]`
+	// being evaluated failed, or was read after a failure. Either keeps the
+	// failure from being ended. See Semantics.SubscriptedSetTestEndsTheFinish.
+	condArithWhileFinishing bool
 
 	// finishedConditionAbandoned says the line being abandoned was ended by
 	// such a condition, which one dialect's `&&` reads. See

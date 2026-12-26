@@ -2511,6 +2511,11 @@ func Semantics() interp.Semantics {
 	// 1 under `-c`, measured 2026-10-03. See
 	// interp.Semantics.AndAfterAFinishedConditionFails.
 	s.AndAfterAFinishedConditionFails = interp.Yes
+	// An `&` ending an and-or list makes a job of its last pipeline alone,
+	// the rest running here first: `x=0; x=1 && : & wait; echo $x` writes 1.
+	// Measured 2026-12-25 (#7531). See
+	// interp.Semantics.AmpersandBindsToTheLastPipeline.
+	s.AmpersandBindsToTheLastPipeline = interp.Yes
 	// `return 3abc` in a function ends the line and not only the call.
 	// Measured 2026-10-03. See
 	// interp.Semantics.ReturnOperandArithmeticErrorIsFatal.

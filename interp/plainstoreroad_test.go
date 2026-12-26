@@ -93,6 +93,9 @@ var theFullRoad = map[string][]string{
 		// A name with a declared base only, which carries the integer
 		// attribute and so is never a plain store (#6758).
 		"producedNumberOfRendered",
+		// The scalar half of a tie only, which storesAPlainScalar refuses
+		// through the tie table (#6838).
+		"orphanedArrayHalfComesBack", "reviveTheArrayHalf",
 	},
 	// The fold, which the plain arithmetic store (interp/plainarithstore.go)
 	// skips for an integer name because, for the decimal text an expression

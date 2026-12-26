@@ -3962,10 +3962,10 @@ type Runner struct {
 	// keeps one error. See Runner.writeFailedAfter.
 	writePipeCopies int
 
-	// heldOutputEndedInANewline is whether the last byte the running
-	// builtin's held output was given is a newline, set as the hold ends. See
-	// Semantics.BrokenPipeHandlerRunsTwiceAtTheWrite, which is keyed on it.
-	heldOutputEndedInANewline bool
+	// writeStream is the pieces the running builtin's held output was
+	// handed and how much of them went out, set as the hold ends. See
+	// Semantics.BuiltinOutputGoesThroughAStdioBuffer, which reads it.
+	writeStream streamPieces
 
 	// forkedBodyIsOneSimpleCommand is set on a pipeline element's or a
 	// background job's copy when the body it runs is one simple command. See

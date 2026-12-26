@@ -30,9 +30,11 @@ type heldOutput struct {
 	to, out  io.Writer
 	buf      []byte
 	released bool
-	// endsInANewline is whether the last byte written to the hold is one,
-	// held or written through. See Runner.heldOutputEndedInANewline.
-	endsInANewline bool
+	// pieced says the hold keeps the pieces it is handed, and stream is
+	// them, with how much of the held text the destination took. See
+	// stdiostream.go.
+	pieced bool
+	stream streamPieces
 	// guard is the lock wrapper out is, where the stream needs one: kept in
 	// the hold rather than made beside it, so a hold is one allocation.
 	guard lockedWriter
@@ -41,9 +43,31 @@ type heldOutput struct {
 func (h *heldOutput) Write(p []byte) (int, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if len(p) > 0 {
-		h.endsInANewline = p[len(p)-1] == '\n'
+	if h.pieced {
+		h.stream.add(streamPiece{n: len(p)})
 	}
+	return h.writeLocked(p)
+}
+
+// writeInPieces writes text into the hold as one write, recorded as the
+// pieces given. Pieces that do not add up to the text are one piece instead.
+func (h *heldOutput) writeInPieces(text string, pieces []streamPiece) (int, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	total := 0
+	for _, p := range pieces {
+		total += p.n
+	}
+	if total != len(text) {
+		pieces = []streamPiece{{n: len(text)}}
+	}
+	for _, p := range pieces {
+		h.stream.add(p)
+	}
+	return h.writeLocked([]byte(text))
+}
+
+func (h *heldOutput) writeLocked(p []byte) (int, error) {
 	if h.released {
 		return h.out.Write(p)
 	}
@@ -62,6 +86,7 @@ func (h *heldOutput) flushLocked() error {
 	}
 	n, err := h.out.Write(h.buf)
 	h.buf = h.buf[:0]
+	h.stream.accepted += n
 	return failedPartWay(n, err)
 }
 
@@ -130,7 +155,10 @@ func (r *Runner) holdBuiltinOutput() builtinHold {
 		// away would change nothing.
 		return builtinHold{}
 	}
-	h := &heldOutput{to: r.Stdout, out: r.Stdout}
+	h := &heldOutput{
+		to: r.Stdout, out: r.Stdout,
+		pieced: r.sem().BuiltinOutputGoesThroughAStdioBuffer == Yes,
+	}
 	// lockWriter's answer, with the wrapper it would have made kept in the
 	// hold: the same stream under the same lock either way.
 	if locks := r.streamLocks(); needsLockWrapper(locks, r.Stdout) {
@@ -148,15 +176,27 @@ func (r *Runner) endBuiltinHold(b builtinHold) {
 	if b.h == nil {
 		return
 	}
-	r.heldOutputEndedInANewline = b.h.endsInANewline
 	if b.nested {
 		r.heldWriteFailed(b.h.flush())
-		return
+	} else {
+		if r.Stdout == b.h {
+			r.Stdout = b.h.to
+		}
+		r.heldWriteFailed(b.h.release())
 	}
-	if r.Stdout == b.h {
-		r.Stdout = b.h.to
-	}
-	r.heldWriteFailed(b.h.release())
+	r.writeStream = b.h.takeStream()
+}
+
+// takeStream hands over the pieces the hold was given since it was last
+// asked, and starts keeping a fresh set: a nested hold outlives the builtin
+// whose pieces they were.
+func (h *heldOutput) takeStream() streamPieces {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	s := h.stream
+	s.known = h.pieced
+	h.stream = streamPieces{}
+	return s
 }
 
 // stdoutIsACharDevice reports whether standard output is a character device,

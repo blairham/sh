@@ -3,7 +3,10 @@
 
 package interp
 
-import "syscall"
+import (
+	"context"
+	"syscall"
+)
 
 // A builtin writing past `ulimit -f`, and the SIGXFSZ that ends the shell
 // where it stands.
@@ -28,7 +31,9 @@ import "syscall"
 // builtinWriteStatus: only the default action is a death, and an ignore or a
 // handler leaves an ordinary failed write. A handler runs between commands,
 // after the builtin's complaint, in the four shells that wait for one; zsh
-// runs it at the write itself, inside the command's redirection.
+// runs it at every write its stream tries and fails, inside the command's
+// redirection, and once more after where the stream was left holding text
+// (stdiostream.go, #7228).
 //
 // Answered here, at the write, rather than by the kernel's own copy, for the
 // reason the driver gives in fatalsignal.go: the Go runtime catches SIGXFSZ
@@ -67,9 +72,16 @@ const (
 // The kernel's copy is taken out of the runtime's hands on every road, the
 // death included: a handler the shell above a subshell set is subscribed for
 // it, and no panel shell runs that handler for a copy only the subshell had.
-func (r *Runner) answerAWritePastTheFileSizeLimit() overrunEnding {
+//
+// streamed and buffered are what a buffered stream made of the write, where
+// the dialect's builtins write through one; see answerAWriteSignal.
+func (r *Runner) answerAWritePastTheFileSizeLimit(
+	ctx context.Context,
+	streamed streamOutcome,
+	buffered bool,
+) overrunEnding {
 	arranged := r.signalArranged("XFSZ")
-	r.writeSignalAbsorbed("XFSZ", arranged == signalHandledBy, 1)
+	r.answerAWriteSignal(ctx, "XFSZ", arranged, streamed, buffered, 1)
 	if arranged != signalFatal {
 		return overrunFails
 	}

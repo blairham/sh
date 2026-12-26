@@ -5041,8 +5041,10 @@ func biEcho(r *Runner, _ context.Context, args []string) int {
 			return r.status
 		}
 	}
+	end := ""
 	if newline {
-		out += "\n"
+		end = "\n"
+		out += end
 	}
 	if out == "" {
 		// `echo -n` has nothing to write, and nothing cannot fail to be
@@ -5052,7 +5054,9 @@ func biEcho(r *Runner, _ context.Context, args []string) int {
 	}
 	// Recorded, not returned: whether a write that went nowhere fails the
 	// command is the dispatcher's question, answered once for every builtin.
-	if n, err := r.stdout().Write([]byte(out)); err != nil {
+	// Handed over a word at a time, where a buffered stream is modeled; see
+	// stdiostream.go.
+	if n, err := r.WriteBuiltinWords(r.stdout(), out, args, " ", end); err != nil {
 		r.writeFailedAfter(n, err)
 	}
 	return 0

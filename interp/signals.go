@@ -1084,9 +1084,40 @@ func (r *Runner) writeSignalAbsorbed(name string, deliver bool, copies int) {
 	s.poke()
 }
 
+// answerAWriteSignal answers the signal a builtin's failed write raised, as
+// arranged: where the dialect's builtins write through a buffered stream, the
+// handler runs once for every write the stream tried and failed, there and
+// then, and once more between commands only where the stream was left
+// holding what it will try again; elsewhere once, between commands. The
+// runtime's copies are taken out of its hands either way. See
+// Semantics.BuiltinOutputGoesThroughAStdioBuffer.
+func (r *Runner) answerAWriteSignal(
+	ctx context.Context,
+	name string,
+	arranged signalDisposition,
+	streamed streamOutcome,
+	buffered bool,
+	copies int,
+) {
+	handled := arranged == signalHandledBy
+	if !handled || !buffered {
+		r.writeSignalAbsorbed(name, handled, copies)
+		return
+	}
+	// The runtime's copies are credited before the handler runs, or a copy
+	// arriving while it runs is taken for one from outside and runs it once
+	// more; and the one between commands is recorded after, so that the
+	// handler's own commands do not run that one early.
+	r.writeSignalAbsorbed(name, false, copies)
+	r.runTheHandlerAtTheWrite(ctx, name, streamed.failed)
+	if streamed.left {
+		r.writeSignalAbsorbed(name, true, 0)
+	}
+}
+
 // runTheHandlerAtTheWrite runs the handler set for a signal a builtin's own
 // write raised, times times over, there and then rather than between
-// commands. See Semantics.BrokenPipeHandlerRunsTwiceAtTheWrite. The table is
+// commands. See Semantics.BuiltinOutputGoesThroughAStdioBuffer. The table is
 // the one signalArranged reads, so the handler is the writer's own.
 func (r *Runner) runTheHandlerAtTheWrite(ctx context.Context, name string, times int) {
 	table := r.traps

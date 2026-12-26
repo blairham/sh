@@ -382,7 +382,10 @@ func (r *Runner) printfOnce(format string, operands []string) (int, int, printfP
 	// The guarded stream, not the bare one: this writer runs while a
 	// substitution's body may be writing the same sink from its own goroutine,
 	// and the body takes the lock. See Runner.printf.
-	b := &printfWriter{w: r.lockedStdout(), r: r, through: r.printfWritesThrough()}
+	b := &printfWriter{
+		w: r.lockedStdout(), r: r, through: r.printfWritesThrough(),
+		pieced: r.stdoutKeepsPieces(),
+	}
 	// On the runner for the length of the pass, because two things outside
 	// this loop need it: every diagnostic reveals what has been produced
 	// before it is written, and the one refusal that takes a pass back
@@ -410,7 +413,7 @@ func (r *Runner) printfOnce(format string, operands []string) (int, int, printfP
 		switch {
 		case c == '\\':
 			text, n, end := r.expandPrintfEscape(format[i:])
-			b.WriteString(text)
+			b.writeText(text)
 			i += n
 			if end != printfPassRan {
 				return used, status, end
@@ -544,7 +547,7 @@ func (r *Runner) printfOnce(format string, operands []string) (int, int, printfP
 			if code != 0 {
 				status = code
 			}
-			b.WriteString(text)
+			b.writeField(spec, verb, text)
 			// Completed means it reached the operand list and finished, which
 			// is what a rewind stops at. A conversion that stopped did not,
 			// however many star operands it read on the way.
@@ -3579,9 +3582,58 @@ type printfWriter struct {
 	// through says the dialect writes as it produces. The others hold the
 	// whole pass on purpose — their complaint reaches the reader first.
 	through bool
+	// pieced says the stream keeps the pieces it is handed, and pieces are
+	// pending's, in order. See stdiostream.go.
+	pieced bool
+	pieces streamPieces
 }
 
 func (p *printfWriter) WriteString(s string) { p.pending = append(p.pending, s...) }
+
+// writeText is text of the format's own — a byte, or what an escape made —
+// which reaches the stream a byte at a time.
+func (p *printfWriter) writeText(s string) {
+	p.WriteString(s)
+	if p.pieced {
+		p.pieces.add(streamPiece{n: len(s), each: 1})
+	}
+}
+
+// writeField is what one conversion made: a string's padding goes to the
+// stream in small pieces, abandoned at the first that fails, and the string
+// after it (or before it, under `-`) as one; any other conversion is all
+// padding in that sense. See stdiostream.go.
+func (p *printfWriter) writeField(spec string, verb byte, text string) {
+	p.WriteString(text)
+	if !p.pieced {
+		return
+	}
+	pad := streamPiece{each: stdioPadPiece, abandon: true}
+	if !strings.ContainsRune("sbc", rune(verb)) {
+		pad.n = len(text)
+		p.pieces.add(pad)
+		return
+	}
+	flags, width, _ := printfSpecParts(spec)
+	if width <= 0 {
+		p.pieces.add(streamPiece{n: len(text)})
+		return
+	}
+	left := strings.Contains(flags, "-")
+	if left {
+		pad.n = len(text) - len(strings.TrimRight(text, " "))
+	} else {
+		pad.n = len(text) - len(strings.TrimLeft(text, " "))
+	}
+	value := streamPiece{n: len(text) - pad.n}
+	if left {
+		p.pieces.add(value)
+		p.pieces.add(pad)
+		return
+	}
+	p.pieces.add(pad)
+	p.pieces.add(value)
+}
 
 // writeByte is not WriteByte: that name carries an error return by
 // convention, and this writer reports one the way every builtin's output
@@ -3590,7 +3642,12 @@ func (p *printfWriter) WriteString(s string) { p.pending = append(p.pending, s..
 // The byte is appended rather than converted through `string(c)`, which is a
 // *rune* conversion: it spells 0xc0 as the two bytes UTF-8 gives U+00C0, so a
 // format holding a byte no encoding claims came out as two.
-func (p *printfWriter) writeByte(c byte) { p.pending = append(p.pending, c) }
+func (p *printfWriter) writeByte(c byte) {
+	p.pending = append(p.pending, c)
+	if p.pieced {
+		p.pieces.add(streamPiece{n: 1, each: 1})
+	}
+}
 
 // mark names where the pass stands now, counted from its start rather than
 // from the front of pending — which moves as text is released.
@@ -3666,6 +3723,7 @@ func (p *printfWriter) release(to int) {
 func (p *printfWriter) rewind() {
 	if n := p.floor - p.written; n >= 0 && n <= len(p.pending) {
 		p.pending = p.pending[:n]
+		p.pieces.truncate(n)
 	}
 	p.rewound = true
 }
@@ -3674,16 +3732,21 @@ func (p *printfWriter) flush() {
 	p.written += len(p.pending)
 	text := string(p.pending)
 	p.pending = p.pending[:0]
-	p.write(text)
+	pieces := p.pieces.pieces
+	p.pieces = streamPieces{}
+	p.writeIn(text, pieces)
 }
 
-func (p *printfWriter) write(s string) {
+func (p *printfWriter) write(s string) { p.writeIn(s, nil) }
+
+// writeIn writes s, handed to the stream as pieces where it keeps them.
+func (p *printfWriter) writeIn(s string, pieces []streamPiece) {
 	if s == "" {
 		// Nothing to write cannot fail to be written: `printf '' >&-`
 		// succeeds in every shell measured.
 		return
 	}
-	if n, err := io.WriteString(p.w, s); err != nil {
+	if n, err := writePieces(p.w, s, pieces); err != nil {
 		p.r.writeFailedAfter(n, err)
 	}
 }

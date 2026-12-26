@@ -176,6 +176,19 @@ func (o printOptions) terminator() string {
 	}
 }
 
+// printWrite writes what `print` made, handed to the stream as `echo` hands
+// its words: each word, the separator between two, and the terminator. A
+// layout replaces the words, and goes as one write; so does text an escape
+// changed, which interp.Runner.WriteBuiltinWords sees for itself. See
+// interp.Semantics.BuiltinOutputGoesThroughAStdioBuffer.
+func printWrite(r *interp.Runner, out io.Writer, opts printOptions, words []string, text string) error {
+	if opts.laidOut() {
+		words = nil
+	}
+	_, err := r.WriteBuiltinWords(out, text, words, opts.separator(), opts.terminator())
+	return err
+}
+
 func printBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
 	opts := printOptions{fd: 1}
 	rest, code := readPrintOptions(r, args, &opts)
@@ -322,7 +335,7 @@ func printBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
 		// expansion sites' one, and the script is abandoned either way.
 		r.RefuseCodePoint()
 	}
-	if _, err := io.WriteString(out, text); err != nil {
+	if err := printWrite(r, out, opts, rest, text); err != nil {
 		return printWriteFailed(r, opts.fd, opts.fdNamed, err)
 	}
 	if refused {

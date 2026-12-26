@@ -37516,29 +37516,37 @@ type Semantics struct {
 	// `( … )`. See jobgroupsignal.go.
 	SetMInAForkedBodyTurnsOnJobControl Answer
 
-	// BrokenPipeHandlerRunsTwiceAtTheWrite is whether a builtin's failed
-	// write into a broken pipe, with SIGPIPE handled, runs the handler twice
-	// at the write itself — before the failure is reported — and then once
-	// more between commands, as every handled signal is run.
+	// BuiltinOutputGoesThroughAStdioBuffer is whether a builtin's output is
+	// handed to a buffered stream piece by piece, so that a write that fails
+	// into a broken pipe or past `ulimit -f` is answered as that stream
+	// answers it: the signal's handler runs at each write the stream tries
+	// and fails, the builtin's sentence is said and the command fails only
+	// where the builtin's closing flush still had something to write, and
+	// what that flush could not write is tried once more after the builtin,
+	// which is one more handler between commands.
 	//
 	//	big=$(printf %070000d 0)
 	//	{ trap 'echo H >&2' PIPE; sleep 0.2; echo "$big"; echo after >&2; } | true
 	//
 	// writes `H`, `H`, `zsh:echo:1: write error: broken pipe`, `zsh:1: write
-	// error: broken pipe`, `H`, `after` in zsh 5.9.2 — the same for `print`
-	// and `printf '%s\n'`, at every size from 2^10 to 2^20 bytes, and again
-	// for each failed write in a row. bash 5.3.20 writes its one diagnostic
-	// and then `H` once; dash says `I/O error` and then `H` once. ksh93
-	// writes nothing at all from the element, `after` included, so it never
-	// reaches a handler there. Measured 2026-12-01: zsh yes; bash, dash and
-	// ksh93 no (#7347).
+	// error: broken pipe`, `H`, `after` in zsh 5.9.2 (#7347). The same with
+	// `echo -n` writes `H`, `zsh:1: write error: broken pipe`, `after`, at
+	// status 0 (#7529); `trap 'echo c >&2' XFSZ; ulimit -f 1; printf %4000s
+	// x > f` writes `c`, `c`, `zsh:printf:1: write error: file too large`,
+	// `c`, where `printf %s` of 4000 bytes writes one `c` and no sentence at
+	// status 0 (#7228). bash 5.3.20 and ksh93u+ say their diagnostic and run
+	// the handler once; dash says `I/O error` and runs it once. Measured
+	// 2026-12-25 on zsh 5.9.3: zsh yes; bash, dash and ksh93 no.
 	//
-	// **Keyed on the output ending in a newline, not on the builtin.** `echo
-	// -n`, `print -n` and `printf %s` write the same bytes less the newline
-	// and draw one `H` and the shell's sentence alone, a separate
-	// disagreement (#7529). So this is asked only where the builtin's held
-	// output ended in one. See Runner.builtinWriteStatus.
-	BrokenPipeHandlerRunsTwiceAtTheWrite Answer
+	// **Keyed on the pieces and the room, not on the builtin, the signal or
+	// a trailing newline.** The newline was this axis's key until #7529 and
+	// #7228, and agrees with the stream wherever a builtin hands over one
+	// word: into a broken pipe, `echo -n "$a" "$b"` with two 600-byte words
+	// and no newline draws two handlers and the builtin's sentence, where
+	// `echo -n` of one 1200-byte word draws one and none. stdiostream.go has
+	// the table and the stream. Asked only for a failed write that raises a
+	// signal, EPIPE or EFBIG. See Runner.builtinWriteStatus.
+	BuiltinOutputGoesThroughAStdioBuffer Answer
 
 	// ForkedSimpleCommandSkipsItsExitTrap is whether a forked pipeline element
 	// or `&` job whose body is one simple command ends without running an
@@ -41039,7 +41047,7 @@ func PosixSemantics() Semantics {
 		StartAnchoredSearchingSuffixTrimIsLongest: No,
 		// A forked body runs no job control of its own.
 		SetMInAForkedBodyTurnsOnJobControl:            No,
-		BrokenPipeHandlerRunsTwiceAtTheWrite:          No,
+		BuiltinOutputGoesThroughAStdioBuffer:          No,
 		ForkedSimpleCommandSkipsItsExitTrap:           No,
 		AJobsTailCallFollowsIntoAParenFunction:        Yes,
 		ExitTrapInsideACallSeesTheScriptsParameters:   No,

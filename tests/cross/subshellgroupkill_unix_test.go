@@ -207,10 +207,14 @@ func TestASubshellThatSignalsItsOwnGroupDiesOfIt(t *testing.T) {
 			// ready, and the first sends nothing until it has heard;
 			// `/bin/cat` inherits the ignore. Measured 2026-12-25 against
 			// dash and bash 5.3.20 and 3.2.57, with and without a delay in
-			// front of the kill: T, out=0 every time.
+			// front of the kill: T, out=0 every time. The last element keeps
+			// the fifo open rather than writing and closing it: on darwin a
+			// reader blocked opening a fifo can miss a writer that opens and
+			// closes at once, and then waits forever (#7732). Measured again
+			// so on 2026-12-26, dash and bash 5.3.20: T, out=0.
 			"an element that is not the last",
 			trapped + `{ read r <@fifo@; kill -USR1 0; echo in1; } | ` +
-				`{ trap '' USR1; echo >@fifo@; /bin/cat; }; echo out=$?`, "",
+				`{ trap '' USR1; exec 3>@fifo@; echo >&3; /bin/cat; }; echo out=$?`, "",
 			map[string]want{
 				"bash": {"T\nout=0\n", ""},
 				"dash": {"T\nout=0\n", "words"},
@@ -540,12 +544,14 @@ func TestAPipelinesLastElementThatDiesIsReportedAsThePipeline(t *testing.T) {
 		{"a group", `: | { ` + k + `; }; echo out=$?`, died, ""},
 		{"a function", `f() { ` + k + `; }; : | f; echo out=$?`, died, ""},
 		// The issue's own spelling: the group kill reaches the shell too,
-		// and its handler runs, which changes nothing about the notice.
+		// and its handler runs, which changes nothing about the notice. The
+		// last element holds the fifo open, so the read cannot miss it
+		// (#7732); measured so 2026-12-26 on bash 5.3.20.
 		{
 			"a group kill reaching the shell",
-			`{ read r <@fifo@; kill -USR1 0; } | /bin/sh -c 'echo >@fifo@; exec /bin/cat'; echo out=$?`,
+			`{ read r <@fifo@; kill -USR1 0; } | /bin/sh -c 'exec 3>@fifo@; echo >&3; exec /bin/cat'; echo out=$?`,
 			"T\n" + died,
-			`{ read r < @fifo@; kill -USR1 0; } | /bin/sh -c 'echo >@fifo@; exec /bin/cat'`,
+			`{ read r < @fifo@; kill -USR1 0; } | /bin/sh -c 'exec 3>@fifo@; echo >&3; exec /bin/cat'`,
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -625,13 +631,17 @@ func TestAPipelinesLastElementThatDiesIsListedAsTheJob(t *testing.T) {
 		{"negated", `! : | ` + k, "out=0\n", first("Done", ":") + row(usr1, k)},
 		{"in a list", `: | ` + k + ` && echo y`, died, first("Done", ":") + row(usr1, k)},
 		{"in a function", `f() { : | ` + k + `; }; f`, died, first("Done", ":") + row(usr1, k)},
-		// The first element still waiting when K dies: K opens the fifo it
-		// reads, and dies holding it, so the read ends — at end of file, so
-		// at 1 — only after the death. The listing waits for it all the same.
+		// The first element still running when K dies: it writes into the
+		// pipe until the pipe is full, and K never reads, so its write fails
+		// — and the cat exits 1 — only once K's death has left the pipe no
+		// reader. The listing waits for it all the same. Not a fifo K opens
+		// and dies holding: on darwin a reader blocked opening a fifo can
+		// miss a writer that opens and closes at once, and then waits
+		// forever (#7732). Measured 2026-12-26 on bash 5.3.20, 20 of 20.
 		{
 			"one still running when it dies",
-			`{ read r <@fifo@; } | /bin/sh -c 'exec 3>@fifo@; kill -USR1 $$'`, died,
-			first("Exit 1", "{ read r < @fifo@; }") + row(usr1, `/bin/sh -c 'exec 3>@fifo@; kill -USR1 $$'`),
+			`{ trap '' PIPE; /bin/cat /dev/zero 2>/dev/null; } | ` + k, died,
+			first("Exit 1", "{ trap '' PIPE; /bin/cat /dev/zero 2> /dev/null; }") + row(usr1, k),
 		},
 		// The program a group element ran is the element fork's child, which
 		// reports it itself.
@@ -1362,7 +1372,9 @@ func runInAGroupWith(
 	t.Cleanup(func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) })
 	_ = cmd.Wait()
 	if ctx.Err() != nil {
-		t.Fatalf("%s: still running after %v", script, deadline)
+		// What it wrote before the kill is all there is to say where it
+		// stuck, so it goes in the report.
+		t.Fatalf("%s: still running after %v; stdout %q, stderr %q", script, deadline, o.String(), e.String())
 	}
 	ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus)
 	if !ok {

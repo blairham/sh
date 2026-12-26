@@ -36,6 +36,8 @@ func TestAWaitIsQuietAfterAForkedSubshellsReap(t *testing.T) {
 		notice     bool
 	}{
 		{"dash", "( : )", false},
+		// The same `:` in a group, which is no fork: the parentheses decide.
+		{"dash", "{ :; }", true},
 		{"dash", "x=$(:)", false},
 		{"dash", "x=$(echo a)", false},
 		{"dash", ": | :", false},

@@ -384,7 +384,7 @@ func (r *Runner) substituteReplacementBody(
 ) string {
 	live := !foreign && r.marksLiveReplacement(with, e)
 	if live {
-		r.liveMarkedInThisWord = true
+		r.markLiveWritten()
 		r.marksWrittenFor = e
 	}
 	if pattern == "" || r.modifierTextEscaped || !live && !strings.ContainsAny(with, `$'"`) {
@@ -645,8 +645,27 @@ func (r *Runner) marksLiveReplacement(with string, e *syntax.ParamExpr) bool {
 // live — a line `x\ufdef*\ufdef(e:cmd:\ufdef)` given to `read -r x` ran
 // `cmd` as a glob qualifier on `echo $x` in zsh, and `case xay in "$x")`
 // matched `x\ufdef?y` in every dialect (#7602).
+//
+// And only in the span of the word that wrote them. A value expanded later in
+// the same word is the value's own text: with `t=xQy`, `y=${t:s/Q/?/}$x` lost
+// x's U+FDEF along with the live marks, so `${#y}` was 5 where zsh 5.9.3 has
+// 6. A value expanded before the marks were written was never at risk, since
+// nothing had been written yet (#7602).
 func (r *Runner) liveMarksRead(v string) bool {
-	return r.liveMarkedInThisWord && strings.Contains(v, liveMark)
+	return r.liveMarkedHere() && strings.Contains(v, liveMark)
+}
+
+// markLiveWritten records that the span being expanded wrote live marks.
+func (r *Runner) markLiveWritten() {
+	r.liveMarkedInThisWord = true
+	r.liveMarkedWord, r.liveMarkedSpan = r.expandingWord, r.expandingSpan
+}
+
+// liveMarkedHere reports whether the span being expanded is the one that wrote
+// live marks. See liveMarksRead.
+func (r *Runner) liveMarkedHere() bool {
+	return r.liveMarkedInThisWord && r.liveMarkedWord == r.expandingWord &&
+		r.liveMarkedSpan == r.expandingSpan
 }
 
 // stripLiveMarks takes the sentinels out of a value nobody globs.

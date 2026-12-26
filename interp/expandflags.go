@@ -2537,7 +2537,7 @@ func (r *Runner) operandTokenWords(e *syntax.ParamExpr, quoted bool) ([]string, 
 	for _, f := range fields {
 		out = append(out, markOperandTokens(f))
 	}
-	r.liveMarkedInThisWord = true
+	r.markLiveWritten()
 	r.marksWrittenFor = e
 	if len(out) == 0 {
 		out = []string{""}

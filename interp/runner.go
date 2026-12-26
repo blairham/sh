@@ -16305,6 +16305,10 @@ func (r *Runner) setVarAs(name, value string, form assignForm) {
 		// and reads `16#14` in zsh 5.9.2 and ksh93u+, where the rendered
 		// text read back as no number at all and counted from 0 (#6758).
 		value = r.producedNumberOfRendered(name, value)
+		if name == "SECONDS" {
+			// The assignment restarts the clock: see secondsBaseOf.
+			value = r.secondsBaseOf(value)
+		}
 		r.assigned[name] = value
 		r.attrClear(name, attrRemoved)
 		if name == "_" {

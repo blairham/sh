@@ -1090,8 +1090,32 @@ func (r *Runner) FloatPlacesOf(name string) (int, bool) {
 	return floatPlaces(prec), true
 }
 
+// secondsBaseOf is what an assignment of value to `SECONDS` records for the
+// producer to count from: the value less the time the runner has already been
+// up, so that SecondsFrom reads the value itself at the moment of the
+// assignment and counts on from there.
+//
+// The assignment restarts the clock. Measured 2026-12-26 — zsh 5.9.3, bash
+// 5.3.20 and ksh93u+ all read 0 after `sleep 1.3; SECONDS=0; sleep .1`, and
+// zsh reads 5.000 straight after `SECONDS=5` — where this counted the value
+// on top of the whole uptime and read 1 and 5.418 (#7776).
+//
+// Recording the base rather than the time of the assignment is what makes a
+// local's clock its own: the record is the store a local's declaration saves
+// and gives back, so a function's `typeset -F 3 SECONDS=0` counts from its own
+// assignment and the caller's clock reads on, unbroken, after the return —
+// zsh 5.9.3 reads 0.109 inside such a function after a 0.3 s sleep, and
+// 0.417 outside it after the call.
+func (r *Runner) secondsBaseOf(value string) string {
+	n, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+	if err != nil {
+		return value
+	}
+	return strconv.FormatFloat(n-r.Uptime().Seconds(), 'g', -1, 64)
+}
+
 // SecondsFrom is `SECONDS`: the time since the runner started, counted from
-// whatever a script last assigned to it.
+// the base the last assignment recorded — see secondsBaseOf.
 func (r *Runner) SecondsFrom() float64 {
 	base := 0.0
 	if v, ok := r.Assigned("SECONDS"); ok {

@@ -113,7 +113,7 @@ func (r *Runner) bareSubscriptText(tail *syntax.Word, sp splitPolicy) (string, b
 func (r *Runner) bareSubscriptPattern(tail *syntax.Word) string {
 	var b strings.Builder
 	for _, ts := range tail.Spans {
-		text, live := r.patternSpan(ts)
+		text, live := r.patternSpan(ts, false)
 		if live {
 			b.WriteString(text)
 			continue

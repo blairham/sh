@@ -62,10 +62,44 @@ func (r *Runner) globSubstAnswer(s syntax.Span) Answer {
 	return r.sem().GlobExpansionResults
 }
 
-// tildeFlagOn reports whether this span's tildes ask for the tilde half.
-func tildeFlagOn(s syntax.Span) bool {
-	a, ok := tildeFlagParity(s)
-	return ok && a == Yes
+// tildeHalfOn reports whether this span's result takes the tilde half: where
+// its written tildes say so, and where they say nothing, where the dialect
+// both globs the result of an unquoted parameter expansion or command
+// substitution and gives a globbed result the filename expansion a written
+// word gets. Both axes are read rather than asked: no is every column's
+// answer to the second but one, and a dialect leaving the first unanswered
+// globs nothing (#7774).
+func (r *Runner) tildeHalfOn(s syntax.Span) bool {
+	if a, ok := tildeFlagParity(s); ok {
+		return a == Yes
+	}
+	if s.Quoting != syntax.Unquoted || (s.Kind != syntax.ParamExp && s.Kind != syntax.CommandSubst) {
+		return false
+	}
+	return r.sem().GlobExpansionResults == Yes && r.sem().GlobbedResultTakesFilenameExpansion == Yes
+}
+
+// tildeHeadPattern is the tilde half for an expansion that begins a pattern
+// operand — a `[[ ]]` right-hand side, a `case` arm, a trim — holding v. The
+// directory a leading `~` names is matched as text and what follows it as a
+// pattern, the split tildeSplit keeps for a written tilde: with `x='~/*'`
+// under `globsubst`, `[[ $HOME/q == $x ]]` matches. ok is false where the
+// half does not apply or the tilde names nothing, which leaves the caller its
+// ordinary reading.
+func (r *Runner) tildeHeadPattern(s syntax.Span, head bool, v string) (string, bool) {
+	if !head || v == "" || v[0] != '~' || r.shFileExpansion || !r.tildeHalfOn(s) {
+		return "", false
+	}
+	dir, tail, ok, miss := r.tildeSplit(v)
+	if !ok {
+		r.refuseTilde(miss)
+		return "", false
+	}
+	tailText, live := r.expansionPattern(tail, syntax.Unquoted, Yes)
+	if !live {
+		tailText = escapePatternMetaIn(tailText, r.markedMeta())
+	}
+	return escapePatternMetaIn(dir, r.markedMeta()) + tailText, true
 }
 
 // tildeFlagHead applies the flag's tilde half to text that begins a word.
@@ -75,7 +109,7 @@ func tildeFlagOn(s syntax.Span) bool {
 // something has for `x${~t}` — which is the same limit this implementation's
 // literal tilde expansion has, since both ask about the head of a word.
 func (r *Runner) tildeFlagHead(s syntax.Span, head bool, text string) string {
-	if !head || !tildeFlagOn(s) {
+	if !head || !r.tildeHalfOn(s) {
 		return text
 	}
 	return r.substitutedFileValue(text)
@@ -88,7 +122,7 @@ func (r *Runner) tildeFlagHead(s syntax.Span, head bool, text string) string {
 // therefore at its own head, measured: `a=('~/zz' '~/qq'); X${~a[@]}` is
 // `X~/zz` and the expanded `~/qq`.
 func (r *Runner) tildeFlagElements(s syntax.Span, head bool, elems []string) []string {
-	if !tildeFlagOn(s) || len(elems) == 0 {
+	if !r.tildeHalfOn(s) || len(elems) == 0 {
 		return elems
 	}
 	out := make([]string, len(elems))
@@ -331,7 +365,7 @@ func (r *Runner) directoryStackTilde(name string) (dir string, ok, isIndex bool)
 // tildeFlagElements is applied, so `${~u:-"~/zz"}` was the text it was
 // written as (#1500).
 func (r *Runner) tildeFlagFields(s syntax.Span, head bool, fields []string) []string {
-	if !tildeFlagOn(s) || len(fields) == 0 {
+	if !r.tildeHalfOn(s) || len(fields) == 0 {
 		return fields
 	}
 	// The marks come off before the tilde is looked for and the value's own

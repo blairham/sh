@@ -217,7 +217,7 @@ func (r *Runner) patternOf(w *syntax.Word) string {
 		// written into brackets in it rather than one per reader — eight,
 		// measured, against the panel's one. See subscriptSubstHold (#3240).
 		release := r.armSubscriptSubsts(s)
-		text, live := r.patternSpan(s)
+		text, live := r.patternSpan(s, b.Len() == 0)
 		release.undo()
 		text = escapeValueText(tildeMarked, s, text) // see tildeMarkEscape
 		if live {
@@ -571,7 +571,9 @@ func (r *Runner) patternTilde(w *syntax.Word, b *spanText) []syntax.Span {
 
 // patternSpan expands one span of a pattern, reporting whether the
 // metacharacters in what comes back are live — a pattern — or ordinary text.
-func (r *Runner) patternSpan(s syntax.Span) (text string, live bool) {
+// head is whether nothing stands in front of the span in its pattern, which is
+// where a tilde its value begins with can be one. See tildeHeadPattern.
+func (r *Runner) patternSpan(s syntax.Span, head bool) (text string, live bool) {
 	switch s.Kind {
 	case syntax.ParamExp:
 		// A fresh read of this node, whatever the last span held: see
@@ -612,6 +614,8 @@ func (r *Runner) patternSpan(s syntax.Span) (text string, live bool) {
 			// A replacement's pattern characters stay live in a pattern
 			// too: `s=xQy; [[ xay = ${s:s/Q/?/} ]]` matches. See liveMark.
 			text, live = r.liveMarkedPattern(v), true
+		} else if t, ok := r.tildeHeadPattern(s, head, v); ok {
+			text, live = t, true
 		} else {
 			text, live = r.expansionPattern(v, s.Quoting, r.globSubstAnswer(s))
 		}
@@ -631,7 +635,11 @@ func (r *Runner) patternSpan(s syntax.Span) (text string, live bool) {
 		// Runner.cutAtNul. Measured on ksh93u+: `v=abc; echo
 		// "${v#$(printf 'a\0b')}"` is `bc`, the operand having ended at the
 		// NUL.
-		return r.expansionPattern(r.cutAtNul(r.commandSubst(r.ctx, s), false), s.Quoting, r.sem().GlobExpansionResults)
+		v := r.cutAtNul(r.commandSubst(r.ctx, s), false)
+		if t, ok := r.tildeHeadPattern(s, head, v); ok {
+			return t, true
+		}
+		return r.expansionPattern(v, s.Quoting, r.sem().GlobExpansionResults)
 	case syntax.ArithSubst:
 		v, ok := r.arithSpanValue(s)
 		if !ok {

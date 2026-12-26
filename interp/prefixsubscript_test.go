@@ -54,6 +54,9 @@ func storesTheElement(taken Answer) Semantics {
 	sem := permissive()
 	sem.SubscriptedAssignmentPrefix = SubscriptedPrefixStoresTheElement
 	sem.SubscriptedPrefixIsTakenBack = taken
+	// The child is handed nothing for the array unless a test says
+	// otherwise. See TestAnElementPrefixAsksWhetherAProgramGetsTheArray.
+	sem.SubscriptedPrefixHandsAProgramItsArray = No
 	return sem
 }
 
@@ -294,10 +297,11 @@ func TestARefusedSubscriptedPrefixIsNotTraced(t *testing.T) {
 	}
 }
 
-// A command a **child** runs never sees it, under either reading and in both
-// storing shells: an array reaches no child's environment, and the element is
-// not this shell's to keep. Unanimous, so it is done in the routes rather
-// than asked.
+// A command a **child** runs never makes the element this shell's, under
+// either reading and in both storing shells: the element is not this shell's
+// to keep. Unanimous, so it is done in the routes rather than asked. Whether
+// the child is handed the array's name is the question
+// TestAnElementPrefixAsksWhetherAProgramGetsTheArray puts.
 func TestASubscriptedPrefixIsUnseenByAnExternalCommand(t *testing.T) {
 	t.Parallel()
 	for _, taken := range []Answer{Yes, No} {
@@ -416,6 +420,40 @@ func TestASubscriptedPrefixPutsNothingInAChildsEnvironment(t *testing.T) {
 			}
 			if !hasW {
 				t.Errorf("stdout = %q stderr = %q, want the child run and handed w=1", out, errs)
+			}
+		})
+	}
+}
+
+// An element write in front of a program asks whether the child is handed the
+// array's name, read as the array reads once the prefix is written: element 0
+// of an indexed array, or the element written for a table. No hands it
+// nothing, and neither answer leaves the write or the export behind. See
+// Semantics.SubscriptedPrefixHandsAProgramItsArray (#7669).
+func TestAnElementPrefixAsksWhetherAProgramGetsTheArray(t *testing.T) {
+	t.Parallel()
+	const after = `; echo "[${a[*]}]"`
+	for _, tc := range []struct {
+		name   string
+		answer Answer
+		src    string
+		want   string
+	}{
+		{"handed, element 1", Yes, `a=(p q r); a[1]=v /usr/bin/printenv a` + after, "p\n[p q r]\n"},
+		{"handed, element 0", Yes, `a=(p q r); a[0]=v /usr/bin/printenv a` + after, "v\n[p q r]\n"},
+		{"handed, element 0 unset", Yes, `unset a; a[1]=v /usr/bin/printenv a; echo $?`, "1\n"},
+		{"handed, a table", Yes, `typeset -A a=([k]=p [j]=q); a[j]=v /usr/bin/printenv a`, "v\n"},
+		{"not handed", No, `a=(p q r); a[0]=v /usr/bin/printenv a; echo $?`, "1\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sem := storesTheElement(Yes)
+			sem.SubscriptedPrefixHandsAProgramItsArray = tc.answer
+			// ksh93's reading of the array, which is what the column is.
+			sem.ArrayScalarIsTheWholeArray = No
+			sem.ArraysAreSparse = Yes
+			out, errs, _ := subscriptPrefixRun(t, tc.src, sem)
+			if out != tc.want {
+				t.Errorf("%s\nstdout = %q stderr = %q, want %q", tc.src, out, errs, tc.want)
 			}
 		})
 	}

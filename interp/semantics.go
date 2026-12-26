@@ -1828,6 +1828,42 @@ type Semantics struct {
 	// asked here.
 	SubscriptedPrefixIsTakenBack Answer
 
+	// SubscriptedPrefixHandsAProgramItsArray puts the array's **name** in the
+	// environment of a program that an element write in its prefix stands in
+	// front of, even where the name was never exported. The value is what
+	// the array reads as once the prefix is written, as the child would see
+	// it: an indexed array's element 0, or for a table the element the
+	// prefix wrote. The other answer hands the child nothing for the entry.
+	//
+	// Measured 2026-12-25 from `-c`, `/usr/bin/env | grep` behind the prefix:
+	//
+	//	                                          ksh93u+ 2012  zsh 5.9.3
+	//	b=(x y z); b[1]=Z                         b=x           (nothing)
+	//	b=(x y z); b[0]=W b[1]=Z                  b=W
+	//	unset b; b[1]=Z                           (nothing)
+	//	b=x; b[1]=Z                               b=x
+	//	typeset -A h=([k]=v [j]=w); h[j]=Z        h=Z
+	//	typeset -A h=([k]=v [j]=w); h[k]=Z h[j]=W h=W
+	//	b=(x y z); typeset -n u=b[0]; u=Z         b=Z
+	//
+	// What decides is what the array **reads as** after the prefix, not
+	// which element the prefix wrote. Holding the write fixed at `b[1]=Z`,
+	// `b=(x y z)` hands `b=x` and an unset `b` hands nothing, because its
+	// element 0 is unset. The array is not exported, and does not stay
+	// exported: `typeset -A h=([k]=v); export h; env` hands nothing, and the
+	// array is unchanged afterwards. A table's reading is the element written
+	// last, so `h[k]=Z h[j]=W` hands `h=W` and the reverse hands `h=Z`.
+	// `b[1]=Z` in front of `:`, `eval` or a function hands no child anything
+	// on ksh93u+, so the axis is asked only in front of a program.
+	//
+	// Asked where an element write in a prefix, by a subscript or through a
+	// reference aimed at an element, stands in front of a program. unanswered
+	// bash: SubscriptedAssignmentPrefix refuses the word and a reference
+	// prefix is a fresh cell there, so no element write reaches a program.
+	// unanswered dash and ash: no arrays. See interp/prefixelementbase.go
+	// (#7669).
+	SubscriptedPrefixHandsAProgramItsArray Answer
+
 	// SubscriptedPrefixToABuiltinIsAFreshArray makes a subscripted prefix
 	// that a builtin is handed for the length of its run — one
 	// SubscriptedPrefixIsTakenBack gives back — an element of a **fresh

@@ -1697,6 +1697,10 @@ func Semantics() interp.Semantics {
 	// Measured 2026-09-16 on zsh 5.9.2 (#3433).
 	s.SubscriptedAssignmentPrefix = interp.SubscriptedPrefixStoresTheElement
 	s.SubscriptedPrefixIsTakenBack = interp.No
+	// And a program behind an element write is handed nothing for the
+	// array: measured 2026-12-25 on 5.9.3, `b=(x y z); b[1]=Z /usr/bin/env`
+	// has no `b=` (#7669).
+	s.SubscriptedPrefixHandsAProgramItsArray = interp.No
 	// unanswered SubscriptedPrefixToABuiltinIsAFreshArray: asked only of an
 	// element a builtin's route gives back, and this shell gives none back —
 	// it writes the shell's own. Measured 2026-11-02 on zsh 5.9.2, `typeset

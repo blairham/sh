@@ -498,6 +498,8 @@ func Semantics() interp.Semantics {
 	// and the complaint is `a[1]=v: not found`. The word never becomes an
 	// assignment prefix and no axis of the three is reached. Measured
 	// 2026-09-16 on BusyBox ash 1.37.0 (#3433).
+	// unanswered SubscriptedPrefixHandsAProgramItsArray: the same wall, and
+	// no arrays to hand a program (#7669).
 	// POSIX makes an unquoted `$@` behave as `$*` where nothing is split, and
 	// this shell complies: `IFS=-; set -- x y z; v=${@}` is `x-y-z`.
 	s.UnsplitAtListJoinsOnIFS = interp.Yes

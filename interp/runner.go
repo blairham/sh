@@ -11832,6 +11832,15 @@ func (r *Runner) runAPrefixedProgram(
 				// behind it read in the child (#6985).
 				ex.holdPrefixElement(&held, a, part)
 			}
+			// And the array's name, in the column that hands the child one.
+			// See interp/prefixelementbase.go (#7669).
+			if entry, ok := r.prefixElementBaseForAChild(ex, a); ok {
+				prefixEnv = append(prefixEnv, entry)
+			}
+			if r.unspecified {
+				held.release(ex)
+				return nil
+			}
 			continue
 		}
 		// The report waits for the value to have expanded, because the order
@@ -11900,6 +11909,17 @@ func (r *Runner) runAPrefixedProgram(
 		name, ok := r.prefixHoldableName(a, heldExportRoute{})
 		if ok && !ex.holdPrefixThroughAnElementReference(&held, a, value) {
 			held.hold(ex, name, value)
+		}
+		if r.prefixWritesAnElementThroughItsReference(landsOn) {
+			// The element's array goes to the child as `b[1]=Z` sends it,
+			// read once the element is held (#7669).
+			if entry, ok := r.prefixElementBaseForAChild(ex, a); ok {
+				prefixEnv = append(prefixEnv, entry)
+			}
+			if r.unspecified {
+				held.release(ex)
+				return nil
+			}
 		}
 	}
 	held.release(ex)

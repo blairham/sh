@@ -379,6 +379,7 @@ ash   OptindUnsetInACallStaysUnbound
 ash   FdMoveSuffixMustBeWritten
 ash   PrefixToARegularBuiltinFollowsAReference
 ash   KeyedFloatElementIsListedAtPrecisionZero
+ash   SubscriptedPrefixHandsAProgramItsArray
 
 bash  ALoneTrapCommandKeepsTrapListing
 bash  ArithDivisionByZeroYieldsAValue
@@ -434,6 +435,7 @@ bash  ZeroFillGoesAfterAnIntegersSign
 bash  ZeroFillKeepsLeadingBlanks
 bash  OptindUnsetInACallStaysUnbound
 bash  KeyedFloatElementIsListedAtPrecisionZero
+bash  SubscriptedPrefixHandsAProgramItsArray
 
 dash  AFiredWholeArrayStoreYieldsTheList
 dash  ASubshellAsTheLastPipelineElementJudgesItself
@@ -838,6 +840,7 @@ dash  OptindUnsetInACallStaysUnbound
 dash  FdMoveSuffixMustBeWritten
 dash  PrefixToARegularBuiltinFollowsAReference
 dash  KeyedFloatElementIsListedAtPrecisionZero
+dash  SubscriptedPrefixHandsAProgramItsArray
 
 ksh   AppendingSubscriptedLiteralStoresFromTheFirstPosition
 ksh   ArithSubscriptSkippedWhenNameUnset

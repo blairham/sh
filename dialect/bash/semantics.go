@@ -978,6 +978,12 @@ func Semantics() interp.Semantics {
 	// back. The axis is asked only where SubscriptedAssignmentPrefix writes
 	// the element, and this dialect refuses it instead.
 	//
+	// unanswered SubscriptedPrefixHandsAProgramItsArray: the same refusal
+	// stands in front of a program, and a reference prefix is a fresh cell
+	// here, so no element write ever reaches one. Measured 2026-12-25 on
+	// 5.3.20, `b=(x y z); b[1]=Z /usr/bin/env` writes the identifier
+	// complaint and hands no `b` (#7669).
+	//
 	// unanswered SubscriptedPrefixToABuiltinIsAFreshArray: the same refusal
 	// stands in front of a builtin, so there is no element to place in any
 	// array. Measured 2026-11-02 on 5.3.20, `declare -A a; a[z]=old; a[k]=1

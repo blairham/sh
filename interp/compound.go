@@ -121,6 +121,7 @@ func (r *Runner) group(ctx context.Context, c *syntax.Group) error {
 		// unforkedtail.go.
 		r.handTail(c.List)
 	}
+	r.groupsRedirs = true
 	return r.withRedirs(ctx, c.Redirs, func() error {
 		err := r.runList(ctx, c.List)
 		if tail && err == nil {
@@ -419,6 +420,10 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		// the parentheses are a fork. See
 		// Semantics.WaitIsQuietForADeathASubshellsReapSaw.
 		r.markSignalDeathsSeenByAForegroundReap(reapOfASubshell)
+		// What the copy aimed at this shell and left waiting, for the
+		// constructs around it to answer where the dialect answers it. See
+		// answerACopyBeforeItsRedirectionsGo.
+		r.noteACopysArrival(c)
 		return err
 	})
 }

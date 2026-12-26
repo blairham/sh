@@ -3800,6 +3800,11 @@ func Semantics() interp.Semantics {
 	// inside one reports the subshell rather than the shell as its parent —
 	// so a signal aimed at `$$` never reaches it and it finishes its body.
 	s.SubshellRunsOnAfterSignalingTheShell = interp.Yes
+	// And what that copy aims at the shell is answered as a command holding
+	// it ends, once the command's redirections are put back: `{ ( kill -USR1
+	// $$ ); } 2>f` writes the handler past f, `{ { ( kill -USR1 $$ ); }; }
+	// 2>f` into it. Measured 2026-12-26, bash 5.3.20 and 3.2.57 (#7358).
+	s.CopysSignalIsAnswered = interp.CopysSignalAsACommandEnds
 	// And with the signal trapped: `trap 'echo T' USR1; (kill -USR1 $$; echo
 	// in); echo "after $?"` writes `in`, `T` and `after 0`. Measured
 	// 2026-11-01 on bash 5.3.20 (#7168).

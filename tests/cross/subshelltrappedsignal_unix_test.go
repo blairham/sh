@@ -374,3 +374,38 @@ func TestABackgroundJobsKillOfTheShellIsASignalFromOutside(t *testing.T) {
 		}
 	}
 }
+
+// What a lone `( … )` aims at the shell is answered where each shell answers
+// it, which a redirection standing around the copy makes visible: the handler
+// writes into what the redirection opened, or past it once it is put back —
+// interp.Semantics.CopysSignalIsAnswered, measured in CopysSignalMoment's own
+// comment (#7358). `U` is the handler's line and `{U}` the same line read
+// back out of the file the redirection opened.
+func TestACopysSignalIsAnsweredWhereEachShellAnswersIt(t *testing.T) {
+	const trap = "trap 'echo U >&2' USR1; "
+	const tail = `; x=; read -r x <f; echo "b{$x}"`
+	for _, c := range []struct{ src, bash, zsh, ksh, dash string }{
+		{`( kill -USR1 $$ ) 2>f`, "U b{}", "U b{}", "b{U}", "U b{}"},
+		{`{ ( kill -USR1 $$ ); } 2>f`, "U b{}", "b{U}", "b{U}", "U b{}"},
+		{`{ ( kill -USR1 $$ ) 2>/dev/null; } 2>f`, "U b{}", "b{U}", "b{}", "U b{}"},
+		{`{ { ( kill -USR1 $$ ); }; } 2>f`, "b{U}", "b{U}", "b{U}", "U b{}"},
+		{`if true; then ( kill -USR1 $$ ); fi 2>f`, "U b{}", "b{U}", "b{U}", "b{U}"},
+		{`eval '( kill -USR1 $$ )' 2>f`, "U b{}", "b{U}", "b{U}", "b{U}"},
+		{`{ if true; then ( kill -USR1 $$ ); fi; } 2>f`, "b{U}", "b{U}", "b{U}", "b{U}"},
+		{`{ ( kill -USR1 $$ ); :; } 2>f`, "b{U}", "b{U}", "b{U}", "b{U}"},
+		{`( kill -USR1 $$ )`, "U b{}", "U b{}", "U b{}", "U b{}"},
+	} {
+		for _, d := range []struct{ name, want string }{
+			{"bash", c.bash}, {"zsh", c.zsh}, {"ksh", c.ksh}, {"dash", c.dash}, {"ash", c.dash},
+		} {
+			src := ": >f; " + trap + c.src + tail
+			out, st, err := presets[d.name].Combined(t, dialecttest.Base{Dir: t.TempDir()}, src)
+			if err != nil {
+				t.Fatalf("%s: %s: %v", d.name, src, err)
+			}
+			if got := strings.Join(strings.Fields(out), " "); got != d.want || st != 0 {
+				t.Errorf("%s: %s\n got %q at %d\nwant %q at 0", d.name, src, got, st, d.want)
+			}
+		}
+	}
+}

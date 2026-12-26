@@ -461,6 +461,18 @@ func (r *Runner) renderSubscript(w *syntax.Word, keepEscape func(string) bool) s
 	if w == nil {
 		return ""
 	}
+	// Taken for this rendering only: a subscript inside one of its
+	// expansions is rendered for a lookup, and nothing puts stand-ins back
+	// there.
+	standIns := r.quoteStandInsOut
+	r.quoteStandInsOut = false
+	defer func() { r.quoteStandInsOut = standIns }()
+	value := func(v string) string {
+		if standIns {
+			return escapeQuoteStandIns(v)
+		}
+		return v
+	}
 	var b strings.Builder
 	open := syntax.Unquoted
 	quote := func(q syntax.Quoting) string {
@@ -500,14 +512,14 @@ func (r *Runner) renderSubscript(w *syntax.Word, keepEscape func(string) bool) s
 		}
 		switch s.Kind {
 		case syntax.ParamExp:
-			b.WriteString(r.expandParam(s.Param))
+			b.WriteString(value(r.expandParam(s.Param)))
 		case syntax.CommandSubst:
 			// Named rather than left to r.expandingWord: this road builds
 			// the operand itself rather than going through the word loop, so
 			// nothing has said which word these spans belong to. The hold is
 			// what keeps one substitution in a subscript to one run across
 			// both roads — see subscriptSubstHold (#3240).
-			b.WriteString(r.subscriptSubst(w, s))
+			b.WriteString(value(r.subscriptSubst(w, s)))
 		case syntax.ArithSubst:
 			v, ok := r.subscriptArith(w, s)
 			if !ok {
@@ -568,7 +580,7 @@ func (r *Runner) singleQuotedSubscriptText(text string, keepEscape func(string) 
 	if !ok || e.Index == nil {
 		return text
 	}
-	return restoreQuotes(r.renderSubscript(e.Index, keepEscape))
+	return r.renderWithStandIns(e.Index, keepEscape)
 }
 
 // searchKeepsEscape answers, for a search operand, whether a backslash stays

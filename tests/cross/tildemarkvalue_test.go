@@ -59,3 +59,36 @@ func TestATildeWrittenThroughAQuoteStillExpands(t *testing.T) {
 		t.Errorf("got %q, want %q", out, want)
 	}
 }
+
+// A value holding one of the tilde marks' code points is the value's own text
+// in a word that wrote tilde marks too. There the two were the same text by
+// the time the marks were read, so `e=; y=~$e$x` with x `/\ufde9b` lost the
+// value's character in zsh, and ksh lost a U+FDE8 the same way. Measured
+// 2026-12-26 with HOME=/H: zsh 5.9.3 writes `/H` and the value whole for all
+// three spellings below, and bash 5.3, ksh93u+ and dash leave the `~` and the
+// value whole, for every code point from U+FDE7 to U+FDEF (#7602).
+func TestAValueBesideAWrittenTildeMarkIsText(t *testing.T) {
+	src := "e=\nread -r x <v\ny=~$e$x; z=~\"$e\"$x; set -- ~$e$x\nprintf '%s|%s|%s\\n' \"$y\" \"$z\" \"$1\"\n"
+	for c := '\uFDE7'; c <= '\uFDEF'; c++ {
+		value := "/" + string(c) + "b"
+		for name, p := range presets {
+			head := "~"
+			if name == "zsh" {
+				head = "/H"
+			}
+			t.Run(name+"/"+value, func(t *testing.T) {
+				dir := t.TempDir()
+				if err := os.WriteFile(filepath.Join(dir, "v"), []byte(value+"\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				out, _, err := p.Combined(t, dialecttest.Base{Dir: dir, Vars: map[string]string{"HOME": "/H"}}, src)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if want := head + value + "|" + head + value + "|" + head + value + "\n"; out != want {
+					t.Errorf("got %q, want %q", out, want)
+				}
+			})
+		}
+	}
+}

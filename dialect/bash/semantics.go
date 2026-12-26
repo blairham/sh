@@ -1402,6 +1402,9 @@ func Semantics() interp.Semantics {
 	// And a `wait` that reaps a job leaves the finished ones standing out of
 	// the choice of `+` and `-`. Measured 2026-10-03; see the axis.
 	s.AReapLeavesFinishedJobsUnmarked = interp.Yes
+	// And so does a background job's start: a job that had already finished
+	// takes neither marker after it. Measured 2026-12-26; see the axis.
+	s.AJobStartingUnmarksTheFinishedOnes = interp.Yes
 	// And `kill` reads a signal written onto its option with no space:
 	// `kill -n9` and `kill -sKILL` both send. Measured 2026-09-12; bash 3.2
 	// refuses both, which is why this is an axis and not the engine (#2227).

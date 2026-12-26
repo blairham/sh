@@ -14959,6 +14959,32 @@ type Semantics struct {
 	// jobs/a-job-that-is-neither-current-nor-previous).
 	AReapLeavesFinishedJobsUnmarked Answer
 
+	// AJobStartingUnmarksTheFinishedOnes takes every job that has already
+	// finished out of the choice of `+` and `-` when a background job starts.
+	// With Yes, the job the new one pushes off `+` takes `-` only if it is
+	// still running. A job that ends after a later job has started keeps the
+	// `-` it was given.
+	//
+	// **Whether the job had ended when the later job started decides, not
+	// whether it has ended by the listing.** Measured 2026-12-26 under `-c`
+	// on GNU bash 5.3.20, each job's end awaited by polling `kill -0` and
+	// then a foreground `/usr/bin/true`:
+	//
+	//	false & ⟨ended⟩; sleep 1 & jobs                      [1]   Exit 1  [2]+
+	//	K & sleep 1 & ⟨K told to exit 1, ended⟩; jobs        [1]-  Exit 1  [2]+
+	//	false & ⟨ended⟩; true & ⟨ended⟩; sleep 1 & jobs      [1] [2] blank, [3]+
+	//	false & ⟨ended⟩; sleep 1 & true & ⟨ended⟩; jobs      [1] blank, [2]- [3]+
+	//
+	// In the first two rows job 1 has ended by the `jobs`, and they differ
+	// only in whether it ended before job 2 started. The last row shows that
+	// a finished job still takes `+` when it is the newest.
+	//
+	// bash 5.3.20 Yes. dash 0.5.12 lists `[1] - Done(1)` on the first two
+	// rows alike, so its answer is No. /bin/bash 3.2.57, ksh93u+ and zsh
+	// 5.9.3 list no finished job under `-c` at all, so the question does not
+	// arise for them and they keep the default.
+	AJobStartingUnmarksTheFinishedOnes Answer
+
 	// JobsListingForgetsEachRowAsItGoes takes a finished job out of the
 	// table the moment its row is written, so the `+` and `-` of every row
 	// after it are read off what is left.
@@ -41327,6 +41353,8 @@ func PosixSemantics() Semantics {
 		ReadIsAbandonedByATrappedSignal: No,
 		// A finished job stays a candidate for the markers. See the field.
 		AReapLeavesFinishedJobsUnmarked: No,
+		// And so does one a later job's start found finished. See the field.
+		AJobStartingUnmarksTheFinishedOnes: No,
 		// And where it is given up, it answers 1. See the field.
 		ReadAbandonedReportsTheSignal: No,
 		// And only by a signal that arrives while it waits: the standard
@@ -41902,6 +41930,8 @@ func CoreSemantics() Semantics {
 		ReadIsAbandonedByATrappedSignal: No,
 		// A finished job stays a candidate for the markers. See the field.
 		AReapLeavesFinishedJobsUnmarked: No,
+		// And so does one a later job's start found finished. See the field.
+		AJobStartingUnmarksTheFinishedOnes: No,
 		// And where it is given up, it answers 1. See the field.
 		ReadAbandonedReportsTheSignal: No,
 		// And only by a signal that arrives while it waits: the standard

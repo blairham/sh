@@ -279,8 +279,10 @@ type Job struct {
 	noticedStop bool
 	// unmarked says this finished job takes neither marker any more: a
 	// `wait` reaped another job while it stood finished, in the dialect
-	// where that leaves the finished ones out of the choice. See
-	// Semantics.AReapLeavesFinishedJobsUnmarked.
+	// where that leaves the finished ones out of the choice, or a later job
+	// started while it stood finished. See
+	// Semantics.AReapLeavesFinishedJobsUnmarked and
+	// Semantics.AJobStartingUnmarksTheFinishedOnes.
 	unmarked bool
 }
 
@@ -3322,6 +3324,15 @@ func (r *Runner) addJob(job *Job) {
 	// one listing that names a directory names the job's and not the
 	// shell's, so it cannot be read back later.
 	job.Dir = r.workDir()
+	if r.sem().AJobStartingUnmarksTheFinishedOnes == Yes {
+		// A job that had already finished when this one started takes
+		// neither marker any more. See Semantics.AJobStartingUnmarksTheFinishedOnes.
+		for _, other := range r.jobs {
+			if other != nil && other.Finished() {
+				other.unmarked = true
+			}
+		}
+	}
 	r.jobs = append(r.jobs, job)
 }
 

@@ -296,7 +296,7 @@ var theRoadToAPlainBuiltin = []string{
 	"expandErr", "expandPrefixTraceValues", "expandThePrefixUpToTheFrozenName", "expandWordEscaped",
 	"failedExpansion", "failedExpansionStatus", "failedExpansionStatusIs", "fatal",
 	"fatalPosixSpecialUsageQuiet", "fatalStatusSettled", "fdVarStores", "fdVarStoresThroughThePrefix",
-	"flushHeldCommandTrace", "freezing", "funcs", "givesUpForAFailedPrefix",
+	"floatLetterByThisLine", "flushHeldCommandTrace", "freezing", "funcs", "givesUpForAFailedPrefix",
 	"globFieldsUnlessSuppressed", "globalLetterHere", "globalOperandsRunOnTheShellsOwnCell",
 	"heldExportRouteOf", "heldListing", "heldTrace", "hideLetterWritten", "holdBuiltinStdin",
 	"holdCommandHashAcrossAPrefixedPath", "holdsItsLineForACompoundOperand", "inBuiltin",

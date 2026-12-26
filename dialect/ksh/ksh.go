@@ -2203,6 +2203,13 @@ func Semantics() interp.Semantics {
 	s.AttributeRereadsTheValueItFinds = interp.Yes
 	s.InheritedValueSurvivesADeclaredType = interp.No
 	s.CompoundElementsGoThroughTheAttribute = interp.Yes
+	// And an element a float table gains after its letter is listed at a
+	// precision of 0 of its own, which a read does not see: measured
+	// 2026-12-25, `typeset -F2 -A m; m[a]=1.256` lists `([a]=1)` while
+	// `${m[a]}` is `1.26`, and `typeset -p 'm[a]'` is `typeset -F 0
+	// m[a]=1`. An element standing when the letter arrived keeps the
+	// name's precision (#7668).
+	s.KeyedFloatElementIsListedAtPrecisionZero = interp.Yes
 	// The case attributes fold on the way in here as they do in bash, and
 	// the listing writes what the store holds: `typeset -l lo=AB` is
 	// `typeset -l lo=ab`.

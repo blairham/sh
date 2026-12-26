@@ -307,6 +307,11 @@ func (r *Runner) listedElement(e Element, place ListedValuePlace) string {
 		return r.nestedTableListing(e.Table)
 	}
 	if e.Nested == nil {
+		if e.listed != "" {
+			// A float table's element at a precision of its own, which
+			// only the listing writes. See keyedFloatElementListed.
+			return r.declareQuoted(e.listed, place)
+		}
 		return r.declareQuoted(e.Str, place)
 	}
 	return r.nestedListing(e.Nested)

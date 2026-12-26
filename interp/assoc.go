@@ -255,6 +255,10 @@ func (r *Runner) setAssocElemAs(name, key, value string, kind ElementKind) {
 			return
 		}
 	}
+	listed, ok := r.keyedFloatElementListed(name, key, value, kind)
+	if !ok {
+		return
+	}
 	if key == "" {
 		r.warnEmptyTableKeyTraced()
 	}
@@ -266,7 +270,7 @@ func (r *Runner) setAssocElemAs(name, key, value string, kind ElementKind) {
 	if _, had := a[key]; !had {
 		r.assocKeySetChanged(name)
 	}
-	a[key] = Element{Str: value, Kind: kind}
+	a[key] = Element{Str: value, Kind: kind, listed: listed}
 	// Written to, so the name leaves the declared-only set — see
 	// compounddeclaredonly.go.
 	r.compoundWasAssigned(name)

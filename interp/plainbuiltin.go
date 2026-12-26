@@ -377,6 +377,8 @@ func (r *Runner) runPlainBuiltin(ctx context.Context, c *syntax.SimpleCmd, argv 
 	}
 	outerLetterContainers := r.containerByThisLinesLetter
 	r.containerByThisLinesLetter = nil
+	outerFloatLetters := r.floatLetterByThisLine
+	r.floatLetterByThisLine = nil
 	outerOverANonArray := r.operandsOverANonArray
 	r.operandsOverANonArray = nil
 	outerArgvLen := r.declarationArgvLen
@@ -431,6 +433,7 @@ func (r *Runner) runPlainBuiltin(ctx context.Context, c *syntax.SimpleCmd, argv 
 	r.literalOperands = outerLiterals
 	r.assignmentWordsOf = outerAssignments
 	r.containerByThisLinesLetter = outerLetterContainers
+	r.floatLetterByThisLine = outerFloatLetters
 	r.declarationArgvLen = outerArgvLen
 	r.compoundOperands = outerCompounds
 	r.compoundOperandUnset = outerCompoundUnset

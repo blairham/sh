@@ -4055,6 +4055,9 @@ func Semantics() interp.Semantics {
 	// unanswered FloatFormatLetterE: this shell has no `-E` on a declaration
 	// to give a rendering to. Measured 2026-09-15 on 5.3.15 and 3.2.57
 	// alike, `declare -E 3 a=1.5` is `declare: -E: invalid option` (#2559).
+	// unanswered KeyedFloatElementIsListedAtPrecisionZero: no float letter,
+	// so no float table; `declare -F2 -A m` is `-2: invalid option` on
+	// 5.3.20, measured 2026-12-25 (#7668).
 	// unanswered DeclareNumberDetachedOnlyAtTheWordEnd: no letter here takes
 	// a detached number at all — DeclareOptionsTakingANumber is empty and
 	// `-i` takes no base, so `declare -i 8 n=64` is `8: not a valid

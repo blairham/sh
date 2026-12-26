@@ -999,6 +999,8 @@ func Semantics() interp.Semantics {
 	// unanswered FloatFormatLetterE: there is no declaration command to write
 	// the letter on. Measured 2026-09-15 on BusyBox v1.37.0 in a container,
 	// `typeset` is `not found` — the same wall dash meets (#2559).
+	// unanswered KeyedFloatElementIsListedAtPrecisionZero: the same wall,
+	// and no keyed table either (#7668).
 	// unanswered DeclareNumberDetachedOnlyAtTheWordEnd: the same wall, so no
 	// option word for a number to stand at the end of.
 	// unanswered BareFloatLetterResetsThePrecision: nor any float attribute

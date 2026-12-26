@@ -98,11 +98,30 @@ func (r *Runner) refusalLeavesZero(a Answer, what string, status int) int {
 // both refusals, because they are one measurement and a second copy that
 // answered only the arithmetic one would leave `printf -v 'a[]'` behind.
 func (r *Runner) storeRefusalStatus(builtin string, status int) int {
-	if builtin != "printf" {
+	// `print -v` stores through the same builtin and leaves the same 0:
+	// measured 2026-12-26 on zsh 5.9.3, `(exit 3); print -v 'x[1+]' v` exits
+	// 0 under `-c` and 1 from a script file (#7728).
+	if builtin != "printf" && builtin != "print" {
 		return status
 	}
 	return r.refusalLeavesZero(r.sem().StoreRefusalThroughPrintfLeavesZero,
 		"a refused store through `printf -v` leaving 0 behind", status)
+}
+
+// failedRoundIsARefusedStore reports whether an operand's subscript that
+// failed to expand on its second round is answered as the store it stopped:
+// at the number a refused store leaves, through storeRefusalStatus or
+// storeRefusalEndedTheDeclaration. Every failure that sets the expansion's
+// flag is, and `${x?word}` is not, having already ended the shell at a status
+// of its own.
+//
+// Measured 2026-12-26 on zsh 5.9.3 under `-c`, `(exit 3)` in front:
+// `printf -v 'x[$((1+))]' v` and `typeset 'x[$((1+))]=v'` exit 0, as do the
+// same with a `${(P)'a b'}` in the brackets, where `read` exits 1; `printf -v
+// 'x[${q?boom}]' v` and `typeset 'x[${q?boom}]=v'` exit 1. A script file and
+// standard input exit 1 for every row (#7728).
+func (r *Runner) failedRoundIsARefusedStore() bool {
+	return !r.unspecified && r.abandon != abandonParamError
 }
 
 // arrayStoreRefusalStatus is what a refused whole-array store through `set

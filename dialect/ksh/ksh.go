@@ -4111,8 +4111,6 @@ func Semantics() interp.Semantics {
 	// and `${@=abc}` is `${@=abc}: bad substitution` because the operator
 	// fires at all (#1941).
 	s.PositionalListWithNoneIsSet = interp.No
-	// unanswered SubstitutionRunsTheBodyReadWithItsLine: every body is read
-	// when it runs here, so nothing was read with the line.
 	// It agrees with bash about what an empty `$@` takes with it, which is the
 	// one of the three brace-free readings that reaches both sides of the list:
 	// `"$e$@"` and `"$@$e"` are each no argument at all.

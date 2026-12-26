@@ -115,6 +115,7 @@ func seedStacks(r *Runner) {
 	r.outerSlots = append(make([]int, 0, 4), 0)
 	r.reaped = append(make([]*Job, 0, 4), nil)
 	r.dropped = append(make([]*Job, 0, 4), nil)
+	r.listed = append(make([]*Job, 0, 4), nil)
 	r.flagWordBare = append(make([]bool, 0, 4), false)
 	r.procSubJobs = append(make([]*Job, 0, 4), nil)
 	r.enclosingProcSubs = append(make([]procSubPipe, 0, 4), procSubPipe{})

@@ -144,7 +144,7 @@ func (r *Runner) takeTheSelfAimedDeath() bool {
 		shown = r.signalDeathStatus(d.sig)
 	}
 	r.signalDeath(d.name, d.sig)
-	r.showTheExitTrap(shown, d.name, d.sig)
+	r.showTheExitTrapOf(shown, d.name, d.sig, deathLanded{selfAimed: true})
 	return r.ctl != controlNone
 }
 
@@ -183,6 +183,10 @@ type deathLanded struct {
 	// program, which a `.` file shows as a call would. See
 	// Runner.deathInASourcedFileShows.
 	gaveUpAWait bool
+	// selfAimed is a death the shell's own `kill` sent it, taken where it
+	// was held, which `set -e` can turn into an exit. See
+	// Runner.deathUnderErrexitShows.
+	selfAimed bool
 }
 
 // showTheExitTrapOf is showTheExitTrap told how the death landed.
@@ -212,6 +216,13 @@ func (r *Runner) showTheExitTrapOf(shown int, name string, sig syscall.Signal, h
 			// stands. See Runner.endTheErrActionOnADeath.
 			r.trapAction.endsOnTheDeath = true
 			shown = r.errActionDeathShows(sig, inside)
+		case how.selfAimed && !inAction && r.errexit && r.tested == 0:
+			var exits bool
+			if shown, exits = r.deathUnderErrexitShows(sig, r.evalContexts); exits {
+				// `set -e` stops the shell with the number, not the death.
+				r.exitForTheDeath()
+				return
+			}
 		case sourced:
 			shown = r.deathInASourcedFileShows(sig, bare, how.gaveUpAWait)
 		case inAction:
@@ -342,9 +353,15 @@ func (r *Runner) endTheErrActionOnADeath() {
 		r.stopDying()
 		return
 	}
-	if !r.trapAction.exitsOnTheDeath {
-		return
+	if r.trapAction.exitsOnTheDeath {
+		r.exitForTheDeath()
 	}
+}
+
+// exitForTheDeath turns the death the shell is unwinding for into `set -e`
+// stopping it with the signal's number: an exit, not killed. See
+// Runner.deathUnderErrexitShows.
+func (r *Runner) exitForTheDeath() {
 	sig := r.killedBySig
 	r.stopDying()
 	r.ctl, r.abandon, r.errexitStopped = controlExit, abandonRequested, true
@@ -386,11 +403,48 @@ func (r *Runner) errActionDeathShows(sig syscall.Signal, inside []EvalContext) i
 	if !r.errexit {
 		return r.trapAction.began
 	}
-	if sig != syscall.SIGINT && innermostCallIsAFile(inside) {
-		r.trapAction.exitsOnTheDeath = true
-		return int(sig)
+	shown, exits := r.deathUnderErrexitShows(sig, inside)
+	r.trapAction.exitsOnTheDeath = exits
+	return shown
+}
+
+// deathUnderErrexitShows is what a death the shell takes with `set -e` live
+// shows, and whether `set -e` then stops the shell with an exit rather than
+// the death: the innermost function body or `.` file among contexts decides,
+// an `eval` text between them not counted. A `.` file reads as the signal's
+// bare number and the shell exits with it, unless the signal is INT; a
+// function, or INT, reads as a call killed, 256 plus the signal, and the
+// shell dies of it.
+//
+// The rule for a death that ends an ERR action (Runner.errActionDeathShows),
+// and for one the shell's own `kill` sends it outside any trap action.
+// Measured 2026-12-26 on ksh93u+ 2012-08-01, `-c`, a script file and
+// standard input alike, `trap 'echo "bye $?"' EXIT; set -e` in front of each
+// line, k a file running `kill -TERM $$`, ki and ku files sending INT and
+// USR1, kg a file calling `g() { kill -TERM $$; }`, five runs each:
+//
+//	. ./k; echo after                bye 15, exit 15
+//	. ./ku                           bye 30, exit 30 (USR1 on macOS)
+//	. ./ki                           bye 258, killed by INT
+//	eval '. ./k'                     bye 15, exit 15
+//	f() { eval '. ./k'; }; f         bye 15, exit 15
+//	g() { . ./k; }; g                bye 15, exit 15
+//	. ./kg                           bye 271, killed by TERM
+//	g                                bye 271, killed by TERM
+//
+// So with the signal held at TERM, `. ./k` against `. ./kg` says the
+// innermost text decides, and with the text held at a file, `. ./k` against
+// `. ./ki` says INT does. `set -e` turned on in the file before the kill
+// exits; turned off there, or suppressed around the `.` (`if`, `||`, `!`),
+// the shell dies as without it, bye 15. `trap : EXIT` exits too; with no
+// EXIT trap the shell is killed. A death another process or a copy sends is
+// not this rule: ksh93 answers those by where the signal lands, run to run
+// (#7760). bash 5.3 dies with `bye 0` in every row.
+func (r *Runner) deathUnderErrexitShows(sig syscall.Signal, contexts []EvalContext) (shown int, exits bool) {
+	if sig != syscall.SIGINT && innermostCallIsAFile(contexts) {
+		return int(sig), true
 	}
-	return r.signalDeathStatus(sig)
+	return r.signalDeathStatus(sig), false
 }
 
 // innermostCallIsAFile reports whether the last function body or `.` file

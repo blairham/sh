@@ -9113,7 +9113,7 @@ func (r *Runner) expr(ctx context.Context, e syntax.Expr) error {
 		if job := r.theJobFor(x); job != nil {
 			// The last pipeline of a list the `&` binds to alone: it is
 			// the job, and nothing here judges it. See andorbackground.go.
-			return r.background(ctx, job)
+			return r.startTheLastAsTheJob(ctx, x, job)
 		}
 		r.armSublistOperand(x.Y)
 		key := "||"

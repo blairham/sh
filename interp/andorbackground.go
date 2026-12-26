@@ -56,3 +56,14 @@ func (r *Runner) theJobFor(x *syntax.BinaryExpr) *syntax.Stmt {
 	job.Expr = x.Y
 	return &job
 }
+
+// startTheLastAsTheJob starts job, the last pipeline of the list x, as the
+// job. It is armed as the operand it is, so a DEBUG firing the list already
+// made here is the job's: the job makes none of its own, which is the count
+// zsh gives, `print h && print i &` firing once and in the shell. The arm is
+// not left behind, since nothing here consumes it.
+func (r *Runner) startTheLastAsTheJob(ctx context.Context, x *syntax.BinaryExpr, job *syntax.Stmt) error {
+	r.armSublistOperand(x.Y)
+	defer func() { r.sublistOperand = false }()
+	return r.background(ctx, job)
+}

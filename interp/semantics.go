@@ -7422,7 +7422,10 @@ type Semantics struct {
 	//
 	// Yes takes it at the next command, the way a signal from another
 	// process is taken: `kill` finishes and its status is recorded, so bash
-	// writes `bye 0`, and `bye 1` for `! kill -TERM $$`. No takes it as
+	// writes `bye 0`, and `bye 1` for `! kill -TERM $$` — or as the `eval`
+	// text, `.` file or trap action holding the `kill` ends, whichever comes
+	// first, so `! eval 'kill -TERM $$'` is `bye 0` (bash 5.3.20; 3.2.57
+	// waits for the next command, unmodeled). No takes it as
 	// `kill` returns, before its status is recorded, so ksh93 writes `bye 7`
 	// for both — what the shell held as `kill` ran, which a substitution in
 	// its operands moves: `kill -TERM $(exit 4) $$` is `bye 4` there.
@@ -7457,6 +7460,13 @@ type Semantics struct {
 	// yes; bash 5.3.20, 3.2.57 and 5.3 called `sh` no. Reached only where an
 	// EXIT trap runs on a death and a function is running when it is taken,
 	// so zsh, dash and BusyBox ash never ask (#7062).
+	//
+	// A `.` file is a call to yes as well, and an INT from outside does not
+	// pass it; where no `eval` text encloses the file the trap reads the
+	// bare signal number, `bye 15`, unless the death gave up a wait for a
+	// program. bash reads what it reads at the top there too. Measured
+	// 2026-12-26 on ksh93u+ 2012-08-01; see Runner.deathInASourcedFileShows
+	// (#7146).
 	DeathInAFunctionEndsTheCallAsKilled Answer
 
 	// OutsideInterruptPassesAPosixCall narrows DeathInAFunctionEndsTheCallAsKilled

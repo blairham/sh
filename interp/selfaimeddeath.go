@@ -53,11 +53,15 @@ import "syscall"
 // bash reads what it read at the top. That is
 // Semantics.DeathInAFunctionEndsTheCallAsKilled.
 //
-// Two rows are not modeled. bash 5.3 also takes the death as an `eval` or a
-// `.` file ends, so `! eval 'kill -TERM $$'` is `bye 0` there and `bye 1` in
-// bash 3.2 and here; and ksh93 reads the bare number, 15, after a `.` file
-// sent it. ksh93 reads 0 for `false | kill -TERM $$`, too, where this shell
-// reads what it held before the `kill`. See #7146.
+// bash 5.3 also takes the death as a text it reads ends — an `eval` string,
+// a `.` file, a `mapfile -C` callback, a trap action — before the status goes
+// back to the command that read it, so `! eval 'kill -TERM $$'` is `bye 0`
+// and `! eval '! kill -TERM $$'` is `bye 1`, where `f() { kill -TERM $$; };
+// ! f` is `bye 1`: the function's body is not a text read again. bash 3.2
+// waits for the next command, `bye 1` and `bye 0`, and is not modeled.
+// Measured 2026-12-26, bash 5.3.20 and 3.2.57, `-c`, a script file and
+// standard input alike. In ksh93 a `.` file changes the status the trap
+// reads: see Runner.deathInASourcedFileShows (#7146).
 
 // heldDeath is a fatal signal the shell sent itself and has not yet taken.
 type heldDeath struct {
@@ -162,27 +166,93 @@ func (r *Runner) copysSelfAimedDeathShows(d sharedDeath) int {
 // Nothing where the shell did not die: an orderly hangup leaves at its own
 // status, and the trap reads that.
 func (r *Runner) showTheExitTrap(shown int, name string, sig syscall.Signal) {
-	r.showTheExitTrapOf(shown, name, sig, false)
+	r.showTheExitTrapOf(shown, name, sig, deathLanded{})
 }
 
-// showTheExitTrapOf is showTheExitTrap for a death that came from another
-// process, where fromOutside says so: an INT from there passes the POSIX-form
-// calls in the dialect where only a `function name { … }` call ends as
-// killed. See Semantics.OutsideInterruptPassesAPosixCall.
-func (r *Runner) showTheExitTrapOf(shown int, name string, sig syscall.Signal, fromOutside bool) {
+// deathLanded is how a death the shell is taking reached it, for the status
+// its EXIT trap reads.
+type deathLanded struct {
+	// fromOutside is a signal from another process: an INT from there
+	// passes the POSIX-form calls in the dialect where only a `function name
+	// { … }` call ends as killed. See Semantics.OutsideInterruptPassesAPosixCall.
+	fromOutside bool
+	// gaveUpAWait is a death that landed while the shell waited for a
+	// program, which a `.` file shows as a call would. See
+	// Runner.deathInASourcedFileShows.
+	gaveUpAWait bool
+}
+
+// showTheExitTrapOf is showTheExitTrap told how the death landed.
+func (r *Runner) showTheExitTrapOf(shown int, name string, sig syscall.Signal, how deathLanded) {
 	if !r.diedOfItsOwnSignal() {
 		return
 	}
 	// What a `function name { … }` call the death ends shows its own EXIT
 	// trap, before the rule below. See keywordcalldeath.go.
 	r.deathTaken.held = shown
-	if r.exitTrapRunsOnThisDeath(name, sig) && r.insideAFunctionCall() &&
-		r.ask(r.sem().DeathInAFunctionEndsTheCallAsKilled,
-			"the `$?` the EXIT trap reads after a death inside a function") &&
-		!r.outsideInterruptPassesTheCalls(sig, fromOutside) {
-		shown = r.signalDeathStatus(sig)
+	if !r.exitTrapRunsOnThisDeath(name, sig) {
+		r.exitTrapShownStatus = &shown
+		return
+	}
+	sourced, bare := r.sourcedFileStands()
+	if (sourced || r.insideAFunctionCall()) && r.ask(r.sem().DeathInAFunctionEndsTheCallAsKilled,
+		"the `$?` the EXIT trap reads after a death inside a function") {
+		switch {
+		case sourced:
+			shown = r.deathInASourcedFileShows(sig, bare, how.gaveUpAWait)
+		case !r.outsideInterruptPassesTheCalls(sig, how.fromOutside):
+			shown = r.signalDeathStatus(sig)
+		}
 	}
 	r.exitTrapShownStatus = &shown
+}
+
+// sourcedFileStands reports whether a `.` file is running, and whether one
+// of those stands outside every `eval` text — bare, the `.` met first going
+// in from the top.
+func (r *Runner) sourcedFileStands() (sourced, bare bool) {
+	evalOutside := false
+	for _, c := range r.evalContexts {
+		switch c {
+		case EvalContextEval:
+			evalOutside = true
+		case EvalContextSourcedFile:
+			if !sourced {
+				sourced, bare = true, !evalOutside
+			}
+		}
+	}
+	return sourced, bare
+}
+
+// deathInASourcedFileShows is the status the EXIT trap reads for a death
+// that landed while a `.` file ran, in the dialect where a death inside a
+// function ends the call as killed. The file is a call there too, and one
+// that no `eval` text encloses shows the bare signal number, unless the death
+// landed while the shell waited for a program. Measured 2026-12-26 on ksh93u+
+// 2012-08-01, `trap 'echo "bye $?"' EXIT; (exit 7)` in front of each line,
+// the file holding `kill -TERM $$`:
+//
+//	. ./file, or `false` before the kill in it        bye 15
+//	the same with HUP, USR2 (31 on macOS), INT         bye 1, bye 31, bye 2
+//	f() { . ./file; }; f    and   . ./g, g: eval '. ./file'    bye 15
+//	eval '. ./file'         and   f() { eval '. ./file'; }; f  bye 271
+//	eval 'kill -TERM $$'                               bye 7, no file standing
+//	f() { kill -TERM $$; }; f                          bye 271, no file standing
+//
+// and TERM from another process half a second in, after a `&` has left 0:
+// `bye 15` where the file runs `while :; do :; done`, `bye 271` where it runs
+// `/bin/sleep 3` or `/bin/kill -TERM $$`, and `bye 271` for `eval '. ./f'`
+// with the loop. An INT from another process does not pass the file the way
+// it passes a POSIX-form call: `eval '. ./f'` with the loop is `bye 258`
+// where `f() { while :; do :; done; }; f` is `bye 0`. So the outermost text
+// decides: a `.` file outside every `eval` shows the number, and one an
+// `eval` encloses shows 256 plus it (#7146).
+func (r *Runner) deathInASourcedFileShows(sig syscall.Signal, bare, gaveUpAWait bool) int {
+	if bare && !gaveUpAWait {
+		return int(sig)
+	}
+	return r.signalDeathStatus(sig)
 }
 
 // outsideInterruptPassesTheCalls reports whether an INT from another process

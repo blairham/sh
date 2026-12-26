@@ -1303,6 +1303,26 @@ func (r *Runner) takeSharedDeath() (sharedDeath, bool) {
 	return d, true
 }
 
+// takeACopysDeath takes a death a subshell left for the shell, and reports
+// whether there was one: a subshell killed the process, and the process is
+// this shell. What the EXIT trap then reads, where the subshell's `kill` sent
+// it, is a question of its own. See Runner.copysSelfAimedDeathShows.
+func (r *Runner) takeACopysDeath() bool {
+	d, died := r.takeSharedDeath()
+	if !died {
+		return false
+	}
+	shown := r.status
+	if d.byAKill {
+		shown = r.copysSelfAimedDeathShows(d)
+	}
+	r.signalDeath(d.name, d.sig)
+	if d.byAKill {
+		r.showTheExitTrap(shown, d.name, d.sig)
+	}
+	return true
+}
+
 // takePending reports the arrivals the handler has not run yet.
 //
 // What the shell recorded itself comes first and is already in order; what the
@@ -1665,18 +1685,7 @@ func (r *Runner) runPendingTraps(ctx context.Context) {
 	if s := r.signals; s == nil || s.nothingArrived() {
 		return
 	}
-	if d, died := r.takeSharedDeath(); died {
-		// A subshell killed the process, and the process is this shell.
-		// What the EXIT trap then reads, where the subshell's `kill` sent
-		// it, is a question of its own. See Runner.copysSelfAimedDeathShows.
-		shown := r.status
-		if d.byAKill {
-			shown = r.copysSelfAimedDeathShows(d)
-		}
-		r.signalDeath(d.name, d.sig)
-		if d.byAKill {
-			r.showTheExitTrap(shown, d.name, d.sig)
-		}
+	if r.takeACopysDeath() {
 		return
 	}
 	if held {

@@ -521,11 +521,12 @@ func (r *Runner) actOnOutsideDeath() bool {
 		return false
 	}
 	shown := r.status
-	if o.abandoned.Load() {
+	gaveUp := o.abandoned.Load()
+	if gaveUp {
 		shown = r.statusWhenTheCommandBegan
 	}
 	r.signalDeath(o.name, o.sig)
-	r.showTheExitTrapOf(shown, o.name, o.sig, true)
+	r.showTheExitTrapOf(shown, o.name, o.sig, deathLanded{fromOutside: true, gaveUpAWait: gaveUp})
 	return true
 }
 

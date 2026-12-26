@@ -190,13 +190,14 @@ func (r *Runner) takeTheBodysDeath() bool {
 	}
 	shown := r.status
 	r.inbox.mu.Lock()
-	if r.inbox.givenUp {
+	gaveUp := r.inbox.givenUp
+	r.inbox.mu.Unlock()
+	if gaveUp {
 		shown = r.statusWhenTheCommandBegan
 	}
-	r.inbox.mu.Unlock()
 	r.diedAsAJob = true
 	r.signalDeath(name, sig)
-	r.showTheExitTrapOf(shown, name, sig, true)
+	r.showTheExitTrapOf(shown, name, sig, deathLanded{fromOutside: true, gaveUpAWait: gaveUp})
 	return true
 }
 

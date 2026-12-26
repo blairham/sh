@@ -14705,6 +14705,48 @@ type Semantics struct {
 	// WaitLeavesTheJobForTheListing. ksh93, dash and ash Yes; bash and zsh No.
 	BareWaitLeavesJobsForTheListing Answer
 
+	// BareWaitKeepsTheLastJobThatEndedBeforeIt is what a bare `wait`, with no
+	// monitor, does with the jobs that had already ended when it began. Yes
+	// keeps the job `$!` names in the table, if it is one of them. A later
+	// `jobs` lists that job, a `wait $!` or `wait %N` answers its status, and
+	// a signal's notice for it is written at the next read, as for any job
+	// still in the table. Every other job leaves the table in silence, with no
+	// notice at the next read and no memory for a `wait` by pid. No lets every
+	// one of them go, and keeps the notice of one a signal ended for the next
+	// read (see Diagnostics.KilledJobNoticeWaitsForTheNextRead).
+	//
+	// **`$!` decides, not whether the job ended before the wait.** The pairs
+	// below hold one thing fixed. Measured 2026-12-25 under `-c` on GNU bash
+	// 5.3.20, with the `jobs` that follows the `wait`:
+	//
+	//	/usr/bin/false & /bin/sleep 0.3; wait; jobs       [1]+  Exit 1  /usr/bin/false
+	//	/bin/sleep 0.1 & wait; jobs                       nothing: running at the wait
+	//	/usr/bin/false & /usr/bin/true & /bin/sleep 0.3; wait; jobs
+	//	                                                  [2]   Done  /usr/bin/true alone
+	//	/usr/bin/false & /bin/sleep 0.3; /bin/sleep 0.1 & wait; jobs
+	//	                                                  nothing: $! was running
+	//	… false & p=$!; … true & …; wait; wait $p         not a child, 127
+	//	/usr/bin/false & p=$!; /bin/sleep 0.3; wait; wait $p   1
+	//	( kill -USR1 $BASHPID ) & /bin/sleep 0.3; wait⏎echo next
+	//	                                                  the notice at line 2
+	//	( kill -USR1 $BASHPID ) & /bin/sleep 0.3; /usr/bin/true & /bin/sleep 0.3; wait⏎echo next
+	//	                                                  no notice
+	//
+	// /bin/bash 3.2.57 lists nothing and answers 127 on the rows above. That
+	// is No. zsh 5.9.3 answers the same, and is No. dash and BusyBox ash keep
+	// every job a bare `wait` reaped (BareWaitLeavesJobsForTheListing), so
+	// they never reach this question, and the `$!` job is among the ones they
+	// keep. ksh93u+ drops a finished job before the `wait` reaches it
+	// (FinishedJobLeavesTheTable), so it lists nothing, and it does not reach
+	// this question either. Here, before, bash answered No (#7679).
+	//
+	// Read rather than asked, because whether a job had ended when the
+	// `wait` began is timing: unanswered, nothing is kept, as before.
+	//
+	// unpinned bash: the corpus does not list jobs after a bare `wait` for a
+	// job that had already ended; pinned by TestABareWaitKeepsTheLastJob.
+	BareWaitKeepsTheLastJobThatEndedBeforeIt Answer
+
 	// WaitLeavesTheJobForTheListing keeps a job a `wait` named — by `%`
 	// spec or by process id — in the table of a shell with nobody to send a
 	// notice to, so the next `jobs` lists it once, and a second `wait` for it

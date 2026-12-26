@@ -1867,6 +1867,31 @@ func (r *Runner) collectedBeforeABareWait(j *Job) bool {
 	return j.PID != 0 || r.noticedJobs[j]
 }
 
+// jobABareWaitKeeps is the job a bare `wait`, letting go of the rest of the
+// table, keeps for a later listing: the one `$!` names, if it had already
+// ended when the wait began. silent says the rest go with no notice held for
+// the next read, which is the same answer: `K & sleep 0.3; sleep 0.2 &
+// wait⏎echo next` writes no notice in bash 5.3.20 though `$!` was running.
+// Nothing is kept and nothing is silent where the dialect keeps none.
+//
+// Read, not asked: whether a job had ended when the wait began is a matter of
+// timing, and a shell with no dialect would complain on some runs of a script
+// and not others. Unanswered keeps nothing, as before this axis. See
+// Semantics.BareWaitKeepsTheLastJobThatEndedBeforeIt (#7679).
+func (r *Runner) jobABareWaitKeeps(endedBeforeTheWait []*Job) (keep *Job, silent bool) {
+	if len(endedBeforeTheWait) == 0 || r.sem().BareWaitKeepsTheLastJobThatEndedBeforeIt != Yes {
+		return nil, false
+	}
+	if !r.lastJobPIDSet {
+		return nil, true
+	}
+	i := slices.IndexFunc(endedBeforeTheWait, func(j *Job) bool { return j.Ident() == r.lastJobPID })
+	if i < 0 {
+		return nil, true
+	}
+	return endedBeforeTheWait[i], true
+}
+
 // biWait waits for background jobs.
 //
 // With no arguments it waits for all of them and reports 0, which is what
@@ -2042,15 +2067,22 @@ func biWait(r *Runner, _ context.Context, args []string) int {
 			// One at a time, so that the markers hear of each: where a
 			// command holds a slot, they are numbers that outlive the jobs
 			// they were on. See Semantics.ACommandHoldsAJobSlot.
+			keep, silent := r.jobABareWaitKeeps(endedBeforeTheWait)
 			for _, j := range slices.Clone(r.jobs) {
+				if j == nil || j == keep {
+					continue
+				}
 				// A job a signal ended before this `wait` began is still
-				// reported at the next read. See jobreadnotice.go.
-				if slices.Contains(endedBeforeTheWait, j) {
+				// reported at the next read, in the dialect that keeps no
+				// job here. See jobreadnotice.go.
+				if !silent && slices.Contains(endedBeforeTheWait, j) {
 					r.holdAJobForTheRead(j)
 				}
 				r.Forget(j)
 			}
-			r.jobs, r.jobOrder = nil, nil
+			if keep == nil {
+				r.jobs, r.jobOrder = nil, nil
+			}
 		}
 		return 0
 	}

@@ -1041,6 +1041,9 @@ func Semantics() interp.Semantics {
 	// `wait %1; wait "$p"` answers the job's status in 5.9.2.
 	s.WaitRemembersAReapedJob = interp.Yes
 	s.WaitRemembersAListedJob = interp.Yes // #7680, under the monitor
+	// A bare `wait` keeps no job it finds already ended: `false & sleep 0.3;
+	// wait; jobs` lists nothing in 5.9.3 (#7679).
+	s.BareWaitKeepsTheLastJobThatEndedBeforeIt = interp.No
 	s.WaitReportsTheSignalThatEndedTheJob = interp.No
 	s.WaitNextJob = interp.WaitNextJobAbsent
 	// Nor `-p`: the word is a job spec there too, and `wait -p` is `job

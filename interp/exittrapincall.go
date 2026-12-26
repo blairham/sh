@@ -144,8 +144,15 @@ func (r *Runner) runExitTrapAndGoOnStopping(ctx context.Context) {
 //
 // Only for `exit`. `set -e` firing and `${x?word}` are stops of their own and
 // are not measured here.
+//
+// And only with a redirection standing that the shell would put back. With
+// none, the trap writes to the shell's own streams either way and the two
+// readings cannot be told apart, so the axis must not be asked: an
+// unanswered one is a refusal, and refusing `trap … EXIT; exit` would be a
+// refusal of the ordinary shape.
 func (r *Runner) runExitTrapWhereTheExitWasWritten(ctx context.Context) {
-	if r.exitTrap == nil || r.ctl != controlExit || !r.exitRan || r.insideAFunctionCall() {
+	if r.exitTrap == nil || r.ctl != controlExit || !r.exitRan || r.redirListsStanding == 0 ||
+		r.insideAFunctionCall() {
 		return
 	}
 	// And not under job control: the notices a finished job is owed and the

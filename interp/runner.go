@@ -6404,6 +6404,13 @@ type Runner struct {
 	// entered itself. A substitution's copy counts its own body as one; a
 	// subshell's starts with none. See Runner.insideBorrowedText.
 	indirectionAtTheCopy int
+	// redirListsStanding counts the redirection lists in force right now
+	// that this shell will put back as their commands end — so not
+	// `exec`'s, which outlive their command, and not the ones a copy was
+	// made under, which are where the copy starts from. Nought means the
+	// streams are the shell's own. See
+	// Runner.runExitTrapWhereTheExitWasWritten.
+	redirListsStanding int
 	// borrowedFiles counts how deep inside sourced *files* this runner is,
 	// which decides whether a prompt's wording applies to what it is running.
 	//
@@ -6653,6 +6660,9 @@ func (r *Runner) clone() *Runner {
 	// And the texts the parent was reading are the parent's. See
 	// Runner.insideBorrowedText.
 	c.indirectionAtTheCopy = r.indirection
+	// And the redirections it was made under are its own streams, which
+	// nothing in the copy puts back. See Runner.redirListsStanding.
+	c.redirListsStanding = 0
 	// The hold on the working directory crosses, because a subshell of a real
 	// shell inherits the *directory* and not a name for it: a fork's cwd is
 	// the parent's object, so `mv ../d ../e; (cd .)` works in every shell in
@@ -11008,8 +11018,14 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 			// list that reached it some other way — `command exec` — must
 			// not keep a number for good. See redirHolds.
 			for _, c := range closers {
-				if h, ok := c.(*redirHolds); ok {
-					_ = h.Close()
+				switch c := c.(type) {
+				case *redirHolds:
+					_ = c.Close()
+				case standingRedirList:
+					// Nothing will put these back, so they are no
+					// longer standing over anything. See
+					// Runner.redirListsStanding.
+					_ = c.Close()
 				}
 			}
 			// And outliving the command is what makes them `exec`'s, which

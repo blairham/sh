@@ -55,7 +55,6 @@ linters:
     #   gocyclo
     #   thelper
     #   tparallel
-    #   testableexamples
     #   importas
     #   interfacebloat
     #   wastedassign
@@ -81,6 +80,7 @@ linters:
     # Code complexity
 
     # Testing
+    - testableexamples # Checks if examples are testable
 
     # Import management
 

@@ -26,6 +26,10 @@ func TestTheExitTrapRunsOnceTheTextThatExitedIsLeft(t *testing.T) {
 	for _, c := range []struct{ name, src, want string }{
 		{"a redirection around the `.`", "trap 'echo T' EXIT\n{ . ./inc.sh; } >/dev/null\n", "T\n"},
 		{"a redirection around the eval", "trap 'echo T' EXIT\n{ eval 'exit 0'; } >/dev/null\n", "T\n"},
+		// And a redirection around the `exit` itself, which the trap runs
+		// past too: Semantics.ExitTrapRunsWhereTheExitWasWritten is no here
+		// (#7133).
+		{"a redirection around the exit", "trap 'echo T' EXIT\n{ exit 0; } >/dev/null\n", "T\n"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got, _, err := preset.Combined(t, dialecttest.Base{

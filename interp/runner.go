@@ -6399,6 +6399,11 @@ type Runner struct {
 	// for, and it is counted here because it measures the same way — see
 	// Runner.enterTrapBody for the probes, and for why EXIT is exempt.
 	indirection int
+	// indirectionAtTheCopy is what indirection was when this runner was
+	// copied off its parent, so the levels above it are the ones this copy
+	// entered itself. A substitution's copy counts its own body as one; a
+	// subshell's starts with none. See Runner.insideBorrowedText.
+	indirectionAtTheCopy int
 	// borrowedFiles counts how deep inside sourced *files* this runner is,
 	// which decides whether a prompt's wording applies to what it is running.
 	//
@@ -6645,6 +6650,9 @@ func (r *Runner) clone() *Runner {
 	// subshell, and a dialect that names the count needs to tell those two
 	// apart. See Runner.SubshellDepth.
 	c.subshellDepth = r.subshellDepth + 1
+	// And the texts the parent was reading are the parent's. See
+	// Runner.insideBorrowedText.
+	c.indirectionAtTheCopy = r.indirection
 	// The hold on the working directory crosses, because a subshell of a real
 	// shell inherits the *directory* and not a name for it: a fork's cwd is
 	// the parent's object, so `mv ../d ../e; (cd .)` works in every shell in

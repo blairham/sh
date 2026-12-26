@@ -9624,6 +9624,9 @@ func biExit(r *Runner, ctx context.Context, args []string) int {
 	// take — whether a file was being read — is the `exit` word's own and not
 	// something the trap body's own `.` overwrote.
 	r.runExitTrapInsideTheExitingCall(ctx)
+	// And, with no call standing, where it was written. See
+	// Runner.runExitTrapWhereTheExitWasWritten.
+	r.runExitTrapWhereTheExitWasWritten(ctx)
 	return r.status
 }
 

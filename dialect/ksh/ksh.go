@@ -3144,6 +3144,9 @@ func Semantics() interp.Semantics {
 	// through `-c`, where zsh's does not (#6666).
 	s.FatalErrorOnACommandStringSkipsTheExitTrap = interp.No
 	s.ExitTrapRunsInsideTheExitingCall = interp.No
+	// unanswered ExitTrapWaitsForBorrowedTextToBeLeft: never asked, since
+	// ksh93's EXIT trap does not run where the `exit` was written at all —
+	// `{ exit 0; } >o` writes it past the redirection (#7133).
 	// An EXIT trap running because the shell gave up over an error shows
 	// the `$?` from before the failing command — `function f { trap 'echo
 	// ft=$?' EXIT; (exit 5); echo $((1/0)); }; f` is `ft=5` and the caller

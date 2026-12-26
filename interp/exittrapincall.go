@@ -82,15 +82,29 @@ func (r *Runner) runExitTrapInsideTheExitingText(ctx context.Context) {
 	if r.exitTrap == nil || !r.stopLeavesTheShell() || r.insideAFunctionCall() {
 		return
 	}
+	if !r.exitTrapMayRunBeforeTheEnd() {
+		return
+	}
+	if !r.ask(r.sem().ExitTrapRunsInsideTheExitingText,
+		"the EXIT trap running inside the `eval` text or sourced file that stopped") {
+		return
+	}
+	r.runExitTrapAndGoOnStopping(ctx)
+}
+
+// exitTrapMayRunBeforeTheEnd reports whether the EXIT trap may be run from
+// somewhere other than the end of the shell at all, which the hooks that run
+// it early each ask before their own axis.
+func (r *Runner) exitTrapMayRunBeforeTheEnd() bool {
 	// The ends Runner.Finish and Runner.Run run no EXIT trap at all: running
 	// it here would run one they decline.
 	if r.canceledChunk || r.trapInterrupt || r.heldExitSkipsTheExitTrap {
-		return
+		return false
 	}
 	// And an `exit` in the EXIT trap's own body, which is already running
 	// and would be entered again under itself.
 	if r.inExitTrap {
-		return
+		return false
 	}
 	// The rest keep the trap where it was because nothing has measured them
 	// here: an interactive shell, a startup file, and a shell that hangs up
@@ -99,22 +113,67 @@ func (r *Runner) runExitTrapInsideTheExitingText(ctx context.Context) {
 	// signal trap's body is not among them: measured 2026-10-30 on zsh 5.9.2,
 	// `trap 'eval "exit 0"' USR1` and `trap '. ./inc.sh' USR1` fired from
 	// line 6 locate the EXIT trap at `(eval):6` and `./inc.sh:2`.
-	if r.Interactive || r.startupDepth > 0 || r.hangUpJobsAtExit && r.accountsForJobsAtExit() {
-		return
-	}
-	if !r.ask(r.sem().ExitTrapRunsInsideTheExitingText,
-		"the EXIT trap running inside the `eval` text or sourced file that stopped") {
-		return
-	}
-	// The stop goes on unwinding afterwards exactly as it was, so the
-	// constructs it still passes through see the same stop: a try block's
-	// cleanup half reads whether this was `set -e`, and a `return` is still
-	// a `return` to the subshell it ends. A body that exited replaces it, as
-	// it would have at the end of the shell.
+	return !r.Interactive && r.startupDepth == 0 && (!r.hangUpJobsAtExit || !r.accountsForJobsAtExit())
+}
+
+// runExitTrapAndGoOnStopping runs the EXIT trap ahead of the end of the shell
+// and then lets the stop go on unwinding exactly as it was, so the constructs
+// it still passes through see the same stop: a try block's cleanup half reads
+// whether this was `set -e`, and a `return` is still a `return` to the
+// subshell it ends. A body that exited replaces it, as it would have at the
+// end of the shell.
+func (r *Runner) runExitTrapAndGoOnStopping(ctx context.Context) {
 	ctl, abandon, errexit := r.ctl, r.abandon, r.errexitStopped
 	if !r.runExitTrap(ctx) {
 		r.ctl, r.abandon, r.errexitStopped = ctl, abandon, errexit
 	}
+}
+
+// runExitTrapWhereTheExitWasWritten fires `trap … EXIT` at the `exit` word,
+// with every redirection standing there still in force, rather than once the
+// shell has unwound and undone them. See
+// [Semantics.ExitTrapRunsWhereTheExitWasWritten] for the panel.
+//
+// Called twice over: by `exit` itself, and by a function call as it is left.
+// A function frame standing at the `exit` is the dialect's other axis —
+// [Semantics.ExitTrapRunsInsideTheExitingCall] runs the trap inside it, and
+// the dialect that says no leaves the frame first — so the `exit` asks only
+// with no call standing, and each call asks again once its frame is popped,
+// still under the redirections its caller wrote around it. The first place
+// with no call standing is where the trap runs.
+//
+// Only for `exit`. `set -e` firing and `${x?word}` are stops of their own and
+// are not measured here.
+func (r *Runner) runExitTrapWhereTheExitWasWritten(ctx context.Context) {
+	if r.exitTrap == nil || r.ctl != controlExit || !r.exitRan || r.insideAFunctionCall() {
+		return
+	}
+	// And not under job control: the notices a finished job is owed and the
+	// sentence about the jobs being left are written ahead of the trap at the
+	// end of the shell, and nothing has measured that order here.
+	if r.monitor || !r.exitTrapMayRunBeforeTheEnd() {
+		return
+	}
+	if !r.ask(r.sem().ExitTrapRunsWhereTheExitWasWritten,
+		"the EXIT trap running where `exit` was written, under its redirections") {
+		return
+	}
+	if r.insideBorrowedText() && r.ask(r.sem().ExitTrapWaitsForBorrowedTextToBeLeft,
+		"the EXIT trap waiting for the text an `exit` was borrowed into to be left") {
+		return
+	}
+	r.runExitTrapAndGoOnStopping(ctx)
+}
+
+// insideBorrowedText reports whether this shell — this process, not the one
+// it was copied from — is running text it was handed to read again: `eval`'s
+// text, a sourced file, a trap's action, the body of the substitution it is,
+// or the `-c` command string itself.
+func (r *Runner) insideBorrowedText() bool {
+	if r.indirection > r.indirectionAtTheCopy {
+		return true
+	}
+	return r.Route == RouteCommandString && !r.inSubshell
 }
 
 // stopLeavesTheShell reports whether the stop being carried is one the script

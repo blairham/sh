@@ -2494,6 +2494,15 @@ func Semantics() interp.Semantics {
 	// through `-c`, where zsh's does not (#6666).
 	s.FatalErrorOnACommandStringSkipsTheExitTrap = interp.No
 	s.ExitTrapRunsInsideTheExitingCall = interp.Yes
+	// And an `exit` with no call standing runs it at the word, under the
+	// redirections standing there — `{ exit 0; } >o` writes it into `o` from
+	// a script file or standard input — unless the `exit` was read in text
+	// the shell borrowed, which is left first: `eval '{ exit 0; } >o'`, the
+	// body of `$( )`, a trap's action and the `-c` string itself all write
+	// it past the redirection. Measured 2026-12-25 on 5.3.20 and 3.2.57
+	// (#7133).
+	s.ExitTrapRunsWhereTheExitWasWritten = interp.Yes
+	s.ExitTrapWaitsForBorrowedTextToBeLeft = interp.Yes
 	// 5.3 ignores an untrapped QUIT when it is not interactive, where 3.2
 	// dies by it — a divergence between two builds of the same shell, and
 	// this preset is 5.3.

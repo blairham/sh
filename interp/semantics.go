@@ -7765,9 +7765,81 @@ type Semantics struct {
 	// where the `exit` was written, under the redirections the text itself
 	// set up — `eval '{ exit 0; } >/dev/null'` writes nothing there — and
 	// zsh and bash both do that at the top of a script. That is a question
-	// about the moment rather than about the text, and is not this axis
-	// (#7133).
+	// about the moment rather than about the text, and is
+	// ExitTrapRunsWhereTheExitWasWritten (#7133). This axis still answers
+	// for the stops that one does not take: `set -e`, `${x?word}` and a
+	// top-level `return`.
 	ExitTrapRunsInsideTheExitingText Answer
+
+	// ExitTrapRunsWhereTheExitWasWritten runs the EXIT trap at the `exit`
+	// word, with every redirection standing there still in force, rather
+	// than once the shell has unwound and undone them.
+	//
+	//	trap 'echo T' EXIT
+	//	{ exit 0; } >o
+	//
+	// writes T into `o` where the trap runs at the `exit` and to standard
+	// output where it runs at the end. Measured 2026-12-25 under `env -i
+	// PATH=/usr/bin:/bin`, reading where T went, on a script file, standard
+	// input and `-c` (f / i / c):
+	//
+	//	                             bash 5.3.20  bash 3.2.57  zsh 5.9.3 -f  ksh93u+  dash
+	//	{ exit 0; } >o               o / o / out  o / o / out  o / o / o     out      out
+	//	exit 0 >o                    o / o / out  o / o / out  o / o / o     out      out
+	//	while :; do exit 0; done >o  o            o            o             out      out
+	//	( trap…; { exit 0; } >o )    o            o            o             out      out
+	//	{ { exit 0; } >/dev/null; } >o  nothing   nothing      nothing       out      out
+	//	f() { exit 0; }; { f; } >o   o            o            o             out      out
+	//	g() { { f; } >o; }; g        o            o            out           out      out
+	//	eval '{ exit 0; } >o'        out          out          o             out      out
+	//
+	// BusyBox ash is with ksh93 and dash (#7133's own table, 2026-10-30).
+	// The innermost redirection is the one in force, so this is the trap
+	// running at the word and not merely inside the outermost group.
+	//
+	// **Function frames are the other axis.** A call standing at the `exit`
+	// is ExitTrapRunsInsideTheExitingCall's question: bash runs the trap
+	// inside it, under everything, and zsh leaves the frame first — so in
+	// zsh the trap runs as the outermost call is left, under the
+	// redirections its caller wrote around it: `{ f; } >o` writes into `o`
+	// and `g() { { f; } >o; }; g` does not.
+	//
+	// **Borrowed text is the third.** bash's two `-c` cells and its `eval`
+	// row are ExitTrapWaitsForBorrowedTextToBeLeft: the text an `exit` was
+	// read in is left, its redirections with it, before bash runs the trap.
+	ExitTrapRunsWhereTheExitWasWritten Answer
+
+	// ExitTrapWaitsForBorrowedTextToBeLeft holds the EXIT trap an `exit`
+	// would run where it was written until the text the `exit` was read in
+	// has been left, undoing the redirections set up inside it: `eval`'s
+	// text, a sourced file, a trap's action, a command or process
+	// substitution's body, and the `-c` command string itself. A subshell
+	// is not one: it is a process of its own, and the text it was forked
+	// inside is its parent's.
+	//
+	// Asked only where ExitTrapRunsWhereTheExitWasWritten says yes, and only
+	// with no function call standing. Measured 2026-12-25, `trap 'echo T'
+	// EXIT` and where T went:
+	//
+	//	                                           bash 5.3.20  zsh 5.9.3 -f
+	//	eval '{ exit 0; } >o'                      out          o
+	//	eval '{ eval "exit 0"; } >o'               out          o
+	//	. ./inc.sh, holding `{ exit 0; } >o`       out          o
+	//	bash -c '{ exit 0; } >o'                   out          o
+	//	x=$( trap 'echo I' EXIT; { exit 0; } >o )  I in x       I in o
+	//	cat <( trap …; { exit 0; } >o )            out          o
+	//	trap '{ exit 0; } >o' USR1, fired          out          o
+	//	eval '( trap "echo I" EXIT; { exit 0; } >o )'  I in o   I in o
+	//	bash -c '( trap …; { exit 0; } >o )'       o            o
+	//
+	// bash 3.2.57 answers as 5.3.20 on every row. What bash does once the
+	// text is left — whether a redirection around the `eval` or the `.`
+	// still stands, and whose `$1` the trap reads — is #7134's, and this
+	// package runs bash's trap at the end of the shell there for now.
+	//
+	// unanswered ksh, dash, ash: never asked, since their EXIT trap does not
+	// run where the `exit` was written at all.
+	ExitTrapWaitsForBorrowedTextToBeLeft Answer
 
 	// QuitIgnoredWhenNotInteractive makes an untrapped SIGQUIT do nothing at
 	// all rather than end the shell.
@@ -39418,6 +39490,10 @@ func PosixSemantics() Semantics {
 		// existed: ksh93, dash and BusyBox ash leave the text first. zsh
 		// says otherwise itself.
 		ExitTrapRunsInsideTheExitingText: No,
+		// And at the end of the shell rather than at the `exit` word, which
+		// is ksh93, dash and BusyBox ash. bash and zsh say otherwise
+		// themselves.
+		ExitTrapRunsWhereTheExitWasWritten: No,
 		// Standard input is read at a prompt under `-i` whatever kind of
 		// descriptor it is. ksh93 says otherwise itself.
 		InteractiveRewindableStdinIsAScript: No,
@@ -41049,6 +41125,12 @@ func PosixSemantics() Semantics {
 // line rather than one per axis.
 func CoreSemantics() Semantics {
 	return Semantics{
+		// The EXIT trap runs at the end of the shell, which is what this
+		// package did before the axis existed. Answered here because the
+		// question is put to every `exit` with a trap standing, and an
+		// unanswered one would refuse the ordinary `trap … EXIT; exit`. See
+		// Semantics.ExitTrapRunsWhereTheExitWasWritten.
+		ExitTrapRunsWhereTheExitWasWritten: No,
 		// The load stays behind the call's redirections, which is where it
 		// always was: the question is put to every call wherever a loader is
 		// installed. See Semantics.UndefinedFunctionLoadsBeforeTheRedirections.

@@ -6536,7 +6536,15 @@ func (l *Lexer) scanBraces(q Quoting) Span {
 	// ended, because a `{` straight behind one is read as though it began a
 	// token. See braceNameWordLen.
 	braceNameEnd := -1
-	// Whether the `}` that closed the body was one of those.
+	// Where a `}` straight behind a plain redirection target stands, for the
+	// same reading. See plainRedirTargetEnd.
+	redirTargetEnd := -1
+	// Whether any `{` has been read in the body under that reading. A body
+	// holding one closes behind a target irregularly in the panel, so the
+	// rule above is applied only where there is none (#6728).
+	braceSeen := false
+	// Whether the `}` that closed the body was one of those, or stood behind
+	// a plain redirection target.
 	closedBehindName := false
 	dollarParens := 0
 	for depth > 0 {
@@ -6793,6 +6801,7 @@ func (l *Lexer) scanBraces(q Quoting) Span {
 				(q == DoubleQuoted && l.dialect.BareBraceNestsInAQuotedPatternOperand &&
 					l.braceOperandIsAPattern(l.src[bodies[len(bodies)-1]:l.off]))
 			if tokenStart[len(tokenStart)-1] {
+				braceSeen = true
 				nests = l.atBraceTokenStart(body, wordParen) || l.off == braceNameEnd
 				if n := braceNameWordLen(l.src[l.off:]); nests && n > 0 {
 					// A `{name}` opens no level, so the `{v}` of a
@@ -6820,6 +6829,21 @@ func (l *Lexer) scanBraces(q Quoting) Span {
 				wordParen = l.off
 			}
 			l.advance()
+		case '>', '<':
+			// A process substitution is stepped over whole, as the default
+			// branch does it.
+			if l.skipSubstitution() {
+				continue
+			}
+			op := redirOperatorLen(l.src[l.off:])
+			if tokenStart[len(tokenStart)-1] && depth == 1 && dollarParens == 0 && !braceSeen {
+				redirTargetEnd = plainRedirTargetEnd(l.src, l.off)
+			}
+			// The whole operator, so that its second character is not read
+			// as an operator of its own: `<<x}` and `>>&2}` close nothing.
+			for range op {
+				l.advance()
+			}
 		case '(':
 			if dollarParens > 0 {
 				// Inside a `$( )` already, so this parenthesis is one the
@@ -6831,7 +6855,7 @@ func (l *Lexer) scanBraces(q Quoting) Span {
 			l.advance()
 		case '}':
 			if tokenStart[len(tokenStart)-1] && !l.atBraceTokenStart(body, wordParen) &&
-				l.off != braceNameEnd {
+				l.off != braceNameEnd && l.off != redirTargetEnd {
 				// A `}` in the middle of a word is an ordinary character
 				// there: `${ echo a}b;}` yields `a}b`.
 				l.advance()
@@ -6841,7 +6865,7 @@ func (l *Lexer) scanBraces(q Quoting) Span {
 			// Every close assigns it, so the body's own `}` has the last
 			// word; `depth == 0` says which close is meant rather than
 			// deciding anything, and dropping it is an equivalent mutant.
-			closedBehindName = depth == 0 && l.off == braceNameEnd
+			closedBehindName = depth == 0 && (l.off == braceNameEnd || l.off == redirTargetEnd)
 			if len(bodies) > 1 {
 				bodies = bodies[:len(bodies)-1]
 			}
@@ -6994,7 +7018,7 @@ func BraceBodyClosesAtAToken(span Span, d Dialect) bool {
 // from paying for the read. A flag on Span would have been cheaper still and
 // takes it past its size class; see TestTheTwoShapesATreeIsMadeOfStayWithinTheirBudget.
 func BraceBodyClosedBehindABraceName(span Span, d Dialect) bool {
-	if !BraceBodyClosesAtAToken(span, d) || !strings.HasSuffix(span.Value, "}") {
+	if !BraceBodyClosesAtAToken(span, d) || !closedBehindANameShape(span.Value) {
 		return false
 	}
 	open := "${"
@@ -7005,6 +7029,18 @@ func BraceBodyClosedBehindABraceName(span Span, d Dialect) bool {
 	l := newLexer(src, &d)
 	got := l.scanBraces(span.Quoting)
 	return l.err == nil && got.CurrentShell && l.off == len(src) && l.bodyClosedBehindABraceName
+}
+
+// closedBehindANameShape reports whether a body could have been closed behind
+// a `{name}` — it ends in `}` — or behind a plain redirection target — it
+// ends in one of the target's characters and holds an operator. See
+// plainRedirTargetEnd.
+func closedBehindANameShape(v string) bool {
+	if v == "" {
+		return false
+	}
+	last := v[len(v)-1]
+	return last == '}' || (isBraceNameByte(last) || last == '#') && strings.ContainsAny(v, "<>")
 }
 
 // braceNameWordLen is how long the `{name}` at the head of s is, for the
@@ -7049,6 +7085,62 @@ func braceNameWordLen(s string) int {
 		return 0
 	}
 	return i
+}
+
+// plainRedirTargetEnd is the offset of a `}` standing straight behind the
+// target of the redirection operator at s[i], for the token-start reading of
+// a `${ cmd;}` body, and -1 where there is none. That `}` closes the body as
+// one behind a `{name}` does, and the body is refused when it runs.
+//
+// Measured 2026-12-26 on ksh93u+ 2012-08-01 with `-c 'echo before; echo ${
+// <body>}; echo after'`, where E is `before` and then `end of file'
+// unexpected, and U is `{' unmatched with nothing run (#6728):
+//
+//	echo a >x / >>x / >|x / <x / <>x / &>x / 2>x   E
+//	echo a >&2 / 2>&1 / >&0x / >1x / >_x           E
+//	echo a > x / >	x / a>x / >x#                  E — blanks after the operator
+//	x y >x / : >x / "a" >x / a=b, after ; | && !   E — what stands before is no matter
+//	echo a >x y / >x$y / >x/y / >x.y / >"x"        U — the `}` is not straight behind
+//	echo a <<x / <<<x / >&- / \>x / # c >x         U
+//	echo a; { echo b >x / echo {a,b} >x            U — a `{` in the body
+//	echo $(echo a >x) / >$(echo x)                 U
+//
+// So: the operator, then blanks, then one or more of letters, digits, `_`
+// and `#` with at least one that is not `#`, then the `}`. A body holding a
+// `{` is irregular there (`echo {v}>x` E, `: {v}>x` U), so the caller asks
+// only where there is none. `>#x}` is E too and is not reached: the `#` there
+// is read as a comment's start before the target is considered.
+func plainRedirTargetEnd(s string, i int) int {
+	if strings.HasPrefix(s[i:], "<<") {
+		return -1
+	}
+	j := i + redirOperatorLen(s[i:])
+	for j < len(s) && (s[j] == ' ' || s[j] == '\t') {
+		j++
+	}
+	k, named := j, false
+	for k < len(s) && (isBraceNameByte(s[k]) || s[k] == '#') {
+		named = named || s[k] != '#'
+		k++
+	}
+	if !named || k >= len(s) || s[k] != '}' {
+		return -1
+	}
+	return k
+}
+
+// redirOperatorLen is how many bytes the redirection operator at the head of
+// s takes, s beginning with `<` or `>`: two for `>>`, `>|`, `>&`, `<>` and
+// `<&`, the whole run for `<<` and `<<<`, and one otherwise.
+func redirOperatorLen(s string) int {
+	switch {
+	case strings.HasPrefix(s, "<<"):
+		return len(s) - len(strings.TrimLeft(s, "<"))
+	case len(s) > 1 && s[0] == '>' && strings.IndexByte(">|&", s[1]) >= 0,
+		len(s) > 1 && s[0] == '<' && strings.IndexByte(">&", s[1]) >= 0:
+		return 2
+	}
+	return 1
 }
 
 func isBraceNameByte(c byte) bool {

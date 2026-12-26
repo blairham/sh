@@ -3654,6 +3654,10 @@ type Runner struct {
 	// and an `=cmd` head. Anywhere else liveMark and equalsMark are a value's
 	// own characters; see Runner.liveMarksRead (#7602).
 	liveMarkedInThisWord bool
+	// marksWrittenFor is the expansion an earlier step of which wrote marks,
+	// so a later step's subject holds marks of ours. See
+	// Runner.subjectHoldsForeignMarks.
+	marksWrittenFor *syntax.ParamExpr
 	// subscriptValuesHeld is what each subscript expression came to while one
 	// subscript is being read, so its readers share one evaluation. See
 	// Runner.holdSubscriptValues.

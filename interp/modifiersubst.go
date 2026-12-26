@@ -321,12 +321,33 @@ func withoutQuotes(s string) string {
 // `"${s:s/a/'q'/}"` keeps its `'q'`. A glob qualifier's `:s` keeps its own
 // reading.
 func (r *Runner) substituteReplacement(value, pattern, with string, global bool, e *syntax.ParamExpr) string {
-	out := r.substituteReplacementBody(value, pattern, with, global, e)
-	if r.replacementOpensTheResult(value, pattern, with, e) && !strings.HasPrefix(out, headTokenMark) {
+	foreign := r.subjectHoldsForeignMarks(value, e)
+	out := r.substituteReplacementBody(value, pattern, with, global, e, foreign)
+	if !foreign && r.replacementOpensTheResult(value, pattern, with, e) && !strings.HasPrefix(out, headTokenMark) {
 		r.deferredInThisWord = true
+		r.marksWrittenFor = e
 		return headTokenMark + out
 	}
 	return out
+}
+
+// subjectHoldsForeignMarks reports whether v, the subject of a step that may
+// write marks for e, holds one of the code points pendingMark, headTokenMark
+// or liveMark are spelled in that no earlier step for e wrote. Those are the
+// value's own characters, and the marks written beside them could not be told
+// from them: a subject `a\ufdee(cmd)b` under `${s:s/a/$b/}` ran `cmd`, and
+// one holding U+FDEF under `${s:s/x/?/}` opened a glob qualifier. Such a
+// step writes no marks, so the value stays text and the replacement is read
+// where it lands (#7602).
+func (r *Runner) subjectHoldsForeignMarks(v string, e *syntax.ParamExpr) bool {
+	return r.marksWrittenFor != e && holdsMarkCodePoint(v)
+}
+
+// holdsMarkCodePoint reports whether v holds a code point pendingMark,
+// headTokenMark or liveMark is spelled in.
+func holdsMarkCodePoint(v string) bool {
+	return holdsAMark(v) && (strings.Contains(v, pendingMark) ||
+		strings.Contains(v, headTokenMark) || strings.Contains(v, liveMark))
 }
 
 // A `~` or `=` that a replacement writes at the head of the result opens it
@@ -358,10 +379,13 @@ func (r *Runner) replacementOpensTheResult(value, pattern, with string, e *synta
 		strings.Trim(e.Flags, "ULCoO@") == "" && !r.inDoubleQuotedSpan()
 }
 
-func (r *Runner) substituteReplacementBody(value, pattern, with string, global bool, e *syntax.ParamExpr) string {
-	live := r.marksLiveReplacement(with, e)
+func (r *Runner) substituteReplacementBody(
+	value, pattern, with string, global bool, e *syntax.ParamExpr, foreign bool,
+) string {
+	live := !foreign && r.marksLiveReplacement(with, e)
 	if live {
 		r.liveMarkedInThisWord = true
+		r.marksWrittenFor = e
 	}
 	if pattern == "" || r.modifierTextEscaped || !live && !strings.ContainsAny(with, `$'"`) {
 		return substituteLiteral(value, pattern, with, global)
@@ -402,10 +426,11 @@ func (r *Runner) substituteReplacementBody(value, pattern, with string, global b
 	if !expand {
 		return unescapeSpliced(src.String())
 	}
-	if r.defersTheReplacement(e) {
+	if !foreign && r.defersTheReplacement(e) {
 		// Expanded at the end, after every later modifier and flag has run
 		// on the source. See pendingMark.
 		r.deferredInThisWord = true
+		r.marksWrittenFor = e
 		return pendSource(src.String())
 	}
 	if out, ok := r.expandSplicedSource(src.String()); ok {

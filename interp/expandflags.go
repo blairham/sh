@@ -2525,11 +2525,20 @@ func (r *Runner) operandTokenWords(e *syntax.ParamExpr, quoted bool) ([]string, 
 		return nil, false
 	}
 	fields := r.expandWordEscaped(e.Arg)
+	for _, f := range fields {
+		if holdsMarkCodePoint(f) {
+			// A value's own U+FDEF beside the marks this would write could
+			// not be told from them, so the operand is read as text. See
+			// Runner.subjectHoldsForeignMarks.
+			return nil, false
+		}
+	}
 	out := make([]string, 0, len(fields))
 	for _, f := range fields {
 		out = append(out, markOperandTokens(f))
 	}
 	r.liveMarkedInThisWord = true
+	r.marksWrittenFor = e
 	if len(out) == 0 {
 		out = []string{""}
 	}

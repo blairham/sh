@@ -600,10 +600,10 @@ func (r *Runner) patternSpan(s syntax.Span) (text string, live bool) {
 		// that has the construct where `${p}` alone is false, and
 		// `${v#${~p}}` trims where `${v#${p}}` does not. It is the same
 		// question GlobExpansionResults answers, so it is the same override.
-		savedLive, savedHead := r.liveMarksFor, r.liveMarksAtHead
-		r.liveMarksFor, r.liveMarksAtHead = s.Param, true
+		savedLive, savedHead, savedWritten := r.liveMarksFor, r.liveMarksAtHead, r.marksWrittenFor
+		r.liveMarksFor, r.liveMarksAtHead, r.marksWrittenFor = s.Param, true, nil
 		v := r.resolvePending(r.expandParam(s.Param))
-		r.liveMarksFor, r.liveMarksAtHead = savedLive, savedHead
+		r.liveMarksFor, r.liveMarksAtHead, r.marksWrittenFor = savedLive, savedHead, savedWritten
 		var text string
 		var live bool
 		if r.liveMarksRead(v) {

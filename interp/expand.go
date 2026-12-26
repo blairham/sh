@@ -2210,13 +2210,13 @@ func (r *Runner) expandAt(s syntax.Span, sp splitPolicy, head bool) ([]string, l
 	// is going to read would be answered as `$a[@]` rather than as `$a`
 	// followed by three characters. See baresubscript.go.
 	s, tail := r.unreadBareSubscript(r.indirectionReadAsTheSubscriptFlag(s))
-	savedLive, savedHead := r.liveMarksFor, r.liveMarksAtHead
+	savedLive, savedHead, savedWritten := r.liveMarksFor, r.liveMarksAtHead, r.marksWrittenFor
 	if sp != splitNever {
 		// Only where the fields are going on to be words; see liveMark.
-		r.liveMarksFor, r.liveMarksAtHead = s.Param, head
+		r.liveMarksFor, r.liveMarksAtHead, r.marksWrittenFor = s.Param, head, nil
 	}
 	parts, ok := r.expandAtList(s, sp, head)
-	r.liveMarksFor, r.liveMarksAtHead = savedLive, savedHead
+	r.liveMarksFor, r.liveMarksAtHead, r.marksWrittenFor = savedLive, savedHead, savedWritten
 	if ok {
 		marks := listMarks{nulls: r.listNulls, edges: r.listEdges}
 		r.listNulls, r.listEdges = nil, listEdges{}
@@ -3380,10 +3380,10 @@ func (r *Runner) expandSpan(s syntax.Span, sp splitPolicy, head bool) (text stri
 		// parameter behind and hands the brackets back as text. See
 		// baresubscript.go.
 		s, tail := r.unreadBareSubscript(r.indirectionReadAsTheSubscriptFlag(s))
-		savedLive, savedHead := r.liveMarksFor, r.liveMarksAtHead
-		r.liveMarksFor, r.liveMarksAtHead = s.Param, head
+		savedLive, savedHead, savedWritten := r.liveMarksFor, r.liveMarksAtHead, r.marksWrittenFor
+		r.liveMarksFor, r.liveMarksAtHead, r.marksWrittenFor = s.Param, head, nil
 		v := r.expandParam(s.Param)
-		r.liveMarksFor, r.liveMarksAtHead = savedLive, savedHead
+		r.liveMarksFor, r.liveMarksAtHead, r.marksWrittenFor = savedLive, savedHead, savedWritten
 		text, split := r.expansionResult(v, unquoted, r.globSubstAnswer(s),
 			splitFlagAnswer(s, sp, r.sem().SplitParamExpansion),
 			"splitting an unquoted parameter expansion")
@@ -10659,8 +10659,11 @@ func (r *Runner) nestedInnerFields(e *syntax.ParamExpr) []string {
 	// value is a character the outer operator matches against and not a
 	// pattern the shell is about to escape for someone: leaving them on
 	// answered `${${v}}` on `a*b` with a backslash in it.
-	if carry {
+	if carry && !slices.ContainsFunc(words, holdsMarkCodePoint) {
+		// A field holding a value's own U+FDEF is carried as text. See
+		// Runner.subjectHoldsForeignMarks.
 		r.liveMarkedInThisWord = true
+		r.marksWrittenFor = e
 		words = liveMarkedFields(words)
 	} else {
 		words = unescapeAll(words)

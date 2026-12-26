@@ -125,6 +125,65 @@ func (r *Runner) unsetTakesAnEnclosingLocal(name string) bool {
 	return true
 }
 
+// unsetGivesALocalPathTheGlobalValue answers `unset PATH` where the running
+// scope's own local PATH holds a value and the dialect stores the global's
+// value in it instead — Semantics.UnsetOfALocalPathTakesTheGlobalValue. It
+// reports whether it did, with the status, in which case the ordinary
+// removal must not run.
+//
+// The global is the value the *outermost* scope holding the name saved when
+// it took it, because that is what the name held before any call shadowed
+// it — and not the caller's, which is the row with `function g { typeset
+// PATH=/g; f; }`. Where that global was unset the local is unset as any
+// other name is. The value goes in through setVar, so the local's own
+// attributes apply to it: `typeset -L3` truncates it and `typeset -i`
+// refuses it as arithmetic, as the reference does.
+func (r *Runner) unsetGivesALocalPathTheGlobalValue(name string) (int, bool) {
+	if name != "PATH" || r.sem().UnsetOfALocalPathTakesTheGlobalValue != Yes {
+		return 0, false
+	}
+	if sc, ok := r.enclosingShadowOf(name); sc == nil || ok {
+		return 0, false
+	}
+	if set, _ := r.parameterIsSet(name); !set {
+		// A local declared with no value: measured, `typeset PATH; unset
+		// PATH` leaves it unset. The ones carrying an attribute and no value
+		// answer inconsistently in the reference and are not modeled.
+		return 0, false
+	}
+	for _, sc := range r.scopes {
+		value, existed, ok := sc.savedValue(name)
+		if !ok {
+			continue
+		}
+		if !existed {
+			// Nothing in the store, which is also what a PATH the shell was
+			// born with and has not assigned looks like: that one lives in
+			// the environment it was handed until something writes it, and
+			// is what a return would show again unless an `unset` had
+			// already taken it away before the call.
+			if sc.recordBit(recRemovedBefore, name) {
+				return 0, false
+			}
+			if value, existed = r.bornWith(name); !existed {
+				return 0, false
+			}
+		}
+		// A typed local that will not take the value is the builtin's
+		// refusal and not an assignment's: measured, `typeset -i PATH=1;
+		// unset PATH` writes `unset: /usr/bin:/bin: arithmetic syntax error`,
+		// leaves 1 in the local and the status at 1, and the line goes on.
+		r.status = 0
+		sentence, failed := r.catchingATypedValueFailure(func() { r.setVar(name, value) })
+		if failed {
+			r.mathWrite(r.diagf, "%s", sentence)
+			return 1, true
+		}
+		return r.status, true
+	}
+	return 0, false
+}
+
 // enclosingShadowOf is the scope a *calling* function's declaration of the
 // name belongs to: the innermost scope holding a shadow of it, reported only
 // when that scope is not the one running.

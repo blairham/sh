@@ -38090,6 +38090,45 @@ type Semantics struct {
 	// unpinned ksh: pinned by TestAForkedBoundaryTakesItsIgnoresAsArrived.
 	ForkedListingShowsIgnoresUpToItsHighestTrap Answer
 
+	// TrapOverAnIgnoreOnEntry is what `trap` does, in a shell that is not
+	// interactive, to a signal the process was started ignoring. POSIX lets
+	// such a shell refuse to change it, and the panel answers four ways.
+	//
+	//	trap 'echo H' HUP; trap; kill -s HUP $$; echo after
+	//
+	// under a parent that ignores HUP lists `'echo H'` and writes `after` in
+	// dash and BusyBox ash, lists `trap -- '' SIGHUP` and writes `after` in
+	// bash 5.3.20 — which lists that ignore before any `trap` too, and after
+	// `trap - HUP` — lists `trap -- '' HUP` and writes `after` in ksh93u+, and
+	// lists the handler and runs it in zsh 5.9.3. INT answers the same.
+	// Whether the parent ignored the signal decides: under one that leaves it
+	// at its default, every column runs the handler. Measured 2026-12-26
+	// under `-c`, in a process group of its own (#7721). See
+	// ignoreonentry.go for the rest of the table, and
+	// TrapOverAnIgnoreOnEntryAnswer for the answers.
+	//
+	// Read rather than asked, as InteractiveAlarm is: the unanswered value is
+	// what this package did before.
+	//
+	// Reached only where the front end can say what the process was started
+	// ignoring (Runner.IgnoredOnEntry), which today is HUP and INT; see #7055.
+	//
+	// unpinned bash: no corpus row starts its shell with a signal ignored;
+	// pinned by TestATrapOverASignalIgnoredOnEntry.
+	//
+	// unpinned ksh: the same reach, pinned by
+	// TestATrapOverASignalIgnoredOnEntry.
+	//
+	// unpinned zsh: the same reach, pinned by
+	// TestATrapOverASignalIgnoredOnEntry.
+	//
+	// unpinned dash: the same reach, pinned by
+	// TestATrapOverASignalIgnoredOnEntry.
+	//
+	// unpinned ash: the same reach, pinned by
+	// TestATrapOverASignalIgnoredOnEntry.
+	TrapOverAnIgnoreOnEntry TrapOverAnIgnoreOnEntryAnswer
+
 	// BackgroundBodyExecsPastAHandlerItSet is whether a background body
 	// that set a handler of its own still execs its last program, so the job
 	// becomes the program and a signal aimed at it reaches the program with
@@ -41509,17 +41548,21 @@ func PosixSemantics() Semantics {
 		// The shortest suffix trim stays the shortest.
 		StartAnchoredSearchingSuffixTrimIsLongest: No,
 		// A forked body runs no job control of its own.
-		SetMInAForkedBodyTurnsOnJobControl:            No,
-		BuiltinOutputGoesThroughAStdioBuffer:          No,
-		ForkedSimpleCommandSkipsItsExitTrap:           No,
-		BackgroundAndOrListSkipsItsExitTrap:           No,
-		AJobsTailCallFollowsIntoAParenFunction:        Yes,
-		ExitTrapInsideACallSeesTheScriptsParameters:   No,
-		SetTestReadsAScalarAsElementZero:              No,
-		ExpansionStoreToTheWholeArrayIsRefused:        No,
-		BackgroundJobListsItsInterruptIgnores:         No,
-		ForkedTrapKeepsAnArrivedIgnore:                No,
-		ForkedListingShowsIgnoresUpToItsHighestTrap:   No,
+		SetMInAForkedBodyTurnsOnJobControl:          No,
+		BuiltinOutputGoesThroughAStdioBuffer:        No,
+		ForkedSimpleCommandSkipsItsExitTrap:         No,
+		BackgroundAndOrListSkipsItsExitTrap:         No,
+		AJobsTailCallFollowsIntoAParenFunction:      Yes,
+		ExitTrapInsideACallSeesTheScriptsParameters: No,
+		SetTestReadsAScalarAsElementZero:            No,
+		ExpansionStoreToTheWholeArrayIsRefused:      No,
+		BackgroundJobListsItsInterruptIgnores:       No,
+		ForkedTrapKeepsAnArrivedIgnore:              No,
+		ForkedListingShowsIgnoresUpToItsHighestTrap: No,
+		// "Signals that were ignored on entry to a non-interactive shell
+		// cannot be trapped or reset": the trap is accepted and changes
+		// nothing the signal does.
+		TrapOverAnIgnoreOnEntry:                       TrapOverAnIgnoreOnEntryIsListedNotRun,
 		BackgroundBodyExecsPastAHandlerItSet:          No,
 		ReportsAKilledCommandSubstitution:             No,
 		APipelineElementExecsItsTail:                  No,

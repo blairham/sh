@@ -3155,6 +3155,11 @@ func (sh *Shell) newRunnerAs(
 		// process, which is the only kind a child inherits. See
 		// signaldisposition.go.
 		r.SetSignalDisposition = setSignalDisposition
+		// And what the process was started ignoring, which a shell that is
+		// not interactive keeps in most dialects whatever `trap` says. Read
+		// by watchFatalSignals above, for the signals the runtime lets an
+		// inherited ignore stand for. See interp/ignoreonentry.go.
+		r.IgnoredOnEntry = ignoredOnEntry
 		// And the signals the runtime would end the process with where they
 		// land, heard by the watch once the shell has an EXIT trap to run
 		// before dying of one. See fatalsignal.go.

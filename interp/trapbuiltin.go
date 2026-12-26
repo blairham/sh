@@ -193,7 +193,7 @@ func (r *Runner) printTraps(conds []string, bare bool) int {
 					continue
 				}
 			}
-			r.printTrapEntry(name, r.trapTable()[name])
+			r.printTrapEntry(name, r.listedTrapTable()[name])
 		}
 		// The pseudo-conditions come after the signals, which is where all
 		// three shells that have any put them. An inherited one is listed
@@ -293,7 +293,7 @@ func (r *Runner) trapFor(cond string) (*string, string, syscall.Signal, bool) {
 	if kind == signalUnknown {
 		return nil, "", 0, false
 	}
-	if action, ok := r.trapTable()[name]; ok {
+	if action, ok := r.listedTrapTable()[name]; ok {
 		return &action, name, sig, true
 	}
 	return nil, name, sig, true
@@ -555,7 +555,7 @@ func (r *Runner) listSignals() int {
 // the sort — which is what puts it first in the six and last in ksh93 with no
 // rule of its own.
 func (r *Runner) listedTrapOrder() []string {
-	table := r.trapTable()
+	table := r.listedTrapTable()
 	names := make([]string, 0, len(table)+1)
 	if r.listedExitTrap() != nil {
 		names = append(names, "EXIT")

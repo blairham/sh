@@ -384,6 +384,14 @@ func subscribeTheWatch(sigs ...os.Signal) bool {
 // back for longer than a start takes, to show nothing runs before it lands.
 var holdTheRestOfTheWatch func()
 
+// ignoredOnEntry is interp.Runner.IgnoredOnEntry for a shell that owns the
+// process: what bornIgnoring recorded, which is HUP and INT, the two the
+// runtime leaves an inherited ignore readable for (#7055). Only asked after
+// watchFatalSignals, which records it once for the process and never again.
+func ignoredOnEntry(sig syscall.Signal) bool {
+	return fatalWatch.bornIgnoring[sig]
+}
+
 // watchFatalSignals arranges for an untrapped fatal signal from outside to end
 // this process the way it ends any other shell.
 //

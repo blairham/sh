@@ -480,6 +480,14 @@ type Runner struct {
 	// Runner's, in an order nothing a script does can see (#7044).
 	SetSignalDisposition func(sig syscall.Signal, ignore bool)
 
+	// IgnoredOnEntry reports whether the process was ignoring sig when it
+	// started, before anything in it changed a disposition. Nil — the
+	// default — means nobody knows, which a library Runner never does: the
+	// disposition a process was born with is the process's, not the
+	// Runner's. A front end that is the process answers it for the signals
+	// it can learn it for. See interp/ignoreonentry.go.
+	IgnoredOnEntry func(sig syscall.Signal) bool
+
 	// HandleSignal is the process's half of a top-level `trap` with a body,
 	// called before the shell subscribes to sig: a front end that answers a
 	// signal at the kernel rather than through os/signal — by leaving it at

@@ -2956,6 +2956,11 @@ func Semantics() interp.Semantics {
 	// memory of what the script did — and `trap '' QUIT` afterwards brings
 	// the ignore back.
 	s.QuitResetRestoresTheDefault = interp.Yes
+	// Started with HUP or INT ignored, a trap takes the ignore away like any
+	// other disposition, and `trap -` hands the signal back to its default
+	// action: measured 2026-12-26 on zsh 5.9.3 under `-c` (#7721). See
+	// interp.Semantics.TrapOverAnIgnoreOnEntry.
+	s.TrapOverAnIgnoreOnEntry = interp.TrapOverAnIgnoreOnEntryTakes
 	// Interactive, an untrapped ALRM is a timeout: `zsh:1: timeout`, located
 	// as any diagnostic is, and an exit at 14 that runs the EXIT trap and
 	// zshexit, until `trap - ALRM` hands it back to its default action.

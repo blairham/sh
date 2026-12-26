@@ -2208,6 +2208,11 @@ func Semantics() interp.Semantics {
 	s.QuitIgnoredWhenNotInteractive = interp.Yes
 	// And the ignore survives `trap -`, as it does in bash.
 	s.QuitResetRestoresTheDefault = interp.No
+	// Started with HUP or INT ignored, it lists a handler set for it and
+	// never runs it, as dash does: measured 2026-12-26 on BusyBox 1.37.0 in
+	// the pinned image, under `-c` (#7721). See
+	// interp.Semantics.TrapOverAnIgnoreOnEntry.
+	s.TrapOverAnIgnoreOnEntry = interp.TrapOverAnIgnoreOnEntryIsListedNotRun
 	// Interactive, an untrapped XCPU, XFSZ or ALRM ends it as it ends a
 	// shell that is not: measured 2026-10-30 on BusyBox 1.37.0 in the pinned image, under `-i -c` and from another
 	// process during a `read`, a `sleep` and a busy loop (#7058). See

@@ -489,11 +489,17 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 	// Semantics.PipelineEndsWithItsLastElement and strayelements.go. Read,
 	// not asked, and nil in every other dialect, which then waits as it
 	// always has.
+	//
+	// A backgrounded pipeline that is its job's whole body ends the same way,
+	// and its job is then its last element alone: what `wait`, `$!`, `jobs`
+	// and `kill %1` reach. See jobOfItsLastElement (#7235).
 	var tail *pipelineTail
-	if skip == nil && timing == nil && !timed && tracked == nil && fgJob == nil && r.bg == nil &&
+	bgTail := r.bg != nil && p == r.jobsPipeline
+	if skip == nil && timing == nil && !timed && tracked == nil && fgJob == nil && (r.bg == nil || bgTail) &&
 		!r.monitor && !r.pipefail && r.sem().PipelineEndsWithItsLastElement == Yes && r.streamsAreDescriptors() {
 		tail = newPipelineTail(n, !inCurrent)
 	}
+	bgTail = bgTail && tail != nil
 	// The reading end of every pipe, as the shell being imitated numbers it:
 	// held from here to the end of the pipeline, in the order the pipes are
 	// made. See heldnumbers.go — `true | true | echo <(true)` is 13 in zsh
@@ -524,7 +530,13 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 	// every element here — before any of them runs — is what keeps it from
 	// reaching zero in between. See Job.expectPart.
 	if r.bg != nil {
-		r.bg.expectPart(last)
+		parts := last
+		if bgTail {
+			// Only the last element is a piece of the job, and only where a
+			// copy runs it. See jobOfItsLastElement.
+			parts = last - (n - 1)
+		}
+		r.bg.expectPart(parts)
 	}
 	for i := 0; i < last; i++ {
 		sub := r.clone()
@@ -561,6 +573,9 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		}
 		if r.bg != nil {
 			sub.part = &jobPart{job: r.bg}
+		}
+		if bgTail && i < n-1 {
+			sub.jobOfItsLastElement()
 		}
 		if r.bg.tracksPipeline(p) {
 			// The element of a pipeline the job lists a row at a time.

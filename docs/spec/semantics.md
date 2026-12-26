@@ -5354,9 +5354,16 @@ What comes after it:
   `Running` after they have ended, and numbers a later `&` job after them;
   `wait %1` returns 0 at once. Not modeled: this shell lists none of them
   (#7235).
-- A backgrounded pipeline, `… | : & wait`, does not wait for the earlier
-  element in ksh93 either. Not modeled: here the job waits for every
-  element (#7235).
+- A backgrounded pipeline that is its job's whole body ends the same way,
+  and its job is its last element alone. With E `{ sleep 0.4; echo first
+  >&2; }`: `E | : & wait; echo after` writes `after` before `first`;
+  `wait $!` and `wait %1` return 0 before `first`; `kill %1` while the last
+  element runs reaches only it, and the first element writes `first`;
+  once the last element has ended `jobs` and `jobs -l` list nothing. A
+  bare `wait` does not wait for the earlier element, which is the job's and
+  not the shell's. Measured 2026-12-26 on ksh93u+, three runs a row (#7235).
+  Not modeled: `kill %1` once the last element has ended takes ksh93 itself
+  down; here it is `no such job` at 1.
 - ksh93 exits without waiting, and the element, being a process, writes
   after the shell has gone.
 

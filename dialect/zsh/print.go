@@ -6,7 +6,6 @@ package zsh
 import (
 	"context"
 	"errors"
-	"io"
 	"sort"
 	"strconv"
 	"strings"
@@ -176,6 +175,18 @@ func (o printOptions) terminator() string {
 	}
 }
 
+// printPieces is the separate writes `print` hands its stream: each word, the
+// separator between two, and the terminator, as `echo` does. Where an escape
+// or a layout changed the words they no longer add up to the text, and
+// interp.Runner.WriteBuiltinOutput writes it as one. See
+// interp.Semantics.BuiltinOutputGoesThroughAStdioBuffer.
+func printPieces(r *interp.Runner, opts printOptions, words []string) []int {
+	if opts.laidOut() || !r.BuiltinOutputKeepsPieces() {
+		return nil
+	}
+	return interp.WordPieces(words, opts.separator(), opts.terminator())
+}
+
 func printBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
 	opts := printOptions{fd: 1}
 	rest, code := readPrintOptions(r, args, &opts)
@@ -322,7 +333,7 @@ func printBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
 		// expansion sites' one, and the script is abandoned either way.
 		r.RefuseCodePoint()
 	}
-	if _, err := io.WriteString(out, text); err != nil {
+	if _, err := r.WriteBuiltinOutput(out, text, printPieces(r, opts, rest)...); err != nil {
 		return printWriteFailed(r, opts.fd, opts.fdNamed, err)
 	}
 	if refused {

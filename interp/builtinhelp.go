@@ -81,7 +81,7 @@ func (r *Runner) callBuiltin(ctx context.Context, name string, fn Builtin, args 
 		}
 	}
 	r.writeFailed, r.writePipeCopies = nil, 0
-	r.heldOutputEndedInANewline = false
+	r.writeStream = streamPieces{}
 	refused := r.refusedInACommand
 	r.refusedInACommand = false
 	var hold builtinHold

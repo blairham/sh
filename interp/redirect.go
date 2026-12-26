@@ -2844,8 +2844,17 @@ func (r *Runner) builtinWriteStatus(ctx context.Context, name string, st int) in
 	r.writeFailed, r.writePipeCopies = nil, 0
 	ownDescriptor := r.writeFailedOnItsOwnDescriptor
 	r.writeFailedOnItsOwnDescriptor = false
+	stream := r.writeStream
+	r.writeStream = streamPieces{}
 	if err == nil || r.unspecified {
 		return st
+	}
+	// What a buffered stream would have made of the failure, where the
+	// dialect's builtins write through one. See stdiostream.go.
+	streamed, buffered := stream.outcome(err)
+	if buffered {
+		buffered = r.ask(r.sem().BuiltinOutputGoesThroughAStdioBuffer,
+			"a builtin's failed write answered as a buffered stream would answer it")
 	}
 	if errors.Is(err, syscall.EPIPE) {
 		arranged := r.signalArranged("PIPE")
@@ -2876,15 +2885,7 @@ func (r *Runner) builtinWriteStatus(ctx context.Context, name string, st int) in
 		// standardStreamPipeCopies.
 		copies = max(copies, kernelPipeCopies(err))
 		copies += copies * standardStreamPipeCopies(r.Stdout)
-		if arranged == signalHandledBy && r.heldOutputEndedInANewline && r.ask(r.sem().BrokenPipeHandlerRunsTwiceAtTheWrite,
-			"a handled SIGPIPE running twice at a builtin's failed write") {
-			// Run here, at the write and before the failure is reported, on
-			// top of the one delivered between commands — and before that one
-			// is recorded, so that the handler's own commands do not run it
-			// early. See Semantics.BrokenPipeHandlerRunsTwiceAtTheWrite.
-			r.runTheHandlerAtTheWrite(ctx, "PIPE", 2)
-		}
-		r.writeSignalAbsorbed("PIPE", arranged == signalHandledBy, copies)
+		r.answerAWriteSignal(ctx, "PIPE", arranged, streamed, buffered, copies)
 		if arranged == signalFatal {
 			r.signalDeath("PIPE", syscall.SIGPIPE)
 			return r.status
@@ -2894,7 +2895,7 @@ func (r *Runner) builtinWriteStatus(ctx context.Context, name string, st int) in
 	// filesizedeath.go.
 	overrun := overrunFails
 	if errors.Is(err, syscall.EFBIG) {
-		if overrun = r.answerAWritePastTheFileSizeLimit(); overrun == overrunDies {
+		if overrun = r.answerAWritePastTheFileSizeLimit(ctx, streamed, buffered); overrun == overrunDies {
 			return r.status
 		}
 	}
@@ -2916,6 +2917,13 @@ func (r *Runner) builtinWriteStatus(ctx context.Context, name string, st int) in
 	case errors.Is(err, syscall.EBADF):
 		fails = r.ask(r.sem().BuiltinWriteErrorFailsTheCommand,
 			"a builtin's failed write failing the command")
+	}
+	if buffered && !streamed.left {
+		// The stream's last write was one it made straight out, and it left
+		// nothing behind for the builtin's own flush to fail on: the builtin
+		// says nothing and keeps its status. The shell's sentence below asks
+		// only whether a write failed, and is said all the same.
+		fails = false
 	}
 	if only := r.sem().BuiltinWriteErrorFailsOnlyThese; fails && only != "" &&
 		!errors.Is(err, syscall.EPIPE) && !slices.Contains(strings.Fields(only), name) {

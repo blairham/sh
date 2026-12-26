@@ -3956,7 +3956,7 @@ func Semantics() interp.Semantics {
 	s.TrapInASubshellCatchesForTheShell = interp.No
 	s.StartAnchoredSearchingSuffixTrimIsLongest = interp.No
 	s.SetMInAForkedBodyTurnsOnJobControl = interp.Yes
-	s.BrokenPipeHandlerRunsTwiceAtTheWrite = interp.No
+	s.BuiltinOutputGoesThroughAStdioBuffer = interp.No
 	s.ForkedSimpleCommandSkipsItsExitTrap = interp.No
 	s.AJobsTailCallFollowsIntoAParenFunction = interp.Yes
 	s.ExitTrapInsideACallSeesTheScriptsParameters = interp.No

@@ -5045,6 +5045,11 @@ type Runner struct {
 	// EXIT trap's line.
 	programEnd int
 
+	// exitTrapFiredInTheTail is the line of the construct the EXIT trap is
+	// running inside, where the dialect runs it as the last list of a `-c`
+	// string ends, or 0. See Runner.runExitTrapInsideTheLastCommand.
+	exitTrapFiredInTheTail int
+
 	// exitTrap is the body of `trap … EXIT`, or nil when none is set. Only
 	// EXIT is stored: the other signals need delivery, which is a separate
 	// piece, and `trap` refuses them rather than accepting one and never

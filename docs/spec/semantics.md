@@ -22813,6 +22813,47 @@ In this package the trap action's case is asked only with a redirection
 standing, since that is the only thing that tells it apart from the end of
 the shell.
 
+**`ExitTrapRunsInsideTheLastCommand`** — zsh yes · bash no · dash no · ksh93
+no · ash no
+
+Says where a `-c` string's EXIT trap runs when the string ends on a construct
+that runs a list of its own as the shell's last command. There are four such
+constructs: a brace group, the branch of an `if` that ran, the last pass of a
+`for` over words, and the arm of a `case` that ran. Yes means the trap runs as
+that list ends, inside the innermost such construct, under its redirections
+and on its line. No means it runs once the shell has left the construct.
+
+Measured 2026-12-26 under `-c`, with `trap 'echo T' EXIT` first, reading where
+`T` went:
+
+| rest of the string | zsh 5.9.3 `-f` | bash 5.3.20, dash |
+| --- | --- | --- |
+| `{ :; } >/dev/null` | nowhere | standard output |
+| `if false; then :; else :; fi >/dev/null` | nowhere | standard output |
+| `for i in 1 2; do echo $i; done >o` | `o`, after `2` | standard output |
+| `case x in x) :;& y) :;; esac >/dev/null` | nowhere | standard output |
+| `{ echo a; { echo b; } >o2; } >o` | `o2` | standard output |
+| `true && { :; } >/dev/null` | nowhere | standard output |
+| `{ f; } >/dev/null` | nowhere | standard output |
+| `{ :; } >/dev/null; :` | standard output | standard output |
+| `if false; then :; fi >/dev/null` | standard output | standard output |
+| `while false; do :; done >/dev/null` | standard output | standard output |
+| `( : ) >/dev/null`, `f >/dev/null` | standard output | standard output |
+
+The pair that shows what decides it is `{ :; } >/dev/null` against
+`{ :; } >/dev/null; :`. The construct and its redirection are the same in both;
+only whether it is the last command differs, and that moves the trap.
+
+On a newline-separated string, the trap counts as having fired on the
+construct's line. `:`, then the trap, then `if true; then`, `:`, `fi` gives
+`L=3`. A script file and standard input run the trap past the end in every
+row.
+
+ksh93u+ also answers no, but with a difference of its own: it leaves the last
+command's redirections standing whatever the command is. So `( : ) >/dev/null`
+and `f >/dev/null` lose `T`, while `: >/dev/null` does not. That is not
+modeled (#7100).
+
 **`LoopControlOutsideALoopIsFatal`** — bash no · dash no · ksh93 no · zsh
 yes
 

@@ -26,7 +26,7 @@ import (
 // Not a row: a string whose last command is an `if`, a `for`, a `case` or a
 // brace group is located at that command's own line in zsh, which runs the
 // trap inside it — under its redirections as well. That is a question of its
-// own and is not modeled.
+// own, pinned by TestTheExitTrapInsideTheLastCommandIsLocatedOnItsLine.
 func TestACommandStringThatRanOutLocatesItsExitTrapAtLineOne(t *testing.T) {
 	const body = "trap \":\nnosuch_t\necho L=\\$LINENO\" EXIT\n"
 	for _, c := range []struct {

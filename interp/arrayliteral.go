@@ -366,6 +366,13 @@ func (r *Runner) literalElems(elems []*syntax.ArrayElem, readsSubscripts, bareIs
 			})
 			continue
 		}
+		if v, ok := r.plainQuotedValue(w); ok {
+			// `( "$line" )`: one field, the text, and nothing for the
+			// pathname stage to match, so it does not wait for it. See
+			// plainquoted.go.
+			out = append(out, literalElem{fields: []string{v}, written: written})
+			continue
+		}
 		// An element of an array literal is not a tilde context however it
 		// is shaped, in the column with the narrow rule and in the column
 		// with the wider one alike. See interp/equalscontextposition.go.

@@ -62,3 +62,16 @@ func SetPlainArithStoreShortcutForTest(on bool) (was bool) {
 func PlainArithStoresForTest(r *Runner) int { return r.plainArithStores }
 
 func PlainLoopStoresForTest(r *Runner) int { return r.plainLoopStores }
+
+// SetPlainQuotedShortcutForTest switches plainQuotedValue on or off and
+// returns what it was, so a test can run the same script both ways.
+func SetPlainQuotedShortcutForTest(on bool) (was bool) {
+	was, plainQuotedShortcut = plainQuotedShortcut, on
+	return was
+}
+
+// PlainQuotedValueForTest is plainQuotedValue, for a test that has to show the
+// route is reached at all.
+func PlainQuotedValueForTest(r *Runner, w *syntax.Word) (string, bool) {
+	return r.plainQuotedValue(w)
+}

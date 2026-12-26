@@ -84,6 +84,11 @@ const dyingProfiled = "SH_TEST_DYING_PROFILED"
 // driver.HoldTheWatchForTest.
 const dyingHeldWatch = "SH_TEST_DYING_HELD_WATCH"
 
+// dyingDeathHeardLate has the shell half's watch hear of a SIGTERM only once a
+// wait a death could give up is settling, or once the shell has written
+// something. See driver.HearDeathsLateForTest.
+const dyingDeathHeardLate = "SH_TEST_DYING_DEATH_HEARD_LATE"
+
 // heldWatch is how long dyingHeldWatch holds it: many starts' worth, so that
 // a command run before it lands is a command run well before it lands.
 const heldWatch = 300 * time.Millisecond
@@ -209,6 +214,11 @@ func dieRunningAsAShell() {
 	}
 	if os.Getenv(dyingHeldWatch) != "" {
 		driver.HoldTheWatchForTest(heldWatch)
+	}
+	if os.Getenv(dyingDeathHeardLate) != "" {
+		// Released by the wait settling, where the shell asks for it, and
+		// otherwise by the first thing the script writes after the program.
+		sh.Stdout = releasingWriter{w: os.Stdout, release: driver.HearDeathsLateForTest()}
 	}
 	if os.Getenv(dyingProfiled) != "" {
 		if err := pprof.StartCPUProfile(io.Discard); err != nil {

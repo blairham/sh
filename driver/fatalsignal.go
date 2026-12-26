@@ -339,7 +339,7 @@ func letGoOfTheWatch() {
 	signal.Stop(fatalWatch.ch)
 	close(fatalWatch.ch)
 	fatalWatch.ch, fatalWatch.settled, fatalWatch.holding = nil, nil, false
-	forgetInterruptsSent()
+	forgetSignalsSent()
 	// HUP and INT are the two the runtime lets an ignore stand for, and it
 	// tells an inherited ignore from its own handler by what the disposition
 	// was when a subscription last put that handler on. A shell that ignored
@@ -411,6 +411,7 @@ func watchFatalSignals(r *interp.Runner) {
 	tellTheWatchWhatTheShellIgnores(r)
 	r.HoldInterrupts = holdInterrupts
 	r.SettleInterrupts = settleInterrupts
+	r.SettleDeaths = settleDeaths
 	if fatalWatch.ch == nil {
 		// Read before anything here first subscribes, because a subscription
 		// is what would take an inherited ignore away. `nohup` is the shape:
@@ -472,8 +473,11 @@ func watchFatalSignals(r *interp.Runner) {
 				if !ok {
 					continue
 				}
-				if sig == syscall.SIGINT {
+				switch sig {
+				case syscall.SIGINT:
 					interruptsHeard.note()
+				case syscall.SIGTERM:
+					deathsHeard.note()
 				}
 				if traps := fatalWatch.traps.Load(); traps != nil && (*traps)(sig) {
 					// The script has claimed it, and interp's own
@@ -501,6 +505,9 @@ func watchFatalSignals(r *interp.Runner) {
 					// which decides whether the shell dies of it. See
 					// interp.Semantics.InterruptWaitsForTheProgram.
 					continue
+				}
+				if sig == syscall.SIGTERM && beforeTheWatchAnswersADeath != nil {
+					beforeTheWatchAnswersADeath()
 				}
 				if takes := fatalWatch.takes.Load(); takes != nil && handedOver(*takes, sig) {
 					// The shell has an EXIT trap to run first and has taken
@@ -646,6 +653,67 @@ func settleInterrupts() {
 	answeredSoFarFor(syscall.SIGINT, true)
 }
 
+// settleDeaths is interp.Runner.SettleDeaths for a shell that owns the
+// process: it returns once the watch has answered every signal the process
+// had received when it was called, so a death a program sent as it exited is
+// handed over before the shell decides its wait was not given up (#7767). An
+// answer that is a handover returns at once, as settleInterrupts' does.
+//
+// Flushed through TERM, which the watch holds wherever the shell can take a
+// death and the process was not born ignoring it: a subscription of the
+// probe's own to a signal nobody else had would catch, for a moment, one
+// that should have ended the process. signal.Stop flushes every signal, not
+// only the one it was handed.
+//
+// And, where the kernel can say a TERM was sent that the runtime has yet to
+// have, it waits for that first, as awaitInterruptsSent does for SIGINT: see
+// interruptsent_darwin.go.
+func settleDeaths() {
+	if asTheWaitSettles != nil {
+		asTheWaitSettles()
+	}
+	fatalWatch.mu.Lock()
+	up := fatalWatch.ch != nil
+	fatalWatch.mu.Unlock()
+	if !up {
+		return
+	}
+	if passed := deathsToAwait(); passed != nil {
+		grace := time.NewTimer(sentButUnheardGrace)
+		select {
+		case <-passed:
+		case <-waitingOnTheShell():
+		case <-grace.C:
+		}
+		grace.Stop()
+	}
+	answeredSoFarFor(syscall.SIGTERM, true)
+}
+
+// deathsHeard counts the SIGTERMs the watch has had from the runtime.
+var deathsHeard heardCount
+
+// deathsLook is what deathsToAwait keeps between settles: deathsHeard as it
+// stood just before the kernel was last asked.
+var deathsLook struct {
+	mu    sync.Mutex
+	heard uint64
+}
+
+// deathsToAwait asks the kernel whether a SIGTERM was sent since it was last
+// asked, and returns a channel closed once the runtime has handed the watch
+// one sent since then — or nil, where none was or the process ignores it.
+func deathsToAwait() <-chan struct{} {
+	deathsLook.mu.Lock()
+	defer deathsLook.mu.Unlock()
+	before := deathsLook.heard
+	deathsLook.heard = deathsHeard.load()
+	if deathsSent() == 0 || signal.Ignored(syscall.SIGTERM) {
+		return nil
+	}
+	return deathsHeard.past(before)
+}
+
 // interruptsHeard counts the SIGINTs the watch has had from the runtime.
 var interruptsHeard heardCount
 
@@ -742,6 +810,16 @@ var asTheHoldEnds func()
 // before it answers a SIGINT. Nil outside tests: it is how one makes the
 // watch hear of an interrupt late, as it does under load.
 var beforeTheWatchAnswersAnInterrupt func()
+
+// asTheWaitSettles, when set, runs as settleDeaths starts, and
+// beforeTheWatchAnswersADeath on the watch's goroutine before it answers a
+// SIGTERM. Nil outside tests: together they make the watch hear of a death
+// late, as it does under load, and let it through once the wait it was sent
+// during is ending.
+var (
+	asTheWaitSettles            func()
+	beforeTheWatchAnswersADeath func()
+)
 
 // answeredSoFarFor returns once the watch, where one is up, has answered every
 // arrival of sig this process had received when it was called. With no watch
@@ -952,8 +1030,9 @@ func handedOver(takes takesAFatalSignal, sig syscall.Signal) bool {
 func listenForFatalSignals() {
 	awaitTheWatch()
 	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT} {
-		if !fatalWatch.bornIgnoring[sig] && !signal.Ignored(sig) {
-			subscribeTheWatch(sig)
+		if !fatalWatch.bornIgnoring[sig] && !signal.Ignored(sig) && subscribeTheWatch(sig) &&
+			sig == syscall.SIGTERM {
+			noteDeathsSent()
 		}
 	}
 }

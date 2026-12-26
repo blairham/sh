@@ -521,6 +521,15 @@ type Runner struct {
 	// Runner.foregroundProgramEnded.
 	SettleInterrupts func()
 
+	// SettleDeaths returns once the front end has answered every fatal
+	// signal from outside the process had received when it was called —
+	// handed it over through TakesAFatalSignal, where the shell takes one.
+	// It is called as a wait that a death could give up returns, so a
+	// signal the program sent before it exited is taken as one that landed
+	// during the wait. Nil holds nothing up. See
+	// Runner.deathSentAsTheProgramEnded.
+	SettleDeaths func()
+
 	// ListenForFatalSignals arranges for the untrapped fatal signals the
 	// process would otherwise end on where they land — TERM and INT — to be
 	// asked about first, through TakesAFatalSignal, so that a shell with an
@@ -18287,7 +18296,12 @@ func (r *Runner) awaitForegroundCommand(pid int) (Wait, error) {
 	for {
 		select {
 		case a := <-answered:
-			return a.w, a.err
+			if dying == nil || !r.deathSentAsTheProgramEnded(dying) ||
+				r.inAnUnforkedSubshell() && r.holdTheDeath() {
+				return a.w, a.err
+			}
+			r.waitAbandonedForADeath()
+			return Wait{}, errAbandonedForADeath
 		case <-note:
 			r.writeFinishedJobNotices()
 		case <-dying:

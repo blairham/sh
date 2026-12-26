@@ -4,6 +4,7 @@
 package driver
 
 import (
+	"sync"
 	"sync/atomic"
 	"syscall"
 )
@@ -31,62 +32,110 @@ import (
 // and then flushing os/signal as settleInterrupts does: 6 times the runtime
 // had not had the signal yet, the kqueue had noted it all 6 times, and it
 // never failed to note one the runtime had had.
+//
+// A TERM a program sends as it exits is the same race one signal over, where
+// the shell takes a death to run its EXIT trap first: the same kqueue notes it
+// once the watch listens for one, and settleDeaths waits on it (#7767).
 
-// interruptQueue is the kqueue noting SIGINT, or 0 while there is none.
-var interruptQueue atomic.Int32
+// sentQueue is the kqueue noting the signals in sentBook.noting, or 0 while
+// there is none.
+var sentQueue atomic.Int32
 
-// heldForInterrupts reports whether fd is interruptQueue's descriptor.
+// sentBook is what the kqueue notes, and what it has reported for one signal
+// while it was asked about another: one read drains every signal's count.
+var sentBook struct {
+	mu      sync.Mutex
+	noting  map[syscall.Signal]bool
+	pending map[syscall.Signal]int64
+}
+
+// heldForInterrupts reports whether fd is sentQueue's descriptor.
 func heldForInterrupts(fd int) bool {
-	held := interruptQueue.Load()
+	held := sentQueue.Load()
 	return held != 0 && int(held) == fd
 }
 
-// noteInterruptsSent starts noting SIGINT, if nothing is yet. Called with
-// fatalWatch.mu held, as a hold first subscribes the watch. Where it cannot,
-// interruptsSent answers none, and the end of a hold is what it was before.
+// noteInterruptsSent starts noting SIGINT, if nothing is yet. Called as a hold
+// first subscribes the watch. Where it cannot, interruptsSent answers none,
+// and the end of a hold is what it was before.
+func noteInterruptsSent() { noteSent(syscall.SIGINT) }
+
+// noteDeathsSent starts noting SIGTERM, as the watch first listens for it to
+// hand the shell a death. Where it cannot, deathsSent answers none.
+func noteDeathsSent() { noteSent(syscall.SIGTERM) }
+
+// noteSent starts noting sig, making the kqueue if there is none yet.
 //
 // The descriptor is lifted above every number a script can name, as the
 // observer's is.
-func noteInterruptsSent() {
-	if interruptQueue.Load() != 0 {
+func noteSent(sig syscall.Signal) {
+	sentBook.mu.Lock()
+	defer sentBook.mu.Unlock()
+	if sentBook.noting[sig] {
 		return
 	}
-	kq, err := syscall.Kqueue()
-	if err != nil {
+	kq := int(sentQueue.Load())
+	if kq == 0 {
+		made, err := syscall.Kqueue()
+		if err != nil {
+			return
+		}
+		lifted, err := fcntl(made, syscall.F_DUPFD_CLOEXEC, lowDescriptorCeiling+1)
+		_ = syscall.Close(made)
+		if err != nil {
+			return
+		}
+		kq = lifted
+		sentQueue.Store(int32(kq))
+	}
+	if _, err := syscall.Kevent(kq, []syscall.Kevent_t{signalEvent(sig)}, nil, nil); err != nil {
 		return
 	}
-	lifted, err := fcntl(kq, syscall.F_DUPFD_CLOEXEC, lowDescriptorCeiling+1)
-	_ = syscall.Close(kq)
-	if err != nil {
-		return
+	if sentBook.noting == nil {
+		sentBook.noting = map[syscall.Signal]bool{}
+		sentBook.pending = map[syscall.Signal]int64{}
 	}
-	if _, err := syscall.Kevent(lifted, []syscall.Kevent_t{signalEvent(syscall.SIGINT)}, nil, nil); err != nil {
-		_ = syscall.Close(lifted)
-		return
-	}
-	interruptQueue.Store(int32(lifted))
+	sentBook.noting[sig] = true
 }
 
 // interruptsSent reports how many SIGINTs were sent to the process since it
-// last asked, without waiting. Called with interruptsLook.mu held.
-func interruptsSent() int64 {
-	kq := int(interruptQueue.Load())
-	if kq == 0 {
+// last asked, without waiting.
+func interruptsSent() int64 { return sentSince(syscall.SIGINT) }
+
+// deathsSent reports how many SIGTERMs were sent to the process since it last
+// asked, without waiting.
+func deathsSent() int64 { return sentSince(syscall.SIGTERM) }
+
+// sentSince reports how many of sig were sent since it was last asked about,
+// keeping what the kqueue reports for the others for when they are.
+func sentSince(sig syscall.Signal) int64 {
+	sentBook.mu.Lock()
+	defer sentBook.mu.Unlock()
+	kq := int(sentQueue.Load())
+	if kq == 0 || !sentBook.noting[sig] {
 		return 0
 	}
-	events := make([]syscall.Kevent_t, 1)
+	events := make([]syscall.Kevent_t, len(sentBook.noting))
 	n, err := syscall.Kevent(kq, nil, events, &syscall.Timespec{})
-	if err != nil || n == 0 {
-		return 0
+	if err == nil {
+		for _, e := range events[:n] {
+			sentBook.pending[syscall.Signal(e.Ident)] += e.Data
+		}
 	}
-	return events[0].Data
+	sent := sentBook.pending[sig]
+	delete(sentBook.pending, sig)
+	return sent
 }
 
-// forgetInterruptsSent stops noting SIGINT. Called with fatalWatch.mu held, as
-// the watch is taken down; the next hold starts afresh.
-func forgetInterruptsSent() {
-	kq := interruptQueue.Swap(0)
+// forgetSignalsSent stops noting anything. Called with fatalWatch.mu held, as
+// the watch is taken down; the next hold, or death listened for, starts
+// afresh.
+func forgetSignalsSent() {
+	sentBook.mu.Lock()
+	defer sentBook.mu.Unlock()
+	kq := sentQueue.Swap(0)
 	if kq != 0 {
 		_ = syscall.Close(int(kq))
 	}
+	sentBook.noting, sentBook.pending = nil, nil
 }

@@ -22,7 +22,7 @@ func TestTheEndOfAHoldWaitsForAnInterruptTheKernelSaysWasSent(t *testing.T) {
 	fatalWatch.mu.Lock()
 	up := fatalWatch.ch != nil
 	fatalWatch.mu.Unlock()
-	if up || interruptQueue.Load() != 0 {
+	if up || sentQueue.Load() != 0 {
 		t.Skip("a watch is up in this process, and would hear the signal itself")
 	}
 	// So the runtime's default does not end the test binary.
@@ -31,8 +31,8 @@ func TestTheEndOfAHoldWaitsForAnInterruptTheKernelSaysWasSent(t *testing.T) {
 	defer signal.Stop(c)
 
 	noteInterruptsSent()
-	defer forgetInterruptsSent()
-	if interruptQueue.Load() == 0 {
+	defer forgetSignalsSent()
+	if sentQueue.Load() == 0 {
 		t.Fatal("the kqueue noting SIGINT could not be made")
 	}
 	if interruptsToAwait() != nil {

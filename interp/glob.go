@@ -158,7 +158,25 @@ func (r *Runner) globEscape(s string) string {
 // whole of `$s` on every append: written a byte at a time into a builder that
 // grew by doubling, it was four bytes allocated per byte of value and three
 // quarters of what a 2,000-append loop allocated (#6357).
+//
+// A value's own U+FDED is marked too, so a field the value opens is never
+// read as one opening on equalsMark: `\ufded=ls` read into `x` was `/bin/ls`
+// on `echo "$x"` in zsh, the value taken for an `=cmd` head (#7602).
 func globEscapeIn(s, marked string) string {
+	return escapeEqualsMarks(globEscapeBytes(s, marked))
+}
+
+// escapeEqualsMarks marks each U+FDED in an escaped value as a character of
+// the value. See equalsMark.
+func escapeEqualsMarks(esc string) string {
+	if holdsAMark(esc) && strings.Contains(esc, equalsMark) {
+		return strings.ReplaceAll(esc, equalsMark, `\`+equalsMark)
+	}
+	return esc
+}
+
+// globEscapeBytes is globEscapeIn for the single-byte set alone.
+func globEscapeBytes(s, marked string) string {
 	i := indexMarked(s, marked)
 	if i < 0 {
 		return s

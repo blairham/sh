@@ -360,6 +360,9 @@ func (r *Runner) replacementOpensTheResult(value, pattern, with string, e *synta
 
 func (r *Runner) substituteReplacementBody(value, pattern, with string, global bool, e *syntax.ParamExpr) string {
 	live := r.marksLiveReplacement(with, e)
+	if live {
+		r.liveMarkedInThisWord = true
+	}
 	if pattern == "" || r.modifierTextEscaped || !live && !strings.ContainsAny(with, `$'"`) {
 		return substituteLiteral(value, pattern, with, global)
 	}
@@ -609,6 +612,16 @@ func (r *Runner) marksLiveReplacement(with string, e *syntax.ParamExpr) bool {
 	return r.liveMarksFor != nil && r.liveMarksFor == e &&
 		strings.Trim(e.Flags, liveReplacementFlags) == "" &&
 		!r.inDoubleQuotedSpan() && strings.ContainsAny(with, liveReplacementBytes)
+}
+
+// liveMarksRead reports whether v's live marks are read as marks: v holds one
+// and the word being expanded wrote some. In any other word U+FDEF is a
+// value's own character, and reading it would leave the character after it
+// live — a line `x\ufdef*\ufdef(e:cmd:\ufdef)` given to `read -r x` ran
+// `cmd` as a glob qualifier on `echo $x` in zsh, and `case xay in "$x")`
+// matched `x\ufdef?y` in every dialect (#7602).
+func (r *Runner) liveMarksRead(v string) bool {
+	return r.liveMarkedInThisWord && strings.Contains(v, liveMark)
 }
 
 // stripLiveMarks takes the sentinels out of a value nobody globs.

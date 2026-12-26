@@ -324,6 +324,10 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		if r.tailParensEndOnTheirSignal(c, sub.status) {
 			r.subshellDeathStatus = sub.status
 		}
+		// And parentheses that are the last thing the shell runs, inside a
+		// `function name { … }` call's own table, are where it ends. See
+		// keywordcalltail.go.
+		r.endTheShellAtATailCopy(r.isTail(c))
 		if heldAnInterrupt && r.runningAPipelinesLastElement {
 			// Parentheses ending a pipeline end as killed by the interrupt
 			// they held, where lone ones leave their own status. See
@@ -2400,6 +2404,9 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	// the two records above rather than inside the walk: the value to put
 	// back is already on the stack. See localtraps.go.
 	r.takeTheTrapTable(sc)
+	// And the shell's last command, where this call is it and the dialect
+	// runs such a body as the last. See keywordcalltail.go.
+	defer r.handTheTailToAKeywordBody(fn)()
 	// Whether the call is holding the shell's EXIT trap off to one side,
 	// which the shell still runs at its end if a death goes on past the
 	// call. See Runner.exitTrapsHeldByCalls.
@@ -2656,9 +2663,14 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	if tableTaken {
 		// The call had a table of its own, so anything standing under EXIT
 		// now is this call's: it fires here, and the caller's comes back
-		// whether or not there was one to fire.
+		// whether or not there was one to fire — unless the shell ended
+		// inside this table, which the caller's never comes back to. See
+		// keywordcalltail.go.
 		body := r.exitTrap
 		r.exitTrap, r.trapDepth, r.exitTrapLocal = outerTrap, outerDepth, outerLocal
+		if r.endedInsideACallsTable {
+			r.exitTrap, r.trapDepth, r.exitTrapLocal = nil, 0, Unspecified
+		}
 		if body != nil {
 			exitTrapReturned = fireInTheCaller(*body)
 		}

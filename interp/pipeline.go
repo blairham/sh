@@ -1109,6 +1109,9 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		// Parentheses ending the shell's last pipeline end the shell as
 		// they would alone. See adoptATailElementsSignalStatus.
 		r.adoptATailElementsSignalStatus(p, subs[len(p.Cmds)-1])
+		// And they end it there inside a `function name { … }` call's own
+		// table. See keywordcalltail.go.
+		r.endTheShellAtATailCopy(r.aPipelinesLastElementIsATailCopy(p))
 	}
 	r.pipeLast = pipelineLast{
 		cmd:     p.Cmds[len(p.Cmds)-1],

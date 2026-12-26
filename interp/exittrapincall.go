@@ -52,20 +52,146 @@ func (r *Runner) runExitTrapInsideTheExitingCall(ctx context.Context) {
 // The stop goes on unwinding exactly as it was raised afterwards, unless the
 // trap's own body exited: what the constructs it still passes through make of
 // `set -e`, and the status the shell leaves with, are that stop's own.
+//
+// Where `set -e` turns `${x?word}` into an `exit 1` at the word, that comes
+// first and reaches the top level too; and where a `set -e` stop has a view
+// of its own, that is asked once the first answer is no. See
+// [Semantics.ErrexitMakesAnUnsetParameterAnExitAtTheWord] and
+// [Semantics.ErrexitStopShowsTheExitTrapTheCallsWithoutTheirLocals].
 func (r *Runner) runExitTrapInsideTheStoppingCall(ctx context.Context) {
-	if r.exitTrap == nil || r.ctl != controlExit || r.exitRan ||
-		(!r.errexitStopped && r.abandon != abandonParamError) || !r.insideAFunctionCall() {
+	if r.ctl != controlExit || r.exitRan {
 		return
 	}
-	if !r.exitTrapMayRunBeforeTheEnd() {
+	atTheWord := r.unsetParameterIsAnExitAtTheWord()
+	if r.exitTrap == nil || !r.exitTrapMayRunBeforeTheEnd() {
 		return
 	}
-	if !r.ask(r.sem().StopInsideACallRunsTheExitTrapInsideIt,
+	inCall := r.insideAFunctionCall()
+	switch {
+	case atTheWord && inCall:
+		r.runExitTrapAndGoOnStoppingWith(ctx, r.runExitTrapWithTheCallsStanding)
+		return
+	case atTheWord:
+		r.runExitTrapAndGoOnStopping(ctx)
+		return
+	case !r.errexitStopped && r.abandon != abandonParamError:
+		return
+	case !inCall:
+		r.runATopLevelErrexitTrapWhereExitWould(ctx)
+		return
+	}
+	if r.ask(r.sem().StopInsideACallRunsTheExitTrapInsideIt,
 		"the EXIT trap running inside the call `set -e` or `${x?word}` stopped") {
+		r.runExitTrapAndGoOnStoppingWith(ctx, r.runExitTrapWithTheCallsStanding)
 		return
 	}
+	if !r.errexitStopped || r.errexitTrapWaitsForTheEnd ||
+		!r.ask(r.sem().ErrexitStopShowsTheExitTrapTheCallsWithoutTheirLocals,
+			"the EXIT trap of a `set -e` stop in a call seeing its parameters without the calls' locals") {
+		return
+	}
+	if r.errexitTrapWaitsForACommandToEnd() {
+		return
+	}
+	// Raised in an `eval` or a `.` file inside the call under `-c`: the
+	// trap waits for the shell to end, and goes on waiting as the stop
+	// leaves the text. See the axis.
+	if r.Route == RouteCommandString && !r.inSubshell && r.indirection > r.indirectionAtTheCopy {
+		r.errexitTrapWaitsForTheEnd = true
+		return
+	}
+	r.runExitTrapAndGoOnStoppingWith(ctx, r.runExitTrapWithTheCallsLocalsGone)
+}
+
+// errexitTrapWaitsForACommandToEnd reports whether the EXIT trap of a `set
+// -e` stop waits for the stop to leave a simple command with redirections
+// written on it — a call, an `eval`, a `.` — that the stop was raised
+// inside. The statement that raised it has put its own list back by the
+// time this is asked, so a list on a simple command still standing is one
+// on a command the stop is leaving; the trap runs at the first statement
+// the stop reaches once the innermost of those has ended, with whatever is
+// left standing around it. See
+// [Semantics.ErrexitStopShowsTheExitTrapTheCallsWithoutTheirLocals].
+func (r *Runner) errexitTrapWaitsForACommandToEnd() bool {
+	if r.errexitTrapWaitsFor == 0 {
+		if r.simpleRedirListsStanding == 0 {
+			return false
+		}
+		r.errexitTrapWaitsFor = r.simpleRedirListsStanding
+		return true
+	}
+	return r.simpleRedirListsStanding >= r.errexitTrapWaitsFor
+}
+
+// unsetParameterIsAnExitAtTheWord reports whether the stop being carried is a
+// `${x?word}`, or a name `set -u` refused, that `set -e` makes an `exit 1` at
+// the word, and leaves the status at 1 if so. Asked only where it could
+// change something: a status other than 1, or a trap to place. See
+// [Semantics.ErrexitMakesAnUnsetParameterAnExitAtTheWord].
+func (r *Runner) unsetParameterIsAnExitAtTheWord() bool {
+	if !r.errexit || r.Interactive || r.errexitStopped ||
+		r.abandon != abandonParamError && (r.abandon != abandonError || !r.gaveUpOverAnUnsetParameter) {
+		return false
+	}
+	if r.status == 1 && r.exitTrap == nil {
+		return false
+	}
+	if !r.ask(r.sem().ErrexitMakesAnUnsetParameterAnExitAtTheWord,
+		"`set -e` making `${x?word}` or a `set -u` refusal an `exit 1` at the word") {
+		return false
+	}
+	r.status = 1
+	return true
+}
+
+// runATopLevelErrexitTrapWhereExitWould runs the EXIT trap of a `set -e`
+// stop with no call standing where `exit` would run it, under the
+// redirections standing, in the dialect where a `set -e` stop has a view of
+// its own. Asked only with a list standing, since with none the two places
+// write to the same streams. See Runner.runExitTrapWhereTheExitWasWritten.
+func (r *Runner) runATopLevelErrexitTrapWhereExitWould(ctx context.Context) {
+	if !r.errexitStopped || r.errexitTrapWaitsForTheEnd || r.redirListsStanding == 0 || r.monitor {
+		return
+	}
+	if !r.ask(r.sem().ErrexitStopShowsTheExitTrapTheCallsWithoutTheirLocals,
+		"the EXIT trap of a `set -e` stop in a call seeing its parameters without the calls' locals") {
+		return
+	}
+	if r.errexitTrapWaitsForACommandToEnd() {
+		return
+	}
+	if r.insideBorrowedText() && r.ask(r.sem().ExitTrapWaitsForBorrowedTextToBeLeft,
+		"the EXIT trap waiting for the text an `exit` was borrowed into to be left") {
+		return
+	}
+	r.runExitTrapAndGoOnStopping(ctx)
+}
+
+// runExitTrapWithTheCallsLocalsGone runs the EXIT trap of a `set -e` stop
+// from inside the calls it is leaving, with every call's locals given back
+// first and the redirections standing left as they are. The positional
+// parameters and the call stack stay the innermost call's. The locals are
+// not taken again afterwards: the stop goes on unwinding, and each call's
+// return finds nothing left to put back. See
+// [Semantics.ErrexitStopShowsTheExitTrapTheCallsWithoutTheirLocals].
+func (r *Runner) runExitTrapWithTheCallsLocalsGone(ctx context.Context) bool {
+	for i := len(r.scopes) - 1; i >= 0; i-- {
+		sc := r.scopes[i]
+		shadowed := sc.shadowedNames(nil)
+		before := r.restoredActionValues(shadowed)
+		for _, name := range shadowed {
+			r.restoreShadowedName(sc, name)
+		}
+		r.speakRestoredAssignments(before, shadowed)
+	}
+	return r.runExitTrap(ctx)
+}
+
+// runExitTrapAndGoOnStoppingWith is runExitTrapAndGoOnStopping with the trap
+// run by run, which reports whether the trap's own body exited.
+func (r *Runner) runExitTrapAndGoOnStoppingWith(ctx context.Context, run func(context.Context) bool) {
 	ctl, abandon, errexit := r.ctl, r.abandon, r.errexitStopped
-	if !r.runExitTrapWithTheCallsStanding(ctx) {
+	if !run(ctx) {
 		r.ctl, r.abandon, r.errexitStopped = ctl, abandon, errexit
 	}
 }
@@ -135,6 +261,15 @@ func (r *Runner) runExitTrapInsideTheExitingText(ctx context.Context) {
 	}
 	if !r.ask(r.sem().ExitTrapRunsInsideTheExitingText,
 		"the EXIT trap running inside the `eval` text or sourced file that stopped") {
+		return
+	}
+	// A `set -e` stop inside a text read by a simple command with
+	// redirections written on it waits for that command to end, where a
+	// `set -e` stop has a view of its own. See
+	// Runner.errexitTrapWaitsForACommandToEnd.
+	if r.errexitStopped && r.simpleRedirListsStanding > 0 &&
+		r.ask(r.sem().ErrexitStopShowsTheExitTrapTheCallsWithoutTheirLocals,
+			"the EXIT trap of a `set -e` stop in a call seeing its parameters without the calls' locals") {
 		return
 	}
 	// And in which of the texts standing: the innermost, which is the first
@@ -216,10 +351,7 @@ func (r *Runner) exitTrapMayRunBeforeTheEnd() bool {
 // subshell it ends. A body that exited replaces it, as it would have at the
 // end of the shell.
 func (r *Runner) runExitTrapAndGoOnStopping(ctx context.Context) {
-	ctl, abandon, errexit := r.ctl, r.abandon, r.errexitStopped
-	if !r.runExitTrap(ctx) {
-		r.ctl, r.abandon, r.errexitStopped = ctl, abandon, errexit
-	}
+	r.runExitTrapAndGoOnStoppingWith(ctx, r.runExitTrap)
 }
 
 // runExitTrapWhereTheExitWasWritten fires `trap … EXIT` at the `exit` word,

@@ -189,8 +189,13 @@ func (r *Runner) applyRedirList(
 	if r.redirListsStanding == 0 {
 		r.underRedirs = r.shellUnderRedirsNow()
 	}
+	// Lists written on a simple command are counted again on their own. See
+	// Runner.simpleRedirListsStanding.
+	if !compound {
+		r.simpleRedirListsStanding++
+	}
 	r.redirListsStanding++
-	closers = append(closers, standingRedirList{r})
+	closers = append(closers, standingRedirList{r, !compound})
 	// The descriptor table is restored the same way the streams are, and by
 	// the same mechanism that lets `exec`'s outlive the command: copy on the
 	// first write, and a closer that puts the original back. `exec` skips
@@ -1710,9 +1715,17 @@ func (f closerFunc) Close() error { return f() }
 // Runner.redirListsStanding as its command ends. A type of its own so that
 // `exec`, which closes none of the closers that put streams back, can still
 // close this one: its redirections outlive it, and they stand under nothing.
-type standingRedirList struct{ r *Runner }
+type standingRedirList struct {
+	r *Runner
+	// simple says the list was written on a simple command, and so is
+	// counted in Runner.simpleRedirListsStanding as well.
+	simple bool
+}
 
 func (s standingRedirList) Close() error {
+	if s.simple {
+		s.r.simpleRedirListsStanding--
+	}
 	s.r.redirListsStanding--
 	return nil
 }

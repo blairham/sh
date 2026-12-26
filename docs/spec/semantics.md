@@ -22639,7 +22639,55 @@ dash takes down the redirections first, as it does for `exit`: a stop inside
 `{ f; } >o` writes the trap to standard output. bash 5.3.20 keeps the
 innermost call's `$1` and `FUNCNAME` for a `set -e` stop but none of the
 calls' locals. It keeps the whole frame for `${x?word}` only while `set -e`
-is on. Neither is a yes or a no, and both are #7744's.
+is on. Neither is a yes or a no, and each is an axis of its own below.
+
+**`ErrexitMakesAnUnsetParameterAnExitAtTheWord`** — bash yes · dash no ·
+ksh93 no · zsh no · ash no
+
+With `set -e` on, `${x?word}` and a name `set -u` refuses stop the shell as
+`exit 1` written at the failing word would: status 1 on every route, never the
+command string's own fatal status, and the EXIT trap runs right there with
+every call and redirection standing. Measured 2026-12-26 on bash 5.3.20
+(#7744):
+
+| | `-c` | script file |
+|---|---|---|
+| `f() { local x=in; : ${q?b}; }; f arg` | `x= a=top`, 127 | `x= a=top`, 1 |
+| the same after `set -e` | `x=in a=arg`, 1 | `x=in a=arg`, 1 |
+| `set -e; f arg \|\| echo or` | `x=in a=arg`, 1 | `x=in a=arg`, 1 |
+| `set -e; f arg >o` | into `o` | into `o` |
+| `set -eu; f() { local x=in; : $nope; }; f arg` | `x=in a=arg`, 1 | `x=in a=arg`, 1 |
+
+The option decides, not whether it is in force: `||` does not take this
+away. `$((1/0))` is not one of these stops and reads the top either way. In
+the other four shells `${x?word}` is the same stop with `set -e` on or off.
+
+**`ErrexitStopShowsTheExitTrapTheCallsWithoutTheirLocals`** — bash yes ·
+dash no · ksh93 no · zsh no · ash no
+
+A `set -e` stop inside a call runs bash's EXIT trap at the stop with the
+innermost call's `$1` and `FUNCNAME`, none of the calls' locals, and every
+redirection standing. It waits first for the stop to leave any simple command
+with redirections written on it that the stop is inside — a call, an `eval`,
+a `.` — and runs in what is left; with no call left it runs where `exit`
+would. Measured 2026-12-26 on bash 5.3.20 with `trap 'echo "x=$x a=$1
+fn=${FUNCNAME[*]}"' EXIT; f() { local x=in; false; }; x=out; set -- top;
+set -e` (#7744):
+
+| then | `-c` | script file |
+|---|---|---|
+| `f arg` | `x=out a=arg fn=f` | the same |
+| `{ f arg; } >o` | into `o` | into `o` |
+| `f arg >o` | `a=top`, standard output | the same |
+| `h() { f arg >p; }; h hh >o` | `a=hh fn=h` into `o` | the same |
+| `f() { false >o; }; f arg` | `a=arg`, standard output | the same |
+| `{ f arg >p; } >o` | `a=top`, standard output | `a=top` into `o` |
+| `eval false >o` | `a=top`, standard output | the same |
+| `f() { eval false; }; f arg` | `a=top fn=` | `a=arg fn=f main` |
+
+Not modeled: under `-c`, a stop in a call made from an `eval` inside a call
+(`f() { eval 'g gg'; }`) reads the outer call's `$1` with `FUNCNAME` empty;
+bash 3.2.57 reads the script's `$1` with the calls' names.
 
 **`ExitTrapRunsInsideTheExitingText`** — bash no (yes from a script file
 or standard input, #7134) · dash no · ksh93 no · zsh yes · ash no

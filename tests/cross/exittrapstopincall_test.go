@@ -16,9 +16,15 @@ import (
 // 2026-12-26 on dash 0.5.12 and BusyBox ash 1.37.0 in the pinned alpine
 // image. Both read every call's locals and the script's own `$1`, under `-c`,
 // on a script file and on standard input. ksh93's `function` body has lost
-// its `typeset` local by then (`x=out`). The bash row is #7744's and is
-// pinned here only at what this shell still does, so that a change to it is
-// a decision someone has to make.
+// its `typeset` local by then (`x=out`).
+//
+// bash is the other answer to each (#7744), measured 2026-12-26 on bash
+// 5.3.20 under `-c` and on a script file: `set -e` shows the innermost call's
+// `$1` with every call's locals gone, `${x?word}` with the option off reads
+// the top once the calls have returned, and with it on is `exit 1` at the
+// word, every call standing. See
+// Semantics.ErrexitStopShowsTheExitTrapTheCallsWithoutTheirLocals and
+// Semantics.ErrexitMakesAnUnsetParameterAnExitAtTheWord.
 func TestAStopInsideACallRunsTheExitTrapInsideIt(t *testing.T) {
 	const probe = `trap 'echo "x=$x y=$y a=$1"' EXIT
 g() { local y=gy; STOP; }
@@ -27,9 +33,9 @@ x=out; y=outy; set -- top; PRE f arg
 `
 	inside, gone := "x=in y=gy a=top\n", "x=out y=outy a=top\n"
 	for _, c := range []struct{ name, stop, pre, script, bash string }{
-		{"set -e", "false", "set -e;", inside, gone},
+		{"set -e", "false", "set -e;", inside, "x=out y=outy a=garg\n"},
 		{"${x?word}", ": ${q?b}", "", inside, gone},
-		{"${x?word} under set -e", ": ${q?b}", "set -e;", inside, gone},
+		{"${x?word} under set -e", ": ${q?b}", "set -e;", inside, "x=in y=gy a=garg\n"},
 		// The control: a failure `set -e` is not on for is no stop, and the
 		// trap runs once the calls have returned, in every column.
 		{"a failure with set -e off", "false", "", gone, gone},

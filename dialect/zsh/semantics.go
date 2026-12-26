@@ -2940,6 +2940,9 @@ func Semantics() interp.Semantics {
 	// And `set -e` or `${x?word}` inside a function runs no EXIT trap at
 	// all (#6952), so neither stop runs one inside the call (#7725).
 	s.StopInsideACallRunsTheExitTrapInsideIt = interp.No
+	// And neither stop has a view of its own (#7744).
+	s.ErrexitMakesAnUnsetParameterAnExitAtTheWord = interp.No
+	s.ErrexitStopShowsTheExitTrapTheCallsWithoutTheirLocals = interp.No
 	// But it does run inside the `eval` text or the sourced file the stop
 	// was raised in, once any function frames are left: `( trap…; eval
 	// 'exit 0' )` is located `(eval):1` and a `.`'s is named after the file,

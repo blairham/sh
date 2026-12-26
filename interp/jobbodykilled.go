@@ -107,24 +107,11 @@ func (r *Runner) tailsOfAFunctionBody(body syntax.Command) map[*syntax.SimpleCmd
 	return tails
 }
 
-// tailOfAForksOwnList adds the program list ends on, through `&&` and `||`,
-// where it is a program and not a compound command.
+// tailOfAForksOwnList adds the program list ends on, where the fork execs it
+// (forkExecTailOf) and it is a program and not a compound command.
 func tailOfAForksOwnList(list []*syntax.Stmt, into map[*syntax.SimpleCmd]bool) {
-	if len(list) == 0 || list[len(list)-1].Background {
-		return
-	}
-	e := list[len(list)-1].Expr
-	for {
-		b, ok := e.(*syntax.BinaryExpr)
-		if !ok {
-			break
-		}
-		e = b.Y
-	}
-	if p, ok := e.(*syntax.Pipeline); ok && !p.Negated && len(p.Cmds) == 1 {
-		if s, ok := p.Cmds[0].(*syntax.SimpleCmd); ok {
-			into[s] = true
-		}
+	if s, ok := forkExecTailOf(list).(*syntax.SimpleCmd); ok {
+		into[s] = true
 	}
 }
 

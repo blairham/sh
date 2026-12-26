@@ -58,8 +58,14 @@ func TestAProgramAJobsGroupEndsOnIsReportedAsAChild(t *testing.T) {
 		// The job's notice: the fork exec'd K.
 		{"parentheses", `( K ) & wait $!`, died, notice("( " + k + " )")},
 		{"an and-or list in parentheses", `( true && K ) & wait $!`, died, notice("( true && " + k + " )")},
+		{"a statement and a program in parentheses", `( :; K ) & wait $!`, died, notice("( :; " + k + " )")},
 		{"a function's last command", `f() { :; K; }; f & wait $!`, died, notice("f")},
 		{"an and-or list a function ends on", `f() { true && K; }; f & wait $!`, died, notice("f")},
+		// But an and-or list after another statement is not exec'd: the
+		// number of statements decides, against the two rows just above
+		// holding the and-or list fixed (#7696).
+		{"an and-or list after a statement in parentheses", `( :; true && K ) & wait $!`, died, notice(k)},
+		{"an and-or list after a statement a function ends on", `f() { :; true && K; }; f & wait $!`, died, notice(k)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			script := strings.ReplaceAll(c.script, "K", k) + "; echo st=$?"

@@ -52,6 +52,10 @@ func TestAKilledNoticeIsLocatedAtTheEnclosingMark(t *testing.T) {
 		{"parentheses exec'ing K in a function", "f() {\n:\n(\n:\nK\n)\n}\nf", []string{"1"}},
 		{"a parenthesized body exec'ing K", "f() (\n:\nK\n)\nf", []string{"1"}},
 		{"a parenthesized body running K", "f() (\n:\nK\n:\n)\nf", []string{"5"}},
+		// An and-or list is exec'd only where it is the whole list: the
+		// number of statements decides, not the and-or list (#7696).
+		{"parentheses exec'ing an and-or list in a function", "f() {\n:\n(\ntrue && K\n)\n}\nf", []string{"1"}},
+		{"parentheses running an and-or list after a statement", "f() {\n:\n(\n:\ntrue && K\n)\n}\nf", []string{"6"}},
 		// But a pipeline as the tail is a job the copy lists itself.
 		{"a pipeline as the parentheses' tail", "f() {\n:\n(\n: | K\n)\n}\nf", []string{"5"}},
 		{"a select in a function", "f() {\n:\nselect x in a; do\nK\nbreak\ndone <<<1\n}\nf", []string{"3"}},

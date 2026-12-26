@@ -155,7 +155,7 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		sub.subshellLoopFloor = sub.loopDepth
 		// And what the copy is, for the notice a child it starts dies with.
 		// See Runner.recordKilled.
-		sub.parensFork, sub.parensTail = c, tailCommandOf(c.List)
+		sub.parensFork, sub.parensTail = c, forkExecTailOf(c.List)
 		// And where the parentheses close, which is where this dialect
 		// reports a refusal raised by a definition inside them — measured, and
 		// not the line of the statement the parentheses sit in. Recorded here

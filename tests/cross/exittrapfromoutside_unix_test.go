@@ -529,6 +529,34 @@ func TestAnInterruptFromOutsideHeldForParenthesesInOneDialect(t *testing.T) {
 			trap + `( ` + wait + ` | { /bin/cat; }; echo in ); echo after`,
 			syscall.SIGINT, syscall.SIGINT, "in\nbye 0\n",
 		},
+		// With no EXIT trap, a pipeline's last element in parentheses is
+		// theirs: a program it runs holds the interrupt for them, a builtin
+		// holds nothing, and at the top nothing holds it (#7673).
+		{
+			"ksh", "INT, a pipeline of programs in parentheses, no trap",
+			`( ` + wait + ` | /bin/cat; echo in ); echo after`,
+			syscall.SIGINT, syscall.SIGINT, "in\n",
+		},
+		{
+			"ksh", "INT, the program ending a pipeline in parentheses, no trap",
+			`( : | ` + wait + `; echo in ); echo after`,
+			syscall.SIGINT, syscall.SIGINT, "in\n",
+		},
+		{
+			"ksh", "INT, a pipeline in parentheses with a program after it, no trap",
+			`( ` + wait + ` | /bin/cat; echo in; /bin/sleep 0.1; echo in2 ); echo after`,
+			syscall.SIGINT, 0, "in\nin2\nafter\n",
+		},
+		{
+			"ksh", "INT, a builtin ending a pipeline in parentheses, no trap",
+			`( ` + wait + ` | read x; echo in ); echo after`,
+			syscall.SIGINT, syscall.SIGINT, "",
+		},
+		{
+			"ksh", "INT, a pipeline of programs at the top, no trap",
+			wait + ` | /bin/cat; echo after`,
+			syscall.SIGINT, syscall.SIGINT, "",
+		},
 		{
 			"bash", "INT, a program alone in braces ending a pipeline",
 			trap + wait + ` | { /bin/cat; }; echo after`,

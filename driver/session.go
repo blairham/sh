@@ -44,6 +44,9 @@ import (
 type Session struct {
 	sh Shell
 	r  *interp.Runner
+	// parseFailed is whether the last input ended on a parse failure. See
+	// ParseFailed.
+	parseFailed bool
 }
 
 // NewSession opens one.
@@ -112,6 +115,7 @@ func (s *Session) run(ctx context.Context, src string) int {
 		pr.suffixAliases = s.r.ExpandingSuffixAlias
 	}
 	status, how := s.sh.executeLines(ctx, s.r, pr, in)
+	s.parseFailed = how == endingParseFailure
 	if how != endingRanOut {
 		// A parse failure or a refusal has a status of its own, and neither
 		// ends the session: the next input is a fresh line, not a fresh
@@ -137,6 +141,18 @@ func (s *Session) dialect() syntax.Dialect {
 // a fatal signal. A front end that keeps feeding a session that has exited is
 // feeding a shell that is not there.
 func (s *Session) Exited() bool { return s.r.Exited() }
+
+// ParseFailed reports whether the last input stopped because a line of it did
+// not parse.
+//
+// The status alone cannot say so. A parse failure gives the dialect's syntax
+// status, which is 2 in most of the panel, and a command that ran can exit 2
+// too. A caller that treats an input as a predicate needs to tell "the rule is
+// broken" from "the rule did not match", and this is how it can.
+//
+// Lines before the one that failed have already run, as they do in a shell.
+// The diagnostic has already been written to the shell's standard error.
+func (s *Session) ParseFailed() bool { return s.parseFailed }
 
 // Close ends the session and reports the status to exit with, running the EXIT
 // trap once as the end of a script does.

@@ -658,14 +658,21 @@ func (r *Runner) liveMarksRead(v string) bool {
 // markLiveWritten records that the span being expanded wrote live marks.
 func (r *Runner) markLiveWritten() {
 	r.liveMarkedInThisWord = true
-	r.liveMarkedWord, r.liveMarkedSpan = r.expandingWord, r.expandingSpan
+	r.liveMarkedAt = wordSpan{r.expandingWord, r.expandingSpan}
 }
 
 // liveMarkedHere reports whether the span being expanded is the one that wrote
 // live marks. See liveMarksRead.
 func (r *Runner) liveMarkedHere() bool {
-	return r.liveMarkedInThisWord && r.liveMarkedWord == r.expandingWord &&
-		r.liveMarkedSpan == r.expandingSpan
+	return r.liveMarkedInThisWord &&
+		r.liveMarkedAt == wordSpan{r.expandingWord, r.expandingSpan}
+}
+
+// wordSpan names one span of one word: the word being expanded and the index
+// of the part of it under way.
+type wordSpan struct {
+	word *syntax.Word
+	span int
 }
 
 // stripLiveMarks takes the sentinels out of a value nobody globs.

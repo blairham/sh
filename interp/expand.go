@@ -149,7 +149,6 @@ func (r *Runner) inWord(w *syntax.Word) func() {
 	prevWord, prevSpan := r.expandingWord, r.expandingSpan
 	prevOuter, prevArith := r.expandingOuterWord, r.expandingArith
 	prevDeferred, prevLive := r.deferredInThisWord, r.liveMarkedInThisWord
-	prevLiveWord, prevLiveSpan := r.liveMarkedWord, r.liveMarkedSpan
 	r.expandingWord, r.expandingSpan = w, 0
 	r.expandingArith = ""
 	r.deferredInThisWord, r.liveMarkedInThisWord = false, false
@@ -160,18 +159,28 @@ func (r *Runner) inWord(w *syntax.Word) func() {
 		r.expandingWord, r.expandingSpan = prevWord, prevSpan
 		r.expandingOuterWord, r.expandingArith = prevOuter, prevArith
 		r.deferredInThisWord = prevDeferred
-		// Live marks an operand wrote are carried out into the word around
-		// it — `${${s:s/Q/?/}}` and `${x:-${s:s/Q/?/}}` glob — so the
-		// enclosing word reads them too — in the span that holds the operand,
-		// and no other. A word of its own reads none.
-		if prevWord != nil && r.liveMarkedInThisWord {
-			r.liveMarkedInThisWord = true
-			r.liveMarkedWord, r.liveMarkedSpan = prevWord, prevSpan
-		} else {
-			r.liveMarkedInThisWord = prevLive
-			r.liveMarkedWord, r.liveMarkedSpan = prevLiveWord, prevLiveSpan
-		}
+		r.carryLiveMarksOut(prevLive)
 	}
+}
+
+// carryLiveMarksOut puts back the live-mark state inWord saved, once the word
+// around it has been put back. Live marks an operand wrote are carried out
+// into that word — `${${s:s/Q/?/}}` and `${x:-${s:s/Q/?/}}` glob — so it
+// reads them too, in the span that holds the operand and no other. A word of
+// its own reads none.
+//
+// liveMarkedAt needs no saving: only writing marks moves it, so an operand
+// that wrote none left the enclosing word's where it was.
+//
+// It is a method of its own, and inWord saves no more than it does, so that
+// inWord stays cheap enough to inline and the closure it returns stays on the
+// stack at every call site.
+func (r *Runner) carryLiveMarksOut(prevLive bool) {
+	if r.expandingWord != nil && r.liveMarkedInThisWord {
+		r.liveMarkedAt = wordSpan{r.expandingWord, r.expandingSpan}
+		return
+	}
+	r.liveMarkedInThisWord = prevLive
 }
 
 // expandOneWordFields is that pipeline stopped before the match, giving the

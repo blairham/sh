@@ -4322,6 +4322,12 @@ func (r *Runner) markedSubscriptWord(w *syntax.Word, protects func(syntax.Span) 
 		// marking below as it went in. See plainquoted.go.
 		return v
 	}
+	if v, ok := r.plainUnsplitParamValue(w); ok {
+		// `[[ -n $x ]]` over a value plainParamValue's alphabet refuses —
+		// empty, or holding a space. The word is not split, and the value
+		// is not a pattern, so it too comes back as it went in.
+		return v
+	}
 	var scan syntax.ArithBracketScan
 	advance := func(text string) {
 		for i := 0; i < len(text); i++ {

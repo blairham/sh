@@ -75,3 +75,8 @@ func SetPlainQuotedShortcutForTest(on bool) (was bool) {
 func PlainQuotedValueForTest(r *Runner, w *syntax.Word) (string, bool) {
 	return r.plainQuotedValue(w)
 }
+
+// PlainUnsplitParamValueForTest is plainUnsplitParamValue, for the reach test.
+func PlainUnsplitParamValueForTest(r *Runner, w *syntax.Word) (string, bool) {
+	return r.plainUnsplitParamValue(w)
+}

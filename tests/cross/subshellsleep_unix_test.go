@@ -24,8 +24,10 @@ import (
 // three runs each, with `/bin/true` as the program; every run the same.
 //
 // The sender is the script's own background job, which waits for the body to
-// open a fifo on descriptor 3 and then lets 0.2 s pass before `kill`, so the
-// signal lands well inside the two-second `sleep`. Descriptor 3 because a
+// open a fifo on descriptor 3 and then lets 0.1 s pass before `kill`, so the
+// signal lands well inside the one-second `sleep`. The rows were measured
+// with a two-second `sleep` and no pause in every column, and ksh93 and bash
+// gave the same answers in this exact shape, five runs each. Descriptor 3 because a
 // redirection of standard output forks the substitution in ksh93: see
 // TestASubstitutionForksWhereItsBodyRedirectsItsOutput. The other columns
 // have no builtin `sleep` and run the subshell in a child, so only the first
@@ -43,9 +45,6 @@ func TestASubshellEndsWhereAnArrivalInterruptsItsSleep(t *testing.T) {
 	if err != nil {
 		t.Skipf("no sleep program: %v", err)
 	}
-	dir := t.TempDir()
-	trap := `cd '` + dir + `' || exit 9; trap 'echo T' USR1; mkfifo q; (read x <q; ` +
-		s + ` 0.2; ` + k + ` -USR1 $$) & `
 	const after = `; wait; echo after`
 	for _, c := range []struct {
 		src string
@@ -56,23 +55,22 @@ func TestASubshellEndsWhereAnArrivalInterruptsItsSleep(t *testing.T) {
 		// The rest of the body does not run, and the handler waits for
 		// the command.
 		{
-			`echo Y "$(: 3>q; sleep 2; echo rest)"`,
+			`echo Y "$(: 3>q; sleep 1; echo rest)"`,
 			"Y T after", "T Y rest after", "Y rest T after",
 		},
 		// Parentheses end as killed: 256 plus the signal's number, which
 		// is not the same number on every platform.
 		{
-			`(: 3>q; sleep 2; echo rest); echo "st $(($? > 256))"`,
+			`(: 3>q; sleep 1; echo rest); echo "st $(($? > 256))"`,
 			"T st 1 after", "rest T st 0 after", "rest T st 0 after",
 		},
 		// The pair for the next test: the same `sleep` with its standard
 		// output redirected runs on, and with its standard error does not.
-		{`echo Y "$(: 3>q; sleep 2 >/dev/null; echo rest)"`, "T Y rest after", "", ""},
-		{`echo Y "$(: 3>q; sleep 2 2>/dev/null; echo rest)"`, "Y T after", "", ""},
+		{`echo Y "$(: 3>q; sleep 1 >/dev/null; echo rest)"`, "T Y rest after", "", ""},
+		{`echo Y "$(: 3>q; sleep 1 2>/dev/null; echo rest)"`, "Y T after", "", ""},
 		// A body that started a child takes it as any process's arrival.
-		{`echo Y "$(P; : 3>q; sleep 2; echo rest)"`, "T Y rest after", "", ""},
+		{`echo Y "$(P; : 3>q; sleep 1; echo rest)"`, "T Y rest after", "", ""},
 	} {
-		src := trap + strings.ReplaceAll(c.src, "P", p) + after
 		wants := map[string]string{"ksh": c.ksh}
 		if c.others != "" {
 			wants["zsh"] = c.zsh
@@ -82,6 +80,13 @@ func TestASubshellEndsWhereAnArrivalInterruptsItsSleep(t *testing.T) {
 		}
 		for dialect, want := range wants {
 			t.Run(dialect+"/"+c.src, func(t *testing.T) {
+				// Each row waits out a second of `sleep` in the columns
+				// that do not end it, so they run side by side, each with
+				// a fifo of its own.
+				t.Parallel()
+				src := `cd '` + t.TempDir() + `' || exit 9; trap 'echo T' USR1; mkfifo q; ` +
+					`(read x <q; ` + s + ` 0.1; ` + k + ` -USR1 $$) & ` +
+					strings.ReplaceAll(c.src, "P", p) + after
 				ws, out, errs := runInAGroup(t, dialect, src)
 				if ws.Signaled() || ws.ExitStatus() != 0 {
 					t.Errorf("ended %v, want an exit at 0 (stderr %q)", ws, errs)

@@ -211,7 +211,7 @@ func (r *Runner) inheritAttributes(name string, a nameAttributes) bool {
 		}
 	}
 	if a.baseSet {
-		setInt(&r.integerBase, name, a.base, true)
+		r.setIntegerBase(name, a.base)
 		had = true
 	}
 	if a.isFloat {

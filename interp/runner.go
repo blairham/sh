@@ -6147,8 +6147,11 @@ type Runner struct {
 	// makes 255 read back as `16#ff`. A property of the name like the
 	// attribute itself, and consulted by every store afterwards rather than
 	// by the declaration that named it. Absent, or 10, or a base the dialect
-	// has no digits for, all mean plain decimal.
-	integerBase map[string]int
+	// has no digits for, all mean plain decimal. Written only through
+	// setIntegerBase, which records the name in integerBaseNames: see
+	// interp/integerbasenames.go.
+	integerBase      map[string]int
+	integerBaseNames nameFilter
 	// floatPrecision is how many decimal places a float name renders in —
 	// `typeset -F 3 x=1.5` makes it read back as `1.500`. Presence is the
 	// attribute itself, the way the table is for an associative array: a

@@ -311,7 +311,11 @@ func (sc *scope) recordFor(name string) *shadowRecord {
 	case sc.recordIndex != nil:
 		sc.recordIndex[name] = rec
 	case len(sc.records) > recordIndexAt:
-		sc.recordIndex = make(map[string]*shadowRecord, 2*len(sc.records))
+		if sc.spares != nil {
+			sc.recordIndex = sc.spares.takeRecordIndex(2 * len(sc.records))
+		} else {
+			sc.recordIndex = make(map[string]*shadowRecord, 2*len(sc.records))
+		}
 		for _, have := range sc.records {
 			sc.recordIndex[have.name] = have
 		}

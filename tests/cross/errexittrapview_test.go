@@ -146,3 +146,93 @@ func TestAnErrexitStopShowsTheExitTrapAViewOfItsOwnInOneDialect(t *testing.T) {
 		}
 	}
 }
+
+// **A `set -e` stop inside an `eval` text or a `.` file in a call, with a
+// text standing outside every call, shows bash's EXIT trap a call's `$1` with
+// FUNCNAME empty** (#7755): the outer text is the `-c` string, or an `eval` or
+// `.` at the top, and the call is the one as deep as the inner text holds
+// calls — h's around f, g's above k. See
+// Runner.errexitStopInsideTextInsideACall.
+//
+// Every row measured 2026-12-26 on bash 5.3.20, under `-c` and on a script
+// file; where the two routes differ the row says so.
+func TestAnErrexitStopInTextInACallShowsACallsParametersInOneDialect(t *testing.T) {
+	const pre = `trap 'echo "x=$x y=$y a=$1 fn=${FUNCNAME[0]}"' EXIT; x=out; y=outy; set -- top; `
+	const g = `g() { local y=gy; false; }; `
+	type want struct{ out, o string }
+	for _, c := range []struct {
+		name, src string
+		c         want
+		// file is the script-file route's answer where it is not -c's.
+		file *want
+	}{
+		{
+			"a call in an eval in a call", g + `f() { local x=in; eval 'g gg'; }; set -e; f arg`,
+			want{"x=out y=outy a=arg fn=\n", ""},
+			&want{"x=out y=outy a=gg fn=g\n", ""},
+		},
+		{
+			"a call in a . file in a call", g + `f() { local x=in; . ./dot; }; set -e; f arg`,
+			want{"x=out y=outy a=arg fn=\n", ""},
+			&want{"x=out y=outy a=gg fn=g\n", ""},
+		},
+		{
+			"inside an eval at the top", g + `f() { local x=in; eval 'g gg'; }; set -e; eval 'f arg'`,
+			want{"x=out y=outy a=arg fn=\n", ""},
+			nil,
+		},
+		// Run as that `eval` ends, into `o`. Under `-c` bash writes into `o`
+		// too and this shell to standard output, as the `-c` string is the
+		// text whose end it waits for: not modeled, and not graded here.
+		{
+			"and under a group's redirection around it",
+			g + `f() { local x=in; eval 'g gg'; }; set -e; { eval 'f arg'; } >o`,
+			want{},
+			&want{"", "x=out y=outy a=arg fn=\n"},
+		},
+		{
+			"a call around the call", g + `f() { eval 'g gg'; }; h() { local x=hx; f arg; }; set -e; h hh`,
+			want{"x=out y=outy a=hh fn=\n", ""},
+			&want{"x=out y=outy a=gg fn=g\n", ""},
+		},
+		{
+			"a call under the call", `k() { false; }; g() { k kk; }; f() { local x=in; eval 'g gg'; }; set -e; f arg`,
+			want{"x=out y=outy a=gg fn=\n", ""},
+			&want{"x=out y=outy a=kk fn=k\n", ""},
+		},
+		// No text inside a call: the view at the stop on both routes.
+		{
+			"a call in an eval at the top", g + `set -e; eval 'g gg'`,
+			want{"x=out y=outy a=gg fn=g\n", ""},
+			&want{"x=out y=outy a=gg fn=g\n", ""},
+		},
+		{
+			"a call in a call in an eval at the top", g + `f() { local x=in; g gg; }; set -e; eval 'f arg'`,
+			want{"x=out y=outy a=gg fn=g\n", ""},
+			nil,
+		},
+	} {
+		for _, route := range []interp.Route{interp.RouteCommandString, interp.RouteScriptFile} {
+			w := c.c
+			if route == interp.RouteScriptFile && c.file != nil {
+				w = *c.file
+			}
+			if w == (want{}) {
+				continue
+			}
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "dot"), []byte("g gg\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			out, st, err := presets["bash"].Combined(t, dialecttest.Base{Dir: dir, Route: route}, pre+c.src+"\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			o, _ := os.ReadFile(filepath.Join(dir, "o"))
+			if out != w.out || string(o) != w.o || st != 1 {
+				t.Errorf("%s, route %v: got %q, o %q, status %d; want %q, o %q, status 1",
+					c.name, route, out, o, st, w.out, w.o)
+			}
+		}
+	}
+}

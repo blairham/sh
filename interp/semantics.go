@@ -7848,14 +7848,21 @@ type Semantics struct {
 	// } >o` and `{ f arg >p; } >o` write into `o` from a script file and to
 	// standard output under `-c`, as `exit` does, and `set -e; eval false
 	// >o` writes to standard output on both. Inside an `eval` or a `.` file
-	// in the call, under `-c` the trap reads the top (`a= fn=`) and from a
-	// script file the view above, so under `-c` a stop raised in borrowed
-	// text inside a call waits for the shell to end.
+	// in the call, with a text standing outside every call — the `-c`
+	// string, or an `eval` or `.` at the top — the trap waits for that outer
+	// text to end, with FUNCNAME empty, every local gone, and the `$1` of the
+	// call as deep as the inner text holds calls: `g() { false; }; f() {
+	// local x=in; eval 'g gg'; }; f arg` reads `x=out y=outy a=arg fn=` under
+	// `-c`, the same called as `eval 'f arg'` from a script file, `a=hh` with
+	// `h() { f arg; }; h hh` around it, and `a=top` for `f() { eval false;
+	// }`. From a script file with no outer text it reads the view above. See
+	// Runner.errexitStopInsideTextInsideACall (#7755).
 	//
-	// Not modeled: under `-c`, `g() { false; }; f() { local x=in; eval 'g
-	// gg'; }; f arg` reads `x=out y=outy a=arg fn=`, the parameters of a call
-	// whose name is gone; this shell reads the top there. bash 3.2.57 reads
-	// `x=out y=outy a=top fn=g f` and is not modeled. dash, ash, ksh93 and
+	// Not modeled: a second text in a call inside the inner one (`g() { eval
+	// 'k kk'; }`) reads `a=gg fn=g f` on both routes; and under `-c`, `{ eval
+	// 'f arg'; } >o` writes the trap into `o`, where this shell waits for the
+	// `-c` string and writes it to standard output. bash 3.2.57 reads `x=out
+	// y=outy a=top fn=g f` and is not modeled. dash, ash, ksh93 and
 	// zsh are no: StopInsideACallRunsTheExitTrapInsideIt answers for the
 	// first two, and the other two take the calls down (#7744).
 	ErrexitStopShowsTheExitTrapTheCallsWithoutTheirLocals Answer

@@ -6479,10 +6479,13 @@ type Runner struct {
 	// first found it, where the stop's EXIT trap waits for one of those
 	// lists to be put back; nought where it has not waited. And
 	// errexitTrapWaitsForTheEnd says it has been left to the end of the
-	// shell, so the statements the stop unwinds through do not run it on the
-	// way. See Runner.runExitTrapInsideTheStoppingCall.
+	// shell, or of the outermost text, so the statements the stop unwinds
+	// through do not run it on the way; errexitTrapParams is the positional
+	// list it is to show there, where that is a call's. See
+	// Runner.runExitTrapInsideTheStoppingCall.
 	errexitTrapWaitsFor       int
 	errexitTrapWaitsForTheEnd bool
+	errexitTrapParams         *[]string
 	// copyWait follows a signal a lone `( … )` aimed at this shell and left
 	// waiting, out through the commands holding the copy, and groupsRedirs
 	// says the redirections being applied are a brace group's. See
@@ -8465,6 +8468,12 @@ func (r *Runner) runExitTrap(ctx context.Context) (exitedInTheBody bool) {
 	// Cleared before running so the body cannot fire it again, and so a
 	// `trap` inside it replaces rather than recurses.
 	r.exitTrap = nil
+	// The parameters a `set -e` stop held back for the trap, of a call
+	// already gone. See Runner.errexitStopInsideTextInsideACall.
+	if p := r.errexitTrapParams; p != nil {
+		r.errexitTrapParams = nil
+		r.Params = *p
+	}
 	before, beforeSig := r.status, r.diedOfSig
 	if !r.exitTrapUnderTheLastList && r.exitTrapAfterAGiveUp(r.ctl) &&
 		r.ask(r.sem().ExitTrapAfterAGiveUpSeesEarlierStatus, "the `$?` an EXIT trap reads after a fatal error") {

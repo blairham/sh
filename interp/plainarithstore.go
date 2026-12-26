@@ -65,7 +65,7 @@ func (r *Runner) storedArithPlainly(name, text string, v arithNum) bool {
 	if !plainArithStoreShortcut || r.arithOutput != nil || v.float || v.wide {
 		return false
 	}
-	if !r.storesPlainly(name, attrInteger|plainStoreClears) || r.integerBase[name] != 0 {
+	if !r.storesPlainly(name, attrInteger|plainStoreClears) || r.integerBaseNamed(name) != 0 {
 		return false
 	}
 	r.plainArithStores++

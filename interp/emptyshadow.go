@@ -136,7 +136,7 @@ func (r *Runner) shadowsNothing(sc *scope, name string) bool {
 	}
 	// The payload tables captureAttributes reads that storesPlainly does
 	// not, and what a produced parameter was last assigned.
-	if _, ok := r.integerBase[name]; ok {
+	if _, ok := r.integerBaseOf(name); ok {
 		return false
 	}
 	if _, ok := r.floatExact[name]; ok {
@@ -239,7 +239,7 @@ func (r *Runner) emptyShadowReturnsPlainly(rec *shadowRecord, name string) bool 
 	// attribute payloads, what a produced parameter was assigned, and the
 	// copy of an export a child is still handed. A fresh local has none of
 	// them, and asking is cheaper than emptying them.
-	if _, ok := r.integerBase[name]; ok {
+	if _, ok := r.integerBaseOf(name); ok {
 		return false
 	}
 	if _, ok := r.floatPrecision[name]; ok {

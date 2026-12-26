@@ -24,6 +24,14 @@ package interp
 type scopeSpares struct {
 	records []*shadowRecord
 	lists   [][]*shadowRecord
+	// indexes are closed scopes' indexes of their records by name, emptied.
+	// A scope keeps one once it holds more than recordIndexAt records, and a
+	// function declaring sixty names made one and grew it four times on every
+	// call — the table, its rehashes and the clearing of each new one were
+	// about a third of what that declaration block cost (#6423). An emptied
+	// map keeps the room it grew to, so the next call's index is written
+	// into rather than made.
+	indexes []map[string]*shadowRecord
 	// names is the list a return gathers the names to put back into. See
 	// Runner.popScope, which takes it for the length of one unwind.
 	names []string
@@ -117,11 +125,36 @@ func (s *scopeSpares) takeRecordList() []*shadowRecord {
 	return make([]*shadowRecord, 0, 4)
 }
 
+// takeRecordIndex is an empty index for a scope's records, a kept one where
+// there is one. n is how many records it is about to hold.
+func (s *scopeSpares) takeRecordIndex(n int) map[string]*shadowRecord {
+	if k := len(s.indexes); k > 0 {
+		m := s.indexes[k-1]
+		s.indexes[k-1] = nil
+		s.indexes = s.indexes[:k-1]
+		return m
+	}
+	return make(map[string]*shadowRecord, n)
+}
+
+// maxIndexSpares bounds the kept indexes: one is held per open scope that
+// declared past recordIndexAt, so this is a call depth, not a count of calls.
+const maxIndexSpares = 32
+
+// maxKeptIndex is the most names an index may have held and still be kept. A
+// map keeps the room it grew to, so one call that declared thousands of names
+// would otherwise pin that room for the life of the shell.
+const maxKeptIndex = 1024
+
 // releaseScopeTables hands the closed scope's records back for reuse, emptied
 // so that nothing they held is kept alive by the list, and clears the scope's
 // own fields so nothing reads a record through the closed scope.
 func (r *Runner) releaseScopeTables(sc *scope) {
 	s := &r.spares
+	if m := sc.recordIndex; m != nil && len(m) <= maxKeptIndex && len(s.indexes) < maxIndexSpares {
+		clear(m)
+		s.indexes = append(s.indexes, m)
+	}
 	for i, rec := range sc.records {
 		if len(s.records) < 4*maxScopeSpares {
 			*rec = shadowRecord{}

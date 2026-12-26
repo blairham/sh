@@ -44,8 +44,5 @@ func (r *Runner) markIntegerParameter(name string, base int) {
 	if base == 0 {
 		return
 	}
-	if r.integerBase == nil {
-		r.integerBase = map[string]int{}
-	}
-	r.integerBase[name] = base
+	r.setIntegerBase(name, base)
 }

@@ -142,7 +142,7 @@ func (r *Runner) captureAttributes(name string) nameAttributes {
 		floatExponent:          at&attrFloatExponent != 0,
 	}
 	a.caseListing = r.caseListing[name]
-	a.base, a.baseSet = r.integerBase[name]
+	a.base, a.baseSet = r.integerBaseOf(name)
 	a.precision, a.isFloat = r.floatPrecision[name]
 	a.floatExact, a.hasFloatExact = r.floatExact[name]
 	a.width, a.hasWidth = r.fieldWidth[name]
@@ -208,7 +208,7 @@ func (r *Runner) restoreAttributes(name string, a nameAttributes) {
 	// exponent letter back.
 	r.setAttrs(name, nameAttrBits, a.flags())
 	r.setCaseListing(name, a.caseListing)
-	setInt(&r.integerBase, name, a.base, a.baseSet)
+	r.putIntegerBase(name, a.base, a.baseSet)
 	setInt(&r.floatPrecision, name, a.precision, a.isFloat)
 	if !a.hasFloatExact {
 		delete(r.floatExact, name)

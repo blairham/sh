@@ -1255,10 +1255,7 @@ func (r *Runner) declareIntegerFromArithmetic(name string, from syntax.ArithExpr
 	if base == 10 && r.integerBaseTenIsNone() {
 		return
 	}
-	if r.integerBase == nil {
-		r.integerBase = map[string]int{}
-	}
-	r.integerBase[name] = base
+	r.setIntegerBase(name, base)
 }
 
 // declareFloatFromArithmetic gives a name the arithmetic just created the

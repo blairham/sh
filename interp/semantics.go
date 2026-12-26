@@ -6903,8 +6903,10 @@ type Semantics struct {
 	// function does with the caller's, and puts back at the return — off
 	// for good when the call is left by `set -e` or `${x?word}` firing
 	// inside it, or by an untrapped HUP the shell ends on as an exit
-	// (HangupIsAnOrderlyExit). The call's own trap still fires as it is left; the one it
-	// held is never put back, so it never runs. Measured 2026-10-30 on zsh
+	// (HangupIsAnOrderlyExit). The call's own trap still fires as it is left,
+	// and in the call's frame, reading its locals, parameters and stack, where
+	// an ordinary return fires it in the caller (#7148); the one it held is
+	// never put back, so it never runs. Measured 2026-10-30 on zsh
 	// 5.9.2 under `-f`, script files, `-c` and standard input alike (#6952,
 	// #7007):
 	//

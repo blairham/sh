@@ -2531,6 +2531,34 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 		r.keywordCalls--
 		endedBy = r.endTheCallOnADeath(r.depth)
 	}
+	// The call's own EXIT trap, where what is leaving the call is a stop that
+	// ends the shell from inside it: fired here, while the frame still
+	// stands, so it reads the call's locals, parameters and stack as the stop
+	// left them. The stop decides, and not the trap: an ordinary return fires
+	// the same trap in the caller, below. Measured 2026-12-26 on zsh 5.9.3
+	// under `-f -c`, `f() { local x=in; trap 'echo "x=$x a=$1 ft=$funcstack"'
+	// EXIT; STOP; }; x=out; set -- top; f arg`:
+	//
+	//	false under set -e, : ${q?b}, kill -HUP $$   x=in a=arg ft=f
+	//	the same body with no STOP, or exit 3        x=out a=top ft=
+	//
+	// It is the set Runner.heldExitTrapIsLost answers for, which holds
+	// whether or not the caller had a trap for the call to hold: the rows
+	// above have none. Spelled as `TRAPEXIT` it is the same. ksh93u+'s
+	// `function` scope fires its trap in the caller for every one of these,
+	// and that shell takes a table of its own rather than holding the trap,
+	// so it never reaches here (#7148).
+	var exitTrapReturned bool
+	if enteredHoldingTheTrap && !sc.trapTableWasTaken && r.heldExitTrapIsLost() &&
+		r.exitTrap != nil && r.exitTrap != outerTrap && r.trapDepth == r.depth &&
+		r.ask(r.exitTrapLocal, "an EXIT trap set in a function firing when it returns") {
+		// Nothing comes back under it: the held trap, if there was one, is
+		// lost below with the slot empty.
+		body := *r.exitTrap
+		r.exitTrap, r.trapDepth, r.exitTrapLocal = nil, 0, Unspecified
+		exitTrapReturned = r.runFunctionExitTrap(ctx, body)
+		r.restoreTheExitTrapFunction("", nil)
+	}
 	r.depth--
 	r.popScope(sc)
 	// The last thing read off the scope, so it goes back for the next call
@@ -2541,7 +2569,6 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	// returns, and then forgets it; the other three keep it for the end of
 	// the script. Only a trap this call installed counts, which is what the
 	// depth records — an inherited one is the caller's business.
-	var exitTrapReturned bool
 	// The handler runs with the call already left: in the caller's frame,
 	// with the caller's parameters, at the line of the call. Measured
 	// 2026-10-16, and the two columns that fire a function-local EXIT trap

@@ -198,6 +198,9 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 			// in the dialect that loses it to a subshell. See
 			// Runner.loseAHeldHandlerToASubshell.
 			r.loseAHeldHandlerToASubshell()
+			// And what arrived since a first child the subshell they are in
+			// started. See subshellchild.go.
+			r.aSubshellStarts()
 		}
 		// And a background body's death, in the same dialect, wherever the
 		// body runs them. See exittrapinabody.go.
@@ -269,6 +272,9 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		// child it stands for. See Runner.holdInterruptsForParentheses.
 		endTheHold := r.holdInterruptsForParentheses()
 		err := sub.runList(ctx, c.List)
+		// Only the last arrival since their first child outlives them. See
+		// subshellchild.go.
+		sub.loseArrivalsSinceTheFirstChild(true)
 		endTheHold(sub.diedOfSig == syscall.SIGINT)
 		if sub.tailReached {
 			// The program the parentheses came to is the shell's. See

@@ -475,8 +475,8 @@ func (r *Runner) aCopysArrivalWaits() bool {
 // shell's own process included. zsh runs it sooner, which is a split: as the
 // substitution ends here, by Semantics.HandlersForASubstitutionsOwnSignalRunAsItEnds
 // (#7608), and as it arrives, while the substitution still runs, there — not
-// modeled (#7224), and neither is ksh93 losing it to a second substitution
-// (#7225).
+// modeled (#7224). ksh93 losing it to a second substitution is
+// Semantics.HandlerHeldPastASubstitutionIsLostToASubshell.
 // Semantics.HandlersRunAsASubstitutionEnds is the question for a signal from
 // elsewhere during a substitution, and is asked as it was.
 func (s *signalState) aCopysArrivalWaits() bool {

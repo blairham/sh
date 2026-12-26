@@ -21745,8 +21745,10 @@ type Semantics struct {
 	// handler as the substitution ends, ksh93 after the command, and ksh93
 	// loses it where a second substitution follows
 	// (HandlerHeldPastASubstitutionIsLostToASubshell). ksh93 also loses the
-	// handler where the body starts another program after the signal lands
-	// (#7225). HandlersForASubstitutionsOwnSignalRunAsItEnds asks that
+	// handler where the body starts another program after the signal lands,
+	// once it has started one before it
+	// (SubshellThatStartedAChildKeepsOnlyItsLastArrival).
+	// HandlersForASubstitutionsOwnSignalRunAsItEnds asks that
 	// question. See docs/spec/semantics.md, "When a handler runs
 	// for a signal that lands during a command substitution".
 	//
@@ -38782,13 +38784,11 @@ type Semantics struct {
 	//	echo Y "$(kill -USR1 $$; echo "$(:)")"  every shell but zsh Y T after
 	//	echo Y "$(kill -USR1 $$)" "$(</dev/null)" ksh93 and dash Y T after
 	//
-	// The same with INT in place of USR1. Not modeled: an arrival from
-	// another process that lands while a substitution's body runs is lost
-	// in ksh93 too, when the body starts a program, a subshell or a pipeline
-	// after it, `$(/bin/kill -INT $$; /usr/bin/true)`. But that depends on
-	// what else the body ran: it is kept where the sender is the script's
-	// own background job, and where the body ran `echo >/dev/null` first
-	// (#7225).
+	// The same with INT in place of USR1. An arrival that lands while a
+	// substitution's body runs is lost in ksh93 too, when the body starts a
+	// program, a subshell or a pipeline after it, but only where the body
+	// had started a child before the arrival:
+	// SubshellThatStartedAChildKeepsOnlyItsLastArrival.
 	//
 	// unpinned ksh: no corpus row has a substitution signal the shell.
 	// Pinned by TestAHandlerHeldPastASubstitutionIsLostWhereTheShellsLoseIt.
@@ -38805,6 +38805,60 @@ type Semantics struct {
 	// unpinned zsh: the same reach. Pinned by
 	// TestAHandlerHeldPastASubstitutionIsLostWhereTheShellsLoseIt.
 	HandlerHeldPastASubstitutionIsLostToASubshell Answer
+
+	// SubshellThatStartedAChildKeepsOnlyItsLastArrival is whether a `( … )`
+	// or `$( … )` the shell runs in its own process
+	// (SubshellEndsWhenItSendsTheShellATrappedSignal) takes a trapped signal
+	// differently once its body has started a child: a program, a pipeline
+	// or a background job, and not a subshell inside it or anything that one
+	// starts. Yes, its own `kill $$` no longer ends it, and the handler waits
+	// as one for a signal from another process does
+	// (HandlersRunAsASubstitutionEnds). An arrival that lands after that
+	// first child is lost when the body begins another child or subshell, a
+	// `$( … )` with a body or a `( … )`, before it ends, and when a later
+	// arrival follows it before it ends; the trap stays set. After a
+	// background job nothing is lost. No leaves the first child changing
+	// nothing.
+	//
+	// Whether a child was started before the arrival decides. Measured
+	// 2026-12-26 under `-c`, five runs each, `trap 'echo T' USR1; trap 'echo
+	// T2' USR2; false;` in front and `echo after` behind:
+	//
+	//	echo Y "$(kill -USR1 $$; /usr/bin/true)"     ksh93 Y T after
+	//	echo Y "$(/usr/bin/true; kill -USR1 $$; /usr/bin/true)"
+	//	                                    ksh93 Y after; the others Y T after
+	//	echo Y "$(/usr/bin/true; kill -USR1 $$; echo hi)"
+	//	                                    ksh93 T Y hi after; bash, dash
+	//	                                    Y hi T after; zsh T Y hi after
+	//	echo Y "$(/usr/bin/true; kill -USR1 $$; kill -USR2 $$; :)"
+	//	                                    ksh93 T2 Y after; bash, dash Y T T2
+	//	                                    after; zsh T2 T Y after
+	//	(/usr/bin/true; /bin/kill -USR1 $$; echo in; (:); echo in2)
+	//	                                    ksh93 in in2 after; the others in
+	//	                                    in2 T after
+	//	echo Y "$(/usr/bin/true & wait; /usr/bin/true; kill -USR1 $$;
+	//	  /usr/bin/true)"                   ksh93 T Y after; bash, dash Y T
+	//	                                    after
+	//
+	// ksh93u+ 2012-08-01 answers yes; bash 5.3.20, bash 3.2.57, dash and zsh
+	// 5.9.3 answer no, each running the subshell in a child of its own
+	// (#7225). See subshellchild.go for the rest of the rows.
+	//
+	// unpinned ksh: no corpus row has a subshell signal the shell after a
+	// child. Pinned by TestASubshellThatStartedAChildKeepsOnlyItsLastArrival.
+	//
+	// unpinned bash: the same reach. Pinned by
+	// TestASubshellThatStartedAChildKeepsOnlyItsLastArrival.
+	//
+	// unpinned dash: the same reach. Pinned by
+	// TestASubshellThatStartedAChildKeepsOnlyItsLastArrival.
+	//
+	// unpinned zsh: the same reach. Pinned by
+	// TestASubshellThatStartedAChildKeepsOnlyItsLastArrival.
+	//
+	// unpinned ash: not measured, there being no BusyBox here; it runs a
+	// subshell in a child, as SubshellRunsOnAfterSignalingTheShell records.
+	SubshellThatStartedAChildKeepsOnlyItsLastArrival Answer
 	// HandlersRunWhileASubstitutionsBodyRuns is whether the handler of a
 	// trapped signal that another process sends the shell while a command
 	// substitution's body runs runs before that body is over. Yes runs it at
@@ -41949,6 +42003,8 @@ func PosixSemantics() Semantics {
 		HandlerForASubstitutionsOwnSignalInACompoundsWordWaitsForACommand: No,
 		// Nothing is held past a substitution to be lost.
 		HandlerHeldPastASubstitutionIsLostToASubshell: No,
+		// A subshell is a child, and a child it starts changes nothing.
+		SubshellThatStartedAChildKeepsOnlyItsLastArrival: No,
 		// The shell waits for the body before it runs anything.
 		HandlersRunWhileASubstitutionsBodyRuns: No,
 	}

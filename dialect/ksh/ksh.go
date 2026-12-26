@@ -507,6 +507,12 @@ func Dialect() syntax.Dialect {
 	// syntax.Dialect.CloseBraceStartingAWordIsReservedInACommandSubstitution
 	// (#6960).
 	d.CloseBraceStartingAWordIsReservedInACommandSubstitution = true
+	// A `<( )` body goes with the read that holds it, where a `$( )` body
+	// waits for the run: `echo pre; echo <(fi)` prints nothing, and a `<( )`
+	// inside a `$( )` is read when that substitution runs, under the brace
+	// rule above. See syntax.Dialect.ProcessSubstitutionBodyReadWithItsLine
+	// (#7106).
+	d.ProcessSubstitutionBodyReadWithItsLine = true
 	// `${(list)}`, whose body is the parenthesized subshell and whose `}` has
 	// to sit directly behind the matching `)`. Not the form above with a `(`
 	// for an opener: `${(echo a); echo b;}` is refused while reading here and
@@ -2721,6 +2727,12 @@ func Semantics() interp.Semantics {
 	// `printf "PIPE\n" | cat <(cat)` prints the pipe's PIPE here, not the
 	// OUTER the shell itself is reading.
 	s.ProcessSubstitutionBodyReadsTheShellsInput = interp.No
+	// A `<( )` body is read with its line here (see
+	// syntax.Dialect.ProcessSubstitutionBodyReadWithItsLine), and the tree
+	// that read made is the one that runs: measured 2026-12-26, `alias
+	// t=echo; cat <(t S)` on one line is `t: not found`, and on two lines
+	// prints `S`. A `$( )` body is never read with its line, so it never asks.
+	s.SubstitutionRunsTheBodyReadWithItsLine = interp.Yes
 	// As zsh: `more tokens expected` and the input is abandoned.
 	s.ConditionArithmeticErrorIsFatal = interp.Yes
 	// And the parenthesized spelling is fatal too, which is the half the

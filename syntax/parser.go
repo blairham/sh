@@ -3435,8 +3435,7 @@ func (p *Parser) newWord(spans []Span, start, stop Pos) *Word {
 		// comes through this function, an expansion's operand included, and
 		// because the *lexer* that built the span cannot see which word it
 		// ended up in. See File.Substitutions (#2857).
-		if !hidden && p.dialect.SubstitutionBodyRead != SubstitutionBodyReadWhenItRuns &&
-			p.readsBodyWithItsLine(out[i]) {
+		if !hidden && p.readsBodyWithItsLine(out[i]) {
 			p.lineSubsts = append(p.lineSubsts, out[i])
 		}
 		switch {
@@ -9367,15 +9366,20 @@ func (p *Parser) ParseArithSubscript(src string, at Pos) ArithExpr {
 // body with its line has the spelling, so the branch is a statement of scope
 // — a dialect that gained both would want the same answer — and nothing in
 // the panel exercises it.
+//
+// **Where a command substitution's body waits for the run, a process
+// substitution's may still be read with its line**, and that is a dialect
+// question of its own: see [Dialect.ProcessSubstitutionBodyReadWithItsLine].
 func (p *Parser) readsBodyWithItsLine(span Span) bool {
+	withTheLine := p.dialect.SubstitutionBodyRead != SubstitutionBodyReadWhenItRuns
 	switch span.Kind {
 	case ProcSubstIn, ProcSubstOut, ProcSubstFile:
-		return true
+		return withTheLine || p.dialect.ProcessSubstitutionBodyReadWithItsLine
 	case CommandSubst:
 	default:
 		return false
 	}
-	if span.CurrentShell {
+	if !withTheLine || span.CurrentShell {
 		return false
 	}
 	if !span.Backquoted {

@@ -7422,6 +7422,33 @@ type Dialect struct {
 	// common path.
 	SubstitutionBodyRead SubstitutionBodyRead
 
+	// ProcessSubstitutionBodyReadWithItsLine reads the body of a `<( )` or
+	// `>( )` with the read that holds it even where [SubstitutionBodyRead]
+	// leaves a `$( )` body to be read when it runs. Under any other answer
+	// of that field the process substitution goes with the line already.
+	//
+	// ksh93 alone. Measured 2026-12-26 on ksh93u+ 2012-08-01 under `-c`,
+	// standard input on the null device:
+	//
+	//	echo pre; echo <(fi); echo post            refused, no `pre`, 3
+	//	echo pre; false && cat <(fi); echo post    the same
+	//	echo pre; echo $(fi); echo post            `pre`, then refused, 3
+	//	echo pre; echo $(cat <(fi)); echo post     `pre`, then refused, 3
+	//
+	// The second row is the control that makes it a question about reading:
+	// the substitution never runs and the line is refused all the same. The
+	// third is the `$( )` body waiting for the run, and the fourth is the
+	// process substitution going with the read that holds it — here the
+	// `$( )` body's, made as that substitution runs. That read is the one
+	// [Dialect.CloseBraceStartingAWordIsReservedInACommandSubstitution]
+	// reserves a `}` on, so `echo $(echo <(echo }))` is `}' unexpected` at 3
+	// there, while `cat <(echo })` at the top level prints the brace.
+	//
+	// bash 3.2.57, which reads both when they run, printed `pre`, the path
+	// and `post` on the first row with the refusal written by the process
+	// substitution's own read.
+	ProcessSubstitutionBodyReadWithItsLine bool
+
 	// AbsentAndOrOperandIsAnEmptyCommand supplies a command that does nothing
 	// and succeeds where an and-or's right-hand side is missing after a
 	// separator was stepped over.

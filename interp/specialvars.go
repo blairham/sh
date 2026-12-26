@@ -1106,10 +1106,22 @@ func (r *Runner) FloatPlacesOf(name string) (int, bool) {
 // assignment and the caller's clock reads on, unbroken, after the return —
 // zsh 5.9.3 reads 0.109 inside such a function after a 0.3 s sleep, and
 // 0.417 outside it after the call.
+//
+// The value is read as arithmetic, the way a stored number is read in an
+// expression. That is what the three shells do. Measured 2026-12-26 after
+// `sleep 1.3`: zsh 5.9.3, bash 5.3.20 and ksh93u+ all read 0 after
+// `SECONDS=` and 4 after `x=3; SECONDS=x+1`. This read the uptime in both
+// cases. The empty value is also what a valueless `local SECONDS` stores in
+// zsh, so a function's own clock started at the shell's uptime rather than
+// at 0 (#7779).
 func (r *Runner) secondsBaseOf(value string) string {
-	n, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+	num, err := r.arithNumOfStored(value)
 	if err != nil {
 		return value
+	}
+	n := num.f
+	if !num.float {
+		n = float64(num.i)
 	}
 	return strconv.FormatFloat(n-r.Uptime().Seconds(), 'g', -1, 64)
 }

@@ -8708,6 +8708,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 		slot := ScalarParameter
 		if fresh {
 			slot = r.localSlotKind(name, f)
+			r.slotLettersSurviveTheShadow(name, f)
 			if r.localKeepsTheOuterValue(name) {
 				// A name whose local starts as the outer binding, value and
 				// attributes — a freeze among them, which then refuses this
@@ -8717,7 +8718,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 			}
 		}
 		if slot == IntegerParameter {
-			f.integer, f.base, f.baseNamed = true, 10, true
+			f.integer, f.base, f.baseNamed = true, r.localSlotBase(name), true
 			asked = askLetters(f)
 		}
 		// What the name carried before the letters land, which only a

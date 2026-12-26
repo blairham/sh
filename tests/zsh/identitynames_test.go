@@ -83,11 +83,10 @@ func TestThePatchLevelIsTheVersionUnderTheReferencesShape(t *testing.T) {
 // `$TTY` is empty where the shell holds no terminal, which is every case
 // here, and it lists as an ordinary empty scalar.
 //
-// The path a shell *with* a terminal reads is not assertable from a test
-// process that has none — which is exactly the shape a check that cannot
-// produce a positive takes, so it is not asserted here and is not claimed:
-// interp.Runner.TerminalName is where the lookup is, on the package the gate
-// already uses to ask a descriptor its name.
+// The path a shell *with* a terminal reads is asserted where a pseudo-terminal
+// and a stand-in controlling terminal can be handed to the Runner:
+// interp's TestTheTerminalNameFallsBackToTheControllingTerminal. The Runner
+// here is given no ControllingTerminal, so the fallback says none.
 func TestTheTerminalNameIsEmptyWithNoTerminal(t *testing.T) {
 	t.Parallel()
 	out, st := runZsh(t, t.TempDir(), `print -r -- "[$TTY]"; typeset -p TTY`)

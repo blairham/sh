@@ -3060,6 +3060,10 @@ func (sh *Shell) newRunnerAs(
 	// KeepProcess: this reads system state rather than changing the
 	// process's, exactly as a PATH walk does (#2191).
 	r.UserHomeDir = userHomeDir
+	// And whether the process has a controlling terminal, for the same
+	// reason: it is read by opening `/dev/tty`, which is a question about
+	// the process rather than the shell. See controllingterminal.go.
+	r.ControllingTerminal = controllingTerminalName
 	// And where a character ends, which the *parser* asks and only the runner
 	// can answer: the locale is its state and whether the reader decodes it at
 	// all is its dialect's answer. Written into the dialect the runner carries

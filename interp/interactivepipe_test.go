@@ -87,8 +87,10 @@ func TestAnInteractiveShellAnswersAPipeItsOwnWay(t *testing.T) {
 			"kill -PIPE $$\necho after $?\n", "after 0\n", 0,
 		},
 		{
-			"ignored at a terminal on standard error", InteractivePipeIgnoredAtATerminal, true, onErrors,
-			"kill -PIPE $$\necho after $?\n", "after 0\n", 0,
+			// Not a terminal the shell holds: standard error is not asked,
+			// and there is no controlling terminal here (#7741).
+			"an exit with only standard error at a terminal", InteractivePipeIgnoredAtATerminal, true, onErrors,
+			"kill -PIPE $$\necho after $?\n", "", pipeExit,
 		},
 		{
 			"ignored through a reset", InteractivePipeIgnoredAtATerminal, true, onInput,
@@ -120,7 +122,7 @@ func TestAnInteractiveShellAnswersAPipeItsOwnWay(t *testing.T) {
 				})
 				held = terminal
 			}
-			out, st := interactivePipeRun(t, &sem, c.interactive, c.terminal, held, c.src)
+			out, st := interactivePipeRun(t, &sem, c.interactive, c.terminal, held, nil, c.src)
 			if out != c.wantOut {
 				t.Errorf("output %q, want %q", out, c.wantOut)
 			}
@@ -132,10 +134,12 @@ func TestAnInteractiveShellAnswersAPipeItsOwnWay(t *testing.T) {
 }
 
 // interactivePipeRun runs src with the terminal, if there is one, on standard
-// input (where is 1) or standard error (where is 2), and reports what it
-// wrote to standard output and its status.
+// input (where is 1), standard error (where is 2) or standard output (where
+// is 3), with controlling as the Runner's ControllingTerminal, and reports
+// what it wrote to standard output and its status.
 func interactivePipeRun(
-	t *testing.T, sem *Semantics, interactive bool, where int, terminal *os.File, src string,
+	t *testing.T, sem *Semantics, interactive bool, where int, terminal *os.File,
+	controlling func() (string, bool), src string,
 ) (string, int) {
 	t.Helper()
 	f, err := syntax.Parse(src, syntax.Core())
@@ -144,16 +148,19 @@ func interactivePipeRun(
 	}
 	var o, e bytes.Buffer
 	var stdin io.Reader
+	var stdout io.Writer = &o
 	var stderr io.Writer = &e
 	switch where {
 	case 1:
 		stdin = terminal
 	case 2:
 		stderr = terminal
+	case 3:
+		stdout = terminal
 	}
 	r := newTestRunner(t, &Runner{
-		Stdin: stdin, Stdout: &o, Stderr: stderr, Semantics: sem,
-		Name: "testsh", Interactive: interactive,
+		Stdin: stdin, Stdout: stdout, Stderr: stderr, Semantics: sem,
+		Name: "testsh", Interactive: interactive, ControllingTerminal: controlling,
 	})
 	st, rerr := r.Run(context.Background(), f)
 	if rerr != nil {

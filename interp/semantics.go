@@ -8143,7 +8143,11 @@ type Semantics struct {
 	// it holds a terminal, and not which descriptor is one: standard input
 	// a pipe with output at the terminal, standard input at the terminal
 	// with output to a file, and only the controlling terminal with none of
-	// the three on it all carry on.
+	// the three on it all carry on. Standard error is the exception, and it
+	// is the controlling terminal that decides there: at a terminal with
+	// input and output elsewhere, zsh carries on with a controlling
+	// terminal and exits 13 in a session that has none (#7741). The
+	// terminal is the one `$TTY` names; see Runner.heldTerminal.
 	//
 	// zsh's exit is the one its HUP takes: the EXIT trap runs and reads 13,
 	// an `exit 3` inside it leaves 3, zshexit runs, and a function's own

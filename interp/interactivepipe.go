@@ -15,7 +15,8 @@ const (
 	// dies of it, as a shell that is not interactive does in every column.
 	InteractivePipeKills
 	// InteractivePipeIgnoredAtATerminal is zsh: a shell that holds a terminal
-	// does nothing at all with it, and one that holds none ends at the
+	// — on standard input or output, or as its controlling terminal — does
+	// nothing at all with it, and one that holds none ends at the
 	// signal's number the way `exit` would, running its EXIT trap and exit
 	// hook on the way.
 	InteractivePipeIgnoredAtATerminal
@@ -43,7 +44,9 @@ func (r *Runner) interactivePipe() (ignored, exits bool) {
 	if !r.Interactive || r.sem().InteractivePipe != InteractivePipeIgnoredAtATerminal {
 		return false, false
 	}
-	if _, held := r.terminal(); held {
+	// The terminal `$TTY` names, controlling terminal included and standard
+	// error not: see heldTerminal for the measurement (#7741).
+	if _, _, held := r.heldTerminal(); held {
 		return true, false
 	}
 	return false, true

@@ -28963,10 +28963,43 @@ is one child on each side of `mid`, not a fold.
 
 dash's and ash's `wait` comes back on a trapped CHLD with 128 plus the signal's
 number, so children still running when it comes back wait for the next turn.
-That is a separate question and is not modeled here.
+That is the next axis.
 
 Asked only where one batch of waiting arrivals holds a handled `CHLD` more than
 once.
+
+**`ChildConditionEndsAWait`** — dash for a job still running · ash always ·
+bash, ksh93, zsh never
+
+Whether a trapped `CHLD` that arrives while `wait` waits ends the wait the way
+any other trapped signal does, with 128 plus SIGCHLD's number — 148 on darwin,
+145 on linux. Measured 2026-12-26 under `-c`, each shell in a process group of
+its own, `trap 'echo C' CHLD` in front of each row; S1, S3 and S6 are
+`/bin/sleep` 0.1, 0.3 and 0.6:
+
+| row | dash | BusyBox ash 1.37.0 | bash 5.3.20 · ksh93u+ · zsh 5.9.3 |
+| --- | --- | --- | --- |
+| `S1 & S6 & wait; echo $?; wait; echo $?` | C 148 C 0 | C 145 C 145 | C C 0 0 |
+| `S1 & p=$!; S6 & wait $p; echo $?` | C 0 | C 145 | C 0 |
+| `S1 & S6 & q=$!; wait $q; echo $?` | C 148 | C 145 | C C 0 |
+| `S3 & wait; echo $?` | C 0 | C 145 | C 0 |
+| `sh -c 'sleep .2; exit 3' & p=$!; wait $p; echo $?; wait $p; echo $?` | C 3 3 | C 145 3 | C 3 3 |
+
+The second and third rows hold the arrival fixed — the first child ending —
+and change only which job the wait is on. dash's rule is keyed on **whether
+that job is still running**: only the wait on the one still running comes
+back, and a wait on the job that just ended reports its status. ash's is keyed
+on **the arrival** alone: both come back, and so does a wait on one child for
+that child's own ending, whose status a second `wait` then reports. A `wait`
+cut short leaves its jobs where they were: `jobs` lists the children still
+running as Running and the one that ended as Done in both.
+
+Not modeled: `trap '' CHLD` cuts the wait short too in dash and ash, at the
+first child's end, where this shell raises nothing for a condition whose
+handler runs nothing.
+
+Asked only where a handled `CHLD` is waiting to run while a `wait` on a job
+waits.
 
 **`ReadHandlersRun`** — bash when a wait is interrupted · zsh, ksh93 as soon
 as they arrive · dash, ash after the read

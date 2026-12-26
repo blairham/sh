@@ -663,7 +663,8 @@ func TestACopysDeathUnderErrexitReadsWhatTheCopyHeld(t *testing.T) {
 //
 // Measured 2026-12-26 on ksh93u+ 2012-08-01, five runs each under `-c`, as a
 // script file and on standard input, `trap 'echo "bye $?"' EXIT` and the
-// line. See Runner.noteACopysArrival.
+// line; USR1 read 286 there, 256 plus its number on macOS. See
+// Runner.noteACopysArrival.
 func TestACopysDeathIsTakenAsTheCopyEnds(t *testing.T) {
 	dies := func(shown int, sig syscall.Signal) leaving {
 		return leaving{out: "bye " + strconv.Itoa(shown) + "\n", status: 128 + int(sig), died: sig}
@@ -682,7 +683,7 @@ func TestACopysDeathIsTakenAsTheCopyEnds(t *testing.T) {
 		{"a negation in an if", "if ! (kill -TERM $$); then echo then; fi", CopysSignalInsideItsRedirections, dies(271, syscall.SIGTERM)},
 		{"a while", "while (kill -TERM $$); do :; done", CopysSignalInsideItsRedirections, dies(271, syscall.SIGTERM)},
 		{"HUP", "if (kill -HUP $$); then :; fi", CopysSignalInsideItsRedirections, dies(257, syscall.SIGHUP)},
-		{"USR1", "if (kill -USR1 $$); then :; fi", CopysSignalInsideItsRedirections, dies(286, syscall.SIGUSR1)},
+		{"USR1", "if (kill -USR1 $$); then :; fi", CopysSignalInsideItsRedirections, dies(256+int(syscall.SIGUSR1), syscall.SIGUSR1)},
 		{"INT", "if (kill -INT $$); then :; fi", CopysSignalInsideItsRedirections, dies(258, syscall.SIGINT)},
 		// The moment varied: a later one leaves the death to the next command.
 		{"an if, answered as a command ends", "if (kill -TERM $$); then :; fi", CopysSignalAsACommandEnds, dies(0, syscall.SIGTERM)},

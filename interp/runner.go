@@ -16201,7 +16201,13 @@ func (r *Runner) setVarAs(name, value string, form assignForm) {
 	// declaration had left there. declareEmpty records the flag *after*
 	// calling here, which is what lets one function do both.
 	r.attrClear(name, attrDeclaredEmpty)
+	// Read before the removal mark is cleared, which is what it turns on.
+	// See interp/tieorphan.go (#6838).
+	revives := r.orphanedArrayHalfComesBack(name)
 	r.nameIsBack(name)
+	if revives {
+		r.reviveTheArrayHalf(name)
+	}
 	if r.storeIntoSelectedFrame(name, value) {
 		// The write belongs to a frame this shell is not standing in, so it
 		// goes into that frame's cell rather than the live one — and nothing

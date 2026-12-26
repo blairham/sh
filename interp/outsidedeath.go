@@ -618,7 +618,10 @@ func (r *Runner) waitAbandonedForADeath() syscall.Signal {
 // left exactly as they were. A copy's fatal signal to the body gives a wait up
 // the same way (see waitinabody.go), so it cuts the streams off too.
 func (r *Runner) outputsDetachedOnADeath(cmd *exec.Cmd) (detach func()) {
-	if r.abandonsForADeath() == nil && r.copysDeathWake() == nil {
+	// And a copy's wait given up for the death of the body it is in. See
+	// exittrapinabody.go.
+	forTheBody := r.inbox == nil && r.bodysDying() != nil
+	if r.abandonsForADeath() == nil && r.copysDeathWake() == nil && !forTheBody {
 		return func() {}
 	}
 	var cut []*detachableWriter

@@ -1586,6 +1586,11 @@ func (r *Runner) runPendingTraps(ctx context.Context) {
 		// And what the shell aimed at this body as a background job, which
 		// is the same: the body's signal, answered by the body's handler.
 		// See bodyinbox.go.
+		// And a copy a dying body waits for stops, so the body gets its
+		// turn. See exittrapinabody.go.
+		if r.stopForTheBodysDeath() {
+			return
+		}
 		if r.inbox != nil {
 			// A signal that ends the body, before anything it had queued:
 			// a process killed by one runs nothing more. See bodyinbox.go.

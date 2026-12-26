@@ -96,13 +96,14 @@ type bodyInbox struct {
 	fatal     syscall.Signal
 	fatalName string
 	died      chan struct{}
-	// trapWaits says the body is waiting for a program of its own with an
-	// EXIT trap it runs on a death, so a death ends the job only once the
-	// body has run it; abandoned says a death ended the job without the
-	// body, which then runs no EXIT trap; and aside says the body is
-	// running that trap, for which the death it is dying of is set aside.
-	// See exittrapinabody.go.
-	trapWaits, abandoned, aside bool
+	// trapWaits counts the waits for a program — the body's own, or a
+	// copy's inside it — standing while the body has an EXIT trap it runs
+	// on a death, so a death ends the job only once the body has run it;
+	// abandoned says a death ended the job without the body, which then
+	// runs no EXIT trap; and aside says the body is running that trap, for
+	// which the death it is dying of is set aside. See exittrapinabody.go.
+	trapWaits        int
+	abandoned, aside bool
 	// wake is poked as a handled arrival is queued, for a body sitting in
 	// `wait`. See waitinabody.go.
 	wake chan struct{}

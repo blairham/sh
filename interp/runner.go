@@ -5275,6 +5275,14 @@ type Runner struct {
 	// leaves a signal it aimed at the job, for the body's own traps. Nil
 	// everywhere else, a subshell of the body included. See bodyinbox.go.
 	inbox *bodyInbox
+	// bodyDeath is, in a copy made inside a background body that has an
+	// EXIT trap it runs on a death, that body's inbox: the copy's waits for
+	// a program are given up for the body's death and it stops at its next
+	// command, so the body gets to run the trap. bodyDeathHeld says the
+	// copy is inside a `( … )` or `$( … )` that waits the death out instead.
+	// Kept by clone. See exittrapinabody.go.
+	bodyDeath     *bodyInbox
+	bodyDeathHeld bool
 	// arrivalsHeldPastTheNextMoment says what arrived while a `&` waited for
 	// its job's pid waits past the next moment between commands. See
 	// waitinabody.go.
@@ -9420,7 +9428,7 @@ func (r *Runner) commandAt(ctx context.Context, c syntax.Command) error {
 	// `&&` list. Before the status the next command begins with is recorded,
 	// because the EXIT trap is shown the one the interrupted command began
 	// with. See outsidedeath.go.
-	if r.takeOutsideDeath() || r.takeTheSelfAimedDeath() {
+	if r.takeOutsideDeath() || r.takeTheSelfAimedDeath() || r.stopForTheBodysDeath() {
 		return nil
 	}
 	// Where this command begins, not where the statement holding it did.
@@ -12462,10 +12470,16 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 	// the numbering is preserved rather than packed.
 	cmd.ExtraFiles = r.childFiles()
 
+	// A body with an EXIT trap it runs on a death ends the job itself if one
+	// comes while it waits, here or in a copy it waits for. See
+	// exittrapinabody.go.
+	defer r.waitingWithItsTrap()()
 	if r.bg != nil {
-		// A body with an EXIT trap it runs on a death ends the job itself
-		// if one comes while it waits. See exittrapinabody.go.
-		defer r.waitingWithItsTrap()()
+		// And what a copy's program writes once its wait is given up for
+		// the body's death is nobody's. See outputsDetachedOnADeath.
+		if r.inbox == nil {
+			defer r.outputsDetachedOnADeath(cmd)()
+		}
 		// Started rather than run, so the pid can be recorded before it is
 		// waited for — `$!` has to be answerable immediately. Through
 		// startMasked, because a child inherits the file-creation mask at the
@@ -12594,17 +12608,18 @@ func (r *Runner) waitForBackgroundProcess(cmd *exec.Cmd) int {
 	// nothing has reaped it (#5854).
 	r.holdTheUnreapedWindowOpen()
 	if !r.monitor || r.WaitForCommand == nil || r.bg == nil {
-		if r.inbox != nil {
+		if r.inbox != nil || r.bodyDeath != nil {
 			// A body that can be killed while it waits, and then stops
 			// waiting and leaves the program running. See bodyinbox.go.
+			// And a copy the body waits for, which gives its wait up for
+			// the body's death: see exittrapinabody.go.
 			done := make(chan error, 1)
 			go func() { done <- cmd.Wait() }()
 			select {
 			case err := <-done:
 				return r.backgroundExitStatus(err)
-			case <-r.inbox.dying():
-				_, sig := r.inbox.death()
-				return 128 + int(sig)
+			case <-r.bodysDying():
+				return 128 + int(r.bodysDeath())
 			}
 		}
 		return r.backgroundExitStatus(cmd.Wait())
@@ -12724,13 +12739,15 @@ func (r *Runner) runWatched(ctx context.Context, cmd *exec.Cmd, argv []string, a
 	for {
 		var err error
 		w, err = r.awaitForegroundCommand(pid)
-		if errors.Is(err, errAbandonedForADeath) || errors.Is(err, errAbandonedForACopysSignal) {
+		if errors.Is(err, errAbandonedForADeath) || errors.Is(err, errAbandonedForACopysSignal) ||
+			errors.Is(err, errAbandonedForTheBodysDeath) {
 			// Given up for a fatal signal from outside, or one a copy aimed
-			// at the body this runs in, with the program still running:
-			// nothing is reported and nothing set, and the shell takes the
-			// death at its next command, showing its EXIT trap the status
-			// this command began with. What the program writes from here is
-			// nobody's. See outsidedeath.go and waitinabody.go.
+			// at the body this runs in, or the death of the background body
+			// this copy is in, with the program still running: nothing is
+			// reported and nothing set, and the shell takes the death at its
+			// next command, showing its EXIT trap the status this command
+			// began with. What the program writes from here is nobody's. See
+			// outsidedeath.go, waitinabody.go and exittrapinabody.go.
 			detach()
 			return nil
 		}
@@ -17983,8 +18000,14 @@ func (r *Runner) awaitForegroundCommand(pid int) (Wait, error) {
 	// And a copy's fatal signal to the body this program runs in. See
 	// waitinabody.go.
 	copied := r.copysDeathWake()
+	// And, in a copy a background body waits for, the body's death. See
+	// exittrapinabody.go.
+	var body <-chan struct{}
+	if r.inbox == nil {
+		body = r.bodysDying()
+	}
 	wait := r.WaitForCommand
-	if note == nil && dying == nil && copied == nil {
+	if note == nil && dying == nil && copied == nil && body == nil {
 		return wait(pid)
 	}
 	type answer struct {
@@ -18015,6 +18038,8 @@ func (r *Runner) awaitForegroundCommand(pid int) (Wait, error) {
 			if r.aCopysSignalEndsThisBody() {
 				return Wait{}, errAbandonedForACopysSignal
 			}
+		case <-body:
+			return Wait{}, errAbandonedForTheBodysDeath
 		}
 	}
 }

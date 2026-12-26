@@ -179,6 +179,10 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		// that runs them in its own process. See unforkeddeath.go.
 		if sub.subshellUnforked {
 			defer r.enterAnUnforkedSubshell(sub)()
+			// And they lose a handler a substitution's signal left held,
+			// in the dialect that loses it to a subshell. See
+			// Runner.loseAHeldHandlerToASubshell.
+			r.loseAHeldHandlerToASubshell()
 		}
 		// And a background body's death, in the same dialect, wherever the
 		// body runs them. See exittrapinabody.go.

@@ -2527,6 +2527,7 @@ func Semantics() interp.Semantics {
 	s.StatusSkipsASubstitutionItsSignalEnded = interp.No
 	s.HandlersForASubstitutionsOwnSignalRunAsItEnds = interp.No
 	s.HandlerForASubstitutionsOwnSignalInACompoundsWordWaitsForACommand = interp.No
+	s.HandlerHeldPastASubstitutionIsLostToASubshell = interp.No
 	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088
 	s.FailingReturnIsJudgedInItsFrame = interp.Yes   // #7083
 	s.ExitLeavesASourcedFilesOperands = interp.Yes

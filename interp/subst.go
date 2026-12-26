@@ -148,6 +148,13 @@ func (r *Runner) runCommandSubst(ctx context.Context, span syntax.Span) string {
 		}
 	}
 
+	// A body about to run in a subshell of its own, which in one dialect loses
+	// a handler an earlier substitution's signal left held. A body with no
+	// command in it runs nothing and loses nothing. See
+	// Runner.loseAHeldHandlerToASubshell.
+	if len(f.Stmts) > 0 {
+		r.loseAHeldHandlerToASubshell()
+	}
 	// `$?` as the substitution found it, for a handler that runs as it ends.
 	// See Runner.runHandlersAsASubstitutionEnds.
 	before := r.status

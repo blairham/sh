@@ -21231,10 +21231,11 @@ type Semantics struct {
 	// (#7224). A signal from the substitution's own `kill $$` is not this
 	// axis's: zsh's substitution is a process of its own and runs that
 	// handler as it arrives (#7224), while ksh93 runs it after the command,
-	// and loses it where a second substitution follows (#7225). ksh93 also
-	// loses the handler where the body starts another program after the
-	// signal lands (#7225). HandlersForASubstitutionsOwnSignalRunAsItEnds
-	// asks that question. See docs/spec/semantics.md, "When a handler runs
+	// and loses it where a second substitution follows
+	// (HandlerHeldPastASubstitutionIsLostToASubshell). ksh93 also loses the
+	// handler where the body starts another program after the signal lands
+	// (#7225). HandlersForASubstitutionsOwnSignalRunAsItEnds asks that
+	// question. See docs/spec/semantics.md, "When a handler runs
 	// for a signal that lands during a command substitution".
 	//
 	// Asked only where the shell itself — not a subshell — finishes a command
@@ -38134,9 +38135,9 @@ type Semantics struct {
 	//	case K in *) echo c1 | cat; echo c3;; esac every shell T c1 c3
 	//
 	// A pipeline is a point where ksh93 forks, and it runs the handler there
-	// before the pipeline starts. Not modeled: a subshell as the body's first
-	// command, `(echo i); echo j`, loses the handler in ksh93, which writes `i
-	// j`, where this writes `i T j`.
+	// before the pipeline starts. A subshell as the body's first command,
+	// `(echo i); echo j`, loses the handler in ksh93, which writes `i j`:
+	// HandlerHeldPastASubstitutionIsLostToASubshell.
 	//
 	// unpinned ksh: no corpus row has a substitution signal the shell.
 	// Pinned by TestAHandlerACompoundsWordRaisedRunsWhereTheShellsRunIt.
@@ -38153,6 +38154,62 @@ type Semantics struct {
 	// unpinned zsh: the same reach. Pinned by
 	// TestAHandlerACompoundsWordRaisedRunsWhereTheShellsRunIt.
 	HandlerForASubstitutionsOwnSignalInACompoundsWordWaitsForACommand Answer
+
+	// HandlerHeldPastASubstitutionIsLostToASubshell is whether a handler
+	// HandlersForASubstitutionsOwnSignalRunAsItEnds held past a command
+	// substitution, for a trapped signal that substitution sent the shell,
+	// is lost when another subshell begins before it runs: a later `$( … )`
+	// or backquoted substitution with a body, in the same command's words,
+	// assignments or redirections, or a `( … )` that is the first command of
+	// a compound HandlerForASubstitutionsOwnSignalInACompoundsWordWaitsForACommand
+	// holds it for. Yes drops it, and the trap stays set for the next
+	// arrival. No leaves it to run where it was held to.
+	//
+	// The beginning of the subshell decides, not what it runs: `$(:)` loses
+	// it, and `$(< file)`, an empty `$( )`, `${ :; }` and `$((1))`, which run
+	// no body in a subshell, do not. Nor does a substitution nested inside
+	// the one that sent the signal, which begins before that one is over.
+	//
+	// ksh93u+ 2012-08-01 answers yes. bash 5.3.20, dash, BusyBox ash 1.37.0
+	// (measured on the first two rows and the `case` row) and zsh 5.9.3 answer no. zsh never asks, because
+	// it runs the handler as the substitution ends. Measured 2026-12-25 under `-c`, with `trap 'echo T'
+	// USR1; false;` in front of each row and `echo after` behind it:
+	//
+	//	echo Y "$(kill -USR1 $$)" "$(:)"         ksh93 Y after; bash, dash Y T after
+	//	x=$(kill -USR1 $$) y=`:`                 ksh93 after; bash, dash T after
+	//	echo Y "$(kill -USR1 $$)" "$(f)"         ksh93 Y after, f a function
+	//	echo Y "$(kill -USR1 $$)" "$(kill -USR1 $$)"
+	//	                                         every shell but zsh Y T after
+	//	echo Y "$(kill -USR1 $$)" > "$(echo /dev/null)"
+	//	                                         ksh93 after; bash, dash T after
+	//	case $(kill -USR1 $$) in *) (:); echo c2;; esac
+	//	                                         ksh93 c2 after; bash, dash T c2 after
+	//	echo Y "$(kill -USR1 $$; echo "$(:)")"  every shell but zsh Y T after
+	//	echo Y "$(kill -USR1 $$)" "$(</dev/null)" ksh93 and dash Y T after
+	//
+	// The same with INT in place of USR1. Not modeled: an arrival from
+	// another process that lands while a substitution's body runs is lost
+	// in ksh93 too, when the body starts a program, a subshell or a pipeline
+	// after it, `$(/bin/kill -INT $$; /usr/bin/true)`. But that depends on
+	// what else the body ran: it is kept where the sender is the script's
+	// own background job, and where the body ran `echo >/dev/null` first
+	// (#7225).
+	//
+	// unpinned ksh: no corpus row has a substitution signal the shell.
+	// Pinned by TestAHandlerHeldPastASubstitutionIsLostWhereTheShellsLoseIt.
+	//
+	// unpinned bash: the same reach. Pinned by
+	// TestAHandlerHeldPastASubstitutionIsLostWhereTheShellsLoseIt.
+	//
+	// unpinned dash: the same reach. Pinned by
+	// TestAHandlerHeldPastASubstitutionIsLostWhereTheShellsLoseIt.
+	//
+	// unpinned ash: the same reach. Pinned by
+	// TestAHandlerHeldPastASubstitutionIsLostWhereTheShellsLoseIt.
+	//
+	// unpinned zsh: the same reach. Pinned by
+	// TestAHandlerHeldPastASubstitutionIsLostWhereTheShellsLoseIt.
+	HandlerHeldPastASubstitutionIsLostToASubshell Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -41223,6 +41280,8 @@ func PosixSemantics() Semantics {
 		HandlersForASubstitutionsOwnSignalRunAsItEnds: No,
 		// The handler runs between commands, before the body.
 		HandlerForASubstitutionsOwnSignalInACompoundsWordWaitsForACommand: No,
+		// Nothing is held past a substitution to be lost.
+		HandlerHeldPastASubstitutionIsLostToASubshell: No,
 	}
 }
 

@@ -286,3 +286,72 @@ func (r *Runner) setDeclaredSlotArray(name, value string) {
 	}
 	r.setArray(name, []string{value})
 }
+
+// slotLettersSurviveTheShadow puts the numeric letters back on a fresh local
+// that a declaration has just made over a name the shell holds in a slot of a
+// fixed kind. The letters are an integer and its base, and a float and its
+// places or exponent form. They come from the scope's record of what the name
+// carried before the shadow took its attributes off.
+//
+// The slot's type belongs to the slot, so a local of it keeps the type the
+// way the outer name wrote it. Measured 2026-12-26 on zsh 5.9.3, `-f` from a
+// script file (#7779):
+//
+//	typeset -F SECONDS;     f() { local SECONDS; … }   f:0.105…, typeset -F SECONDS=0.105…
+//	typeset -F 3 SECONDS;   f() { local SECONDS=2 }    2.000
+//	typeset -i 8 SECONDS;   f() { local SECONDS; … }   8#0, typeset -i8 SECONDS=0
+//	typeset -i 16 RANDOM;   f() { local RANDOM; … }    16#…, typeset -i16 RANDOM=…
+//	typeset -i 16 SHLVL;    f() { local SHLVL; … }     typeset -i16 SHLVL=0
+//
+// Two controls show what the key is. Being produced is not enough:
+// `zmodload zsh/datetime; typeset -i 16 EPOCHSECONDS` and then a local of it
+// lists as a plain `typeset` with an empty value. EPOCHSECONDS takes any kind
+// letter, so it has no slot. And only the numeric letters stay: `typeset -u
+// TERM` and then `local TERM` lists a plain empty `typeset TERM`, with the
+// case letter gone.
+//
+// A hidden shadow keeps nothing, because it makes an ordinary parameter:
+// `typeset -F 3 SECONDS; f() { local -h SECONDS; typeset -p SECONDS }` lists
+// a plain empty `typeset SECONDS`. A kind letter on the line is the line's own and the
+// slot's letters do not come back under it: `local -i SHLVL=3` lists
+// `typeset -i SHLVL=3`, and `local -F 1 SECONDS` reads `0.0` under a global
+// `-F 3`. The letters go back only where the kind-fixed table names the
+// name. Only one dialect fills that table, so the other dialects never get
+// here.
+func (r *Runner) slotLettersSurviveTheShadow(name string, f declareFlags) {
+	if _, fixed := r.kindFixed[name]; !fixed || len(r.scopes) == 0 {
+		return
+	}
+	if (f.hideNamed && f.hide) || r.shadowIsHidden(name) {
+		return
+	}
+	if _, _, written := f.kindLetterWritten(); written || f.array || f.assoc || f.integer || f.float {
+		return
+	}
+	rec := r.scopes[len(r.scopes)-1].record(name)
+	if rec == nil || rec.has&recAttrs == 0 {
+		return
+	}
+	was := rec.attrs
+	if was.integer {
+		r.attrSet(name, attrInteger)
+		r.putIntegerBase(name, was.base, was.baseSet)
+	}
+	if was.isFloat {
+		setInt(&r.floatPrecision, name, was.precision, true)
+		if was.floatExponent {
+			r.attrSet(name, attrFloatExponent)
+		}
+	}
+}
+
+// localSlotBase is the base an integer slot's fresh local is declared in: the
+// base slotLettersSurviveTheShadow kept from the outer name, and 10 where it
+// kept none. `typeset -i 16 SHLVL; f() { local SHLVL; typeset -p SHLVL }`
+// lists `typeset -i16 SHLVL=0` in zsh 5.9.3 (#7779).
+func (r *Runner) localSlotBase(name string) int {
+	if base, ok := r.integerBaseOf(name); ok && base != 0 {
+		return base
+	}
+	return 10
+}

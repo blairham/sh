@@ -2486,6 +2486,7 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 		slot := ScalarParameter
 		if fresh {
 			slot = r.localSlotKind(name, df)
+			r.slotLettersSurviveTheShadow(name, df)
 			if r.localKeepsTheOuterValue(name) {
 				// A name whose local starts as the outer binding, value and
 				// attributes — a freeze among them, which then refuses this
@@ -2495,7 +2496,7 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 			}
 		}
 		if slot == IntegerParameter {
-			df.integer, df.base, df.baseNamed = true, 10, true
+			df.integer, df.base, df.baseNamed = true, r.localSlotBase(name), true
 		}
 		// What the name carried before the letters land, which only a
 		// reference's refused aim puts back — so held only where the line

@@ -70,6 +70,21 @@ func (r *Runner) testParameterIsSet(operand string) (bool, error) {
 	if !subscripted {
 		return r.parameterIsSet(operand)
 	}
+	if r.sem().SetTestReadsAnAbsentNamesSubscript == No {
+		if set, _ := r.parameterIsSet(base); !set {
+			// A name holding nothing reads no subscript, so there is no
+			// round to make either: the text goes to the lookup as it
+			// stands, which answers unset without reading it. Measured
+			// 2026-12-26 on zsh 5.9.3, `test -v 'x[$((1+))]'; echo same $?`
+			// on `-c`, a script file and standard input: `same 1` with x
+			// never created, and `bad math expression` once x holds `(a
+			// b)`, an empty array or the empty string. Holding the operand
+			// fixed, whether the name is set decides; `i=0; test -v
+			// 'x[$((i++))]'` leaves i at 0 for the same reason. See
+			// Semantics.SetTestReadsAnAbsentNamesSubscript (#7641).
+			return r.elementIsSet(base, sub, true), nil
+		}
+	}
 	sub = r.operandSubscriptText(base, raw, sub, r.sem().TestIsSetExpandsAFlatSubscript,
 		"`test -v` expanding a subscript that reached it as text")
 	if r.unspecified || r.givingUpAlready() {

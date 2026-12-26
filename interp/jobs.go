@@ -906,9 +906,11 @@ func (r *Runner) background(ctx context.Context, st *syntax.Stmt) error {
 	// Runner.forkInABody.
 	r.forkInABody(nil)
 	sub := r.clone()
-	if fired {
+	if fired || r.sublistOperand {
 		// The firing has been made for the job's statement, so the copy that
-		// runs it makes none of its own even where it carries the trap.
+		// runs it makes none of its own even where it carries the trap. The
+		// second reason is a job that is the last pipeline of a list, whose
+		// firing the list made for it here. See andorbackground.go.
 		sub.sublistOperand = true
 	}
 	if theForkIsTheParentheses(st) {

@@ -5290,6 +5290,10 @@ type Runner struct {
 	// Kept by clone. See exittrapinabody.go.
 	bodyDeath     *bodyInbox
 	bodyDeathHeld bool
+	// goesBehind is the `&` statement whose and-or list runs in this shell up
+	// to its last pipeline, which alone becomes the job, in the dialect that
+	// binds an `&` so. See andorbackground.go.
+	goesBehind *syntax.Stmt
 	// arrivalsHeldPastTheNextMoment says what arrived while a `&` waited for
 	// its job's pid waits past the next moment between commands. See
 	// waitinabody.go.
@@ -8836,6 +8840,9 @@ func (r *Runner) stmt(ctx context.Context, st *syntax.Stmt) error {
 		return r.coprocStmt(ctx, st)
 	}
 	if st.Background {
+		if r.backgroundsOnlyItsLast(st) {
+			return r.listBehindItsLast(ctx, st)
+		}
 		return r.background(ctx, st)
 	}
 	if err := r.sublistExpr(ctx, st.Expr); err != nil {
@@ -9120,6 +9127,11 @@ func (r *Runner) expr(ctx context.Context, e syntax.Expr) error {
 			// there is nothing for `set -e` to judge: `false && :` leaves
 			// status 1 and does not end the script.
 			return nil
+		}
+		if job := r.theJobFor(x); job != nil {
+			// The last pipeline of a list the `&` binds to alone: it is
+			// the job, and nothing here judges it. See andorbackground.go.
+			return r.startTheLastAsTheJob(ctx, x, job)
 		}
 		r.armSublistOperand(x.Y)
 		key := "||"

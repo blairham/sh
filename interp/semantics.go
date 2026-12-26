@@ -12622,6 +12622,46 @@ type Semantics struct {
 	// Asked only on that path: an abandoned line at 0 behind an `&&`.
 	AndAfterAFinishedConditionFails Answer
 
+	// AmpersandBindsToTheLastPipeline says an `&` ending an and-or list makes
+	// a job of the list's last pipeline alone: everything before it runs in
+	// this shell, in the foreground, and the job is started only if the list
+	// reaches that pipeline. Where it says no, the whole list is the job, as
+	// POSIX has it.
+	//
+	// Measured 2026-12-25 under `-c`, zsh 5.9.3 and 5.9 against bash 5.3.20,
+	// bash 3.2.57, ksh93u+ and dash:
+	//
+	//	x=0; x=1 && : & wait; echo $x            zsh 1, the rest 0
+	//	x=0; x=1 && x=2 && : & wait; echo $x     zsh 2, the rest 0
+	//	trap 'echo X' EXIT && echo in & wait; echo out
+	//	                                         zsh in out X
+	//	false && /bin/echo no & echo $?          zsh 1 and no job, the rest 0
+	//	/bin/sleep .3 && /bin/sleep .3 & echo mid
+	//	                                         zsh writes mid at 0.3 s
+	//	x=1 && /bin/sleep 1 & jobs               zsh lists `/bin/sleep 1`
+	//
+	// The same in a script file and on standard input, for `||` as for `&&`,
+	// with braces as the first command (`x=0; { x=1; } && : &` is 1), and
+	// with `&!` in place of `&`. Consistent with it, zsh refuses `x=1 &` and
+	// `: && x=1 &` as parse errors while taking `x=1 && : &` (#7531).
+	//
+	// unpinned bash: the corpus has no row that reads a variable set before
+	// the last pipeline of a backgrounded list; pinned by
+	// TestAnAmpersandBindsToTheLastPipelineInOneDialect.
+	//
+	// unpinned zsh: the same reach, pinned by
+	// TestAnAmpersandBindsToTheLastPipelineInOneDialect.
+	//
+	// unpinned ksh: the same reach, pinned by
+	// TestAnAmpersandBindsToTheLastPipelineInOneDialect.
+	//
+	// unpinned dash: the same reach, pinned by
+	// TestAnAmpersandBindsToTheLastPipelineInOneDialect.
+	//
+	// unpinned ash: not measured here, there being no BusyBox ash on this
+	// machine; it holds POSIX's answer.
+	AmpersandBindsToTheLastPipeline Answer
+
 	// ReturnOperandArithmeticErrorIsFatal ends the line — not only the
 	// function — when the operand of `return` is an arithmetic expression
 	// that fails, in the dialect whose StatusArgument reads it as one.
@@ -39810,6 +39850,8 @@ func PosixSemantics() Semantics {
 		// Unreachable behind the No above, which is what every shell but
 		// one answers: no condition runs to its end after a failure.
 		AndAfterAFinishedConditionFails: No,
+		// An asynchronous and-or list is the whole list, run in a subshell.
+		AmpersandBindsToTheLastPipeline: No,
 		// Unreachable for the same kind of reason: only an arithmetic
 		// status operand can fail this way, and POSIX's is digits.
 		ReturnOperandArithmeticErrorIsFatal: No,

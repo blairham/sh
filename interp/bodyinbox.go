@@ -5,6 +5,7 @@ package interp
 
 import (
 	"maps"
+	"slices"
 	"sync"
 	"syscall"
 
@@ -339,23 +340,54 @@ func (b *bodyInbox) take() []string {
 // the signal. named is the job the operand resolved to, if it did; a bare
 // pid is matched against the jobs as well, because `$!` for a body that has
 // started a program is that program's pid.
-func (r *Runner) deliverToABody(named *Job, operand []jobProcess, name string, sig syscall.Signal) bool {
+//
+// reached is the bodies this same `kill` has already delivered the signal to,
+// and the body it reached is handed back for the caller to add. A body named
+// twice by one `kill` is sent the signal once. A real job is a process, and
+// one `kill` sends both copies before that process gets to run, so the second
+// copy finds the first one still pending and the kernel merges them. Measured
+// 2026-12-25, `{ trap 'echo T' USR1; /bin/sleep 0.6; echo jobend; } & sleep
+// 0.2; KILL; wait; echo after`, five runs each, each shell in a process group
+// of its own:
+//
+//	KILL                                   zsh 5.9.3   bash 5.3, ksh93u+, dash
+//	kill -USR1 $! $!                       T           T
+//	kill -USR1 %1 %1, kill -s USR1 $! %1   T           T  (dash: no %1)
+//	kill -USR1 $! $! $!                    T           T
+//	kill -USR1 $!; sleep 0.2; kill -USR1 $! T T        T
+//
+// A body here is a goroutine that keeps every send. The other dialects fold a
+// repeat when the body runs its handlers anyway
+// (Semantics.WaitingSignalArrivingAgainRunsOnce), so only zsh showed the
+// second copy (#7243). Two separate `kill`s back to back also merge in zsh
+// most of the time. That merge depends on whether the job got scheduled in
+// between, so it is not modeled: this folds only within one `kill`.
+func (r *Runner) deliverToABody(
+	named *Job,
+	operand []jobProcess,
+	name string,
+	sig syscall.Signal,
+	reached []*Job,
+) (*Job, bool) {
 	if sig == 0 {
-		return false
+		return nil, false
 	}
 	j := named
 	if j == nil && len(operand) == 1 {
 		j = r.runningJobWithPid(operand[0].pid)
 	}
 	if j == nil || j.inbox == nil || j.Finished() || j.inbox.isTheProgram() {
-		return false
+		return nil, false
+	}
+	if slices.Contains(reached, j) {
+		return j, true
 	}
 	if !catchableSignal(sig) || !j.inbox.deliver(trapKey(name, sig)) {
 		// Left at its default — or one no trap can answer. Where that
 		// default ends a process it ends the body, and the body's programs
 		// are not sent anything.
 		if !endsABodyByDefault(name) {
-			return false
+			return nil, false
 		}
 		j.inbox.kill(name, sig)
 	}
@@ -363,7 +395,7 @@ func (r *Runner) deliverToABody(named *Job, operand []jobProcess, name string, s
 	s.mu.Lock()
 	s.poke()
 	s.mu.Unlock()
-	return true
+	return j, true
 }
 
 // runningJobWithPid is the job whose `$!` is pid, among those still running

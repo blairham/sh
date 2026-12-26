@@ -683,6 +683,8 @@ func (r *Runner) killTargets(name string, sig syscall.Signal, targets []string) 
 		}
 	}
 	sent, failed := 0, 0
+	// The bodies this `kill` has already signaled; see deliverToABody.
+	var reached []*Job
 	for _, t := range targets {
 		aims, named, fromJob, bad := r.killTarget(t)
 		switch bad {
@@ -761,7 +763,8 @@ func (r *Runner) killTargets(name string, sig syscall.Signal, targets []string) 
 			r.killFailed(&killError{kind: killNotPermitted, operand: t, errno: syscall.EPERM})
 			continue
 		}
-		if r.deliverToABody(named, aims, name, sig) {
+		if body, ok := r.deliverToABody(named, aims, name, sig, reached); ok {
+			reached = append(reached, body)
 			// A job that is a body of this shell's, whose own traps answer
 			// the signal: it goes to them and not to the programs the body
 			// has started. See bodyinbox.go.

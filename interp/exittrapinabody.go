@@ -138,8 +138,9 @@ func (r *Runner) bodysDying() <-chan struct{} {
 // given up for the death of the background body the copy is in.
 var errAbandonedForTheBodysDeath = errors.New("abandoned for the body's death")
 
-// bodysDeath is the signal a wait bodysDying gave up for is the death of.
-func (r *Runner) bodysDeath() syscall.Signal {
+// giveUpForTheBodysDeath records that a wait bodysDying selected on was given
+// up for the body's death, and is the signal of that death.
+func (r *Runner) giveUpForTheBodysDeath() syscall.Signal {
 	b := r.inbox
 	if b == nil {
 		b = r.bodyDeath
@@ -147,8 +148,56 @@ func (r *Runner) bodysDeath() syscall.Signal {
 	if b == nil {
 		return 0
 	}
+	b.mu.Lock()
+	b.givenUp = true
+	b.mu.Unlock()
 	_, sig := b.death()
 	return sig
+}
+
+// takeTheBodysDeath stops the body for the death it was handed, and reports
+// whether there was one: the shell at the top taking a death from outside,
+// read for the body. The EXIT trap reads the status the interrupted command
+// began with where a wait was given up for the death — the body's own or a
+// copy's — as the shell at the top's does (see Runner.actOnOutsideDeath), and
+// otherwise what the body holds. Measured 2026-12-25 under `-c`, each shell in
+// a process group of its own, TERM sent to `$!` once the program had opened a
+// fifo, `P` a program that sleeps a second:
+//
+//	{ trap 'echo h $?' EXIT; B; echo after; } & …; kill -TERM $!
+//	B                        bash 5.3.20   bash 3.2.57   ksh93u+
+//	(exit 7); P              h 7           h 7           h 7
+//	(exit 3); P, true; P     h 3, h 0      h 3, h 0      h 3, h 0
+//	(exit 3); true && P      h 0           h 0           h 0
+//	(exit 3); ( P )          h 3           h 3           woke, h 0
+//	(exit 3); x=$(P)         h 3           woke, h 3     woke, h 0
+//	(exit 3); P | cat        h 3           h 0           h 0
+//	f() { (exit 3); P; }; f  h 3           h 3           h 271
+//
+// the same with HUP, USR1 and ALRM. This shell read 128+N in every row (#7694):
+// the given-up wait's status. So the status before the command decides, not
+// the signal. ksh93's `( … )` and `$( … )` hold the death to their end, and
+// read the 0 the program left (bodyDeathHeld); a pipeline reads what
+// Semantics.DeathDuringAPipelineShowsTheStatusBeforeIt says, as at the top
+// (see Runner.aPipelineGaveUpForADeath); and a function call what
+// Semantics.DeathInAFunctionEndsTheCallAsKilled says (see
+// Runner.showTheExitTrapOf). bash 3.2's `$( … )` and pipeline rows are
+// unmodeled, as at the top.
+func (r *Runner) takeTheBodysDeath() bool {
+	name, sig := r.inbox.death()
+	if sig == 0 {
+		return false
+	}
+	shown := r.status
+	r.inbox.mu.Lock()
+	if r.inbox.givenUp {
+		shown = r.statusWhenTheCommandBegan
+	}
+	r.inbox.mu.Unlock()
+	r.diedAsAJob = true
+	r.signalDeath(name, sig)
+	r.showTheExitTrapOf(shown, name, sig, true)
+	return true
 }
 
 // stopForTheBodysDeath stops a copy carrying a body's death at its next

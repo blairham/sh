@@ -7,6 +7,7 @@ package cross_test
 
 import (
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -90,6 +91,57 @@ func TestAKilledBodyRunsItsExitTrapInACopyItWaitsFor(t *testing.T) {
 	} {
 		t.Run(c.dialect+"/"+c.name, func(t *testing.T) {
 			_, out, _ := runInAGroup(t, c.dialect, withAFifo(t, c.script))
+			if out != c.out {
+				t.Errorf("wrote %q, want %q", out, c.out)
+			}
+		})
+	}
+}
+
+// A background body killed while it waits shows its EXIT trap the status the
+// interrupted command began with, as the shell at the top does for a death
+// from outside, and not the 128 plus the signal its given-up wait came back
+// with (#7694). A pipeline reads what
+// Semantics.DeathDuringAPipelineShowsTheStatusBeforeIt says, a function call
+// what Semantics.DeathInAFunctionEndsTheCallAsKilled says, and a `( … )`
+// holding the death to its end what it left.
+//
+// Measured 2026-12-25 under `-c`, each shell in a process group of its own,
+// with these scripts: bash 5.3.20 and ksh93u+ write what each row wants, and
+// bash 3.2.57 what the bash rows want but for the pipeline, where it reads 0.
+// The signal does not decide it: HUP, USR1 and ALRM read as TERM does. See
+// Runner.takeTheBodysDeath.
+func TestAKilledBodysExitTrapReadsTheStatusTheCommandBeganWith(t *testing.T) {
+	const p = `/bin/sh -c 'echo r > @fifo@; read y < @fifo@; echo woke; echo d > @fifo@'`
+	const atOnce = ` & read x < @fifo@; kill -%s $!; wait $!; echo st=$?; echo go > @fifo@; read z < @fifo@`
+	const held = ` & read x < @fifo@; kill -%s $!; echo go > @fifo@; read z < @fifo@; wait $!; echo st=$?`
+	body := func(b string) string { return `{ trap 'echo h $?' EXIT; ` + b + `; echo after; }` }
+	term, hup := int(syscall.SIGTERM), int(syscall.SIGHUP)
+	st, st256 := "st="+strconv.Itoa(128+term), "st="+strconv.Itoa(256+term)
+	for _, c := range []struct {
+		dialect, name, sig, script, then, out string
+	}{
+		{"bash", "a program", "TERM", body(`(exit 7); ` + p), atOnce, "h 7\n" + st + "\nwoke\n"},
+		// The same program, after a different status: that status is what
+		// decides the reading.
+		{"bash", "a program after true", "TERM", body(`true; ` + p), atOnce, "h 0\n" + st + "\nwoke\n"},
+		{"bash", "a program, by HUP", "HUP", body(`(exit 7); ` + p), atOnce, "h 7\nst=" + strconv.Itoa(128+hup) + "\nwoke\n"},
+		// The command, not the statement: the `true` began this one.
+		{"bash", "after &&", "TERM", body(`(exit 3); true && ` + p), atOnce, "h 0\n" + st + "\nwoke\n"},
+		{"bash", "parentheses", "TERM", body(`(exit 3); ( ` + p + ` )`), atOnce, "h 3\n" + st + "\nwoke\n"},
+		{"bash", "pipeline", "TERM", body(`(exit 3); ` + p + ` | cat`), atOnce, "h 3\n" + st + "\nwoke\n"},
+		{"bash", "function", "TERM", body(`f() { (exit 3); ` + p + `; }; f`), atOnce, "h 3\n" + st + "\nwoke\n"},
+		{"ksh", "a program", "TERM", body(`(exit 7); ` + p), atOnce, "h 7\n" + st256 + "\nwoke\n"},
+		{"ksh", "pipeline", "TERM", body(`(exit 3); ` + p + ` | cat`), atOnce, "h 0\n" + st256 + "\nwoke\n"},
+		{"ksh", "parentheses", "TERM", body(`(exit 3); ( ` + p + ` )`), held, "woke\nh 0\n" + st256 + "\n"},
+		{
+			"ksh", "function", "TERM", body(`f() { (exit 3); ` + p + `; }; f`), atOnce,
+			"h " + strconv.Itoa(256+term) + "\n" + st256 + "\nwoke\n",
+		},
+	} {
+		t.Run(c.dialect+"/"+c.name, func(t *testing.T) {
+			script := c.script + strings.ReplaceAll(c.then, "%s", c.sig)
+			_, out, _ := runInAGroup(t, c.dialect, withAFifo(t, script))
 			if out != c.out {
 				t.Errorf("wrote %q, want %q", out, c.out)
 			}

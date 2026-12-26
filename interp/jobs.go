@@ -192,6 +192,11 @@ type Job struct {
 	// the shell's goroutine while the job's own goroutine writes it. See
 	// Runner.awaitAReapedProgramsJob.
 	bodysProgram atomic.Int64
+	// deathSent says this shell's `kill` sent the job's one program a
+	// signal that ends it by default, and no fork the shell waited for has
+	// been held for that death yet. See
+	// Runner.markSignalDeathsSeenByAForegroundReap.
+	deathSent atomic.Bool
 
 	procsMu sync.Mutex
 	// firstGone says the process the job's PID names has been waited for,
@@ -1694,14 +1699,84 @@ func (r *Runner) noticeWaitedSignal(j *Job, status int) {
 	r.noticeWaitedSignalIn(j, status, r.diag().WaitSignalNotice)
 }
 
+// foregroundReap is what the shell just waited for in the foreground, for
+// markSignalDeathsSeenByAForegroundReap.
+type foregroundReap uint8
+
+const (
+	// reapOfAProgram is an external command's own process.
+	reapOfAProgram foregroundReap = iota
+	// reapOfAPipeline is a pipeline's forked elements, which ksh93 and dash
+	// fork whatever runs in them.
+	reapOfAPipeline
+	// reapOfASubshell is the copy a `( … )` or a substitution ran in, which
+	// is a fork only where Semantics.WaitIsQuietForADeathASubshellsReapSaw
+	// says so.
+	reapOfASubshell
+)
+
 // markSignalDeathsSeenByAForegroundReap records, on each job a signal has
-// already ended, that a program the shell ran in the foreground was reaped
-// after it. See Semantics.WaitIsQuietForADeathAForegroundReapSaw.
-func (r *Runner) markSignalDeathsSeenByAForegroundReap() {
+// already ended, that a child the shell waited for in the foreground was
+// reaped after it. See Semantics.WaitIsQuietForADeathAForegroundReapSaw.
+func (r *Runner) markSignalDeathsSeenByAForegroundReap(of foregroundReap) {
+	if r.sem().WaitIsQuietForADeathAForegroundReapSaw != Yes {
+		return
+	}
+	if of == reapOfASubshell && r.sem().WaitIsQuietForADeathASubshellsReapSaw != Yes {
+		// Not a fork in this dialect: a `( : )` runs in the shell itself.
+		// Where the copy ran a program, that program's own reap marked it.
+		return
+	}
+	if of != reapOfAProgram {
+		// A copy that ran only builtins ends in microseconds, before the
+		// job's own goroutine has seen a death `kill` has only just sent.
+		// A real shell's fork takes longer than a signal takes to land,
+		// so its reap finds the program already dead: measured, dash is
+		// quiet for `kill -USR1 $!; ( : ); wait $!` with nothing between.
+		r.awaitTheDeathsSent()
+	}
 	for _, j := range r.jobs {
 		if j != nil && j.Finished() && j.EndSig != 0 {
 			j.endSeenByAForegroundReap = true
 		}
+	}
+}
+
+// deathLandsWithin bounds how long awaitTheDeathsSent holds a fork's reap for
+// a death `kill` sent. A signal that ends a program by default lands well
+// inside it; the bound is for a program that catches the signal and goes on.
+const deathLandsWithin = 100 * time.Millisecond
+
+// noteADeathSent records, on the job whose one program pid is, that `kill`
+// sent it a signal that ends it by default. INT and QUIT end a program, though
+// not a body; see endsABodyByDefault.
+func (r *Runner) noteADeathSent(pid int, name string) {
+	if r.sem().WaitIsQuietForADeathAForegroundReapSaw != Yes ||
+		(!endsABodyByDefault(name) && name != "INT" && name != "QUIT") {
+		return
+	}
+	for _, j := range r.jobs {
+		if j != nil && j.oneProgram && !j.Finished() &&
+			(j.PID == pid || int(j.bodysProgram.Load()) == pid) {
+			j.deathSent.Store(true)
+		}
+	}
+}
+
+// awaitTheDeathsSent holds the reap of a fork until each death `kill` sent
+// has landed, once per signal, and for no longer than deathLandsWithin. See
+// markSignalDeathsSeenByAForegroundReap.
+func (r *Runner) awaitTheDeathsSent() {
+	for _, j := range r.jobs {
+		if j == nil || !j.deathSent.CompareAndSwap(true, false) || j.Finished() {
+			continue
+		}
+		t := time.NewTimer(deathLandsWithin)
+		select {
+		case <-j.done:
+		case <-t.C:
+		}
+		t.Stop()
 	}
 }
 

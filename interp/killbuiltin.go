@@ -821,6 +821,9 @@ func (r *Runner) killTargets(name string, sig syscall.Signal, targets []string) 
 				continue
 			}
 			hit++
+			// And a job whose program this ends is owed that death at the
+			// next fork the shell waits for. See Job.deathSent.
+			r.noteADeathSent(aim.pid, name)
 		}
 		if r.stoppedBySignal {
 			return r.status

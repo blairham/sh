@@ -403,6 +403,10 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		// inside them. See Runner.childReaped.
 		r.childWaitedFor()
 		r.noticeFinishedJobs()
+		// And a job a signal has already ended is one this reap saw, where
+		// the parentheses are a fork. See
+		// Semantics.WaitIsQuietForADeathASubshellsReapSaw.
+		r.markSignalDeathsSeenByAForegroundReap(reapOfASubshell)
 		return err
 	})
 }

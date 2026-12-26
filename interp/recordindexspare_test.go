@@ -73,7 +73,8 @@ func TestAKeptRecordIndexIsReused(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	run(`many() { local n1=1 n2=1 n3=1 n4=1 n5=1 n6=1 n7=1 n8=1 n9=1 n10=1 n11=1 n12=1 n13=1 n14=1 n15=1 n16=1 n17=1 n18=1 n19=1 n20=1; }`)
+	run(`many() { local n1=1 n2=1 n3=1 n4=1 n5=1 n6=1 n7=1 n8=1 n9=1 n10=1` +
+		` n11=1 n12=1 n13=1 n14=1 n15=1 n16=1 n17=1 n18=1 n19=1 n20=1; }`)
 	kept := func() unsafe.Pointer {
 		t.Helper()
 		if errOut.Len() != 0 || len(r.spares.indexes) != 1 {

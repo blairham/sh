@@ -8592,6 +8592,12 @@ func (r *Runner) fireExitHook(ctx context.Context) {
 // when the trap is set and refuses one that will not parse.
 func (r *Runner) runTrapBody(ctx context.Context, cond, body string) {
 	defer r.enterTrapBody(cond)()
+	// The action is a text, and a stop inside it may run the EXIT trap as it
+	// ends, before enterTrapBody puts anything back. EXIT's own body is not
+	// a level of indirection and is never left this way.
+	if cond != "EXIT" {
+		defer r.runExitTrapAsATrapActionEnds(ctx)
+	}
 	// A handler reads the live status, not one a substitution in the
 	// interrupted command is holding: measured on dash, `trap 'echo U $?'
 	// USR1; false; x=$(kill -USR1 $$; exit 3)` writes `U 3`. The hold is the

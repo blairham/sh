@@ -2192,6 +2192,8 @@ func Semantics() interp.Semantics {
 	// unanswered ExitTrapWaitsForBorrowedTextToBeLeft: never asked, since
 	// BusyBox ash's EXIT trap does not run where the `exit` was written at
 	// all — `{ exit 0; } >/dev/null` writes it past the redirection (#7133).
+	// unanswered ExitTrapRunsAsTheOutermostTextEnds: never asked, since
+	// BusyBox ash runs the EXIT trap inside no text at all (#7134).
 	// BusyBox ash sides with bash here rather than with dash, which is what
 	// this line said until it was measured: `kill -QUIT $$; echo after`
 	// prints after and exits 0, an external SIGQUIT is survived too, and

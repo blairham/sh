@@ -101,7 +101,52 @@ func (r *Runner) runExitTrapInsideTheExitingText(ctx context.Context) {
 		"the EXIT trap running inside the `eval` text or sourced file that stopped") {
 		return
 	}
+	// And in which of the texts standing: the innermost, which is the first
+	// one asked, or the outermost, which the unwinding reaches last. The
+	// `-c` string is a text of its own and the outermost wherever it is the
+	// shell's, so under `-c` no `eval` or `.` is ever the outermost one. See
+	// Semantics.ExitTrapRunsAsTheOutermostTextEnds.
+	if !r.leavingTheOutermostText() && r.ask(r.sem().ExitTrapRunsAsTheOutermostTextEnds,
+		"the EXIT trap running as the outermost text standing ends, rather than the innermost") {
+		return
+	}
 	r.runExitTrapAndGoOnStopping(ctx)
+}
+
+// runExitTrapAsATrapActionEnds is runExitTrapInsideTheExitingText for a
+// signal trap's action, which is a text of its own and the outermost one
+// where it fired outside every other: `{ trap 'exit 0' USR1; kill -USR1 $$;
+// } >o` runs bash's EXIT trap into `o` from a script file. Called by
+// runTrapBody as the action ends, before what it set up is put back.
+//
+// Only for `exit`, since a `return` in an action with nothing to return from
+// is refused and the action goes on; and only with a redirection standing,
+// the one thing that tells this from the end of the shell, so the axes are
+// never asked of a plain `trap 'exit' USR1`. Asked only of the dialect that
+// runs the trap as the outermost text ends: the other one already ran it
+// at the word, or inside a text the action read.
+func (r *Runner) runExitTrapAsATrapActionEnds(ctx context.Context) {
+	if r.exitTrap == nil || r.ctl != controlExit || !r.stopLeavesTheShell() || r.redirListsStanding == 0 ||
+		r.insideAFunctionCall() || !r.leavingTheOutermostText() || !r.exitTrapMayRunBeforeTheEnd() {
+		return
+	}
+	if !r.ask(r.sem().ExitTrapRunsInsideTheExitingText,
+		"the EXIT trap running inside the `eval` text or sourced file that stopped") {
+		return
+	}
+	if !r.ask(r.sem().ExitTrapRunsAsTheOutermostTextEnds,
+		"the EXIT trap running as the outermost text standing ends, rather than the innermost") {
+		return
+	}
+	r.runExitTrapAndGoOnStopping(ctx)
+}
+
+// leavingTheOutermostText reports whether the text runSourcedText is ending
+// is the outermost one this shell is in: no `eval`, `.`, trap action or
+// substitution body stands below it, and it is not inside the `-c` string.
+// Read while that text still counts in Runner.indirection.
+func (r *Runner) leavingTheOutermostText() bool {
+	return r.indirection-1 == r.indirectionAtTheCopy && (r.Route != RouteCommandString || r.inSubshell)
 }
 
 // exitTrapMayRunBeforeTheEnd reports whether the EXIT trap may be run from

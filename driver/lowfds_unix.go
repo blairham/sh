@@ -178,7 +178,7 @@ func heldByTheRuntime(fd int) bool {
 			return true
 		}
 	}
-	return heldByTheObserver(fd)
+	return heldByTheObserver(fd) || heldForInterrupts(fd)
 }
 
 // runtimeDescriptorBand is how far above the ceiling the census looks.

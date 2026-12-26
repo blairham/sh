@@ -13132,7 +13132,12 @@ func (r *Runner) runWatched(ctx context.Context, cmd *exec.Cmd, argv []string, a
 // genuinely empty: nothing reaches a command but what the shell exported.
 func (r *Runner) environ() []string {
 	base := r.Env
-	out := make([]string, 0, len(base)+r.varsLen())
+	// Room for what came in and for every name exported since, which is
+	// nearly the whole of what goes out. Not every parameter the shell
+	// holds: a real zsh config has 815 against 93 entries, and a slice
+	// sized for all of them was 14 KB allocated and zeroed for every
+	// command started, most of the garbage a spawn left behind (#6363).
+	out := make([]string, 0, len(base)+r.attrLen(attrExportOn))
 	// What a `private -x` name puts there while its declaring call is on the
 	// stack. The entry belongs to the declaring frame and supersedes both an
 	// inherited one and an outer binding of the same spelling, so the two
@@ -13491,6 +13496,16 @@ func (r *Runner) exportedTables() []string {
 // empty array at all and the other two hand one nothing — so the emptiness is
 // not a second question.
 func (r *Runner) exportedCompound(name string) (string, bool) {
+	if r.sem().ExportedCompoundReachesAChildAsItsFirstValue == No {
+		// The dialect hands a child nothing for a compound, so all that is
+		// asked is whether the name holds one — and the values are never
+		// built. A read of the axis rather than an ask, because No is the
+		// one answer that needs no values, and this runs for every exported
+		// name on every command started: a real zsh config exports `fpath`
+		// through its tie, and its 21 elements were copied out and thrown
+		// away on each one (#6363).
+		return "", r.holdsACompound(name)
+	}
 	values, held := r.compoundValues(name)
 	if !held {
 		return "", false
@@ -13523,6 +13538,24 @@ func (r *Runner) exportedCompound(name string) (string, bool) {
 		return "", true
 	}
 	return values[0], true
+}
+
+// holdsACompound is compoundValues' second answer without its first: the
+// same three tables asked in the same order, the nameref followed for a table
+// exactly as assocFor follows it, and nothing read out of any of them.
+func (r *Runner) holdsACompound(name string) bool {
+	target := r.throughNameref(name)
+	if _, ok := r.assocsLookup(target); ok {
+		return true
+	}
+	if _, ok := r.assocProducersLookup(target); ok {
+		return true
+	}
+	if _, ok := r.arraysLookup(name); ok {
+		return true
+	}
+	_, ok := r.arrayProducersLookup(name)
+	return ok
 }
 
 // compoundValues is what a name holds when it holds an array or a table, in

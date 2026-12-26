@@ -202,11 +202,21 @@ func (r *Runner) mathDiagf(format string, args ...any) {
 // builtin starts and is the bare expansion failure. bash 5.3.20 gives the
 // first row up as the expansion's and writes it bare, and zsh 5.9.3's
 // mathDiagf names no builtin, so only the ksh column moves (#7640).
+//
+// Anywhere else the sentence is the expansion's and not the builtin's, so the
+// builtin is kept out of the location too, by the door every math complaint
+// uses. Measured 2026-12-26 on zsh 5.9.3, `read OPERAND <<< v` on `-c`, a
+// script file and standard input: `x[$((1+))]` and `x[1+]` both write
+// `zsh:1: bad math expression: …`, while `cd 'x[$((1+))]'` keeps `zsh:cd:1:`.
+// Holding the builtin fixed, the sentence decides the location: a math
+// failure speaks as the language wherever it arose. bash and ksh93 carry no
+// builtin in the location, so only the zsh column moves (#7641).
 func (r *Runner) sayArithSpanFailure(sentence string) {
 	if r.letOwnsAFailedExpansion() {
 		r.mathDiagf("%s", sentence)
 		return
 	}
+	defer r.builtinAsideForAMathFailure()()
 	r.diagf("%s\n", sentence)
 }
 

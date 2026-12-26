@@ -391,6 +391,16 @@ func (r *Runner) evalCondUnary(x *syntax.CondUnary) (bool, error) {
 		// The word rather than s, because the one thing this route has that
 		// the builtin's does not is which brackets were written: see
 		// condParameterIsSet.
+		if r.condFinishing {
+			// The condition is finishing over a failure — this operand's,
+			// or one before it — so the operand is not read a second time:
+			// condParameterIsSet expands the word again, and that wrote the
+			// failure again. Measured 2026-12-26 on zsh 5.9.3, the one
+			// column that finishes: `[[ -v x[$((1+))] ]]` and `[[ -n
+			// $((1+)) || -v x[$((2+))] ]]` each write the sentence once, on
+			// `-c`, a script file and standard input (#7641).
+			return false, nil
+		}
 		set, err := r.condParameterIsSet(x.X, s)
 		if err == nil && r.expandErr && r.ctl == controlNone && !r.unspecified &&
 			r.conditionFinishesAfterAFailure() {

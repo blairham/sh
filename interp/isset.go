@@ -70,7 +70,7 @@ func (r *Runner) testParameterIsSet(operand string) (bool, error) {
 	if !subscripted {
 		return r.parameterIsSet(operand)
 	}
-	if r.sem().SetTestReadsAnAbsentNamesSubscript == No {
+	if r.sem().SetTestReadsAnAbsentNamesSubscript == No && r.scalarHasNoElements(base) {
 		if set, _ := r.parameterIsSet(base); !set {
 			// A name holding nothing reads no subscript, so there is no
 			// round to make either: the text goes to the lookup as it

@@ -93,6 +93,10 @@ var theFullRoad = map[string][]string{
 		// A name with a declared base only, which carries the integer
 		// attribute and so is never a plain store (#6758).
 		"producedNumberOfRendered",
+		// A produced parameter only — SECONDS, whose assignment restarts its
+		// clock (#7776) — whose cell holds the producer and so is never a
+		// plain store.
+		"secondsBaseOf",
 		// The scalar half of a tie only, which storesAPlainScalar refuses
 		// through the tie table (#6838).
 		"orphanedArrayHalfComesBack", "reviveTheArrayHalf",

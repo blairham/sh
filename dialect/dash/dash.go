@@ -1369,6 +1369,9 @@ func Semantics() interp.Semantics {
 	// through `-c`, where zsh's does not (#6666).
 	s.FatalErrorOnACommandStringSkipsTheExitTrap = interp.No
 	s.ExitTrapRunsInsideTheExitingCall = interp.Yes
+	// And so do `set -e` firing and `${x?word}` inside a call: the trap
+	// reads every call's locals, with the script's parameters (#7725).
+	s.StopInsideACallRunsTheExitTrapInsideIt = interp.Yes
 	// unanswered ExitTrapWaitsForBorrowedTextToBeLeft: never asked, since
 	// dash's EXIT trap does not run where the `exit` was written at all —
 	// `{ exit 0; } >o` writes it past the redirection (#7133).

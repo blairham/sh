@@ -22620,6 +22620,27 @@ told apart, and an unanswered axis is a refusal — asking there would
 refuse the ordinary `trap … EXIT; exit` of a shell whose dialect had not
 answered.
 
+**`StopInsideACallRunsTheExitTrapInsideIt`** — bash no (a view of its own,
+#7744) · dash yes · ksh93 no · zsh no · ash yes
+
+The same question as the axis above, for the two other stops that end the
+shell from inside a call: `set -e` firing, and `${x?word}`. Measured
+2026-12-26 under `-c`, on a script file and on standard input, with
+`trap 'echo "x=$x y=$y a=$1"' EXIT; g() { local y=gy; STOP; }; f() { local
+x=in; g garg; }; x=out; y=outy; set -- top; f arg` (#7725):
+
+| STOP | dash 0.5.12, ash 1.37.0 | ksh93u+ (`function`, `typeset`) | zsh 5.9.3 |
+|---|---|---|---|
+| `set -e; false` | `x=in y=gy a=top` | `x=out a=top` | no trap |
+| `: ${q?b}` | `x=in y=gy a=top` | `x=out a=top` | no trap |
+| `exit 3` | `x=in y=gy a=top` | `x=out a=top` | `x=out a=top` |
+
+dash takes down the redirections first, as it does for `exit`: a stop inside
+`{ f; } >o` writes the trap to standard output. bash 5.3.20 keeps the
+innermost call's `$1` and `FUNCNAME` for a `set -e` stop but none of the
+calls' locals. It keeps the whole frame for `${x?word}` only while `set -e`
+is on. Neither is a yes or a no, and both are #7744's.
+
 **`ExitTrapRunsInsideTheExitingText`** — bash no (yes from a script file
 or standard input, #7134) · dash no · ksh93 no · zsh yes · ash no
 

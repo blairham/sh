@@ -3166,6 +3166,9 @@ func Semantics() interp.Semantics {
 	// through `-c`, where zsh's does not (#6666).
 	s.FatalErrorOnACommandStringSkipsTheExitTrap = interp.No
 	s.ExitTrapRunsInsideTheExitingCall = interp.No
+	// Nor for `set -e` or `${x?word}`: a `function` body's `typeset` local
+	// is gone by the time the trap reads it (#7725).
+	s.StopInsideACallRunsTheExitTrapInsideIt = interp.No
 	// unanswered ExitTrapWaitsForBorrowedTextToBeLeft: never asked, since
 	// ksh93's EXIT trap does not run where the `exit` was written at all —
 	// `{ exit 0; } >o` writes it past the redirection (#7133).

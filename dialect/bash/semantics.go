@@ -2503,6 +2503,9 @@ func Semantics() interp.Semantics {
 	// through `-c`, where zsh's does not (#6666).
 	s.FatalErrorOnACommandStringSkipsTheExitTrap = interp.No
 	s.ExitTrapRunsInsideTheExitingCall = interp.Yes
+	// But not for `set -e` or `${x?word}`, which bash answers with a view of
+	// its own — see the axis (#7725).
+	s.StopInsideACallRunsTheExitTrapInsideIt = interp.No
 	// And an `exit` with no call standing runs it at the word, under the
 	// redirections standing there — `{ exit 0; } >o` writes it into `o` from
 	// a script file or standard input — unless the `exit` was read in text

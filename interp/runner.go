@@ -8958,6 +8958,10 @@ func (r *Runner) stmt(ctx context.Context, st *syntax.Stmt) error {
 			r.checkErrExit(ctx)
 		}
 	}
+	// A `set -e` or `${x?word}` stop this statement raised inside a call
+	// fires the EXIT trap here, in the dialects that run it with the calls
+	// standing. See Runner.runExitTrapInsideTheStoppingCall.
+	r.runExitTrapInsideTheStoppingCall(ctx)
 	return nil
 }
 

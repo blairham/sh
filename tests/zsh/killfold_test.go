@@ -16,14 +16,31 @@ import "testing"
 // row in the first group printed `T` once, and bash 5.3, ksh93u+ and dash did
 // the same for the `$!` row:
 //
-//	mkfifo r g; { trap 'echo T' USR1; echo ready >r; /bin/cat g; echo jobend; } &
-//	read x <r; KILL; echo go >g; wait; echo after
+//	mkfifo r; { trap 'echo T' USR1; /bin/sh -c 'exec 3>r; echo ready >&3;
+//	  until [ -e g ] || ! kill -0 $PPID 2>/dev/null; do :; done; echo go'
+//	  echo jobend; } &
+//	read x <r; KILL; : >g; wait; echo after
 //
-// The job says when its trap is set and then waits on the second fifo, so
-// nothing here depends on a timer.
+// Re-measured 2026-12-26 in this shape, five runs a row: the first group
+// printed `go T jobend after` every time. The control printed `T` once on
+// nine of ten runs over two batches, since two `kill`s whose copies both arrive while the
+// job waits are merged there too. bodyinbox.go leaves that merge unmodeled,
+// so the control pins this shell's one copy per `kill`.
+//
+// The program the job waits on is what says the job is ready, so every copy
+// arrives while the job is waiting on it, and the handler runs after `go`.
+// The job used to say so itself and start `/bin/cat` afterward. A `kill` that
+// landed between the two ran the handler at once, so `T` came out first
+// (#7742). The program also holds `r` open on a descriptor rather than
+// writing and closing it, and it waits on a file rather than on a second
+// fifo. On darwin a reader blocked opening a fifo can miss a writer that
+// opens and closes at once, and then waits forever (#7732). The loop also
+// ends if the test process is gone, so a failed run leaves nothing spinning.
 func TestOneKillNamingAJobTwiceSendsItOnce(t *testing.T) {
-	const job = `/usr/bin/mkfifo r g; { trap 'echo T' USR1; echo ready >r; /bin/cat g; echo jobend; } & read x <r; `
-	const after = `; echo go >g; wait; echo after`
+	const job = `/usr/bin/mkfifo r; { trap 'echo T' USR1; ` +
+		`/bin/sh -c 'exec 3>r; echo ready >&3; until [ -e g ] || ! kill -0 $PPID 2>/dev/null; do :; done; echo go'; ` +
+		`echo jobend; } & read x <r; `
+	const after = `; : >g; wait; echo after`
 	for _, tc := range []struct{ name, kill, want string }{
 		{"the pid twice", `kill -USR1 $! $!`, "go\nT\njobend\nafter\n"},
 		{"the job twice", `kill -USR1 %1 %1`, "go\nT\njobend\nafter\n"},

@@ -2515,6 +2515,11 @@ func Semantics() interp.Semantics {
 	// does `[[ -z ${(P)'a b'} ]]`, whose operand would not expand. See
 	// interp.Semantics.ConditionFinishesAfterAFailure (#5588, #6722).
 	s.ConditionFinishesAfterAFailure = interp.Yes
+	// And a lexed `-v name[…]` on a set name, reached while it finishes,
+	// clears the failure and the line runs on: `x=(a b); [[ -n $((1+)) ||
+	// -v x[1] ]]; echo same $?` prints `same 0`, measured 2026-12-26 on zsh
+	// 5.9.3. See interp.Semantics.SubscriptedSetTestEndsTheFinish (#7728).
+	s.SubscriptedSetTestEndsTheFinish = interp.Yes
 	// And an `&&` behind such a condition ends the line at 1, where the
 	// condition alone ends a command string at 0: `[[ 1/0 -eq 1 ]] && :` is
 	// 1 under `-c`, measured 2026-10-03. See

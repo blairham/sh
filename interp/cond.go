@@ -44,6 +44,7 @@ func (r *Runner) testClause(ctx context.Context, c *syntax.TestClause) error {
 		// abandon this one. See Runner.beginHeading.
 		r.beginHeading()
 		r.finishedConditionAbandoned = false
+		r.condArithWhileFinishing = false
 		ok, err := r.evalCond(ctx, c.Expr)
 		if r.condFinishing {
 			// The condition ran to its end after its arithmetic failed, and
@@ -394,6 +395,19 @@ func (r *Runner) evalCondUnary(x *syntax.CondUnary) (bool, error) {
 		// The word rather than s, because the one thing this route has that
 		// the builtin's does not is which brackets were written: see
 		// condParameterIsSet.
+		if r.condFinishing && finishingAlready && r.subscriptedSetTestEndsTheFinish(x.X) {
+			// The failure an earlier operand met is over, and this operand
+			// is read as though it never happened. See
+			// Semantics.SubscriptedSetTestEndsTheFinish.
+			r.condFinishing = false
+			held := r.holdConditionLine("")
+			marked, err := r.condRead(x.X)
+			held()
+			if err != nil {
+				return false, err
+			}
+			s = syntax.UnmarkArithValue(marked)
+		}
 		if r.condFinishing {
 			// The condition is finishing over a failure — this operand's,
 			// or one before it — so the operand is not read a second time:
@@ -1120,6 +1134,7 @@ func (r *Runner) conditionSubscriptText(marked, plain string) string {
 func (r *Runner) condArith(text string) (int, error) {
 	if r.condFinishing {
 		// Read after the failure, which is 0 without being evaluated.
+		r.condArithWhileFinishing = true
 		return 0, nil
 	}
 	v, msg := r.conditionOperand(text)
@@ -1127,6 +1142,7 @@ func (r *Runner) condArith(text string) (int, error) {
 		if r.conditionFinishesAfterAFailure() {
 			r.diagf("%s\n", r.diag().arithConstructFailure("[[", msg))
 			r.condFinishing = true
+			r.condArithWhileFinishing = true
 			return 0, nil
 		}
 		return 0, r.condArithFailed(r.diag().arithConstructFailure("[[", msg))
@@ -1601,6 +1617,30 @@ func (r *Runner) writtenAheadOfItsSubstitutions(w *syntax.Word) string {
 		return ""
 	}
 	return syntax.PrintWord(&syntax.Word{Spans: ahead})
+}
+
+// subscriptedSetTestEndsTheFinish reports whether a `-v` over w, reached while
+// the condition finishes over an earlier operand's failure, ends that finish.
+// It does where w opens with an unquoted `name[` and the name is set, and no
+// arithmetic comparison failed or was read since the failure. See
+// Semantics.SubscriptedSetTestEndsTheFinish (#7728).
+func (r *Runner) subscriptedSetTestEndsTheFinish(w *syntax.Word) bool {
+	if r.condArithWhileFinishing || len(w.Spans) == 0 {
+		return false
+	}
+	head := w.Spans[0]
+	if head.Kind != syntax.Literal || head.Quoting != syntax.Unquoted {
+		return false
+	}
+	name, _, bracket := strings.Cut(head.Value, "[")
+	if !bracket || !isPlainName(name) {
+		return false
+	}
+	if set, _ := r.parameterIsSet(name); !set {
+		return false
+	}
+	return r.ask(r.sem().SubscriptedSetTestEndsTheFinish,
+		"a `-v name[…]` ending the finish of a `[[ ]]` over a failure")
 }
 
 // nameWrittenAheadIsSet answers a `-v` whose own operand failed to expand, in

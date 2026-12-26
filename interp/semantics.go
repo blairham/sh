@@ -12993,6 +12993,36 @@ type Semantics struct {
 	// ConditionArithmeticErrorIsFatal says the failure ends the input.
 	ConditionFinishesAfterAFailure Answer
 
+	// SubscriptedSetTestEndsTheFinish lets a `-v` reached while a `[[ ]]`
+	// is finishing over a failure (ConditionFinishesAfterAFailure) clear
+	// that failure, when its operand is a lexed `name[…]` and the name is
+	// set. The `-v` is then worked out as usual, and the line runs on with
+	// the condition's own status.
+	//
+	// Measured 2026-12-26 on zsh 5.9.3 under `-f -c`, with `x=(a b)` in front
+	// and `; echo same $?` behind (#7728). "runs on" means `same` is
+	// printed. "stops" means only the sentence is printed:
+	//
+	//	-n $((1+)) || -v x[1]              runs on, 0
+	//	-n $((1+)) || -v x[5]              runs on, 1
+	//	i=0; -n $((1+)) || -v x[i++]       runs on, i=1
+	//	-n ${(P)'a b'} || -v x[1]          runs on: an expansion failure too
+	//	-v x[1/0] || -v x[1]               runs on
+	//	-n $((1+)) || -v x[$((2+))]        the sentence twice, then stops
+	//	-n $((1+)) || -v x                 stops: no subscript
+	//	-n $((1+)) || -v 'x[1]'            stops: quoted, and `x"[1]"` and
+	//	                                   `x\[1]` stop as well
+	//	-n $((1+)) || -n ${x[1]}           stops: not a `-v`
+	//	x unset: -n $((1+)) || -v x[1]     stops; `x=s` and `x=()` run on
+	//	-n $((1+)) || 1 -eq 2 || -v x[1]   stops: an arithmetic comparison
+	//	$((1+)) -eq 1 || -v x[1]           read after the failure, or one that
+	//	1/0 -eq 1 || -v x[1]               failed itself, keeps the failure
+	//	-n $((1+)) || a = b || -v x[1]     runs on: a string comparison does not
+	//
+	// Asked only on that path, so only a dialect that finishes ever reaches
+	// it.
+	SubscriptedSetTestEndsTheFinish Answer
+
 	// AndAfterAFinishedConditionFails ends the line at 1 when the left side
 	// of an `&&` is a `[[ ]]` that ran to its end after its arithmetic
 	// failed and came to 0 — the status ConditionFinishesAfterAFailure
@@ -40637,6 +40667,9 @@ func PosixSemantics() Semantics {
 		ConditionArithmeticErrorIsFatal: No,
 		// And with nothing fatal there is nothing to finish before.
 		ConditionFinishesAfterAFailure: No,
+		// Unreachable behind the No above: nothing finishes, so nothing
+		// is there to end.
+		SubscriptedSetTestEndsTheFinish: No,
 		// Unreachable behind the No above, which is what every shell but
 		// one answers: no condition runs to its end after a failure.
 		AndAfterAFinishedConditionFails: No,

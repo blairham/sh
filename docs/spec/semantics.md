@@ -22685,8 +22685,25 @@ set -e` (#7744):
 | `eval false >o` | `a=top`, standard output | the same |
 | `f() { eval false; }; f arg` | `a=top fn=` | `a=arg fn=f main` |
 
-Not modeled: under `-c`, a stop in a call made from an `eval` inside a call
-(`f() { eval 'g gg'; }`) reads the outer call's `$1` with `FUNCNAME` empty;
+A stop inside an `eval` or a `.` file in a call, with a text standing outside
+every call — the `-c` string, or an `eval` or `.` at the top — waits for that
+outer text to end, and the trap reads `FUNCNAME` empty, every local gone, and
+the `$1` of the call as deep as the inner text holds calls. Measured the same
+way with `g() { false; }` (#7755):
+
+| then | `-c` | script file |
+|---|---|---|
+| `f() { eval 'g gg'; }; f arg` | `a=arg fn=` | `a=gg fn=g f main` |
+| the same, run as `eval 'f arg'` or `. ./file` | `a=arg fn=` | the same |
+| `f() { eval 'g gg'; }; h() { f arg; }; h hh` | `a=hh fn=` | `a=gg fn=g f h main` |
+| `g() { k kk; }; f() { eval 'g gg'; }; f arg` | `a=gg fn=` | `a=kk fn=k g f main` |
+| `{ eval 'f arg'; } >o` | into `o` | into `o` |
+| `eval 'g gg'`, no call outside the text | `a=gg fn=g` | `a=gg fn=g main` |
+
+So the outer text decides, and the count of calls inside the inner text picks
+the call. Not modeled: under `-c`, `{ eval 'f arg'; } >o` writes into `o`
+where this shell writes to standard output; a second text in a call inside the
+inner one (`g() { eval 'k kk'; }`) reads `a=gg fn=g f` on both routes; and
 bash 3.2.57 reads the script's `$1` with the calls' names.
 
 **`ExitTrapRunsInsideTheExitingText`** — bash no (yes from a script file

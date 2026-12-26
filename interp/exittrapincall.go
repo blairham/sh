@@ -3,7 +3,10 @@
 
 package interp
 
-import "context"
+import (
+	"context"
+	"slices"
+)
 
 // runExitTrapInsideTheExitingCall fires `trap … EXIT` where `exit` was
 // written, rather than leaving it to Runner.Finish once the call it ran in
@@ -93,11 +96,18 @@ func (r *Runner) runExitTrapInsideTheStoppingCall(ctx context.Context) {
 	if r.errexitTrapWaitsForACommandToEnd() {
 		return
 	}
-	// Raised in an `eval` or a `.` file inside the call under `-c`: the
-	// trap waits for the shell to end, and goes on waiting as the stop
-	// leaves the text. See the axis.
-	if r.Route == RouteCommandString && !r.inSubshell && r.indirection > r.indirectionAtTheCopy {
+	// Raised in an `eval` or a `.` file inside the call, with a text
+	// standing outside every call — the `-c` string, or an `eval` or `.`
+	// at the top: the trap waits for that outer text to end, and goes on
+	// waiting as the stop leaves the inner one, showing the parameters of
+	// the call as deep as the inner text holds calls. See the axis and
+	// Runner.errexitStopInsideTextInsideACall.
+	if level, ok := r.errexitStopInsideTextInsideACall(); ok && !r.inSubshell {
 		r.errexitTrapWaitsForTheEnd = true
+		if level > 0 {
+			params := r.paramsAtCallLevel(level)
+			r.errexitTrapParams = &params
+		}
 		return
 	}
 	r.runExitTrapAndGoOnStoppingWith(ctx, r.runExitTrapWithTheCallsLocalsGone)
@@ -121,6 +131,78 @@ func (r *Runner) errexitTrapWaitsForACommandToEnd() bool {
 		return true
 	}
 	return r.simpleRedirListsStanding >= r.errexitTrapWaitsFor
+}
+
+// errexitStopInsideTextInsideACall reports whether a `set -e` stop in a call
+// was raised inside an `eval` text or a `.` file entered inside a call, with
+// a text standing outside every call — the `-c` string, or an `eval` or `.`
+// entered at the top — and how many calls the outermost such inner text has
+// entered since: the level of the call whose parameters the stop's EXIT trap
+// shows. Measured 2026-12-26 on bash 5.3.20, `trap 'echo "a=$1
+// fn=${FUNCNAME[*]}"' EXIT; set -- top; set -e` and g ending in `false`:
+//
+//	                                     -c                script file
+//	f() { eval 'g gg'; }; f arg          a=arg fn=         a=gg fn=g f main
+//	the same, called `eval 'f arg'`      a=arg fn=         a=arg fn=
+//	the same, called `. ./file`          a=arg fn=         a=arg fn=
+//	h() { f arg; }; h hh                 a=hh fn=          a=gg fn=g f h main
+//	g() { k kk; }, f() { eval 'g gg'; }  a=gg fn=          a=gg fn=g f main
+//	f() { eval false; }; f arg           a=top fn=         a=arg fn=f main
+//	eval 'g gg', no call outside it      a=gg fn=g         a=gg fn=g main
+//
+// So the outer text decides, and the level is the count of calls inside the
+// inner one — not the call holding it: with h around f the trap reads h's
+// `$1`, and with k under g it reads g's. FUNCNAME is empty and every local is
+// gone, as at the outer text's end. A second text inside a call inside the
+// inner one (`f() { eval 'g gg'; }`, `g() { eval 'k kk'; }`) reads `a=gg
+// fn=g f` on both routes and is not modeled: it reads as the outer text
+// rules here, `a=gg fn=` under `-c` and the view at the stop from a file
+// (#7755).
+func (r *Runner) errexitStopInsideTextInsideACall() (level int, ok bool) {
+	outer := r.Route == RouteCommandString
+	inCall := false
+	for i, c := range r.evalContexts {
+		switch c {
+		case EvalContextFunctionBody:
+			inCall = true
+		case EvalContextEval, EvalContextSourcedFile:
+			if !inCall {
+				outer = true
+				continue
+			}
+			if !outer {
+				return 0, false
+			}
+			for _, c := range r.evalContexts[i+1:] {
+				if c == EvalContextFunctionBody {
+					level++
+				}
+			}
+			return level, true
+		}
+	}
+	return 0, false
+}
+
+// paramsAtCallLevel is a copy of the positional parameters of the call
+// standing at level, counted from the first call at 1: the live list for the
+// innermost, and otherwise the list the call above it saved. See
+// Frame.outerParams.
+func (r *Runner) paramsAtCallLevel(level int) []string {
+	at := r.FunctionDepth()
+	if level >= at {
+		return slices.Clone(r.Params)
+	}
+	for i := len(r.frames) - 1; i >= 0; i-- {
+		if !r.frames[i].IsFunction() {
+			continue
+		}
+		if at == level+1 {
+			return slices.Clone(r.frames[i].outerParams)
+		}
+		at--
+	}
+	return slices.Clone(r.Params)
 }
 
 // unsetParameterIsAnExitAtTheWord reports whether the stop being carried is a

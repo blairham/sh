@@ -1485,6 +1485,12 @@ func (r *Runner) sendSignal(pid int, name string, sig syscall.Signal) error {
 // they are killed by an untrapped QUIT with or without the reset, so both
 // readings run their scripts the same way and neither has to answer.
 func (r *Runner) untrappedSignalIgnored(name string) bool {
+	if name == pipeName {
+		// Not through bornIgnoring: `trap - PIPE` does not take this one
+		// away in the shell that has it. See Semantics.InteractivePipe.
+		ignored, _ := r.interactivePipe()
+		return ignored
+	}
 	return bornIgnoring(name, r.Interactive, func() bool { return r.defaultRestored(name) },
 		func(a Answer, what string) (bool, bool) {
 			yes := r.ask(a, what)
@@ -1569,10 +1575,16 @@ func bornIgnoring(name string, interactive bool, restored func() bool,
 // signal to end the shell as it did before anything ignored it.
 func (r *Runner) IgnoresUntrapped() func(sig syscall.Signal) bool {
 	s, sem, interactive := r.sigs(), r.sem(), r.Interactive
+	// Whether the shell holds a terminal is asked here, on the shell's own
+	// goroutine, and not on the front end's. See Semantics.InteractivePipe.
+	pipeIgnored, _ := r.interactivePipe()
 	return func(sig syscall.Signal) bool {
 		name, ok := signalName(sig)
 		if !ok {
 			return false
+		}
+		if name == pipeName {
+			return pipeIgnored
 		}
 		return bornIgnoring(name, interactive, func() bool {
 			s.mu.Lock()
@@ -1655,6 +1667,18 @@ func (r *Runner) signalDeath(name string, sig syscall.Signal) {
 		r.stopTheShell()
 		r.hungUp = true
 		return
+	}
+	if name == pipeName {
+		if _, exits := r.interactivePipe(); exits {
+			// Nor here, in the one shell that ends an interactive session
+			// with no terminal on a PIPE the way it ends one on a HUP, at
+			// the signal's number. See Semantics.InteractivePipe.
+			r.status = int(sig)
+			r.captureLeavingContexts(false)
+			r.stopTheShell()
+			r.hungUp = true
+			return
+		}
 	}
 	if r.fatalSignalEndsOnlyTheExitTrap(name) {
 		// Not a death either, in the one shell where a fatal signal while

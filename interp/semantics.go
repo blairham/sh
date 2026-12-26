@@ -8076,6 +8076,50 @@ type Semantics struct {
 	// TestAnInteractiveShellAnswersAnAlarmItsOwnWay.
 	InteractiveAlarm InteractiveAlarmAnswer
 
+	// InteractivePipe is what an untrapped SIGPIPE does to an interactive
+	// shell. See InteractivePipeAnswer for the answers.
+	//
+	// Measured 2026-12-26, `kill -PIPE $$; echo after $?` under `-i -c`,
+	// once with every standard descriptor a pipe or a file and no
+	// controlling terminal, and once at a pseudo-terminal (#7109):
+	//
+	//	bash 5.3, bash 3.2, ksh93u+, dash, ash   killed by PIPE either way
+	//	zsh 5.9.3, no terminal                   exits 13
+	//	zsh 5.9.3, at a terminal                 carries on: `after 0`
+	//
+	// Without `-i` every one of them dies of it, zsh at a terminal too, so
+	// the first noun is the shell being interactive. The second is whether
+	// it holds a terminal, and not which descriptor is one: standard input
+	// a pipe with output at the terminal, standard input at the terminal
+	// with output to a file, and only the controlling terminal with none of
+	// the three on it all carry on.
+	//
+	// zsh's exit is the one its HUP takes: the EXIT trap runs and reads 13,
+	// an `exit 3` inside it leaves 3, zshexit runs, and a function's own
+	// EXIT trap runs as the call is left. `(kill -PIPE $$; echo in)` writes
+	// `in` before the shell ends. `trap - PIPE` changes neither answer, and
+	// an ignore or a handler set by the script is what it is everywhere.
+	//
+	// Read rather than asked, as InteractiveAlarm is: a signal arriving is
+	// not the place to refuse a script, and the unanswered value is the
+	// default action, which is what this package did before.
+	//
+	// unpinned bash: no corpus row is interactive; pinned by
+	// TestAnInteractiveShellAnswersAPipeItsOwnWay.
+	//
+	// unpinned ksh: the same reach, pinned by
+	// TestAnInteractiveShellAnswersAPipeItsOwnWay.
+	//
+	// unpinned zsh: the same reach, pinned by
+	// TestAnInteractiveShellAnswersAPipeItsOwnWay.
+	//
+	// unpinned dash: the same reach, pinned by
+	// TestAnInteractiveShellAnswersAPipeItsOwnWay.
+	//
+	// unpinned ash: the same reach, pinned by
+	// TestAnInteractiveShellAnswersAPipeItsOwnWay.
+	InteractivePipe InteractivePipeAnswer
+
 	// SubshellRunsOnAfterSignalingTheShell lets the rest of a subshell's
 	// body run after something inside it has sent the whole shell a fatal
 	// signal — `(kill -TERM $$; echo inner)`. True in bash, dash and zsh;

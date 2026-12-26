@@ -181,6 +181,11 @@ type signalState struct {
 	// Runner.copysSelfAimedDeathShows.
 	diedByAKill bool
 	diedHolding int
+	// diedUnderErrexit says that copy was one Runner.copyUnderErrexit
+	// marks, and diedCopyHeld is `$?` as the copy held it as its `kill`
+	// ran. See Runner.copysSelfAimedDeathShows.
+	diedUnderErrexit bool
+	diedCopyHeld     int
 	// defaultRestored names the signals `trap -` has explicitly handed back
 	// to their default action. It is not the complement of traps: a signal
 	// nobody has ever mentioned is absent from both, and the difference
@@ -1292,6 +1297,8 @@ func (r *Runner) recordSharedDeathBy(name string, sig syscall.Signal, byAKill bo
 	if s.diedSig == 0 {
 		s.died, s.diedSig = name, sig
 		s.diedByAKill, s.diedHolding = byAKill, r.statusAtTheCopy
+		s.diedUnderErrexit = byAKill && r.copyUnderErrexit && !r.inCommandSubst
+		s.diedCopyHeld = r.status
 		s.queued.Store(true)
 	}
 }
@@ -1302,6 +1309,9 @@ type sharedDeath struct {
 	sig     syscall.Signal
 	byAKill bool
 	holding int
+	// underErrexit and copyHeld are diedUnderErrexit and diedCopyHeld.
+	underErrexit bool
+	copyHeld     int
 }
 
 // takeSharedDeath reports a death a subshell has already caused, once.
@@ -1315,8 +1325,12 @@ func (r *Runner) takeSharedDeath() (sharedDeath, bool) {
 	if s.diedSig == 0 {
 		return sharedDeath{}, false
 	}
-	d := sharedDeath{name: s.died, sig: s.diedSig, byAKill: s.diedByAKill, holding: s.diedHolding}
+	d := sharedDeath{
+		name: s.died, sig: s.diedSig, byAKill: s.diedByAKill, holding: s.diedHolding,
+		underErrexit: s.diedUnderErrexit, copyHeld: s.diedCopyHeld,
+	}
 	s.died, s.diedSig, s.diedByAKill, s.diedHolding = "", 0, false, 0
+	s.diedUnderErrexit, s.diedCopyHeld = false, 0
 	s.settleQueued()
 	return d, true
 }
@@ -1330,13 +1344,13 @@ func (r *Runner) takeACopysDeath() bool {
 	if !died {
 		return false
 	}
-	shown := r.status
+	shown, asKillRan := r.status, false
 	if d.byAKill {
-		shown = r.copysSelfAimedDeathShows(d)
+		shown, asKillRan = r.copysSelfAimedDeathShows(d)
 	}
 	r.signalDeath(d.name, d.sig)
 	if d.byAKill {
-		r.showTheExitTrap(shown, d.name, d.sig)
+		r.showTheExitTrapOf(shown, d.name, d.sig, deathLanded{asTheCopysKillRan: asKillRan})
 	}
 	return true
 }

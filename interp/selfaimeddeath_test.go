@@ -597,6 +597,64 @@ func TestASelfAimedDeathUnderErrexitStopsWithWhatItLeft(t *testing.T) {
 	}
 }
 
+// Under `set -e`, live and not suppressed around a `( … )` the shell runs in
+// its own process, a death the copy's `kill` sends the shell is taken as the
+// shell's own is, in the dialect that takes its own as `kill` returns: the
+// EXIT trap reads what the copy held as its `kill` ran, wherever the copy
+// stands, unless the signal is INT. With `set -e` off, suppressed, or the
+// copy a substitution, it reads the copy's death as before (#7762).
+//
+// Measured 2026-12-26 on ksh93u+ 2012-08-01, `-c`, five runs each, `trap
+// 'echo "bye $?"' EXIT` and the line. See Runner.copysSelfAimedDeathShows.
+func TestACopysDeathUnderErrexitReadsWhatTheCopyHeld(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "kc")
+	if err := os.WriteFile(file, []byte("! true; (kill -TERM $$); echo inf\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dies := func(shown int, sig syscall.Signal) leaving {
+		return leaving{out: "bye " + strconv.Itoa(shown) + "\n", status: 128 + int(sig), died: sig}
+	}
+	for _, tc := range []struct {
+		name, src string
+		want      leaving
+	}{
+		{name: "a subshell", src: "set -e; ! true; (kill -TERM $$); echo after", want: dies(1, syscall.SIGTERM)},
+		// The copy held, `set -e` changed: off, and suppressed around it.
+		{name: "without set -e", src: "! true; (kill -TERM $$); echo after", want: dies(271, syscall.SIGTERM)},
+		{name: "an and list", src: "set -e; ! true; (kill -TERM $$) && :; echo after", want: dies(271, syscall.SIGTERM)},
+		{name: "set -e in the copy", src: "! true; (set -e; kill -TERM $$)", want: dies(271, syscall.SIGTERM)},
+		// `set -e` held, what the copy held at its `kill` changed.
+		{name: "true in the copy", src: "set -e; ! true; (true; kill -TERM $$)", want: dies(0, syscall.SIGTERM)},
+		{name: "false in the copy", src: "set -e; (! true; kill -TERM $$)", want: dies(1, syscall.SIGTERM)},
+		{name: "a substitution in the operands", src: "set -e; (kill -TERM $(exit 4) $$)", want: dies(4, syscall.SIGTERM)},
+		{name: "set +e in the copy", src: "set -e; ! true; (set +e; kill -TERM $$)", want: dies(0, syscall.SIGTERM)},
+		{name: "a nested copy", src: "set -e; ! true; ( (kill -TERM $$) )", want: dies(1, syscall.SIGTERM)},
+		{name: "a pipeline's last element", src: "set -e; : | (! true; kill -TERM $$)", want: dies(1, syscall.SIGTERM)},
+		// Wherever the copy stands.
+		{name: "in a function", src: "set -e; g() { ! true; (kill -TERM $$); }; g", want: dies(1, syscall.SIGTERM)},
+		{name: "in a file", src: "set -e; . " + file, want: dies(1, syscall.SIGTERM)},
+		{name: "in a file in an eval", src: `set -e; eval ". ` + file + `"`, want: dies(1, syscall.SIGTERM)},
+		// The signal changed: INT reads as killed.
+		{name: "HUP", src: "set -e; ! true; (kill -HUP $$)", want: dies(1, syscall.SIGHUP)},
+		{name: "INT", src: "set -e; ! true; (kill -INT $$)", want: dies(258, syscall.SIGINT)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sem := errActionDeathSem(Yes)
+			sem.HangupIsAnOrderlyExit = No
+			sem.SubshellRunsOnAfterSignalingTheShell = No
+			sem.ErrExitEntersACommandSubstitution = Yes
+			sem.StopInsideACallRunsTheExitTrapInsideIt = No
+			sem.ExitTrapRunsInsideTheExitingText = No
+			sem.ErrexitStopShowsTheExitTrapTheCallsWithoutTheirLocals = No
+			got, _ := leavingBy(t, `trap 'echo "bye $?"' EXIT; `+tc.src, sem, tc.want.died, false)
+			if got != tc.want {
+				t.Errorf("ended %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 // errActionDeathSem is selfAimedSem answered as ksh93 answers the rest of
 // what an ERR action's death asks, with answer for whether a death in a
 // function reads as the call killed.

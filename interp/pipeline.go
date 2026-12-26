@@ -649,6 +649,12 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		// And the last one is a pipeline's last element, which one answer
 		// about a held interrupt reads. See unforkeddeath.go.
 		sub.runningAPipelinesLastElement = i == n-1
+		// And whether `set -e` stands live around the last, for what a
+		// death a `( … )` there sends the shell shows. See
+		// Runner.copysSelfAimedDeathShows.
+		if !r.inSubshell {
+			sub.copyUnderErrexit = i == n-1 && r.errexit && r.tested == 0
+		}
 		// And the last element of a pipeline a `( … )` body runs is that
 		// body still, as far as an interrupt it holds goes. See
 		// holdingInterrupts (#7673).

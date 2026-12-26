@@ -5378,6 +5378,10 @@ type Runner struct {
 	// the copy this runner is, or the copy above it. See selfaimeddeath.go.
 	selfAimedDeath  heldDeath
 	statusAtTheCopy int
+	// copyUnderErrexit says this runner is a `( … )` the shell at the top
+	// ran in its own process with `set -e` live and not suppressed around
+	// it, or a copy inside one. See Runner.copysSelfAimedDeathShows.
+	copyUnderErrexit bool
 	// trapAction is the innermost trap action other than EXIT's that is
 	// running, for the status the EXIT trap reads after a death inside it.
 	// See Runner.deathInATrapActionShows.

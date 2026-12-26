@@ -184,6 +184,12 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		// are a background job's body or a pipeline element that is not the
 		// last. See Runner.subshellUnforked.
 		sub.subshellUnforked = !r.forkedForABackgroundJob && !r.midPipeline
+		// And whether `set -e` stands live around them, for what a death
+		// their `kill` sends the shell shows. See
+		// Runner.copysSelfAimedDeathShows.
+		if !r.inSubshell {
+			sub.copyUnderErrexit = sub.subshellUnforked && r.errexit && r.tested == 0
+		}
 		// And one a fatal signal from outside waits for, in the dialect
 		// that runs them in its own process. See unforkeddeath.go.
 		if sub.subshellUnforked {

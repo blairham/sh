@@ -139,19 +139,13 @@ func (r *Runner) shadowsNothing(sc *scope, name string) bool {
 	if _, ok := r.integerBaseOf(name); ok {
 		return false
 	}
-	if _, ok := r.floatExact[name]; ok {
-		return false
-	}
-	if _, ok := r.caseListing[name]; ok {
-		return false
-	}
-	if _, ok := r.assigned[name]; ok {
+	if keyedIn(r.floatExact, name) || keyedIn(r.caseListing, name) || keyedIn(r.assigned, name) {
 		return false
 	}
 	// An array literal for the name on this line, a local that keeps the
 	// outer value, and a frozen name in restricted mode, each a road of its
 	// own.
-	if r.literalOperands[name] || r.localKeepsOuter[name] || (r.restricted && r.restrictedFrozen[name]) {
+	if flagIn(r.literalOperands, name) || r.keepsOuterMarked(name) || (r.restricted && r.restrictedFrozen[name]) {
 		return false
 	}
 	// A live assignment prefix holding the name, whose entry the shadow
@@ -242,26 +236,9 @@ func (r *Runner) emptyShadowReturnsPlainly(rec *shadowRecord, name string) bool 
 	if _, ok := r.integerBaseOf(name); ok {
 		return false
 	}
-	if _, ok := r.floatPrecision[name]; ok {
-		return false
-	}
-	if _, ok := r.floatExact[name]; ok {
-		return false
-	}
-	if _, ok := r.fieldWidth[name]; ok {
-		return false
-	}
-	if _, ok := r.caseListing[name]; ok {
-		return false
-	}
-	if _, ok := r.nameref[name]; ok {
-		return false
-	}
-	if _, ok := r.assigned[name]; ok {
-		return false
-	}
-	_, held := r.envCopyHeld[name]
-	return !held
+	return !keyedIn(r.floatPrecision, name) && !keyedIn(r.floatExact, name) && !keyedIn(r.fieldWidth, name) &&
+		!keyedIn(r.caseListing, name) && !keyedIn(r.nameref, name) && !keyedIn(r.assigned, name) &&
+		!keyedIn(r.envCopyHeld, name)
 }
 
 // everyCellAttr is every attribute a cell holds.

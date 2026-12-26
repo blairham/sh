@@ -207,6 +207,44 @@ func TestAFatalSignalFromOutsideEndsAKeywordCallInOneDialect(t *testing.T) {
 	}
 }
 
+// A fatal signal from another process while a `.` file or a trap action waits
+// for a program that is its last command, with an EXIT trap set (#7730).
+//
+// Measured 2026-12-26, `-c`, a script file and standard input alike, TERM
+// from another process half a second in, f a file holding `/bin/sleep 3`:
+//
+//	                                                    ksh93u+   bash 5.3.20, 3.2.57
+//	trap 'echo "bye $?"' EXIT; . ./f                    bye 271   bye 0
+//	trap 'echo "bye $?"' EXIT; trap '/bin/sleep 3' USR1; kill -USR1 $$
+//	                                                    bye 271   bye 0
+//
+// and every one dies of TERM. This shell's ksh took the death once the file or
+// the action had ended, with nothing standing, and wrote `bye 0` for both.
+// Semantics.DeathInAFunctionEndsTheCallAsKilled, read through each preset and
+// the front end that owns the process.
+func TestAFatalSignalFromOutsideAtATextsLastWaitReadsInOneDialect(t *testing.T) {
+	const wait = `/bin/sh -c 'printf r >"$1"; exec sleep 30' sh "$READY"`
+	const prelude = "trap 'echo \"bye $?\"' EXIT; /bin/cat >\"$READY.src\" <<'E'\n" + wait + "\nE\n"
+	for _, c := range []struct {
+		dialect, name, script, out string
+	}{
+		{"ksh", "a file", prelude + `. "$READY.src"`, "bye 271\n"},
+		{"bash", "a file", prelude + `. "$READY.src"`, "bye 0\n"},
+		{"ksh", "a trap action", prelude + `trap "$(/bin/cat "$READY.src")" USR1; kill -USR1 $$`, "bye 271\n"},
+		{"bash", "a trap action", prelude + `trap "$(/bin/cat "$READY.src")" USR1; kill -USR1 $$`, "bye 0\n"},
+	} {
+		t.Run(c.dialect+"/"+c.name, func(t *testing.T) {
+			ws, out := diesFromOutside(t, c.dialect, syscall.SIGTERM, c.script)
+			if !ws.Signaled() || ws.Signal() != syscall.SIGTERM {
+				t.Errorf("ended %v, want killed by TERM", ws)
+			}
+			if out != c.out {
+				t.Errorf("wrote %q, want %q", out, c.out)
+			}
+		})
+	}
+}
+
 // An INT from another process inside a `function name { … }` call whose caller
 // has no handler for it ends the shell, and the shell runs its EXIT trap first
 // (#7513).

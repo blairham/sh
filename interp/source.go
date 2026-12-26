@@ -603,10 +603,11 @@ func (r *Runner) runSourcedText(ctx context.Context, src string, s sourced) int 
 	defer r.enterEvalContext(inside)()
 	// A death the shell sent itself and held for the next command is taken
 	// as the text ends, before the status goes back to the command that ran
-	// it — and one a copy left it, with the text still the place the shell
-	// is in. See selfaimeddeath.go.
+	// it — and one a copy left it, or another process sent while the
+	// text's last command was a program the shell gave up waiting for, with
+	// the text still the place the shell is in. See selfaimeddeath.go.
 	defer func() {
-		if !r.takeTheSelfAimedDeath() && !r.inSubshell {
+		if !r.takeTheSelfAimedDeath() && !r.inSubshell && !r.takeOutsideDeath() {
 			r.takeACopysDeath()
 		}
 	}()

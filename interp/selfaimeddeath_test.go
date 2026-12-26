@@ -207,6 +207,7 @@ func TestADeathInASourcedFileReadsTheSignalNumberInOneDialect(t *testing.T) {
 	copied := write("copy", "(kill -TERM $$)\n")
 	evaled := write("eval", "eval '. "+kill+"'\n")
 	offer := write("offer", "offer; echo inf\n")
+	offerLast := write("offerlast", "offer\n")
 	for _, tc := range []struct {
 		name, src string
 		sig       syscall.Signal
@@ -225,6 +226,9 @@ func TestADeathInASourcedFileReadsTheSignalNumberInOneDialect(t *testing.T) {
 		// before the file ends.
 		{name: "a subshell's kill", src: ". " + copied, yes: "bye 15\n", no: "bye 0\n"},
 		{name: "from outside", src: ". " + offer, outside: true, yes: "bye 15\n", no: "bye 0\n"},
+		// Landing in the file's last command, so the file is still standing
+		// when the death is taken, at its end rather than after it (#7730).
+		{name: "from outside in the last command", src: ". " + offerLast, outside: true, yes: "bye 15\n", no: "bye 0\n"},
 		{
 			name: "from outside inside an eval", src: "eval '. " + offer + "'", outside: true,
 			yes: "bye 271\n", no: "bye 0\n",
@@ -238,6 +242,101 @@ func TestADeathInASourcedFileReadsTheSignalNumberInOneDialect(t *testing.T) {
 				}
 				sem := selfAimedSem(No, answer)
 				sem.SignalDeathStatusIsTwoFiftySix = Yes
+				want := leaving{out: tc.no, status: 128 + int(sig), died: sig}
+				if answer == Yes {
+					want.out = tc.yes
+				}
+				src := `trap 'echo "bye $?"' EXIT; (exit 7); ` + tc.src + "; echo after"
+				got, _ := leavingBy(t, src, sem, sig, tc.outside)
+				if got != want {
+					t.Errorf("ended %+v, want %+v", got, want)
+				}
+			})
+		}
+	}
+}
+
+// A death that lands while a trap action other than EXIT's runs reads, in the
+// dialect where a death in a function reads as the call killed, as the action
+// killed by the signal — unless the action has called a function or read a `.`
+// file of its own, or the signal is INT, where it reads the status the action
+// began with. A `.` file the action runs inside decides first. The other
+// dialects read what they would read at the top (#7730).
+//
+// Measured 2026-12-26 on ksh93u+ 2012-08-01, `-c`, a script file and standard
+// input alike, `trap 'echo "bye $?"' EXIT; (exit 7)` and the line: the rows'
+// `yes` column. See Runner.deathInATrapActionShows. Taken as `kill` returns
+// here, ksh93's way; `offer` is a builtin and leaves 0 behind it.
+func TestADeathInATrapActionReadsAsACallInOneDialect(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	kill := write("kill", "(exit 3); kill -TERM $$\n")
+	usr1 := write("usr1", "kill -USR1 $$\n:\n")
+	for _, tc := range []struct {
+		name, src string
+		sig       syscall.Signal
+		outside   bool
+		yes, no   string
+	}{
+		{name: "a signal's action", src: "trap 'kill -TERM $$' USR1; kill -USR1 $$", yes: "bye 271\n", no: "bye 0\n"},
+		{
+			name: "a status in the action", src: "trap '(exit 4); kill -TERM $$' USR1; kill -USR1 $$",
+			yes: "bye 271\n", no: "bye 4\n",
+		},
+		{name: "an ERR action", src: "trap 'kill -TERM $$' ERR; (exit 5)", yes: "bye 271\n", no: "bye 5\n"},
+		{
+			name: "an eval in the action", src: `trap 'eval "kill -TERM \$\$"' USR1; kill -USR1 $$`,
+			yes: "bye 271\n", no: "bye 0\n",
+		},
+		// The copy is the action's last command, so its death is the
+		// shell's before the action ends.
+		{name: "a subshell's kill", src: "trap '(kill -TERM $$)' USR1; kill -USR1 $$", yes: "bye 271\n", no: "bye 0\n"},
+		{
+			name: "from outside in the last command", src: "trap 'offer' ERR; (exit 5)", outside: true,
+			yes: "bye 271\n", no: "bye 0\n",
+		},
+		// INT, or a call or a file the action entered: the status the action
+		// began with.
+		{
+			name: "an interrupt", src: "trap '(exit 4); kill -INT $$' ERR; (exit 5)", sig: syscall.SIGINT,
+			yes: "bye 5\n", no: "bye 4\n",
+		},
+		{
+			name: "a call in the action", src: "g() { (exit 3); kill -TERM $$; }; trap '(exit 4); g' ERR; (exit 5)",
+			yes: "bye 5\n", no: "bye 3\n",
+		},
+		{name: "a file in the action", src: "trap '. " + kill + "' ERR; (exit 5)", yes: "bye 5\n", no: "bye 3\n"},
+		// Inside a call, and the action's call still decides.
+		{
+			name: "a call in the action inside a call",
+			src:  "g() { (exit 3); kill -TERM $$; }; trap g USR1; f() { kill -USR1 $$; :; }; (exit 5); f",
+			yes:  "bye 0\n", no: "bye 3\n",
+		},
+		// A `.` file outside the action decides first, as it decides alone.
+		{name: "inside a file", src: "trap 'kill -TERM $$' USR1; . " + usr1, yes: "bye 15\n", no: "bye 0\n"},
+		{
+			name: "inside an eval'd file", src: "trap 'kill -TERM $$' USR1; eval '. " + usr1 + "'",
+			yes: "bye 271\n", no: "bye 0\n",
+		},
+	} {
+		for _, answer := range []Answer{Yes, No} {
+			t.Run(tc.name+"/"+answer.String(), func(t *testing.T) {
+				sig := tc.sig
+				if sig == 0 {
+					sig = syscall.SIGTERM
+				}
+				sem := selfAimedSem(No, answer)
+				sem.SignalDeathStatusIsTwoFiftySix = Yes
+				// The rest the lines ask, answered as ksh93 answers them.
+				sem.TrapHasErrCondition = Yes
+				sem.SignalHandlerSeesEarlierStatus = No
+				sem.SourcedFileRunsWhatItParsed = No
 				want := leaving{out: tc.no, status: 128 + int(sig), died: sig}
 				if answer == Yes {
 					want.out = tc.yes

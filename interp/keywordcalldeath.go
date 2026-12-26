@@ -292,10 +292,8 @@ func (r *Runner) endTheCallOnADeath(depth int) syscall.Signal {
 		// on the way here.
 		shown = r.signalDeathStatus(sig)
 	}
-	r.killedBy, r.killedBySig, r.stoppedBySignal = "", 0, false
-	r.ctl, r.status = controlNone, shown
-	r.exitTrapShownStatus = nil
-	r.reopenTheHandover()
+	r.stopDying()
+	r.status = shown
 	return sig
 }
 

@@ -7484,6 +7484,13 @@ type Semantics struct {
 	// the signal is INT, the trap reads the status the action began with,
 	// and a `.` file around the action decides first. Measured 2026-12-26
 	// on ksh93u+ 2012-08-01; see Runner.deathInATrapActionShows (#7730).
+	//
+	// In an ERR action those same shapes — a function or a `.` file the
+	// action entered, or INT — end the action and not the shell: `trap g
+	// ERR; false; echo "after $?"`, g sending TERM, is `after 1` and `bye 0`
+	// in ksh93, where bash dies of TERM, unless `set -e` stops the shell for
+	// the failure. Measured 2026-12-26 on ksh93u+ 2012-08-01; see
+	// Runner.endTheErrActionOnADeath (#7749).
 	DeathInAFunctionEndsTheCallAsKilled Answer
 
 	// OutsideInterruptPassesAPosixCall narrows DeathInAFunctionEndsTheCallAsKilled

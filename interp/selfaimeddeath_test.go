@@ -302,16 +302,21 @@ func TestADeathInATrapActionReadsAsACallInOneDialect(t *testing.T) {
 			yes: "bye 271\n", no: "bye 0\n",
 		},
 		// INT, or a call or a file the action entered: the status the action
-		// began with.
+		// began with, which is what `kill -USR1` left. An ERR action ends
+		// instead: see TestADeathInAnErrActionEndsTheActionInOneDialect.
 		{
-			name: "an interrupt", src: "trap '(exit 4); kill -INT $$' ERR; (exit 5)", sig: syscall.SIGINT,
-			yes: "bye 5\n", no: "bye 4\n",
+			name: "an interrupt", src: "trap '(exit 4); kill -INT $$' USR1; (exit 5); kill -USR1 $$",
+			sig: syscall.SIGINT, yes: "bye 0\n", no: "bye 4\n",
 		},
 		{
-			name: "a call in the action", src: "g() { (exit 3); kill -TERM $$; }; trap '(exit 4); g' ERR; (exit 5)",
-			yes: "bye 5\n", no: "bye 3\n",
+			name: "a call in the action",
+			src:  "g() { (exit 3); kill -TERM $$; }; trap '(exit 4); g' USR1; (exit 5); kill -USR1 $$",
+			yes:  "bye 0\n", no: "bye 3\n",
 		},
-		{name: "a file in the action", src: "trap '. " + kill + "' ERR; (exit 5)", yes: "bye 5\n", no: "bye 3\n"},
+		{
+			name: "a file in the action", src: "trap '. " + kill + "' USR1; (exit 5); kill -USR1 $$",
+			yes: "bye 0\n", no: "bye 3\n",
+		},
 		// Inside a call, and the action's call still decides.
 		{
 			name: "a call in the action inside a call",
@@ -349,4 +354,115 @@ func TestADeathInATrapActionReadsAsACallInOneDialect(t *testing.T) {
 			})
 		}
 	}
+}
+
+// A death that lands in an ERR action, inside a function or a `.` file the
+// action entered or by INT, ends the action rather than the shell in the
+// dialect where a death in a function reads as the call killed: nothing after
+// it in the action runs, and the command that failed goes on as after any ERR
+// action. The other dialects die of it (#7749).
+//
+// Measured 2026-12-26 on ksh93u+ 2012-08-01, `-c`, a script file and standard
+// input alike, `trap 'echo "bye $?"' EXIT` and the line: the rows' `yes`
+// column, with no death. See Runner.endTheErrActionOnADeath.
+func TestADeathInAnErrActionEndsTheActionInOneDialect(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	kill := write("kill", "(exit 3); kill -TERM $$; echo inf\n")
+	fails := write("fails", "false; echo \"inf $?\"\n")
+	const g = "g() { (exit 3); kill -TERM $$; echo ing; }; "
+	for _, tc := range []struct {
+		name, src string
+		sig       syscall.Signal
+		outside   bool
+		yes       leaving
+		no        string
+	}{
+		{
+			name: "a call in the action", src: g + `trap 'g; echo in' ERR; false; echo "after $?"`,
+			yes: leaving{out: "after 1\nbye 0\n"}, no: "bye 3\n",
+		},
+		{
+			name: "an interrupt", src: `trap '(exit 4); kill -INT $$; echo in' ERR; false; echo "after $?"`,
+			sig: syscall.SIGINT, yes: leaving{out: "after 1\nbye 0\n"}, no: "bye 4\n",
+		},
+		{
+			name: "a file in the action", src: "trap '. " + kill + `; echo in' ERR; false; echo "after $?"`,
+			yes: leaving{out: "after 1\nbye 0\n"}, no: "bye 3\n",
+		},
+		{
+			name: "inside a call", src: g + `trap g ERR; h() { false; echo "inh $?"; }; h; echo "after $?"`,
+			yes: leaving{out: "inh 1\nafter 0\nbye 0\n"}, no: "bye 3\n",
+		},
+		{
+			name: "inside a file", src: g + "trap g ERR; . " + fails + `; echo "after $?"`,
+			yes: leaving{out: "inf 1\nafter 0\nbye 0\n"}, no: "bye 3\n",
+		},
+		{
+			name: "the last command", src: g + "trap g ERR; (exit 5)",
+			yes: leaving{out: "bye 5\n", status: 5}, no: "bye 3\n",
+		},
+		{
+			name: "from outside", src: `h() { offer; echo inh; }; trap h ERR; false; echo "after $?"`, outside: true,
+			yes: leaving{out: "after 1\nbye 0\n"}, no: "bye 0\n",
+		},
+	} {
+		for _, answer := range []Answer{Yes, No} {
+			t.Run(tc.name+"/"+answer.String(), func(t *testing.T) {
+				sig := tc.sig
+				if sig == 0 {
+					sig = syscall.SIGTERM
+				}
+				sem := errActionDeathSem(answer)
+				want := leaving{out: tc.no, status: 128 + int(sig), died: sig}
+				if answer == Yes {
+					want = tc.yes
+				}
+				src := `trap 'echo "bye $?"' EXIT; ` + tc.src
+				got, _ := leavingBy(t, src, sem, sig, tc.outside)
+				if got != want {
+					t.Errorf("ended %+v, want %+v", got, want)
+				}
+			})
+		}
+	}
+}
+
+// The shell still dies of a death in an ERR action where it has caught
+// nothing — no EXIT trap — and where `set -e` stops it for the failure the
+// action ran for: ksh93u+ dies of TERM for `trap g ERR; false; echo after` with
+// no EXIT trap, and for `set -e; trap g ERR; (exit 5)` with one, g sending
+// TERM (#7749).
+func TestADeathInAnErrActionStillEndsTheShellWhereNothingCatchesIt(t *testing.T) {
+	const g = "g() { kill -TERM $$; }; trap g ERR; "
+	for _, src := range []string{
+		g + "false; echo after",
+		`trap 'echo "bye $?"' EXIT; set -e; ` + g + "(exit 5); echo after",
+	} {
+		t.Run(src, func(t *testing.T) {
+			got, _ := leavingBy(t, src, errActionDeathSem(Yes), syscall.SIGTERM, false)
+			if got.died != syscall.SIGTERM || strings.Contains(got.out, "after") {
+				t.Errorf("ended %+v, want killed by TERM before `after`", got)
+			}
+		})
+	}
+}
+
+// errActionDeathSem is selfAimedSem answered as ksh93 answers the rest of
+// what an ERR action's death asks, with answer for whether a death in a
+// function reads as the call killed.
+func errActionDeathSem(answer Answer) Semantics {
+	sem := selfAimedSem(No, answer)
+	sem.SignalDeathStatusIsTwoFiftySix = Yes
+	sem.TrapHasErrCondition = Yes
+	sem.ErrTrapRunsInsideFunctions = Yes
+	sem.ErrTrapRefiresForTheCommandItFiredInside = ErrTrapAlwaysRefires
+	sem.SourcedFileRunsWhatItParsed = No
+	return sem
 }

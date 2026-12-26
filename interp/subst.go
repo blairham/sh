@@ -205,6 +205,9 @@ func (r *Runner) runCommandSubst(ctx context.Context, span syntax.Span) string {
 	// get it are measured.
 	sub.arraysAreAView = true
 	sub.subshellUnforked = true
+	// And the body itself, which forks where it redirects its output in one
+	// dialect. See substoutputfork.go.
+	sub.isSubstBody = true
 	// And one a fatal signal from outside waits for, in the dialect that runs
 	// it in its own process. See unforkeddeath.go.
 	defer r.enterAnUnforkedSubshell(sub)()

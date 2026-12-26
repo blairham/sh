@@ -37271,8 +37271,44 @@ substitution's end (Semantics.HandlersRunWhileASubstitutionsBodyRuns).
   body goes on writing. Here it waits for the body's next command, and `exit`
   waits for the body. A substitution nested in the body, a `( … )` in it and a
   pipeline's stages do not run it here; in zsh they do (#7224).
-- ksh93 does not run the rest of a body whose builtin `sleep` the signal
-  interrupts (#7770).
+
+ksh93 runs a `( … )` or `$( … )` in its own process, so a signal sent to the
+shell lands on the subshell's builtin `sleep`. The subshell ends there, as a
+command killed by the signal, as it does when its body sends the shell the
+signal itself: the rest of the body does not run, every unforked subshell
+around it ends too, and the handler runs once the command is over. A `read`
+the signal interrupts, a loop it lands in and a `sleep` that begins after it
+landed all run on, and a body that started a child takes the signal as any
+other process's arrival. With `trap 'echo T' USR1; (sleep 0.2; kill -USR1
+$$) &` in front and `; wait; echo after` behind, measured 2026-12-26:
+
+| command | ksh93u+ | bash 5.3.20, dash | zsh 5.9.3 |
+| --- | --- | --- | --- |
+| `echo Y "$(sleep 0.6; echo rest)"` | `Y T after` | `Y rest T after` | `T Y rest after` |
+| `(sleep 0.6; echo rest); echo st=$?` | `T st=286 after` | `rest T st=0 after` | `rest T st=0 after` |
+| `echo Y "$(read x <>fifo; echo "rest $?")"` | `Y rest 1 T after` | — | — |
+| `echo Y "$(/usr/bin/true; sleep 0.6; echo rest)"` | `T Y rest after` | `Y rest T after` | `T Y rest after` |
+
+(Semantics.SubshellEndsWhereAnArrivalInterruptsItsSleep.)
+
+And a `$( … )` whose body redirects its own standard output is forked there
+in ksh93, as one that starts a background job is. From then on its own `kill
+$$` no longer ends it, a `sleep` the signal interrupts runs on, the handler
+runs as the substitution ends, and nothing is lost to a later child or
+arrival. The descriptor decides: standard error, standard input and
+descriptor 3 fork nothing, and nor does a redirection in a `( … )` inside the
+body, a redirection in parentheses, or one after the body's first child. With
+`trap 'echo T' USR1;` in front and `echo after` behind, measured 2026-12-26:
+
+| command | ksh93u+ | bash 5.3.20, dash, ash | zsh 5.9.3 |
+| --- | --- | --- | --- |
+| `echo Y "$(echo hi >/dev/null; kill -USR1 $$; echo rest)"` | `T Y rest after` | `Y rest T after` | `T Y rest after` |
+| `echo Y "$(echo hi 2>/dev/null; kill -USR1 $$; echo rest)"` | `Y hi T after` | `Y hi rest T after` | `T Y hi rest after` |
+| `echo Y "$( (echo hi >/dev/null); kill -USR1 $$; echo rest)"` | `Y T after` | `Y rest T after` | `T Y rest after` |
+| `(echo hi >/dev/null; kill -USR1 $$; echo in); echo st=$?` | `T st=286 after` | `in T st=0 after` | `in T st=0 after` |
+| `echo Y "$(/usr/bin/true; kill -USR1 $$; echo hi >/dev/null; /usr/bin/true)"` | `Y after` | `Y T after` | `T Y after` |
+
+(Semantics.SubstitutionForksWhereItsBodyRedirectsItsOutput.)
 
 ksh93 also changes how a `( … )` or `$( … )` it runs in its own process takes
 a trapped signal once the body has started a child: a program, a pipeline or a

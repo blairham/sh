@@ -38859,6 +38859,95 @@ type Semantics struct {
 	// unpinned ash: not measured, there being no BusyBox here; it runs a
 	// subshell in a child, as SubshellRunsOnAfterSignalingTheShell records.
 	SubshellThatStartedAChildKeepsOnlyItsLastArrival Answer
+
+	// SubshellEndsWhereAnArrivalInterruptsItsSleep is whether a `( … )` or
+	// `$( … )` the shell runs in its own process
+	// (SubshellEndsWhenItSendsTheShellATrappedSignal), whose body has
+	// started no child (SubshellThatStartedAChildKeepsOnlyItsLastArrival),
+	// ends where a trapped signal from another process interrupts its
+	// builtin `sleep`. Yes ends it there as a command killed by the signal,
+	// as its own `kill $$` does: the rest of the body does not run, every
+	// unforked subshell around it ends, and the handler waits as one the
+	// substitution raised. No lets the `sleep` run out and the body run on.
+	//
+	// A `sleep` the arrival interrupts decides; a `read` it interrupts, a
+	// loop it lands in and a `sleep` begun after it landed all run on.
+	// Measured 2026-12-26 under `-c`, three runs each, `trap 'echo T' USR1;
+	// (sleep 0.2; kill -USR1 $$) &` in front and `; wait; echo after`
+	// behind:
+	//
+	//	echo Y "$(sleep 0.6; echo rest)"   ksh93 Y, T, after; ours was
+	//	                                   T, Y rest, after
+	//	x=$(sleep 0.6); echo "st=$?"       ksh93 T, st=286, after
+	//	(sleep 0.6; echo rest); echo st=$? ksh93 T, st=286, after
+	//	echo Y "$(read x <>fifo; echo "rest $?")"
+	//	                                   ksh93 Y rest 1, T, after
+	//	echo Y "$(/usr/bin/true; sleep 0.6; echo rest)"
+	//	                                   ksh93 T, Y rest, after
+	//
+	// ksh93u+ 2012-08-01 answers yes (#7770). bash, dash, zsh and BusyBox
+	// ash have no builtin `sleep`, and each runs the subshell in a child.
+	// See subshellsleep.go.
+	//
+	// unpinned ksh: no corpus row signals the shell from outside. Pinned by
+	// TestASubshellEndsWhereAnArrivalInterruptsItsSleep.
+	//
+	// unpinned bash: no builtin `sleep` reaches the question. Pinned by
+	// TestASubshellEndsWhereAnArrivalInterruptsItsSleep.
+	//
+	// unpinned dash: the same reach. Pinned by
+	// TestASubshellEndsWhereAnArrivalInterruptsItsSleep.
+	//
+	// unpinned zsh: the same reach. Pinned by
+	// TestASubshellEndsWhereAnArrivalInterruptsItsSleep.
+	//
+	// unpinned ash: the same reach. Pinned by
+	// TestASubshellEndsWhereAnArrivalInterruptsItsSleep.
+	SubshellEndsWhereAnArrivalInterruptsItsSleep Answer
+
+	// SubstitutionForksWhereItsBodyRedirectsItsOutput is whether a `$( … )`
+	// the shell runs in its own process
+	// (SubshellEndsWhenItSendsTheShellATrappedSignal) is forked, as a
+	// background job forks it, once its body redirects descriptor 1 itself.
+	// Yes takes every trapped signal after that as a substitution in a child
+	// does: its own `kill $$` no longer ends it, a `sleep` an arrival
+	// interrupts runs on (SubshellEndsWhereAnArrivalInterruptsItsSleep), the
+	// handler runs as it ends, and nothing is lost
+	// (SubshellThatStartedAChildKeepsOnlyItsLastArrival). No leaves the
+	// redirection changing nothing.
+	//
+	// The descriptor decides, and the body's own redirection and not one in
+	// a `( … )` inside it. Measured 2026-12-26 under `-c`, three runs each,
+	// `trap 'echo T' USR1;` in front and `echo after` behind:
+	//
+	//	echo Y "$(echo hi >/dev/null; kill -USR1 $$; echo rest)"
+	//	                                     ksh93 T, Y rest, after
+	//	echo Y "$(echo hi 2>/dev/null; kill -USR1 $$; echo rest)"
+	//	                                     ksh93 Y hi, T, after
+	//	echo Y "$( (echo hi >/dev/null); kill -USR1 $$; echo rest)"
+	//	                                     ksh93 Y, T, after
+	//	(echo hi >/dev/null; kill -USR1 $$; echo in); echo st=$?
+	//	                                     ksh93 T, st=286, after
+	//
+	// ksh93u+ 2012-08-01 answers yes (#7770). bash, dash, zsh and BusyBox
+	// ash run every substitution in a child. See substoutputfork.go.
+	//
+	// unpinned ksh: no corpus row has a substitution signal the shell after
+	// redirecting its output. Pinned by
+	// TestASubstitutionForksWhereItsBodyRedirectsItsOutput.
+	//
+	// unpinned bash: a substitution is a child already. Pinned by
+	// TestASubstitutionForksWhereItsBodyRedirectsItsOutput.
+	//
+	// unpinned dash: the same reach. Pinned by
+	// TestASubstitutionForksWhereItsBodyRedirectsItsOutput.
+	//
+	// unpinned zsh: the same reach. Pinned by
+	// TestASubstitutionForksWhereItsBodyRedirectsItsOutput.
+	//
+	// unpinned ash: the same reach. Pinned by
+	// TestASubstitutionForksWhereItsBodyRedirectsItsOutput.
+	SubstitutionForksWhereItsBodyRedirectsItsOutput Answer
 	// HandlersRunWhileASubstitutionsBodyRuns is whether the handler of a
 	// trapped signal that another process sends the shell while a command
 	// substitution's body runs runs before that body is over. Yes runs it at
@@ -42005,6 +42094,10 @@ func PosixSemantics() Semantics {
 		HandlerHeldPastASubstitutionIsLostToASubshell: No,
 		// A subshell is a child, and a child it starts changes nothing.
 		SubshellThatStartedAChildKeepsOnlyItsLastArrival: No,
+		// A subshell is a child, which a signal to the shell never reaches.
+		SubshellEndsWhereAnArrivalInterruptsItsSleep: No,
+		// A substitution is a child already.
+		SubstitutionForksWhereItsBodyRedirectsItsOutput: No,
 		// The shell waits for the body before it runs anything.
 		HandlersRunWhileASubstitutionsBodyRuns: No,
 	}

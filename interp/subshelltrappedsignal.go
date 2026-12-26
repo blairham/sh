@@ -95,10 +95,17 @@ func (r *Runner) endsTheSubshellOnATrappedSignal(sig syscall.Signal) bool {
 			"whether a subshell ends when it sends the shell a trapped signal") {
 		return false
 	}
+	r.endWhereTheSignalLanded(sig)
+	return true
+}
+
+// endWhereTheSignalLanded ends r, an unforked subshell, as a command killed by
+// sig, and marks it as ended where its signal landed, so that every unforked
+// subshell around it ends too and none of them runs an EXIT trap.
+func (r *Runner) endWhereTheSignalLanded(sig syscall.Signal) {
 	r.status = r.signalDeathStatus(sig)
 	r.stopTheShell()
 	r.endedWhereItsSignalLanded = true
-	return true
 }
 
 // endedWhereAFatalSignalLanded notes that r, a subshell the dialect has just

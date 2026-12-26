@@ -354,7 +354,7 @@ func (r *Runner) SleepFor(ctx context.Context, d time.Duration) (status int, int
 		t := time.AfterFunc(d, func() { close(done) })
 		defer t.Stop()
 	}
-	sig, trapped, gaveUp := r.awaitOrTrap(done, ctx.Done())
+	sig, trapped, gaveUp := r.awaitASleep(done, ctx.Done())
 	switch {
 	case trapped:
 		return r.signalDeathStatus(sig), true

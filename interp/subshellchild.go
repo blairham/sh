@@ -59,9 +59,17 @@ package interp
 // own process whose body has started a child, in the dialect where that
 // changes how it takes a signal. Asked only where it has.
 func (r *Runner) subshellStartedAChild() bool {
-	return r.startedAChild && r.subshellUnforked && r.inTheShellsOwnProcess() &&
-		r.ask(r.sem().SubshellThatStartedAChildKeepsOnlyItsLastArrival,
-			"how a subshell that has started a child takes a signal")
+	if !r.subshellUnforked || !r.inTheShellsOwnProcess() {
+		return false
+	}
+	if r.startedAChild && r.ask(r.sem().SubshellThatStartedAChildKeepsOnlyItsLastArrival,
+		"how a subshell that has started a child takes a signal") {
+		return true
+	}
+	// And a substitution forked by redirecting its output, which takes a
+	// signal as one forked by a background job does. See
+	// substoutputfork.go.
+	return r.forkedByItsOutput()
 }
 
 // aChildStarts notes that r is about to start a child: a program, a pipeline,
@@ -109,6 +117,11 @@ func (r *Runner) loseArrivalsSinceTheFirstChild(keepLast bool) {
 		return
 	}
 	if s.dropArrivalsSince(r.childArrivalMark, keepLast, true) == 0 {
+		return
+	}
+	// Nothing is lost once redirecting its output forked it, as after a
+	// background job. See substoutputfork.go.
+	if r.forkedByItsOutput() {
 		return
 	}
 	if !r.subshellStartedAChild() {

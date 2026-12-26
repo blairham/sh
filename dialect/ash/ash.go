@@ -2185,6 +2185,9 @@ func Semantics() interp.Semantics {
 	// through `-c`, where zsh's does not (#6666).
 	s.FatalErrorOnACommandStringSkipsTheExitTrap = interp.No
 	s.ExitTrapRunsInsideTheExitingCall = interp.Yes
+	// unanswered ExitTrapWaitsForBorrowedTextToBeLeft: never asked, since
+	// BusyBox ash's EXIT trap does not run where the `exit` was written at
+	// all — `{ exit 0; } >/dev/null` writes it past the redirection (#7133).
 	// BusyBox ash sides with bash here rather than with dash, which is what
 	// this line said until it was measured: `kill -QUIT $$; echo after`
 	// prints after and exits 0, an external SIGQUIT is survived too, and

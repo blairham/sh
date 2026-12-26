@@ -22668,10 +22668,87 @@ answer, until the split is modeled (#7134).
 This is about the text and not the moment. zsh runs the trap where the `exit`
 was written, under the redirections the text itself set up, so
 `eval '{ exit 0; } >/dev/null'` writes nothing there. zsh and bash both do the
-same at the top of a script. That is #7133.
+same at the top of a script. That is the next axis, and for an `exit` it runs
+first; this one still answers for `set -e`, `${x?word}` and a top-level
+`return`.
 
 Not asked in an interactive shell, in a startup file, or where the shell hangs
 up its jobs as it leaves. None of these has been measured inside a text.
+
+**`ExitTrapRunsWhereTheExitWasWritten`** — bash yes · dash no · ksh93 no ·
+zsh yes · ash no
+
+Runs the EXIT trap at the `exit` word, with every redirection standing there
+still in force, instead of once the shell has unwound and undone them. With
+`trap 'echo T' EXIT`, `{ exit 0; } >o` writes T into `o` where the trap runs
+at the word and to standard output where it runs at the end.
+
+Measured 2026-12-25 under `env -i PATH=/usr/bin:/bin`, reading where T went.
+Cells are script file / standard input / `-c` where they differ (#7133):
+
+| rest of the file | bash 5.3.20, 3.2.57 | zsh 5.9.3 `-f` | ksh93u+, dash |
+| --- | --- | --- | --- |
+| `{ exit 0; } >o` | `o` / `o` / stdout | `o` | stdout |
+| `exit 0 >o` | `o` / `o` / stdout | `o` | stdout |
+| `while :; do exit 0; done >o` | `o` | `o` | stdout |
+| `( trap 'echo I' EXIT; { exit 0; } >o )` | `I` in `o` | `I` in `o` | `I` on stdout |
+| `{ { exit 0; } >/dev/null; } >o` | nothing | nothing | stdout |
+| `f() { exit 0; }; { f; } >o` | `o` | `o` | stdout |
+| `f() { exit 0; }; g() { { f; } >o; }; g` | `o` | stdout | stdout |
+| `eval '{ exit 0; } >o'` | stdout | `o` | stdout |
+
+BusyBox ash 1.37.0 is with ksh93 and dash. The innermost redirection is the
+one in force, which says this is the trap running at the word and not merely
+inside the outermost group.
+
+**Function frames are a separate axis.** A call standing at the `exit` is
+`ExitTrapRunsInsideTheExitingCall`'s: bash runs the trap inside it, under
+everything, and zsh leaves the frame first. So in zsh the trap runs as the
+outermost call is left, under the redirections its caller wrote around it:
+`{ f; } >o` writes into `o`, and `g() { { f; } >o; }; g` does not, because
+`g`'s frame is left too.
+
+**Borrowed text is a third**, the axis below: bash's `-c` cells and its
+`eval` row.
+
+Only for `exit`. zsh writes into `o` for `set -e` firing inside
+`{ false; } >o` and for `${u?x}` inside `{ …; } >o` too, and bash does for the
+first and not the second; neither is modeled here. Not asked in an interactive
+shell, in a startup file, where the shell hangs up its jobs as it leaves, or
+with job control on, where finished jobs' notices are written ahead of the
+trap at the end of the shell.
+
+**`ExitTrapWaitsForBorrowedTextToBeLeft`** — bash yes · zsh no · dash, ksh93,
+ash not asked
+
+Holds the EXIT trap an `exit` would run where it was written until the text
+the `exit` was read in has been left, undoing the redirections set up inside
+it. Borrowed text is `eval`'s text, a sourced file, a trap's action, a command
+or process substitution's body, and the `-c` command string itself. A
+subshell is not borrowed text: it is a process of its own, and the text it was
+forked inside belongs to its parent.
+
+Asked only where the axis above says yes, with no function call standing.
+Measured 2026-12-25, `trap 'echo T' EXIT`:
+
+| | bash 5.3.20, 3.2.57 | zsh 5.9.3 `-f` |
+| --- | --- | --- |
+| `eval '{ exit 0; } >o'` | stdout | `o` |
+| `eval '{ eval "exit 0"; } >o'` | stdout | `o` |
+| `. ./inc.sh`, holding `{ exit 0; } >o` | stdout | `o` |
+| `bash -c '{ exit 0; } >o'` | stdout | `o` |
+| `x=$( trap 'echo I' EXIT; { exit 0; } >o )` | `I` in `x` | `I` in `o` |
+| `cat <( trap 'echo I' EXIT; { exit 0; } >o )` | stdout | `o` |
+| `trap '{ exit 0; } >o' USR1`, fired | stdout | `o` |
+| `eval '( trap "echo I" EXIT; { exit 0; } >o )'` | `I` in `o` | `I` in `o` |
+| `bash -c '( trap …; { exit 0; } >o )'` | `I` in `o` | `I` in `o` |
+
+What bash does once the text is left — whether a redirection standing around
+the `eval` or the `.` still takes the output, and whose `$1` the trap reads —
+is #7134. This package runs bash's trap at the end of the shell there for now.
+
+dash, ksh93 and ash are never asked, because their EXIT trap does not run
+where the `exit` was written at all.
 
 **`LoopControlOutsideALoopIsFatal`** — bash no · dash no · ksh93 no · zsh
 yes

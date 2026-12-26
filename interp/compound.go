@@ -2035,6 +2035,11 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	// First so that it runs last, once the call has been unwound. See
 	// Runner.endLocalLoops.
 	defer r.endLocalLoops(r.localLoops)
+	// And an `exit` in the body, in the dialect that leaves the call's frame
+	// before its EXIT trap: once the frame is popped and the trap the call
+	// held is back, under the redirections the caller wrote around the call.
+	// See Runner.runExitTrapWhereTheExitWasWritten.
+	defer r.runExitTrapWhereTheExitWasWritten(ctx)
 	// The bound a script may have moved, asked before the shell's own: a
 	// script that set one is asking for a refusal well short of the ceiling
 	// below, and the two say different things and give up different amounts of

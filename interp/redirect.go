@@ -182,6 +182,10 @@ func (r *Runner) applyRedirList(
 		r.forgetReadMarkOfAnotherStdin(savedIn)
 		return nil
 	}))
+	// And one more list standing until the command ends. See
+	// Runner.redirListsStanding.
+	r.redirListsStanding++
+	closers = append(closers, standingRedirList{r})
 	// The descriptor table is restored the same way the streams are, and by
 	// the same mechanism that lets `exec`'s outlive the command: copy on the
 	// first write, and a closer that puts the original back. `exec` skips
@@ -1696,6 +1700,17 @@ type multiTarget struct {
 type closerFunc func() error
 
 func (f closerFunc) Close() error { return f() }
+
+// standingRedirList is the closer that takes one redirection list off
+// Runner.redirListsStanding as its command ends. A type of its own so that
+// `exec`, which closes none of the closers that put streams back, can still
+// close this one: its redirections outlive it, and they stand under nothing.
+type standingRedirList struct{ r *Runner }
+
+func (s standingRedirList) Close() error {
+	s.r.redirListsStanding--
+	return nil
+}
 
 // redirectTarget is the name — or names — a redirection opens, and says
 // whether the shell refused it.

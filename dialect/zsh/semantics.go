@@ -2928,6 +2928,13 @@ func Semantics() interp.Semantics {
 	// 'exit 0' )` is located `(eval):1` and a `.`'s is named after the file,
 	// with that file's `$1`. Measured 2026-10-30 on 5.9.2 under `-f` (#6954).
 	s.ExitTrapRunsInsideTheExitingText = interp.Yes
+	// And an `exit` runs it at the word itself, under every redirection
+	// standing there, in borrowed text as at the top: `{ exit 0; } >o` and
+	// `eval '{ exit 0; } >o'` both write the trap into `o`, on a script
+	// file, standard input and `-c`. Measured 2026-12-25 on 5.9.3 under
+	// `-f` (#7133).
+	s.ExitTrapRunsWhereTheExitWasWritten = interp.Yes
+	s.ExitTrapWaitsForBorrowedTextToBeLeft = interp.No
 	s.QuitIgnoredWhenNotInteractive = interp.Yes
 	// And zsh alone parts from bash on what `trap -` then means: it hands
 	// SIGQUIT back its default action, so `trap - QUIT; kill -QUIT $$` kills

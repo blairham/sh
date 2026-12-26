@@ -3983,6 +3983,7 @@ func Semantics() interp.Semantics {
 	s.HandlersForASubstitutionsOwnSignalRunAsItEnds = interp.No
 	s.HandlerForASubstitutionsOwnSignalInACompoundsWordWaitsForACommand = interp.No
 	s.HandlerHeldPastASubstitutionIsLostToASubshell = interp.No
+	s.HandlersRunWhileASubstitutionsBodyRuns = interp.No
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetInParentheses
 	s.SubshellPassesAnInheritedIgnoreOn = interp.Yes // #7088
 	s.FailingReturnIsJudgedInItsFrame = interp.No    // #7083

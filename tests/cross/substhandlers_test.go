@@ -3,7 +3,10 @@
 
 package cross_test
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // When the handler of a trapped signal that another process sends while a
 // command substitution runs runs, in each dialect —
@@ -41,5 +44,62 @@ func TestAHandlerRunsAsASubstitutionEndsWhereTheShellsRunIt(t *testing.T) {
 				t.Errorf("got %q, want %q", got, r.want)
 			}
 		})
+	}
+}
+
+// Whether that handler runs while the substitution's body is still running,
+// in each dialect — interp.Semantics.HandlersRunWhileASubstitutionsBodyRuns
+// (#7224). Every row was run from -c on 2026-12-26, and the wanted output is
+// what the real shell printed: zsh 5.9.3, ksh93u+ 2012-08-01, bash 5.3.20 and
+// dash. BusyBox ash 1.37.0, in the pinned alpine image, answered the first two
+// rows as bash and dash do, with the body's line on stderr.
+//
+// The background job sends the signal once the body has written to q, and
+// lets the body go on. The body then waits up to a second for the file the
+// handler creates, and says whether it saw it: `i=1` says the handler ran
+// while the body ran. Here the arrival is recorded before the job writes to p,
+// so the first look finds the file and nothing waits on a clock.
+func TestAHandlerRunsWhileASubstitutionsBodyRunsWhereTheShellsRunIt(t *testing.T) {
+	t.Parallel()
+	const (
+		head = `mkfifo p q; trap 'echo T$?; : >done' USR1; ` +
+			`(read y <q; kill -USR1 $$; echo >p) & false; `
+		body = `echo >q; read z <p; i=0; ` +
+			`until [ -e done ] || [ $i -ge 50 ]; do sleep 0.02; i=$((i+1)); done; echo i=$((i<50))`
+		tail = `; wait; echo after`
+	)
+	for _, c := range []struct {
+		src string
+		// others is bash's, dash's and ash's answer.
+		zsh, ksh, others string
+	}{
+		{
+			head + `echo Y "$(` + body + `)"` + tail,
+			"T1 Y i=1 after", "T0 Y i=0 after", "Y i=0 T0 after",
+		},
+		{
+			head + `x=$(` + body + `); echo Y $x` + tail,
+			"T1 Y i=1 after", "T0 Y i=0 after", "T0 Y i=0 after",
+		},
+		// The `$?` zsh's handler sees is the one from before the
+		// substitution, which an earlier one in the same command set.
+		{
+			head + `echo Y "$(exit 4)" "$(` + body + `)"` + tail,
+			"T4 Y i=1 after", "T0 Y i=0 after", "Y i=0 T0 after",
+		},
+	} {
+		wants := map[string]string{"zsh": c.zsh, "ksh": c.ksh}
+		for _, d := range []string{"bash", "dash", "ash"} {
+			wants[d] = c.others
+		}
+		for dialect, want := range wants {
+			t.Run(dialect+"/"+c.src, func(t *testing.T) {
+				t.Parallel()
+				got := strings.Join(strings.Fields(runReleasingFifos(t, presets[dialect], c.src)), " ")
+				if got != want {
+					t.Errorf("got %q, want %q", got, want)
+				}
+			})
+		}
 	}
 }

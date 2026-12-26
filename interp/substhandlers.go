@@ -45,6 +45,43 @@ func (r *Runner) runHandlersAsASubstitutionEnds(ctx context.Context, before int)
 	default:
 		return
 	}
+	r.runTheShellsHandlersShowing(ctx, before)
+}
+
+// runTheShellsHandlersInABody runs the shell's handlers for a signal another
+// process sent it while the command substitution this runner is the body of
+// is running, at the body's next command. Only in the dialect that runs them
+// there. See Semantics.HandlersRunWhileASubstitutionsBodyRuns.
+//
+// The body runs on the goroutine the shell is waiting on it from, so the
+// shell is not running anything else; what the handler writes goes where the
+// shell's output goes, not into the substitution's value. A copy made inside
+// the body has no owner and asks nothing, since a pipeline's stages and a
+// background job run beside the shell rather than in its place.
+//
+// The common case costs a field read: this is not a substitution's body.
+func (r *Runner) runTheShellsHandlersInABody(ctx context.Context) {
+	owner := r.substOwner
+	if owner == nil {
+		return
+	}
+	s := owner.signals
+	if s == nil || s.nothingArrived() {
+		return
+	}
+	if elsewhere, _ := s.handlersWaitingAsASubstitutionEnds(); !elsewhere {
+		return
+	}
+	if !owner.ask(owner.sem().HandlersRunWhileASubstitutionsBodyRuns,
+		"whether the handler of a signal that lands during a command substitution runs while its body runs") {
+		return
+	}
+	owner.runTheShellsHandlersShowing(ctx, r.substOwnerBefore)
+}
+
+// runTheShellsHandlersShowing runs this shell's waiting handlers with before
+// as the `$?` they see. See Runner.runHandlersAsASubstitutionEnds.
+func (r *Runner) runTheShellsHandlersShowing(ctx context.Context, before int) {
 	saved := r.statusBefore
 	r.statusBefore = before
 	// The handler's commands are not the interrupted command's, and each

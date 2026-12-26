@@ -5563,6 +5563,11 @@ type Runner struct {
 	// nothing about a command killed inside `$(…)` and does report one
 	// killed inside `( … )`.
 	inCommandSubst bool
+	// substOwner is the runner whose command substitution this body is, and
+	// substOwnerBefore is `$?` as that substitution found it. A copy made
+	// inside the body keeps both. See Runner.runTheShellsHandlersInABody.
+	substOwner       *Runner
+	substOwnerBefore int
 	// scriptStop is the box a shell and every clone of it share, holding a
 	// substitution parse failure that ends the script rather than the
 	// subshell it was written in. See substitutionstop.go, and
@@ -6693,6 +6698,9 @@ func (r *Runner) clone() *Runner {
 	// A handler a compound's word held is the shell's to run, not a copy's.
 	// See headerhandler.go.
 	c.handlerAwaitsACommand = false
+	// And a copy runs in no shell's place unless the substitution that made
+	// it says so. See Runner.runTheShellsHandlersInABody.
+	c.substOwner = nil
 	// And nothing it has written *itself* yet, which is what one column's
 	// element unset turns on: an array this shell has not touched is one it
 	// is only looking at, and removing an element of it there takes the whole
@@ -8797,6 +8805,9 @@ func (r *Runner) stmt(ctx context.Context, st *syntax.Stmt) error {
 	if !r.handlerAwaitsACommand {
 		r.runPendingTraps(ctx)
 	}
+	// And, in a command substitution's body, the shell's own, in the
+	// dialect that runs them while the body runs. See substhandlers.go.
+	r.runTheShellsHandlersInABody(ctx)
 	if r.ctl != controlNone {
 		return nil
 	}

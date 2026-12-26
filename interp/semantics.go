@@ -21225,13 +21225,14 @@ type Semantics struct {
 	// from before the substitution (SignalHandlerSeesEarlierStatus): 1 after
 	// `false`, and 4 after an earlier `$(exit 4)` in the same command.
 	//
-	// Not modeled: zsh runs the handler as soon as the signal arrives, while
-	// the substitution is still running — `$(/bin/kill -INT $$; sleep 1; echo
-	// M >&3)` writes `T` before `M` there, and after it in ksh93 and here
-	// (#7224). A signal from the substitution's own `kill $$` is not this
-	// axis's: zsh's substitution is a process of its own and runs that
-	// handler as it arrives (#7224), while ksh93 runs it after the command,
-	// and loses it where a second substitution follows
+	// zsh runs the handler earlier still, while the substitution's body is
+	// running: `$(/bin/kill -INT $$; sleep 1; echo M >&3)` writes `T` before
+	// `M` there, and after it in ksh93. That is
+	// HandlersRunWhileASubstitutionsBodyRuns, and this axis is what is left
+	// for an arrival the body did not reach a command after. A signal from
+	// the substitution's own `kill $$` is not this axis's: zsh runs that
+	// handler as the substitution ends, ksh93 after the command, and ksh93
+	// loses it where a second substitution follows
 	// (HandlerHeldPastASubstitutionIsLostToASubshell). ksh93 also loses the
 	// handler where the body starts another program after the signal lands
 	// (#7225). HandlersForASubstitutionsOwnSignalRunAsItEnds asks that
@@ -38210,6 +38211,61 @@ type Semantics struct {
 	// unpinned zsh: the same reach. Pinned by
 	// TestAHandlerHeldPastASubstitutionIsLostWhereTheShellsLoseIt.
 	HandlerHeldPastASubstitutionIsLostToASubshell Answer
+	// HandlersRunWhileASubstitutionsBodyRuns is whether the handler of a
+	// trapped signal that another process sends the shell while a command
+	// substitution's body runs runs before that body is over. Yes runs it at
+	// the body's next command, in the shell and with the shell's streams.
+	// No leaves it for the end of the substitution or of the command
+	// (HandlersRunAsASubstitutionEnds).
+	//
+	// zsh 5.9.3 answers yes. ksh93u+ 2012-08-01, bash 5.3.20, dash and
+	// BusyBox ash 1.37.0 answer no. zsh runs its substitution in a process of
+	// its own, so the shell is free to take the signal while the body
+	// carries on. Measured 2026-12-26 under -c, with the script's own
+	// background job sending USR1 once the body has written to a fifo, and a
+	// body that then polls up to a second for a file the handler creates:
+	//
+	//	trap 'echo T$?; : >done' USR1; mkfifo p q
+	//	(read y <q; kill -USR1 $$; echo >p) & false
+	//	echo Y "$(echo >q; read z <p; i=0
+	//	  until [ -e done ] || [ $i -ge 50 ]; do sleep 0.02; i=$((i+1)); done
+	//	  echo M i=$((i<50)) >&2)"; wait; echo after
+	//
+	//	zsh                 T1, M i=1, Y, after
+	//	ksh93               M i=0, T0, Y, after
+	//	bash, dash, ash     M i=0, Y, T0, after
+	//
+	// The handler sees `$?` from before the substitution, as zsh's does at
+	// its end. An assignment's substitution gives the same split.
+	//
+	// Not modeled: zsh's handler runs whenever the signal lands, so it can
+	// fall in the middle of one of the body's commands, and a handler's
+	// `exit` there ends the shell while the body goes on writing. Here it
+	// runs at the body's next command, and `exit` waits for the body. A
+	// substitution nested in the body, a `( … )` in it, and a pipeline's
+	// stages do not run it either; zsh does. The body's own `kill $$` is
+	// HandlersForASubstitutionsOwnSignalRunAsItEnds's question.
+	//
+	// Asked only where the shell itself, not a subshell, is waiting on the
+	// body and a handler is waiting for a signal it did not raise from inside
+	// a substitution.
+	//
+	// unpinned zsh: no corpus row times a signal from another process
+	// against a substitution's body. Pinned by
+	// TestAHandlerRunsWhileASubstitutionsBodyRunsWhereTheShellsRunIt.
+	//
+	// unpinned ksh: the same reach. Pinned by
+	// TestAHandlerRunsWhileASubstitutionsBodyRunsWhereTheShellsRunIt.
+	//
+	// unpinned bash: the same reach. Pinned by
+	// TestAHandlerRunsWhileASubstitutionsBodyRunsWhereTheShellsRunIt.
+	//
+	// unpinned dash: the same reach. Pinned by
+	// TestAHandlerRunsWhileASubstitutionsBodyRunsWhereTheShellsRunIt.
+	//
+	// unpinned ash: the same reach. Pinned by
+	// TestAHandlerRunsWhileASubstitutionsBodyRunsWhereTheShellsRunIt.
+	HandlersRunWhileASubstitutionsBodyRuns Answer
 }
 
 // BodyExecsPastAnIgnoreItSet is whether a background body that set an ignore
@@ -41282,6 +41338,8 @@ func PosixSemantics() Semantics {
 		HandlerForASubstitutionsOwnSignalInACompoundsWordWaitsForACommand: No,
 		// Nothing is held past a substitution to be lost.
 		HandlerHeldPastASubstitutionIsLostToASubshell: No,
+		// The shell waits for the body before it runs anything.
+		HandlersRunWhileASubstitutionsBodyRuns: No,
 	}
 }
 

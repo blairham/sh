@@ -349,6 +349,9 @@ func (r *Runner) SleepFor(ctx context.Context, d time.Duration) (status int, int
 	// is 3 in ksh93, and was 0 here, the `&` having held until the body was
 	// over — so the foreground child reaped after it saw the job finished.
 	r.SettleBeforeAWait()
+	// And what ksh93 held of the files it was reading goes: see
+	// countedreadnul.go.
+	r.dropReadBuffers()
 	done := make(chan struct{})
 	if d >= 0 {
 		t := time.AfterFunc(d, func() { close(done) })

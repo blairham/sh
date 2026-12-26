@@ -12150,6 +12150,32 @@ The letters themselves diverge before the behaviors do:
   count finds the pipe at its end, and then the number is stuck with the
   line still in it. `ReadCountAtTheEndSticksTheDescriptor` (oracle runs,
   2026-10-31, #7179).
+- **A NUL a count takes ends the value, in ksh93.** Over `ef`, NUL,
+  `xyz\nqrs\n`, `read -r -n 3` is `ef` in ksh93u+ and `efx` in bash: the
+  NUL is counted like any byte, and the value stops at it. `-n 9` is `ef`
+  too, reading on through the newline; `-N 5` is empty, a `-N` value
+  holding a NUL keeping nothing; `-N 2`, short of it, is `ef` everywhere.
+  BusyBox ash counts the NUL and drops it (`ef` for `-n 3`, `efxyz` for
+  `-n 9`), which is neither answer, so ash leaves the axis unanswered.
+  `CountedReadEndsItsValueAtANul` (oracle runs, 2026-12-26, #7216).
+- **A count that stops in a regular file turns the next newline into a NUL,
+  in ksh93.** `exec 3<f; read -r -n 4 -u3 a; read -r -u3 m` over
+  `abcdef\nxyz\nqrs\n` is `m=efxyz` in ksh93u+ and `m=ef` in bash and
+  BusyBox ash. The `-n` read stopped on its count, so the next newline ksh93
+  holds of the file reads as a NUL from then on, and a line read drops it;
+  a counted read meets it as the bullet above says (`-n 9` is `ef`, `-N 5`
+  is empty). Each stop takes the next newline not already turned, so `-n 2`
+  twice then a line read is `efxyzqrs`. The file is unchanged. A stop on
+  the delimiter or at the end, a `-N` read and a pipe turn nothing. What
+  ksh93 holds is the 64 KiB block it read last, counted from where it first
+  read the file: a newline at offset 65535 is turned and one at 65536 is
+  not. A program started, `sleep` and a timed `read` let go of every file;
+  a copy of the descriptor (`: <&3`) lets go of that file alone; a builtin,
+  a function, a copy of another descriptor and a subshell keep it, and a
+  subshell's line read sees the NUL. Not modeled: ksh93's read through a
+  copy, `read m <&3`, leaves the next `read -u3` where it was.
+  `CountedReadStopTurnsTheNextNewlineIntoANul` (oracle runs, 2026-12-26,
+  #7216).
 - **A timeout of zero is not a timeout.** `-t 0` is a question about the
   state of the stream, and every dialect with the letter treats it as one.
   Measured three ways (oracle runs, 2026-09-05): a whole line already

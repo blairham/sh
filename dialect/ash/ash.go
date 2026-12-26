@@ -2878,6 +2878,15 @@ func Semantics() interp.Semantics {
 	// pinned image, BusyBox v1.37.0 (#7179).
 	s.ReadCountOfAPipeExecOpenedFindsItsEnd = interp.No
 	s.ReadCountAtTheEndSticksTheDescriptor = interp.No
+	// A count that stops in a regular file leaves the next line as it is:
+	// `exec 3<f; read -r -n 4 -u3 a; read -r -u3 m` over `abcdef\nxyz\n` is
+	// m=ef. Measured 2026-12-26 in the pinned image, BusyBox v1.37.0. See
+	// interp.Semantics.CountedReadStopTurnsTheNextNewlineIntoANul (#7216).
+	s.CountedReadStopTurnsTheNextNewlineIntoANul = interp.No
+	// unanswered CountedReadEndsItsValueAtANul: a NUL a count takes is
+	// counted and dropped — `read -r -n 3` over `ef\0xyz\n` is ef and `-n 9`
+	// is efxyz, measured 2026-12-26 in the same image — which is neither
+	// answer the axis has.
 	// unanswered ReadExactCountGivenUpKeepsWhatItTook: `read` has `-n` and no
 	// `-N` here (ReadOptions), and the axis is asked only of a `-N` read a
 	// trapped signal gave up.

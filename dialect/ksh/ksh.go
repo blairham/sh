@@ -2467,6 +2467,14 @@ func Semantics() interp.Semantics {
 	// ReadCountAtTheEndSticksTheDescriptor (#7179).
 	s.ReadCountOfAPipeExecOpenedFindsItsEnd = interp.Yes
 	s.ReadCountAtTheEndSticksTheDescriptor = interp.Yes
+	// A NUL a counted read takes ends its value, and a `-n` read of a regular
+	// file that stops on its count turns the next newline the shell holds of
+	// it into a NUL: `exec 3<f; read -r -n 4 -u3 a; read -r -u3 m` over
+	// `abcdef\nxyz\n` is m=efxyz. Measured 2026-12-26 on ksh93u+ 2012-08-01.
+	// See interp.Semantics.CountedReadEndsItsValueAtANul and
+	// CountedReadStopTurnsTheNextNewlineIntoANul (#7216).
+	s.CountedReadEndsItsValueAtANul = interp.Yes
+	s.CountedReadStopTurnsTheNextNewlineIntoANul = interp.Yes
 	// A `read -N 4 -u3` a trapped signal gives up with `ab` taken answers 258
 	// with the name empty, and the next `read -u3` has `abcd`: the shell kept
 	// the two bytes, and `dd bs=1 count=2 <&3` after the give-up has what

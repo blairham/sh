@@ -1231,6 +1231,14 @@ func Semantics() interp.Semantics {
 	// ReadCountAtTheEndSticksTheDescriptor (#7179).
 	s.ReadCountOfAPipeExecOpenedFindsItsEnd = interp.No
 	s.ReadCountAtTheEndSticksTheDescriptor = interp.No
+	// A NUL a counted read takes is dropped and not counted, and a count
+	// that stops in a regular file leaves the next line as it is: over
+	// `ef\0xyz\n`, `read -r -n 3` is efx, and `exec 3<f; read -r -n 4 -u3 a;
+	// read -r -u3 m` over `abcdef\nxyz\n` is m=ef. Measured 2026-12-26 on
+	// bash 5.3.20. See interp.Semantics.CountedReadEndsItsValueAtANul and
+	// CountedReadStopTurnsTheNextNewlineIntoANul (#7216).
+	s.CountedReadEndsItsValueAtANul = interp.No
+	s.CountedReadStopTurnsTheNextNewlineIntoANul = interp.No
 	// A `read -N` reads on through a trapped signal here, as every read does
 	// (ReadIsAbandonedByATrappedSignal is no), so nothing it took is ever
 	// left over for a later read to find. See

@@ -2235,6 +2235,8 @@ func Semantics() interp.Semantics {
 	// unanswered ReadCountOfAPipeExecOpenedFindsItsEnd: the same
 	// reason, and there is no `-u` either.
 	// unanswered ReadCountAtTheEndSticksTheDescriptor: the same reason.
+	// unanswered CountedReadEndsItsValueAtANul: the same reason.
+	// unanswered CountedReadStopTurnsTheNextNewlineIntoANul: the same reason.
 	// unanswered ReadExactCountGivenUpKeepsWhatItTook: the same reason — it
 	// is asked only of a `-N` read.
 	// unanswered ExportThroughASubscriptedOperandRecordsTheLetter: no

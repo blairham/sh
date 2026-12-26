@@ -3758,6 +3758,68 @@ type Semantics struct {
 	//
 	// unpinned ash: the same reach. Pinned by TestNoAnsweredAxisRefusesAtRunTime.
 	ReadCountAtTheEndSticksTheDescriptor Answer
+
+	// CountedReadEndsItsValueAtANul is whether a NUL byte a `read -n` or
+	// `read -N` takes ends the value. Yes counts the NUL like any other byte;
+	// a `-n` read keeps what came before the first one and reads on to its
+	// count or its delimiter, and a `-N` read keeps nothing. No leaves the
+	// NUL to NulInAValue, as every other read does.
+	//
+	// Measured 2026-12-26 under `-c`, five runs each, with `z` holding
+	// `ef\0xyz\nqrs\n`, `exec 3<z` first and `read -r -u3 n` after:
+	//
+	//	                 ksh93u+          bash 5.3.20
+	//	read -r -n 3     ef, n=xyzqrs     efx, n=yz
+	//	read -r -n 9     ef, n=qrs        efxyz, n=qrs
+	//	read -r -N 5     empty, n=z       efxyz, n empty
+	//	read -r -N 2     ef, n=xyz        ef, n=xyz
+	//
+	// ksh93u+ 2012-08-01 answers yes (#7216). The first row's `n` is
+	// CountedReadStopTurnsTheNextNewlineIntoANul. BusyBox ash 1.37.0 counts
+	// the NUL and drops it (`-n 3` is `ef`, `-n 9` is `efxyz`), a third
+	// answer neither value gives, so it leaves the axis unanswered. zsh's
+	// `-n` is no count and dash has no count letter.
+	//
+	// unpinned bash: no corpus row reads a NUL with a count. Pinned by
+	// TestACountedReadEndsItsValueAtANul.
+	//
+	// unpinned ksh: the same reach, the same test.
+	CountedReadEndsItsValueAtANul Answer
+
+	// CountedReadStopTurnsTheNextNewlineIntoANul is whether a `read -n` of a
+	// regular file that stops on its count, and not on its delimiter or at
+	// the end, turns the next newline the shell holds of that file into a NUL
+	// for every later read of it. Yes does: a line read then runs on through
+	// it, joining two lines, and a counted read meets a NUL
+	// (CountedReadEndsItsValueAtANul). The file is not changed, and a program
+	// reading the descriptor sees the newline. No leaves the newline alone.
+	//
+	// The newline must be in the 64 KiB block the shell read last, counted
+	// from where it began reading the file. A program started, a `sleep` or a
+	// timed `read` lets go of the blocks, and a pipe is never held. Measured
+	// 2026-12-26 under `-c`, five runs each, `f` holding
+	// `abcdef\nxyz\nqrs\ntuv\n` and `exec 3<f` first:
+	//
+	//	                                      ksh93u+      bash 5.3.20
+	//	-n 4 -u3 a; read -u3 m; read -u3 n    efxyz, qrs   ef, xyz
+	//	-n 2 a; -n 2 b; read m                efxyzqrs     ef
+	//	-n 4 a; -N 5 k; read m                [], z        [ef\nxy], z
+	//	-n 4 a; -n 9 k; read m                [ef], qrs    [ef], xyz
+	//	-n 2 a; /usr/bin/true; read m         cdef         cdef
+	//	-n 2 a; : >/dev/null; read m          cdefxyz      cdef
+	//	cat f | { read -n 4 a; read m; }      ef           ef
+	//
+	// ksh93u+ 2012-08-01 answers yes (#7216). See countedreadnul.go for the
+	// block. BusyBox ash 1.37.0 answers as bash does on every row it has the
+	// letters for.
+	//
+	// unpinned bash: no corpus row reads a file after a counted read.
+	// Pinned by TestACountedReadThatStopsOnItsCountTurnsTheNextNewlineIntoANul.
+	//
+	// unpinned ksh: the same reach, the same test.
+	//
+	// unpinned ash: the same reach, the same test.
+	CountedReadStopTurnsTheNextNewlineIntoANul Answer
 	// ReadTimeoutKeepsWhatArrived decides what an expired `read -t` leaves
 	// behind: bash assigns whatever had arrived before the deadline and
 	// ksh93 and zsh touch no name at all, leaving the variable's earlier

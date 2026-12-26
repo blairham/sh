@@ -4,6 +4,9 @@
 package interp_test
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -55,6 +58,17 @@ func TestTheExitTrapOfASelfAimedDeathReadsWhereTheShellTookIt(t *testing.T) {
 		{"a subshell", "(kill -TERM $$); echo after", "bye 7\n", "bye 0\n"},
 		{"a substitution", "x=$(kill -TERM $$); echo after", "bye 7\n", "bye 0\n"},
 		{"a subshell after true", "true && (kill -TERM $$; exit 4); echo after", "bye 0\n", "bye 4\n"},
+		// The end of a text the shell reads takes it, before the `!` around
+		// the command that read it: bash 5.3 writes `bye 0` and `bye 1`
+		// here where a function's body gives `bye 1` for the same `!`, and
+		// bash 3.2 waits for the next command (#7146).
+		{"a negated eval", "! eval 'kill -TERM $$'; echo after", "bye 0\n", "bye 7\n"},
+		{"a negated eval of a negated kill", "! eval '! kill -TERM $$'; echo after", "bye 1\n", "bye 7\n"},
+		{"an eval in a group", "! { eval 'kill -TERM $$'; }; echo after", "bye 0\n", "bye 7\n"},
+		{
+			"a trap action", "trap '(exit 4); kill -TERM $$' USR1; ! kill -USR1 $$; echo after",
+			"bye 0\n", "bye 4\n",
+		},
 	} {
 		for _, answer := range []Answer{Yes, No} {
 			t.Run(tc.name+"/"+answer.String(), func(t *testing.T) {
@@ -62,7 +76,10 @@ func TestTheExitTrapOfASelfAimedDeathReadsWhereTheShellTookIt(t *testing.T) {
 				if answer == Yes {
 					want.out = tc.yes
 				}
-				got, _ := leavingBy(t, trap+tc.src, selfAimedSem(answer, No), 0, false)
+				sem := selfAimedSem(answer, No)
+				sem.SignalHandlerSeesTheNegatedStatus = No
+				sem.SignalHandlerSeesEarlierStatus = No
+				got, _ := leavingBy(t, trap+tc.src, sem, 0, false)
 				if got != want {
 					t.Errorf("ended %+v, want %+v", got, want)
 				}
@@ -156,6 +173,77 @@ func TestADeathInAFunctionReadsAsTheCallKilledInOneDialect(t *testing.T) {
 					want.out = tc.yes
 				}
 				got, _ := leavingBy(t, `trap 'echo "bye $?"' EXIT; `+tc.src, sem, syscall.SIGTERM, tc.outside)
+				if got != want {
+					t.Errorf("ended %+v, want %+v", got, want)
+				}
+			})
+		}
+	}
+}
+
+// A death that lands while a `.` file runs reads, in the dialect where a death
+// in a function reads as the call killed, the bare signal number where no
+// `eval` text encloses the file, and 256 plus it where one does — and in the
+// other dialects what it would read at the top (#7146).
+//
+// Measured 2026-12-26 on ksh93u+ 2012-08-01, `trap 'echo "bye $?"' EXIT;
+// (exit 7)` and the line, each shell in a process group of its own: `. ./f`
+// with `kill -TERM $$` in f is `bye 15`, with USR2 `bye 31` on macOS, `eval '.
+// ./f'` is `bye 271`, `f() { . ./f; }; f` is `bye 15`, and a file whose own
+// `eval` sources f is `bye 15`. bash 5.3 and 3.2 write `bye 0` for the first.
+// From outside, with the shell in a loop the file runs, the file is `bye 15`
+// and `eval` around it `bye 271`.
+func TestADeathInASourcedFileReadsTheSignalNumberInOneDialect(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	kill := write("kill", "kill -TERM $$\n")
+	usr2 := write("usr2", "kill -USR2 $$\n")
+	copied := write("copy", "(kill -TERM $$)\n")
+	evaled := write("eval", "eval '. "+kill+"'\n")
+	offer := write("offer", "offer; echo inf\n")
+	for _, tc := range []struct {
+		name, src string
+		sig       syscall.Signal
+		outside   bool
+		yes, no   string
+	}{
+		{name: "a file", src: ". " + kill, yes: "bye 15\n", no: "bye 7\n"},
+		{
+			name: "another signal", src: ". " + usr2, sig: syscall.SIGUSR2,
+			yes: fmt.Sprintf("bye %d\n", int(syscall.SIGUSR2)), no: "bye 7\n",
+		},
+		{name: "inside an eval", src: "eval '. " + kill + "'", yes: "bye 271\n", no: "bye 7\n"},
+		{name: "inside a function", src: "f() { (exit 7); . " + kill + "; }; f", yes: "bye 15\n", no: "bye 7\n"},
+		{name: "an eval inside the file", src: ". " + evaled, yes: "bye 15\n", no: "bye 7\n"},
+		// The copy is the file's last command, so its death is the shell's
+		// before the file ends.
+		{name: "a subshell's kill", src: ". " + copied, yes: "bye 15\n", no: "bye 0\n"},
+		{name: "from outside", src: ". " + offer, outside: true, yes: "bye 15\n", no: "bye 0\n"},
+		{
+			name: "from outside inside an eval", src: "eval '. " + offer + "'", outside: true,
+			yes: "bye 271\n", no: "bye 0\n",
+		},
+	} {
+		for _, answer := range []Answer{Yes, No} {
+			t.Run(tc.name+"/"+answer.String(), func(t *testing.T) {
+				sig := tc.sig
+				if sig == 0 {
+					sig = syscall.SIGTERM
+				}
+				sem := selfAimedSem(No, answer)
+				sem.SignalDeathStatusIsTwoFiftySix = Yes
+				want := leaving{out: tc.no, status: 128 + int(sig), died: sig}
+				if answer == Yes {
+					want.out = tc.yes
+				}
+				src := `trap 'echo "bye $?"' EXIT; (exit 7); ` + tc.src + "; echo after"
+				got, _ := leavingBy(t, src, sem, sig, tc.outside)
 				if got != want {
 					t.Errorf("ended %+v, want %+v", got, want)
 				}

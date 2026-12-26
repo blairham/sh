@@ -546,7 +546,13 @@ const evalLinesAxis = "the lines of `eval`'s text continuing the caller's"
 // . empty.sh` both end at 0 in every shell in the panel, so an empty script
 // *clears* a failure rather than preserving it.
 func (r *Runner) runSourced(ctx context.Context, src string, s sourced) int {
+	dying := r.diedOfItsOwnSignal()
 	st := r.runSourcedText(ctx, src, s)
+	if !dying && r.diedOfItsOwnSignal() {
+		// A death the text's end took, after its status was read. See
+		// runSourcedText.
+		return r.status
+	}
 	if r.trapInterrupt && r.ctl == controlExit {
 		// Interrupted by a `TRAP<signal>` function's return. `eval` fails
 		// and the interruption goes on; `.` gives up its file, returns 126 and
@@ -595,6 +601,15 @@ func (r *Runner) runSourcedText(ctx context.Context, src string, s sourced) int 
 		inside = EvalContextEval
 	}
 	defer r.enterEvalContext(inside)()
+	// A death the shell sent itself and held for the next command is taken
+	// as the text ends, before the status goes back to the command that ran
+	// it — and one a copy left it, with the text still the place the shell
+	// is in. See selfaimeddeath.go.
+	defer func() {
+		if !r.takeTheSelfAimedDeath() && !r.inSubshell {
+			r.takeACopysDeath()
+		}
+	}()
 	// And where this text's `xtrace` goes, which one shell keeps out of the
 	// redirection applied to the `.` or the `eval` itself. This is the one
 	// door both constructs come through — see the comment on indirection

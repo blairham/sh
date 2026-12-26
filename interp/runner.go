@@ -8596,6 +8596,10 @@ func (r *Runner) runTrapBody(ctx context.Context, cond, body string) {
 	// ends, before enterTrapBody puts anything back. EXIT's own body is not
 	// a level of indirection and is never left this way.
 	if cond != "EXIT" {
+		// Taken last, as the action's text ends with its own status
+		// standing: a death the shell sent itself in it. See
+		// selfaimeddeath.go.
+		defer r.takeTheSelfAimedDeath()
 		defer r.runExitTrapAsATrapActionEnds(ctx)
 	}
 	// A handler reads the live status, not one a substitution in the

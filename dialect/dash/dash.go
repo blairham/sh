@@ -2457,6 +2457,7 @@ func Semantics() interp.Semantics {
 	s.BackgroundBodyExecsPastAHandlerItSet = interp.No
 	s.ReportsAKilledCommandSubstitution = interp.Yes
 	s.APipelineElementExecsItsTail = interp.No
+	s.AJobsForkRunsACompoundsTailAsAChild = interp.No
 	s.StatusSkipsTheCommandsOwnSubstitutions = interp.Yes // #7573
 	s.StatusSkipsASubstitutionItsSignalEnded = interp.No
 	s.HandlersForASubstitutionsOwnSignalRunAsItEnds = interp.No

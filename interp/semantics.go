@@ -37638,6 +37638,37 @@ type Semantics struct {
 	// unpinned zsh: no killed command is reported at all.
 	APipelineElementExecsItsTail Answer
 
+	// AJobsForkRunsACompoundsTailAsAChild is whether the fork running a
+	// background job keeps itself for a program its body reaches only
+	// through a compound command, running it as a child and waiting, rather
+	// than exec'ing it. Yes, the fork execs only a body that is the program
+	// itself, a `( … )` whose list ends on one (through `&&` and `||`), and,
+	// followed by a tail call, a function body's last command; the end of a
+	// brace group, an `if`, a `case` or the job's own `&&` list is a child.
+	// The last element of a backgrounded pipeline is that element's fork,
+	// asked the same question. K being `/bin/sh -c 'kill -USR1 $$'`:
+	//
+	//	{ K; } & wait $!; echo st=$?
+	//	: | { K; } & wait $!; echo st=$?
+	//
+	// write K's own notice, located and naming K, and st=158 in bash 5.3.20,
+	// `jobs` listing the job as `Exit 158`; ksh93u+, dash and zsh 5.9.3
+	// exec K, so the job is K and dies of the signal. The same holds for
+	// `true && K`, `if :; then K; fi`, `case`, `( { K; } )` and `f() { {
+	// K; }; }; f`, where `K`, `( true && K )`, `f() { :; K; }; f` and `f() {
+	// true && K; }; f` are the job in every column. A program left running
+	// shows it too: `{ /bin/sleep 2; } & kill $!` leaves the sleep running
+	// in bash, and ends it in ksh93, dash and zsh. Measured 2026-12-25 under
+	// `-c`: bash yes (5.3.20 and 3.2.57 alike); ksh93, dash and zsh no
+	// (#7653). See Runner.tailsOfAJobsCommand.
+	//
+	// unpinned ash: BusyBox ash 1.37.0 in the pinned alpine image leaves the
+	// sleep of `{ sleep 2; } & kill $!` running, as bash does, and still
+	// writes no notice of K's own for `{ K; } & wait $!`, as the others do,
+	// so neither reading fits it; it keeps the standard's, pinned for the
+	// rest by TestAProgramAJobsGroupEndsOnIsReportedAsAChild.
+	AJobsForkRunsACompoundsTailAsAChild Answer
+
 	// StatusSkipsTheCommandsOwnSubstitutions is whether `$?` in a word reads
 	// the status the shell had before the command began, rather than what a
 	// `$( … )` in an earlier word of the same command left. The command's own
@@ -40805,6 +40836,7 @@ func PosixSemantics() Semantics {
 		BackgroundBodyExecsPastAHandlerItSet:          No,
 		ReportsAKilledCommandSubstitution:             No,
 		APipelineElementExecsItsTail:                  No,
+		AJobsForkRunsACompoundsTailAsAChild:           No,
 		StatusSkipsTheCommandsOwnSubstitutions:        No,
 		StatusSkipsASubstitutionItsSignalEnded:        No,
 		HandlersForASubstitutionsOwnSignalRunAsItEnds: No,

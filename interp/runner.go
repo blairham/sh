@@ -5327,6 +5327,12 @@ type Runner struct {
 	// jobbodykilled.go.
 	jobTails      map[*syntax.SimpleCmd]bool
 	killedNoticed bool
+	// jobsPipeline is the pipeline of more than one element that is the
+	// whole of this job's body, and jobsLastElement says this runner is the
+	// copy running its last element, whose fork reports a program it runs and
+	// does not exec. See jobbodykilled.go (#7653).
+	jobsPipeline    *syntax.Pipeline
+	jobsLastElement bool
 	// killedExpr is a pipeline a killed notice names in place of killed,
 	// set only while the notice for one of its forked elements is written.
 	// See reportKilledElements.
@@ -9648,11 +9654,13 @@ func (r *Runner) simple(ctx context.Context, c *syntax.SimpleCmd, fired bool) er
 		r.reservedCommand = r.declaresByReservedWord(c)
 		defer func() { r.reservedCommand = saved }()
 	}
-	if r.inbox != nil || r.tailCmd != nil || r.lastElementsCommand != nil {
+	if r.inbox != nil || r.tailCmd != nil || r.lastElementsCommand != nil || r.jobsLastElement {
 		// And where this shell has a last command, which it may become
 		// rather than fork. See tailexec.go. And where it is running a
 		// pipeline's last element that is one command in braces, which a
-		// held interrupt reads. See holdingInterrupts.
+		// held interrupt reads. See holdingInterrupts. And in the last
+		// element of a job's pipeline, whose fork may become one. See
+		// jobbodykilled.go.
 		saved := r.runningSimple
 		r.runningSimple = c
 		defer func() { r.runningSimple = saved }()

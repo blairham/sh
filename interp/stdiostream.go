@@ -72,9 +72,16 @@ const stdioPadPiece = 16
 // bytes — n where it was one write. abandon says the run stops at its first
 // failed write rather than going on with the next, as a conversion's padding
 // does.
+//
+// Or it is words, each a write of its own with a write of sep bytes between
+// two, which is how `echo` and `print` hand their operands over: kept as the
+// words themselves rather than a piece apiece, so a builtin writing a long
+// list pays nothing for it unless the write fails.
 type streamPiece struct {
 	n, each int
 	abandon bool
+	words   []string
+	sep     int
 }
 
 // streamOutcome is what the stream did with a builtin's pieces: how many
@@ -131,6 +138,15 @@ func stdioOutcome(pieces []streamPiece, room int) streamOutcome {
 		return true
 	}
 	for _, p := range pieces {
+		if p.words != nil {
+			for i, w := range p.words {
+				if i > 0 {
+					put(p.sep)
+				}
+				put(len(w))
+			}
+			continue
+		}
 		each := p.each
 		if each <= 0 {
 			each = p.n
@@ -208,47 +224,36 @@ func writePieces(w io.Writer, text string, pieces []streamPiece) (int, error) {
 	return h.writeInPieces(text, pieces)
 }
 
-// BuiltinOutputKeepsPieces reports whether the running builtin's standard
-// output keeps the pieces it is handed, so a builtin builds them for
-// WriteBuiltinOutput only where they are read.
-func (r *Runner) BuiltinOutputKeepsPieces() bool {
+// stdoutKeepsPieces reports whether the running builtin's standard output
+// keeps the pieces it is handed, so `printf` records them only where they
+// are read.
+func (r *Runner) stdoutKeepsPieces() bool {
 	h, ok := r.Stdout.(*heldOutput)
 	return ok && h.pieced
 }
 
-// WriteBuiltinOutput writes text to w for a builtin that knows which separate
-// writes the modeled shell would have made of it: lens are their sizes, in
-// order, and they add up to len(text). Anything else is one write. See
-// Semantics.BuiltinOutputGoesThroughAStdioBuffer.
-func (r *Runner) WriteBuiltinOutput(w io.Writer, text string, lens ...int) (int, error) {
-	if h, ok := w.(*heldOutput); !ok || !h.pieced {
+// WriteBuiltinWords writes text to w for a builtin whose text is words
+// joined with sep and followed by end, which the modeled shell hands its
+// stream a word, a separator and the end at a time. Where the words do not
+// make the text — an escape changed one — it is one write. The words are
+// kept, not copied. See Semantics.BuiltinOutputGoesThroughAStdioBuffer.
+func (r *Runner) WriteBuiltinWords(w io.Writer, text string, words []string, sep, end string) (int, error) {
+	h, ok := w.(*heldOutput)
+	if !ok || !h.pieced {
 		return io.WriteString(w, text)
 	}
-	return writePieces(w, text, plainPieces(lens))
-}
-
-// plainPieces is one piece for each size in lens.
-func plainPieces(lens []int) []streamPiece {
-	pieces := make([]streamPiece, 0, len(lens))
-	for _, n := range lens {
-		pieces = append(pieces, streamPiece{n: n})
-	}
-	return pieces
-}
-
-// WordPieces is the sizes of the pieces of words written with sep between
-// them and end after the last, which is how `echo` and `print` hand their
-// words to the stream: for WriteBuiltinOutput.
-func WordPieces(words []string, sep, end string) []int {
-	lens := make([]int, 0, 2*len(words)+1)
-	for i, w := range words {
-		if i > 0 && sep != "" {
-			lens = append(lens, len(sep))
+	joined := 0
+	for i, word := range words {
+		if i > 0 {
+			joined += len(sep)
 		}
-		lens = append(lens, len(w))
+		joined += len(word)
 	}
-	if end != "" {
-		lens = append(lens, len(end))
+	if len(words) == 0 || joined+len(end) != len(text) {
+		return h.writeInPieces(text, nil)
 	}
-	return lens
+	return h.writeInPieces(text, []streamPiece{
+		{n: joined, words: words, sep: len(sep)},
+		{n: len(end)},
+	})
 }

@@ -384,7 +384,7 @@ func (r *Runner) printfOnce(format string, operands []string) (int, int, printfP
 	// and the body takes the lock. See Runner.printf.
 	b := &printfWriter{
 		w: r.lockedStdout(), r: r, through: r.printfWritesThrough(),
-		pieced: r.BuiltinOutputKeepsPieces(),
+		pieced: r.stdoutKeepsPieces(),
 	}
 	// On the runner for the length of the pass, because two things outside
 	// this loop need it: every diagnostic reveals what has been produced

@@ -6,6 +6,7 @@ package zsh
 import (
 	"context"
 	"errors"
+	"io"
 	"sort"
 	"strconv"
 	"strings"
@@ -175,16 +176,17 @@ func (o printOptions) terminator() string {
 	}
 }
 
-// printPieces is the separate writes `print` hands its stream: each word, the
-// separator between two, and the terminator, as `echo` does. Where an escape
-// or a layout changed the words they no longer add up to the text, and
-// interp.Runner.WriteBuiltinOutput writes it as one. See
+// printWrite writes what `print` made, handed to the stream as `echo` hands
+// its words: each word, the separator between two, and the terminator. A
+// layout replaces the words, and goes as one write; so does text an escape
+// changed, which interp.Runner.WriteBuiltinWords sees for itself. See
 // interp.Semantics.BuiltinOutputGoesThroughAStdioBuffer.
-func printPieces(r *interp.Runner, opts printOptions, words []string) []int {
-	if opts.laidOut() || !r.BuiltinOutputKeepsPieces() {
-		return nil
+func printWrite(r *interp.Runner, out io.Writer, opts printOptions, words []string, text string) error {
+	if opts.laidOut() {
+		words = nil
 	}
-	return interp.WordPieces(words, opts.separator(), opts.terminator())
+	_, err := r.WriteBuiltinWords(out, text, words, opts.separator(), opts.terminator())
+	return err
 }
 
 func printBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
@@ -333,7 +335,7 @@ func printBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
 		// expansion sites' one, and the script is abandoned either way.
 		r.RefuseCodePoint()
 	}
-	if _, err := r.WriteBuiltinOutput(out, text, printPieces(r, opts, rest)...); err != nil {
+	if err := printWrite(r, out, opts, rest, text); err != nil {
 		return printWriteFailed(r, opts.fd, opts.fdNamed, err)
 	}
 	if refused {

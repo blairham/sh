@@ -65,6 +65,39 @@ func tailCommandOf(list []*syntax.Stmt) syntax.Command {
 	return p.Cmds[0]
 }
 
+// forkExecTailOf is the command a fork whose own list is list would have
+// exec'd — the body of a `( … )`, or of a function a job's fork followed a
+// tail call into — for the notice a death of it writes (see
+// Runner.recordKilled and tailOfAForksOwnList): tailCommandOf, except that
+// **the number of statements decides whether an and-or list's tail
+// counts**. A list of one and-or list execs its right; a list of several
+// execs its last statement only when that statement stands alone. Measured
+// 2026-12-25 under `-c` on GNU bash 5.3.20, K being `/bin/sh -c 'kill -USR1
+// $$'`, with the name the notice writes:
+//
+//	( true && K )                 ( true && K )
+//	( true && false || K )        ( true && false || K )
+//	( :; K )                      ( :; K )
+//	( true && :; K )              ( true && :; K )
+//	( :; true && K )              K
+//	( :⏎true && K )               K, a newline the same as `;`
+//	( :; true || false && K )     K
+//	: | ( :; true && K )          K, where `: | ( true && K )` lists the job
+//	( :; true && K ) & wait $!    K, where `( true && K ) &` is the job's
+//	f() { :; true && K; }; f &    K, where `f() { true && K; }; f &` is `f`
+//
+// where this named the parentheses, the job or the call on every row it
+// differs from the first column (#7696). bash 3.2 names K on every
+// foreground row; the other dialects write no command in the notice.
+func forkExecTailOf(list []*syntax.Stmt) syntax.Command {
+	if len(list) > 1 {
+		if _, andOr := list[len(list)-1].Expr.(*syntax.BinaryExpr); andOr {
+			return nil
+		}
+	}
+	return tailCommandOf(list)
+}
+
 // tailPipelineOf is the pipeline a list ends on: the right of an `&&`/`||`,
 // not negated and not sent to the background, of one element or of several.
 // Nil where the list ends any other way.

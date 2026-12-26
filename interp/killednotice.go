@@ -255,14 +255,15 @@ func (r *Runner) killedNotice(sig syscall.Signal, pid int, command string) {
 //   - The copy `( … )` runs in, which reports a child it starts as that child
 //     — except the one command its fork would have exec'd, where the fork
 //     *is* the child and the notice names the parentheses (#7310, #7420).
-//     That command is the list's tail, with no trap holding an action that
-//     would keep the fork standing.
+//     That command is the list's tail as forkExecTailOf reads it, with no
+//     trap holding an action that would keep the fork standing.
 //
 // Measured 2026-11-19 under `-c` against GNU bash 5.3.20, with K standing for
 // `/bin/sh -c 'kill -USR1 $$'`:
 //
 //	( K )                              ( K )        the fork became K
 //	( true && K )                      ( true && K )
+//	( :; true && K )                   K            see forkExecTailOf
 //	( K; echo x )                      K            not the tail
 //	( if true; then K; fi )            K            the tail is inside an if
 //	( { K; } )                         K            or a group

@@ -2506,6 +2506,12 @@ func Semantics() interp.Semantics {
 	// But not for `set -e` or `${x?word}`, which bash answers with a view of
 	// its own — see the axis (#7725).
 	s.StopInsideACallRunsTheExitTrapInsideIt = interp.No
+	// Under `set -e`, `${x?word}` and a `set -u` refusal stop as `exit 1` at
+	// the word, and a `set -e` stop in a call shows the trap the innermost
+	// call's `$1` and FUNCNAME with every call's locals gone. Measured
+	// 2026-12-26 on 5.3.20 (#7744).
+	s.ErrexitMakesAnUnsetParameterAnExitAtTheWord = interp.Yes
+	s.ErrexitStopShowsTheExitTrapTheCallsWithoutTheirLocals = interp.Yes
 	// And an `exit` with no call standing runs it at the word, under the
 	// redirections standing there — `{ exit 0; } >o` writes it into `o` from
 	// a script file or standard input — unless the `exit` was read in text

@@ -6462,6 +6462,18 @@ type Runner struct {
 	// redirListsStanding is above nought. See
 	// Runner.runExitTrapInsideTheExitingCall.
 	underRedirs shellUnderRedirs
+	// simpleRedirListsStanding is how many of those lists were written on a
+	// simple command rather than on a compound one. See
+	// Runner.errexitTrapWaitsForACommandToEnd.
+	simpleRedirListsStanding int
+	// errexitTrapWaitsFor is simpleRedirListsStanding as a `set -e` stop
+	// first found it, where the stop's EXIT trap waits for one of those
+	// lists to be put back; nought where it has not waited. And
+	// errexitTrapWaitsForTheEnd says it has been left to the end of the
+	// shell, so the statements the stop unwinds through do not run it on the
+	// way. See Runner.runExitTrapInsideTheStoppingCall.
+	errexitTrapWaitsFor       int
+	errexitTrapWaitsForTheEnd bool
 	// copyWait follows a signal a lone `( … )` aimed at this shell and left
 	// waiting, out through the commands holding the copy, and groupsRedirs
 	// says the redirections being applied are a brace group's. See

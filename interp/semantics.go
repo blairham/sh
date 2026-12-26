@@ -7784,10 +7784,74 @@ type Semantics struct {
 	// a=garg`), and runs a `${x?word}` stop inside every call (`x=in y=gy
 	// a=garg`) when `set -e` is on and outside them all when it is off — the
 	// option and not whether it is in force, since `f || :` does the same.
-	// That is #7744's. zsh runs no EXIT trap on either stop inside a
+	// Those are ErrexitStopShowsTheExitTrapTheCallsWithoutTheirLocals and
+	// ErrexitMakesAnUnsetParameterAnExitAtTheWord (#7744). zsh runs no EXIT trap on either stop inside a
 	// function (#6952) and holds a call's own trap for them instead
 	// (StopInsideACallLosesTheHeldExitTrap).
 	StopInsideACallRunsTheExitTrapInsideIt Answer
+
+	// ErrexitMakesAnUnsetParameterAnExitAtTheWord makes `${x?word}`, and a
+	// name `set -u` refuses, stop the shell as `exit 1` written at the
+	// failing word would while `set -e` is on: the shell leaves at 1, never
+	// at the command string's own fatal status, and the EXIT trap runs right
+	// there, with every call and every redirection standing, on every route.
+	//
+	//	trap 'echo "x=$x a=$1"' EXIT; f() { local x=in; : ${q?b}; }
+	//	set -e; f arg
+	//
+	// Measured 2026-12-26 on bash 5.3.20, `-c`, a script file and standard
+	// input alike: `x=in a=arg`, status 1, where without `set -e` it is
+	// `x= a=` at 127 under `-c` and 1 elsewhere. The option and not whether
+	// it is in force decides: `set -e; f || echo or` also stops at 1 with
+	// the frame standing. `set -e; { : ${q?b}; } >o` writes the trap into
+	// `o` under `-c` too, where `{ exit; } >o` writes it to standard output
+	// there. `set -eu; : $x` leaves 1 under `-c` where `set -u; : $x` leaves
+	// 127, and `f() { local x=in; set -u; : $nope; }` reads `x=in`. A
+	// division by zero is not one of these: its trap reads the top with or
+	// without `set -e`. bash 3.2.57 leaves 1 as well. dash, ash, ksh93 and
+	// zsh are no: `${x?word}` is the same stop with the option on or off
+	// there, and StopInsideACallRunsTheExitTrapInsideIt is what places it
+	// (#7744).
+	ErrexitMakesAnUnsetParameterAnExitAtTheWord Answer
+
+	// ErrexitStopShowsTheExitTrapTheCallsWithoutTheirLocals runs the EXIT
+	// trap of a `set -e` stop inside a function call at the stop, in a view
+	// of its own: the innermost call's positional parameters and FUNCNAME,
+	// none of the calls' locals, and every redirection still standing. With
+	// no call standing it runs where `exit` would, under the redirections
+	// standing, which is ExitTrapRunsWhereTheExitWasWritten's question. And
+	// either way it waits for the stop to leave a simple command with
+	// redirections written on it — a call, an `eval`, a `.` — that the stop
+	// was raised inside, and then runs in what is left.
+	//
+	//	trap 'echo "x=$x y=$y a=$1 fn=${FUNCNAME[*]}"' EXIT
+	//	g() { local y=gy; false; }; f() { local x=in; g garg; }
+	//	x=out; y=outy; set -- top; set -e; f arg
+	//
+	// Measured 2026-12-26 on bash 5.3.20 under `-c`, a script file and
+	// standard input: `x=out y=outy a=garg fn=g f`, where `exit` there reads
+	// `x=in y=gy`. With `f() { local x=in; false; }`: `{ f arg; } >o`, `h()
+	// { { f arg; } >o; }; h`, `if :; then f arg; fi >o`, a loop's redirection,
+	// a group inside the body and a redirection on the definition all write
+	// `a=arg` into `o`; `f() { false >o; }` writes it to standard output, the
+	// list being the failing command's own. `f arg >o` and `f() { { false; }
+	// >o; }; f arg >p` read the top on standard output, having waited for the
+	// call; `h() { f arg >p; }; h hh >o` writes `a=hh fn=h` into `o`, and so
+	// does `h() { eval 'f arg' >o; }; h hh`. With no call, `set -e; { false;
+	// } >o` and `{ f arg >p; } >o` write into `o` from a script file and to
+	// standard output under `-c`, as `exit` does, and `set -e; eval false
+	// >o` writes to standard output on both. Inside an `eval` or a `.` file
+	// in the call, under `-c` the trap reads the top (`a= fn=`) and from a
+	// script file the view above, so under `-c` a stop raised in borrowed
+	// text inside a call waits for the shell to end.
+	//
+	// Not modeled: under `-c`, `g() { false; }; f() { local x=in; eval 'g
+	// gg'; }; f arg` reads `x=out y=outy a=arg fn=`, the parameters of a call
+	// whose name is gone; this shell reads the top there. bash 3.2.57 reads
+	// `x=out y=outy a=top fn=g f` and is not modeled. dash, ash, ksh93 and
+	// zsh are no: StopInsideACallRunsTheExitTrapInsideIt answers for the
+	// first two, and the other two take the calls down (#7744).
+	ErrexitStopShowsTheExitTrapTheCallsWithoutTheirLocals Answer
 
 	// ExitTrapRunsInsideTheExitingText runs the EXIT trap while the `eval`
 	// text or the sourced file that a stop was raised in is still the place

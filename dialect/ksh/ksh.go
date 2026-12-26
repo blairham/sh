@@ -3169,6 +3169,10 @@ func Semantics() interp.Semantics {
 	// Nor for `set -e` or `${x?word}`: a `function` body's `typeset` local
 	// is gone by the time the trap reads it (#7725).
 	s.StopInsideACallRunsTheExitTrapInsideIt = interp.No
+	// And neither stop has a view of its own: the calls come down first
+	// (#7744).
+	s.ErrexitMakesAnUnsetParameterAnExitAtTheWord = interp.No
+	s.ErrexitStopShowsTheExitTrapTheCallsWithoutTheirLocals = interp.No
 	// unanswered ExitTrapWaitsForBorrowedTextToBeLeft: never asked, since
 	// ksh93's EXIT trap does not run where the `exit` was written at all —
 	// `{ exit 0; } >o` writes it past the redirection (#7133).

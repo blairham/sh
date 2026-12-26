@@ -89,17 +89,19 @@ func TestASubshellThatStartedAChildKeepsOnlyItsLastArrival(t *testing.T) {
 			"T2 Y T after", "", "Y T T2 T after",
 		},
 		// The same in parentheses, against the ones that started no child.
+		// `st` is 1 where they ended killed, at 256 plus the signal's
+		// number, which is not the same number on every platform.
 		{
-			`(P; kill -USR1 $$; echo in); echo "st $?"`,
+			`(P; kill -USR1 $$; echo in); echo "st $(($? > 256))"`,
 			"in T st 0 T after", "in T st 0 T after", "in T st 0 T after",
 		},
 		{
-			`(P; kill -USR1 $$; echo in; (:); echo in2); echo "st $?"`,
+			`(P; kill -USR1 $$; echo in; (:); echo in2); echo "st $(($? > 256))"`,
 			"in in2 st 0 T after", "in in2 T st 0 T after", "in in2 T st 0 T after",
 		},
 		{
-			`(kill -USR1 $$; echo in); echo "st $?"`,
-			"T st 286 T after", "in T st 0 T after", "in T st 0 T after",
+			`(kill -USR1 $$; echo in); echo "st $(($? > 256))"`,
+			"T st 1 T after", "in T st 0 T after", "in T st 0 T after",
 		},
 	} {
 		src := trap + strings.ReplaceAll(c.src, "P", p) + again

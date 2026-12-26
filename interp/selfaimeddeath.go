@@ -211,7 +211,7 @@ func (r *Runner) showTheExitTrapOf(shown int, name string, sig syscall.Signal, h
 			// Not a death once the ERR action ends, wherever the action
 			// stands. See Runner.endTheErrActionOnADeath.
 			r.trapAction.endsOnTheDeath = true
-			shown = r.trapAction.began
+			shown = r.errActionDeathShows(sig, inside)
 		case sourced:
 			shown = r.deathInASourcedFileShows(sig, bare, how.gaveUpAWait)
 		case inAction:
@@ -226,13 +226,15 @@ func (r *Runner) showTheExitTrapOf(shown int, name string, sig syscall.Signal, h
 // trapActionFrame is a trap action other than EXIT's that is running: where
 // it stands on the stack of what the shell is inside, one past its own entry,
 // and the status it began with. Zero where none is. err says the action is
-// ERR's, and endsOnTheDeath that a death taken inside it ends it rather than
-// the shell. See Runner.endTheErrActionOnADeath.
+// ERR's, endsOnTheDeath that a death taken inside it ends it rather than the
+// shell, and exitsOnTheDeath that `set -e` then stops the shell with an exit
+// rather than the death. See Runner.endTheErrActionOnADeath.
 type trapActionFrame struct {
-	base           int
-	began          int
-	err            bool
-	endsOnTheDeath bool
+	base            int
+	began           int
+	err             bool
+	endsOnTheDeath  bool
+	exitsOnTheDeath bool
 }
 
 // enterTrapAction records the trap action for cond whose entry has just gone
@@ -323,15 +325,86 @@ func deathReadsWhatTheActionBeganWith(sig syscall.Signal, inside []EvalContext) 
 // another process while an ERR action calls a function looping in builtins
 // the same as the first row. So the trap's condition decides, ERR against a
 // signal's, for the one action g. With no EXIT trap ever set the shell dies
-// of TERM in every row: it has caught nothing. Under `set -e` the shell does
-// not go on — it dies, at statuses this shell does not model — so the death
-// is left standing there. bash 5.3 dies in every row (#7749).
+// of TERM in every row: it has caught nothing. bash 5.3 dies in every row
+// (#7749).
+//
+// Under `set -e` the action still ends there, and `set -e` then stops the
+// shell for the failure with the status the death left: where the death
+// reads as a call killed, the shell dies of the signal, and where it ends a
+// `.` file, the shell exits with the signal's number. See
+// Runner.errActionDeathShows (#7757).
 func (r *Runner) endTheErrActionOnADeath() {
-	if !r.trapAction.endsOnTheDeath || r.errexit || r.killedBySig == 0 ||
+	if !r.trapAction.endsOnTheDeath || r.killedBySig == 0 ||
 		r.ctl != controlExit || r.inSubshell {
 		return
 	}
+	if !r.errexit {
+		r.stopDying()
+		return
+	}
+	if !r.trapAction.exitsOnTheDeath {
+		return
+	}
+	sig := r.killedBySig
 	r.stopDying()
+	r.ctl, r.abandon, r.errexitStopped = controlExit, abandonRequested, true
+	r.status = int(sig)
+}
+
+// errActionDeathShows is the status the EXIT trap reads for a death that ends
+// an ERR action, as Runner.endTheErrActionOnADeath ends it. With `set -e` off
+// the shell goes on, and the action's status is the one it began with. With
+// it on the shell stops for the failure, and the innermost text the death
+// landed in decides: a function the action entered reads as a call killed,
+// 256 plus the signal, and the shell dies of it; a `.` file reads as the
+// signal's bare number, and the shell exits with it, not killed — unless the
+// signal is INT, which reads as killed wherever it lands.
+//
+// Measured 2026-12-26 on ksh93u+ 2012-08-01, `-c`, a script file and standard
+// input alike, `trap 'echo "bye $?"' EXIT; set -e` in front of each line, g a
+// function running `kill -TERM $$`, k a `.` file running the same, ki and ku
+// files sending INT and USR1, and kg a file calling g:
+//
+//	trap g ERR; (exit 5)                     bye 271, killed by TERM
+//	g sending HUP, USR1 (30 on macOS)        bye 257, bye 286, killed
+//	trap '. ./k' ERR; (exit 5)               bye 15, exit 15
+//	trap 'eval ". ./k"' ERR; (exit 5)        bye 15, exit 15
+//	trap '. ./ku' ERR; (exit 5)              bye 30, exit 30
+//	trap '. ./kg' ERR; (exit 5)              bye 271, killed by TERM
+//	g() { . ./k; }; trap g ERR; (exit 5)     bye 15, exit 15
+//	trap '. ./ki' ERR; (exit 5)              bye 258, killed by INT
+//	trap 'kill -INT $$' ERR; (exit 5)        bye 258, killed by INT
+//
+// and the same where the failure is `false` with more script after it, or
+// inside a function. So with the signal held at TERM, `. ./k` against
+// `. ./kg` says the innermost text decides, and with the text held at a `.`
+// file, `. ./k` against `. ./ki` says INT does. `set -e` turned on in the
+// action stops the shell the same way; turned off there, the shell goes on.
+// bash 5.3 dies with `bye 0` in every row.
+func (r *Runner) errActionDeathShows(sig syscall.Signal, inside []EvalContext) int {
+	r.trapAction.exitsOnTheDeath = false
+	if !r.errexit {
+		return r.trapAction.began
+	}
+	if sig != syscall.SIGINT && innermostCallIsAFile(inside) {
+		r.trapAction.exitsOnTheDeath = true
+		return int(sig)
+	}
+	return r.signalDeathStatus(sig)
+}
+
+// innermostCallIsAFile reports whether the last function body or `.` file
+// among contexts is a `.` file: an `eval` text between them is not counted.
+func innermostCallIsAFile(contexts []EvalContext) bool {
+	for i := len(contexts) - 1; i >= 0; i-- {
+		switch contexts[i] {
+		case EvalContextSourcedFile:
+			return true
+		case EvalContextFunctionBody:
+			return false
+		}
+	}
+	return false
 }
 
 // stopDying takes back the death the shell is unwinding for, at a boundary

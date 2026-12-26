@@ -6,7 +6,6 @@
 package cross_test
 
 import (
-	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -63,19 +62,14 @@ func TestANegatedBackgroundJobsStatus(t *testing.T) {
 		}
 	}
 	// And the listing `jobs` writes for the job once it has ended: bash
-	// names the status the `!` was left out of. The job's end is ordered by
-	// a fifo it holds open, and the foreground program after the read is
-	// what reaps it.
+	// names the status the `!` was left out of. The job's end is awaited by
+	// jobHasEndedThenAReap, measured 2026-12-26 on GNU bash 5.3.20 and dash.
 	for _, c := range []struct{ dialect, want string }{
 		{"bash", "[1]+  Exit 3 "},
 		{"dash", "[1] + Done "},
 	} {
 		t.Run(c.dialect+"/jobs", func(t *testing.T) {
-			fifo := filepath.Join(t.TempDir(), "f")
-			if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			script := `! /bin/sh -c 'exec 3>` + fifo + `; exit 3' & read r <` + fifo + `; /usr/bin/true; jobs`
+			script := `! /bin/sh -c 'exit 3' & ` + jobHasEndedThenAReap + `; jobs`
 			_, out, _ := runInAGroup(t, c.dialect, script)
 			if !strings.HasPrefix(out, c.want) {
 				t.Errorf("%s: stdout %q, want it to start %q", script, out, c.want)

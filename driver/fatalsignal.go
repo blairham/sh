@@ -419,7 +419,14 @@ func watchFatalSignals(r *interp.Runner) {
 		// for the PROF darwin's observer hands over.
 		ch := make(chan os.Signal, len(fatalSignals)+len(discardedSignals)+len(killingSignals)+1)
 		fatalWatch.ch = ch
-		signal.Notify(ch, fatalSignals...)
+		// Primed first, so that an arrival in the gap of a later ignore of
+		// one of these is dropped rather than ending the shell; see
+		// primeTheForward.
+		notifyPrimed(ch, fatalSignals...)
+		// And the dropped class, which the goroutine below subscribes to:
+		// primed here, on the start's own path, where nothing else can have
+		// subscribed to them yet for the ignore to take away.
+		primeAhead(discardedSignals...)
 		settled := make(chan struct{})
 		fatalWatch.settled = settled
 		hangup := !fatalWatch.bornIgnoring[syscall.SIGHUP]

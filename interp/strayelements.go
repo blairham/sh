@@ -310,3 +310,16 @@ func (t *pipelineTail) leave(
 	}
 	return st, sigs, es, true
 }
+
+// jobOfItsLastElement takes an earlier element of a backgrounded pipeline out
+// of the job, in the dialect whose pipeline ends with its last element: the
+// job is that last element alone. Measured 2026-12-26 on ksh93u+ 2012-08-01,
+// with E `{ sleep 0.4; echo first >&2; }`: `E | : & wait; echo after` writes
+// `after` before `first`, `wait $!` and `wait %1` return 0 before `first`,
+// and `kill %1` while the last element runs leaves the first element
+// running. So the element is left as a foreground pipeline leaves one, and
+// nothing about the job reaches it (#7235).
+func (r *Runner) jobOfItsLastElement() {
+	r.part = nil
+	r.inJob = nil
+}

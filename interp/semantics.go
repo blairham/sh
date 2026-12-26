@@ -13713,10 +13713,11 @@ type Semantics struct {
 	//     the shell being interactive;
 	//   - under `time`, which reports the whole pipeline.
 	//
-	// A backgrounded pipeline is not modeled: ksh93's `{ sleep 0.3; echo
-	// first >&2; } | : & wait; echo after` writes `after` first too, so its
-	// job is the last element alone, and here the job still waits for every
-	// element (#7235).
+	// A backgrounded pipeline that is its job's whole body ends the same
+	// way, and its job is the last element alone: ksh93's `{ sleep 0.3; echo
+	// first >&2; } | : & wait; echo after` writes `after` first, `wait $!`
+	// does not wait for the first element, and `kill %1` does not reach it
+	// (#7235). Pinned by TestABackgroundedPipelinesJobIsItsLastElement.
 	//
 	// What the shell sees afterwards. `$?` is the last element's status:
 	// `{ sleep 0.3; exit 3; } | :; echo $?` is 0. A bare `wait` waits for the

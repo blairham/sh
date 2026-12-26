@@ -5065,7 +5065,8 @@ func (l *Lexer) scanParens(kind SpanKind, q Quoting) Span {
 		l.lastBodyOpenParens, l.lastBodyRanOut = 0, false
 		l.lastBodyWaitedForAThen = false
 		l.lastInnerHeredocExpands = false
-		if end, remarks, inSource, ok := l.parseToClose(start); ok {
+		procSubst := kind == ProcSubstIn || kind == ProcSubstOut
+		if end, remarks, inSource, ok := l.parseToClose(start, procSubst); ok {
 			// What that read had to say comes back with it. A parse inside a
 			// parse otherwise says nothing — the reason takeRemarks exists
 			// below — and this is the *other* route into a substitution's
@@ -5101,6 +5102,17 @@ func (l *Lexer) scanParens(kind SpanKind, q Quoting) Span {
 			return Span{Kind: kind, Value: value, Quoting: q, Pos: open, Comments: l.bodyComments(kind)}
 		}
 		switch {
+		case procSubst && l.closeBraceReserved && l.dialect.ProcessSubstitutionBodyReadWithItsLine &&
+			l.lastBodyRefusal != nil && !l.lastBodyRanOut:
+			// A `$( )` body read as it runs reads a process substitution in
+			// it as part of itself, so what that body refused is this read's
+			// refusal: `echo $(cat <(fi))` and `echo $(echo <(echo }))` end
+			// the shell at 3 the way `echo $(fi)` does. The counting below
+			// still finds the closer. See
+			// Dialect.ProcessSubstitutionBodyReadWithItsLine.
+			if l.err == nil {
+				l.err = l.lastBodyRefusal
+			}
 		case kind == CommandSubst && l.bodyRefusalSettlesTheRead():
 			// Kept in case the line does not read. See
 			// Lexer.settledBodyRefusal.
@@ -5890,10 +5902,19 @@ func (l *Lexer) readInsideParens(text string, at, from int) (ranOut, recovered b
 // than at any `)`. Measured 2026-09-22 on bash 5.3.20, which answers `hi`
 // there; stepping over a parenthesis that is not there ate the word's first
 // character and left the rest of it as text (#4150).
-func (l *Lexer) parseToClose(from int) (int, []Remark, bool, bool) {
+//
+// procSubst says the text is the body of a `<( )` or `>( )`, which a `$( )`
+// body read as it runs reads as part of itself: the brace rule of that read
+// and the brace groups it has open reach into the process substitution, where
+// a nested `$( )` is a read of its own and is told neither. See
+// [Dialect.ProcessSubstitutionBodyReadWithItsLine].
+func (l *Lexer) parseToClose(from int, procSubst bool) (int, []Remark, bool, bool) {
 	lex := newLexer(l.src[from:], l.dialect)
 	lex.line = l.line
 	lex.inProgramParens = true
+	if procSubst && l.dialect.ProcessSubstitutionBodyReadWithItsLine {
+		lex.closeBraceReserved, lex.braceGroups = l.closeBraceReserved, l.braceGroups
+	}
 	l.lendEnds(lex, from)
 	sub := newParserOn(lex, *l.dialect)
 	// Read with the same alias tables the body's own parse will use, because
@@ -6217,7 +6238,7 @@ func (l *Lexer) noteHeredocInsideASkippedSubstitution(from int) {
 	inner := l.lastInner
 	expands := l.lastInnerHeredocExpands
 	defer func() { l.lastInner, l.lastInnerHeredocExpands = inner, expands }()
-	l.parseToClose(from)
+	l.parseToClose(from, false)
 }
 
 func (l *Lexer) parseToCloseBrace(from int) (int, []Remark, bool) {
@@ -6395,7 +6416,7 @@ func (l *Lexer) scanSubshellSubstitution(open Pos, start int, q Quoting) (Span, 
 		// does not (#2725).
 		return Span{}, false
 	}
-	end, remarks, inSource, ok := l.parseToClose(start + 1)
+	end, remarks, inSource, ok := l.parseToClose(start+1, false)
 	if !ok || !inSource || end+1 >= len(l.src) || l.src[end+1] != '}' {
 		return Span{}, false
 	}
@@ -7585,7 +7606,7 @@ func (l *Lexer) scanArithCommand(start Pos) (Token, bool) {
 					}
 					return end - 1
 				}
-				if end, remarks, inSource, ok := l.parseToClose(l.off + 2); ok {
+				if end, remarks, inSource, ok := l.parseToClose(l.off+2, false); ok {
 					l.remarks = append(l.remarks, remarks...)
 					for stop := last(end, inSource); l.off <= stop; {
 						l.advance()

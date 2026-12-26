@@ -902,7 +902,6 @@ ksh   TrapSingleUnknownConditionIsUsage
 ksh   UmaskPermissionCopyBesideLetters
 ksh   UnsetEndsTheProducedPipelineStatus
 ksh   ALetterUnderBothSignsComesOff
-ksh   SubstitutionRunsTheBodyReadWithItsLine
 ksh   ValuelessLocalKeepsAFrozenBinding
 
 zsh   AliasInvalidNameFatal

@@ -36650,8 +36650,13 @@ type Semantics struct {
 	// Asked only where a body was read with its line: syntax.Dialect's
 	// SubstitutionBodyRead.
 	//
-	// unpinned ksh: reads every body when it runs, so is never asked.
-	// unpinned zsh: likewise.
+	// ksh93 reads a `$( )` body when it runs, so it is asked only of a `<( )`
+	// body, which it reads with its line (syntax.Dialect's
+	// ProcessSubstitutionBodyReadWithItsLine), and it says yes: `alias
+	// t=echo; cat <(t S)` on one line is `t: not found` there, measured
+	// 2026-12-26 on ksh93u+.
+	//
+	// unpinned zsh: reads every body when it runs, so is never asked.
 	SubstitutionRunsTheBodyReadWithItsLine Answer
 
 	// EmptyListTakesTheWord says how far a quoted list expansion that produced

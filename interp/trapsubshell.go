@@ -443,6 +443,11 @@ func (r *Runner) endSubshell(ctx context.Context) {
 	// nothing to disagree about. See Semantics.ForkedSimpleCommandSkipsItsExitTrap.
 	skip := r.forkedBodyIsOneSimpleCommand && r.exitTrap != nil && r.ask(r.sem().ForkedSimpleCommandSkipsItsExitTrap,
 		"a forked simple command skipping an EXIT trap set inside it")
+	// And a `&` job whose body is a bare and-or list, in the column that runs
+	// no EXIT trap for it however the list ends, `exit` included, but for a
+	// death. See Semantics.BackgroundAndOrListSkipsItsExitTrap.
+	skip = skip || r.jobBodyIsAnAndOrList && r.exitTrap != nil && !r.diedOfItsOwnSignal() &&
+		r.ask(r.sem().BackgroundAndOrListSkipsItsExitTrap, "a background and-or list skipping its EXIT trap")
 	if !skip && r.runExitTrap(ctx) {
 		exited = true
 	}

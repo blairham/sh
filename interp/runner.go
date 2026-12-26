@@ -3971,6 +3971,9 @@ type Runner struct {
 	// background job's copy when the body it runs is one simple command. See
 	// Semantics.ForkedSimpleCommandSkipsItsExitTrap.
 	forkedBodyIsOneSimpleCommand bool
+	// jobBodyIsAnAndOrList is set on a background job's copy when its body
+	// is a bare and-or list. See Semantics.BackgroundAndOrListSkipsItsExitTrap.
+	jobBodyIsAnAndOrList bool
 	// printfOut is the writer of the `printf` pass that is running, or nil
 	// when none is. It is here because two things outside that loop need to
 	// reach it: a diagnostic written while a conversion is being formatted

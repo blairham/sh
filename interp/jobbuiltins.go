@@ -286,7 +286,7 @@ func biJobs(r *Runner, _ context.Context, args []string) int {
 	// shell had told nobody about, once numbers stopped being positions.
 	for _, j := range slices.Clone(jobs) {
 		if j.Finished() {
-			r.Forget(j)
+			r.forgetAListedJob(j)
 		}
 	}
 	return 0
@@ -355,7 +355,7 @@ func (r *Runner) printJobs(jobs []*Job, form jobsForm, wanted jobState, explicit
 			r.sem().JobsListingForgetsEachRowAsItGoes == Yes {
 			// Gone before the next row is marked. See
 			// Semantics.JobsListingForgetsEachRowAsItGoes.
-			r.Forget(row.job)
+			r.forgetAListedJob(row.job)
 		}
 	}
 	return 0

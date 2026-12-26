@@ -3810,6 +3810,11 @@ type Runner struct {
 	// `(exit 4) & p=$!; /bin/sleep .3; wait $p` with 4, and 127 the second
 	// time; zsh 5.9.2 answers the same two.
 	dropped []*Job
+	// listed are the finished jobs a `jobs` listing reported and so let go
+	// of, newest last and bounded as reaped is. Out of the table like the two
+	// above; a `wait` naming one's process id answers it where the dialect
+	// says so. See Semantics.WaitRemembersAListedJob.
+	listed []*Job
 	// answeringDropped is the dropped job a `wait` by id has just taken out
 	// of dropped, which reap then lets go of rather than remembering.
 	answeringDropped *Job

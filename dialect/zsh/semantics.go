@@ -1040,6 +1040,7 @@ func Semantics() interp.Semantics {
 	// And a job it has already reported stays waitable by its process id:
 	// `wait %1; wait "$p"` answers the job's status in 5.9.2.
 	s.WaitRemembersAReapedJob = interp.Yes
+	s.WaitRemembersAListedJob = interp.Yes // #7680, under the monitor
 	s.WaitReportsTheSignalThatEndedTheJob = interp.No
 	s.WaitNextJob = interp.WaitNextJobAbsent
 	// Nor `-p`: the word is a job spec there too, and `wait -p` is `job

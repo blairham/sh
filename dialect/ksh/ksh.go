@@ -1474,6 +1474,8 @@ func Semantics() interp.Semantics {
 	// `wait %1; wait "$p"` is 127 there where it is the job's status in
 	// every other column measured.
 	s.WaitRemembersAReapedJob = interp.No
+	// But it remembers one a `jobs` listing reported, under the monitor.
+	s.WaitRemembersAListedJob = interp.Yes
 	// And it says so in a sentence of its own — see
 	// Diagnostics.WaitSignalNotice.
 	s.WaitReportsTheSignalThatEndedTheJob = interp.Yes

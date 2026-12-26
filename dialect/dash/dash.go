@@ -2020,6 +2020,8 @@ func Semantics() interp.Semantics {
 	s.BuiltinOutputHeldUntilItReturns = interp.Yes
 	// And a job it has already reported stays waitable by its process id.
 	s.WaitRemembersAReapedJob = interp.Yes
+	// But not one a `jobs` listing reported: 127 there.
+	s.WaitRemembersAListedJob = interp.No
 	// `Terminated: 15` on the reap, which is the same sentence this shell
 	// writes for a foreground command a signal ended.
 	s.WaitReportsTheSignalThatEndedTheJob = interp.Yes

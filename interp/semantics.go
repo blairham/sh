@@ -20825,6 +20825,37 @@ type Semantics struct {
 	// Bounded rather than kept forever — see reapedJobsKept.
 	WaitRemembersAReapedJob Answer
 
+	// WaitRemembersAListedJob keeps a finished job that a `jobs` listing
+	// reported, and so let go of, answerable by its process id. True in bash,
+	// ksh93 and zsh; dash and BusyBox ash answer 127.
+	//
+	// This is the listing's half of WaitRemembersAReapedJob, and the two do
+	// not agree: ksh93 forgets a job a `wait` reported and remembers one a
+	// listing reported, and dash and ash the other way round. So **the route
+	// that reported the job decides**, not whether it was reported.
+	//
+	// Measured 2026-12-25 under `-c` with
+	//
+	//	/usr/bin/false & p=$!; /bin/sleep 0.3; jobs; wait $p; echo st=$?
+	//
+	// GNU bash 5.3.20 and /bin/bash 3.2.57 list the job and answer st=1;
+	// dash lists `Done(1)` and answers 127, and so does BusyBox ash 1.37.0 in
+	// the pinned alpine image. ksh93u+ and zsh 5.9.3 drop a finished job
+	// before a listing reaches it unless the monitor is on (see
+	// FinishedJobLeavesTheTable), and with `set -m` on a pseudo-terminal
+	// ksh93u+ lists `Done(1)` and answers 1, and zsh answers 1. In
+	// ksh93u+ the same line with `set -m` and no terminal answers 3 for a
+	// job that exited 3. Here, before, bash answered 127 (#7680).
+	//
+	// Asked only at a `wait` by id that finds such a job, which is where the
+	// columns disagree.
+	//
+	// unpinned zsh: the corpus has no row with the monitor on; the bash
+	// answer is pinned by TestWaitAnswersAJobAListingReported.
+	//
+	// unpinned ksh: the same reach, pinned by TestAListedJobsPidStillAnswersWait.
+	WaitRemembersAListedJob Answer
+
 	// WaitReportsTheSignalThatEndedTheJob says out loud that a signal ended
 	// the background job a `wait` naming it has just reaped. True in dash,
 	// BusyBox ash and ksh93; bash and zsh say nothing at all.

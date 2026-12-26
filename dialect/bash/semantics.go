@@ -767,6 +767,8 @@ func Semantics() interp.Semantics {
 	// alike. See the axis for the narrower answer this same binary gives
 	// when it is invoked as `sh`.
 	s.WaitRemembersAReapedJob = interp.Yes
+	// And so is a job a `jobs` listing reported (#7680).
+	s.WaitRemembersAListedJob = interp.Yes
 	// A named `wait` says which signal ended the job it reaped, in the
 	// foreground's sentence, and keeps quiet for a TERM. Measured
 	// 2026-10-02 on bash 5.3.20 with a job killed after it started: `sleep 1

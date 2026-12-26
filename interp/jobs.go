@@ -3693,6 +3693,14 @@ func (r *Runner) dropJobs(finished []*Job) {
 	}
 }
 
+// forgetAListedJob takes a finished job a `jobs` listing has just reported out
+// of the table, into the memory of listed ones. See
+// Semantics.WaitRemembersAListedJob.
+func (r *Runner) forgetAListedJob(j *Job) {
+	r.Forget(j)
+	r.listed = appendBounded(r.listed, j)
+}
+
 // appendBounded appends a job to one of the out-of-table memories, keeping
 // the newest reapedJobsKept and clearing the slots it lets go of.
 func appendBounded(list []*Job, j *Job) []*Job {
@@ -3828,6 +3836,19 @@ func (r *Runner) waitableByIdent(pid int) []*Job {
 			r.answeringDropped = j
 			return []*Job{j}
 		}
+	}
+	// A job a listing reported, asked at the disagreement in the same way. It
+	// leaves this memory for the one a reap fills, so a second `wait` is the
+	// reaped memory's question. See Semantics.WaitRemembersAListedJob.
+	for i, j := range r.listed {
+		if j.Ident() != pid {
+			continue
+		}
+		if !r.ask(r.sem().WaitRemembersAListedJob, "`wait` on the id of a job a `jobs` listing reported") {
+			return nil
+		}
+		r.listed = slices.Delete(r.listed, i, i+1)
+		return []*Job{j}
 	}
 	// The memory, and the axis asked *at the disagreement and nowhere else*:
 	// only a number this shell has actually reaped a job under is a number

@@ -7477,6 +7477,13 @@ type Semantics struct {
 	// program. bash reads what it reads at the top there too. Measured
 	// 2026-12-26 on ksh93u+ 2012-08-01; see Runner.deathInASourcedFileShows
 	// (#7146).
+	//
+	// A trap action other than EXIT's is a call to yes too: `trap 'kill
+	// -TERM $$' USR1; kill -USR1 $$` is `bye 271` in ksh93 and `bye 0` in
+	// bash. Where the action has called a function or read a `.` file, or
+	// the signal is INT, the trap reads the status the action began with,
+	// and a `.` file around the action decides first. Measured 2026-12-26
+	// on ksh93u+ 2012-08-01; see Runner.deathInATrapActionShows (#7730).
 	DeathInAFunctionEndsTheCallAsKilled Answer
 
 	// OutsideInterruptPassesAPosixCall narrows DeathInAFunctionEndsTheCallAsKilled

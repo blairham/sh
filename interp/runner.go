@@ -5369,6 +5369,10 @@ type Runner struct {
 	// the copy this runner is, or the copy above it. See selfaimeddeath.go.
 	selfAimedDeath  heldDeath
 	statusAtTheCopy int
+	// trapAction is the innermost trap action other than EXIT's that is
+	// running, for the status the EXIT trap reads after a death inside it.
+	// See Runner.deathInATrapActionShows.
+	trapAction trapActionFrame
 	// reservedOff is the declaration reserved words switched off, and
 	// reservedCommand the one the running simple command is, if any. See
 	// reservedoff.go.
@@ -8661,6 +8665,20 @@ func (r *Runner) runTrapBody(ctx context.Context, cond, body string) {
 	// measured, a trap action calling `f` reads two words. See
 	// interp/evalcontext.go.
 	defer r.enterEvalContext(EvalContextTrap)()
+	if cond != "EXIT" {
+		// Where the action stands on that stack, and the status it began
+		// with. See Runner.deathInATrapActionShows.
+		defer r.enterTrapAction()()
+		// And a death another process sent while the action's last command
+		// was a program the shell gave up waiting for, or one a copy the
+		// action made left, taken as the action ends with it still standing,
+		// as at the end of a `.` file. See runSourcedText.
+		defer func() {
+			if !r.inSubshell && !r.takeOutsideDeath() {
+				r.takeACopysDeath()
+			}
+		}()
+	}
 	// And the body is the text that runs, at the offset just settled, so a
 	// refusal inside it quotes the body and never the lines of the script it
 	// interrupted — measured on bash 5.3.20, `exit trap: line 1:

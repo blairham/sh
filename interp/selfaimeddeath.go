@@ -3,7 +3,10 @@
 
 package interp
 
-import "syscall"
+import (
+	"slices"
+	"syscall"
+)
 
 // A fatal signal the shell sends itself with an EXIT trap standing to run for
 // it, and the `$?` that trap reads.
@@ -194,12 +197,20 @@ func (r *Runner) showTheExitTrapOf(shown int, name string, sig syscall.Signal, h
 		r.exitTrapShownStatus = &shown
 		return
 	}
-	sourced, bare := r.sourcedFileStands()
-	if (sourced || r.insideAFunctionCall()) && r.ask(r.sem().DeathInAFunctionEndsTheCallAsKilled,
+	// A `.` file outside the trap action running, if one is, decides before
+	// the action does. See Runner.deathInATrapActionShows.
+	outside, inside, inAction := r.evalContexts, []EvalContext(nil), r.trapAction.base > 0
+	if inAction {
+		outside, inside = r.evalContexts[:r.trapAction.base-1], r.evalContexts[r.trapAction.base:]
+	}
+	sourced, bare := sourcedFileStandsIn(outside)
+	if (sourced || inAction || r.insideAFunctionCall()) && r.ask(r.sem().DeathInAFunctionEndsTheCallAsKilled,
 		"the `$?` the EXIT trap reads after a death inside a function") {
 		switch {
 		case sourced:
 			shown = r.deathInASourcedFileShows(sig, bare, how.gaveUpAWait)
+		case inAction:
+			shown = r.deathInATrapActionShows(sig, inside)
 		case !r.outsideInterruptPassesTheCalls(sig, how.fromOutside):
 			shown = r.signalDeathStatus(sig)
 		}
@@ -207,12 +218,71 @@ func (r *Runner) showTheExitTrapOf(shown int, name string, sig syscall.Signal, h
 	r.exitTrapShownStatus = &shown
 }
 
-// sourcedFileStands reports whether a `.` file is running, and whether one
-// of those stands outside every `eval` text — bare, the `.` met first going
-// in from the top.
-func (r *Runner) sourcedFileStands() (sourced, bare bool) {
+// trapActionFrame is a trap action other than EXIT's that is running: where
+// it stands on the stack of what the shell is inside, one past its own entry,
+// and the status it began with. Zero where none is.
+type trapActionFrame struct {
+	base  int
+	began int
+}
+
+// enterTrapAction records the trap action whose entry has just gone on the
+// stack of what the shell is inside, and returns what puts the one around it
+// back.
+func (r *Runner) enterTrapAction() func() {
+	outer := r.trapAction
+	r.trapAction = trapActionFrame{base: len(r.evalContexts), began: r.status}
+	return func() { r.trapAction = outer }
+}
+
+// deathInATrapActionShows is the status the EXIT trap reads for a death that
+// landed while a trap action ran, in the dialect where a death inside a
+// function ends the call as killed, with no `.` file outside the action:
+// inside holds what the action has entered since it began. The action is a
+// call there, so it shows the status of a command killed by the signal — but
+// where it has called a function or read a `.` file of its own, or the signal
+// is INT, it shows the status the action began with.
+//
+// Measured 2026-12-26 on ksh93u+ 2012-08-01, `-c`, `trap 'echo "bye $?"'
+// EXIT; (exit 7)` in front of each line, f a function and file a `.` file:
+//
+//	trap 'kill -TERM $$' USR1; kill -USR1 $$                bye 271
+//	trap '(exit 4); kill -TERM $$' USR1; kill -USR1 $$      bye 271
+//	trap 'kill -TERM $$' ERR; (exit 5)                      bye 271
+//	trap 'kill -HUP $$' ERR; (exit 5)                       bye 257
+//	trap 'eval "kill -TERM \$\$"' USR1; kill -USR1 $$       bye 271
+//	trap '(kill -TERM $$)' USR1, or '/bin/kill -TERM $$'    bye 271
+//	trap 'kill -INT $$' ERR; (exit 5)                       bye 5
+//	trap 'f' ERR, f running `kill -TERM $$` or HUP          bye 5
+//	trap '. ./file' ERR, the file running `kill -TERM $$`   bye 5
+//	trap 'eval ". ./file"' USR1; kill -USR1 $$              bye 0
+//	f() { kill -USR1 $$; :; }; trap 'f2' USR1; f            bye 0
+//	f() { kill -USR1 $$; :; }; trap 'kill -INT $$' USR1; f  bye 0
+//
+// and TERM from another process half a second in: `bye 271` where an ERR
+// action runs `/bin/sleep 3` or a busy loop, `bye 5` where it calls a
+// function or reads a file running the loop. So what the action entered
+// decides, not the call around it: the last two rows are inside a function,
+// which on its own shows 271 for TERM and 258 for INT. A `.` file the action
+// runs in decides first — `trap 'kill -TERM $$' USR1; . ./file`, the file
+// sending USR1, is `bye 15` and with `eval '. ./file'` `bye 271`, as
+// Runner.deathInASourcedFileShows reads them, and INT there is `bye 2` and
+// `bye 258` (#7730).
+func (r *Runner) deathInATrapActionShows(sig syscall.Signal, inside []EvalContext) int {
+	if sig == syscall.SIGINT || slices.ContainsFunc(inside, func(c EvalContext) bool {
+		return c == EvalContextFunctionBody || c == EvalContextSourcedFile
+	}) {
+		return r.trapAction.began
+	}
+	return r.signalDeathStatus(sig)
+}
+
+// sourcedFileStandsIn reports whether a `.` file is among contexts, and
+// whether one of those stands outside every `eval` text — bare, the `.` met
+// first going in from the top.
+func sourcedFileStandsIn(contexts []EvalContext) (sourced, bare bool) {
 	evalOutside := false
-	for _, c := range r.evalContexts {
+	for _, c := range contexts {
 		switch c {
 		case EvalContextEval:
 			evalOutside = true

@@ -177,6 +177,9 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 		if sub.subshellUnforked {
 			defer r.enterAnUnforkedSubshell(sub)()
 		}
+		// And a background body's death, in the same dialect, wherever the
+		// body runs them. See exittrapinabody.go.
+		r.holdTheBodysDeathIn(sub)
 		// And a signal aimed at the job, where these parentheses are the
 		// job's fork: their traps are the ones it reaches. See
 		// bodyinbox.go.

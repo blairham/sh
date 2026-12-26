@@ -3,6 +3,11 @@
 
 package interp
 
+import (
+	"errors"
+	"syscall"
+)
+
 // A background body killed by a signal runs its own EXIT trap, in the
 // dialect that runs one on a death, before the job ends. Measured 2026-12-25
 // under `-c`, each shell in a process group of its own, TERM sent to `$!` once
@@ -25,10 +30,35 @@ package interp
 // So a body waiting for a program with such a trap standing is left to end
 // the job itself: its wait is given up for the death on the spot (see
 // Runner.waitForBackgroundProcess), it dies at its next moment between
-// commands, and its EXIT trap runs with the death set aside. A body the
-// death finds anywhere else — in a pipeline, a `( … )` or a substitution of
-// its own, whose waits are not given up — is still ended from outside at
-// once and runs no trap, where bash and ksh93 run it there too (#7676).
+// commands, and its EXIT trap runs with the death set aside.
+//
+// **And a body waiting for a copy of its own**: a pipeline, a `( … )` or a
+// substitution. Measured 2026-12-25 the same way, `P` writing `woke` to
+// standard error after its second, the brace body being `{ trap 'echo h'
+// EXIT; B; echo after; } &`:
+//
+//	B                     bash 5.3.20   bash 3.2.57   ksh93u+
+//	P | cat, : | P        h at once     h at once     h at once
+//	x=$(P), x=$(P | cat)  h at once     woke, h       woke, h
+//	( P ), ( P; : )       h at once     h at once     woke, h
+//
+// with no `after` anywhere, and zsh and dash writing no h at all, as for a
+// lone program. A death the body takes in a pipeline ends its wait at once
+// and leaves the elements running; ksh93 holds one landing in a `( … )` or
+// `$( … )` to the end of it, which is SignalDeathWaitsForAnUnforkedSubshell
+// read for a body as it is read for the shell at the top. bash 3.2 holds it
+// for the substitution alone, as that axis already records, unmodeled.
+// This shell ran no h in any row: the job was ended from outside at once,
+// since the copies' waits were not given up (#7676).
+//
+// So a copy made inside such a body carries the body's inbox (bodyDeath):
+// its waits for a program count as the body's, so the job is not abandoned
+// while they stand, and they are given up for the death as the body's own
+// are, with the copy stopping at its next command as a copy of the shell at
+// the top stops for a death from outside (see outsidedeath.go) — so the
+// body gets its turn, dies, and runs the trap. Inside a `( … )` or `$( … )`
+// in the dialect that holds the death there (bodyDeathHeld), the waits still
+// count and are not given up, and the body dies once the subshell is over.
 
 // abandonForTheDeath reports whether a death ends the job from outside the
 // body, recording that it did; false where the body ends the job itself after
@@ -36,7 +66,7 @@ package interp
 func (b *bodyInbox) abandonForTheDeath() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.trapWaits {
+	if b.trapWaits > 0 {
 		return false
 	}
 	b.abandoned = true
@@ -68,13 +98,80 @@ func (b *bodyInbox) dying() <-chan struct{} {
 	return b.died
 }
 
-// waitingWithItsTrap marks the body as waiting for a program of its own with
-// an EXIT trap it runs on a death, where it is, and hands back what ends the
-// mark. Taken before the program starts, so a death that arrives as soon as
-// the program runs already finds it.
-func (r *Runner) waitingWithItsTrap() (done func()) {
+// holdTheBodysDeathIn marks sub, a `( … )` or `$( … )` r is about to run, as
+// one that waits a body's death out, in the dialect that holds a death to the
+// end of such a subshell. Not one that is a pipeline element but the last,
+// which is a fork of its own the body does not wait for.
+func (r *Runner) holdTheBodysDeathIn(sub *Runner) {
+	if sub.bodyDeath != nil && !r.midPipeline && r.sem().SignalDeathWaitsForAnUnforkedSubshell == Yes {
+		sub.bodyDeathHeld = true
+	}
+}
+
+// trapWaitsOn is the inbox a wait for a program of r's counts on, and the
+// one a copy r makes carries: the body's own where it has an EXIT trap it
+// runs on a death, or the one a copy carries.
+func (r *Runner) trapWaitsOn() *bodyInbox {
+	if r.inbox == nil {
+		return r.bodyDeath
+	}
+	if r.exitTrap == nil || r.sem().ExitTrapRunsOnSignalDeath != Yes {
+		return nil
+	}
+	return r.inbox
+}
+
+// bodysDying is what a wait for a program of r's gives up for on a body's
+// death: the body's own inbox, or the one a copy carries where it is not
+// held. Nil where there is nothing to give up for.
+func (r *Runner) bodysDying() <-chan struct{} {
+	if r.inbox != nil {
+		return r.inbox.dying()
+	}
+	if r.bodyDeath == nil || r.bodyDeathHeld {
+		return nil
+	}
+	return r.bodyDeath.dying()
+}
+
+// errAbandonedForTheBodysDeath is a copy's wait for a foreground program
+// given up for the death of the background body the copy is in.
+var errAbandonedForTheBodysDeath = errors.New("abandoned for the body's death")
+
+// bodysDeath is the signal a wait bodysDying gave up for is the death of.
+func (r *Runner) bodysDeath() syscall.Signal {
 	b := r.inbox
-	if b == nil || r.exitTrap == nil || r.sem().ExitTrapRunsOnSignalDeath != Yes {
+	if b == nil {
+		b = r.bodyDeath
+	}
+	if b == nil {
+		return 0
+	}
+	_, sig := b.death()
+	return sig
+}
+
+// stopForTheBodysDeath stops a copy carrying a body's death at its next
+// command once the body is dying, as `exit` stops it, so the body gets its
+// turn; false anywhere else.
+func (r *Runner) stopForTheBodysDeath() bool {
+	if r.inbox != nil || r.bodyDeath == nil || r.bodyDeathHeld {
+		return false
+	}
+	if _, sig := r.bodyDeath.death(); sig == 0 {
+		return false
+	}
+	r.ctl, r.abandon, r.errexitStopped = controlExit, abandonRequested, false
+	return true
+}
+
+// waitingWithItsTrap marks the body as waiting for a program — its own or a
+// copy's — with an EXIT trap it runs on a death, where it is, and hands back
+// what ends the mark. Taken before the program starts, so a death that
+// arrives as soon as the program runs already finds it.
+func (r *Runner) waitingWithItsTrap() (done func()) {
+	b := r.trapWaitsOn()
+	if b == nil {
 		return func() {}
 	}
 	b.mu.Lock()
@@ -82,7 +179,7 @@ func (r *Runner) waitingWithItsTrap() (done func()) {
 		b.mu.Unlock()
 		return func() {}
 	}
-	b.trapWaits = true
+	b.trapWaits++
 	b.mu.Unlock()
 	return func() {
 		b.mu.Lock()
@@ -90,7 +187,7 @@ func (r *Runner) waitingWithItsTrap() (done func()) {
 		// and the goroutine that would end it from outside may not yet
 		// have looked.
 		if b.fatal == 0 {
-			b.trapWaits = false
+			b.trapWaits--
 		}
 		b.mu.Unlock()
 	}

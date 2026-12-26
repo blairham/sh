@@ -89,6 +89,12 @@ func (c *Runner) inheritTraps(r *Runner) {
 	// And no inbox: a subshell of a background body is a fork of its own,
 	// which a signal aimed at the job does not reach. See bodyinbox.go.
 	c.inbox, c.inboxGoesToTheParentheses = nil, false
+	// But a copy the body waits for gives its waits up for the body's death,
+	// where the body has an EXIT trap to run. See exittrapinabody.go.
+	c.bodyDeath = r.trapWaitsOn()
+	if r.inbox != nil {
+		c.bodyDeathHeld = false
+	}
 	// And nothing held for a moment this subshell has not reached: the list
 	// belongs to the body that raised it, and a body that ends without
 	// waiting for a child takes what it is holding with it. See

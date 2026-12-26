@@ -273,6 +273,7 @@ func (r *Runner) replaceSelfWith(ctx context.Context, argv []string, flags execF
 	}
 
 	r.emit(ctx, Event{Kind: EventCommandStart, Action: action})
+	r.dropReadBuffers()
 	// The name the command finds in argv[0]: `-a` where it was given, an
 	// exported `ARGV0` where the dialect reads one, and otherwise the word
 	// that was typed. os/exec puts the resolved path there, which is the one

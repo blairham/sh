@@ -51,6 +51,13 @@ func TestTheExitTrapRunsWhereTheExitWasWritten(t *testing.T) {
 			trap + "x=$( trap 'echo I' EXIT; { exit 0; } >o ); echo \"x=$x\"\n", "x=I\nT\n", "",
 		},
 		{"a signal trap's action", file, trap + "trap '{ exit 0; } >o' USR1\nkill -USR1 $$\n", "T\n", ""},
+		// A call standing keeps every redirection too, where dash and ash
+		// undo them (#7137).
+		{"a group around a call", file, trap + "f() { exit 0; }\n{ f; } >o\n", "", "T\n"},
+		{
+			"a descriptor past the three around a call", file,
+			"exec 3>&1\ntrap 'echo T >&3' EXIT\nf() { exit 0; }\n{ f; } 3>o\n", "", "T\n",
+		},
 		// Control: the script running out runs it at the end.
 		{"no exit", file, trap + "{ :; } >o\n", "T\n", ""},
 	} {

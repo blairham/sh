@@ -45,6 +45,18 @@ func (r *Runner) runExitTrapInsideTheExitingCall(ctx context.Context) {
 		"the EXIT trap inside an exiting call seeing the script's own parameters") {
 		r.Params = r.scriptParamsUnderCalls
 	}
+	// And with the redirections standing at the `exit` undone first, in the
+	// dialects that run the trap where the shell is left rather than where
+	// the `exit` was written — the call stays, what was wrapped round it and
+	// inside it does not. See Semantics.ExitTrapRunsWhereTheExitWasWritten.
+	// Asked only with a list standing, since with none the two readings
+	// write to the same streams.
+	if r.redirListsStanding > 0 && !r.ask(r.sem().ExitTrapRunsWhereTheExitWasWritten,
+		"the EXIT trap running where `exit` was written, under its redirections") {
+		standing := r.shellUnderRedirsNow()
+		r.setShellUnderRedirs(r.underRedirs)
+		defer r.setShellUnderRedirs(standing)
+	}
 	// Runner.Finish reaches runExitTrap too, and finds nothing: the trap is
 	// cleared on the way in, which is what keeps one body from running twice.
 	r.runExitTrap(ctx)

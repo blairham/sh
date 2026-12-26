@@ -3169,7 +3169,26 @@ func answer(on bool) interp.Answer {
 
 // normalizeOption reduces a spelling to the namespace's canonical form.
 func normalizeOption(name string) string {
-	return strings.ReplaceAll(strings.ToLower(name), "_", "")
+	var buf [32]byte
+	out := buf[:0]
+	changed := false
+	for i := 0; i < len(name); i++ {
+		switch c := name[i]; {
+		case c >= 0x80:
+			return strings.ReplaceAll(strings.ToLower(name), "_", "")
+		case c == '_':
+			changed = true
+		case 'A' <= c && c <= 'Z':
+			changed = true
+			out = append(out, c+'a'-'A')
+		default:
+			out = append(out, c)
+		}
+	}
+	if !changed {
+		return name
+	}
+	return string(out)
 }
 
 // resolveOptionName takes one normalized name to its table entry and the

@@ -4706,6 +4706,8 @@ func Semantics() interp.Semantics {
 	s.ExpansionStoreToTheWholeTable = interp.ExpansionStoreToTheWholeTableWritesTheFirstKey
 	s.AFiredWholeArrayStoreYieldsTheList = interp.Yes
 	s.BackgroundJobListsItsInterruptIgnores = interp.No
+	s.ForkedTrapKeepsAnArrivedIgnore = interp.Yes              // #7564
+	s.ForkedListingShowsIgnoresUpToItsHighestTrap = interp.Yes // #7564
 	s.BackgroundBodyExecsPastAHandlerItSet = interp.Yes
 	s.ReportsAKilledCommandSubstitution = interp.No
 	s.APipelineElementExecsItsTail = interp.Yes

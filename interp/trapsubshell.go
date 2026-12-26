@@ -77,6 +77,7 @@ func (c *Runner) inheritTraps(r *Runner) {
 	c.signals = r.sigs()
 	c.traps = map[string]string{}
 	c.inheritedIgnored = map[string]bool{}
+	c.highestTrappedSignal = 0
 	// Nothing this subshell raised on itself yet, and nothing of the
 	// parent's either: clone copies the runner by value, so a parent holding
 	// an undelivered arrival of its own would otherwise hand a copy of it to
@@ -141,6 +142,11 @@ func (c *Runner) inheritTraps(r *Runner) {
 // substitution paths correct it, because the dialects keep the listing
 // across different kinds.
 func (r *Runner) retagTrapBoundary(ctx trapContext) {
+	if kind := ctx &^ trapContextLoneTrap; kind == trapContextPipeline || kind == trapContextBackground {
+		// Remembered past the listing's own bookkeeping, which a changed
+		// trap clears. See forkedignores.go.
+		r.forkedTrapBoundary = true
+	}
 	if len(r.trapContexts) != 0 {
 		r.trapContexts[len(r.trapContexts)-1] = ctx
 	}

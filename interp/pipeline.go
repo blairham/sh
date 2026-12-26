@@ -1052,6 +1052,11 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 	// rather than where each element is reaped: those run on the elements'
 	// goroutines and the set is the shell's. See Runner.noticeFinishedJobs.
 	r.noticeFinishedJobs()
+	// And a job a signal has already ended is one the elements' reaps saw.
+	// See Semantics.WaitIsQuietForADeathAForegroundReapSaw.
+	if last > 0 {
+		r.markSignalDeathsSeenByAForegroundReap(reapOfAPipeline)
+	}
 	// And a forked element that died of a signal it sent itself, which the
 	// shell reports as it reports such parentheses. See reportKilledElements.
 	if !left {

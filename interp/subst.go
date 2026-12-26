@@ -334,6 +334,10 @@ func (r *Runner) runCommandSubst(ctx context.Context, span syntax.Span) string {
 	// a pipe to a child, and reaps that child here. See Runner.childReaped.
 	r.childWaitedFor()
 	r.noticeFinishedJobs()
+	// And a job a signal has already ended is one this reap saw, where the
+	// substitution is a fork. See
+	// Semantics.WaitIsQuietForADeathASubshellsReapSaw.
+	r.markSignalDeathsSeenByAForegroundReap(reapOfASubshell)
 	if r.takeOverAHeldDeath(sub) {
 		// A fatal signal from outside the body held ends the subshell this
 		// shell is, and the word holding the substitution is never

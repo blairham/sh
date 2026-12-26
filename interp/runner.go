@@ -12857,7 +12857,7 @@ func (r *Runner) runWatched(ctx context.Context, cmd *exec.Cmd, argv []string, a
 		r.announceSignalDeathsAtAForegroundReap()
 		// And a job a signal has already ended is one this reap saw. See
 		// Semantics.WaitIsQuietForADeathAForegroundReapSaw.
-		r.markSignalDeathsSeenByAForegroundReap()
+		r.markSignalDeathsSeenByAForegroundReap(reapOfAProgram)
 	}
 	r.status = status
 	r.countUnsettled(w.Killed, stopped)

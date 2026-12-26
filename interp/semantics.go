@@ -37425,12 +37425,29 @@ type Semantics struct {
 	// nothing. bash 5.3.20 writes the notice in every row. zsh writes none for
 	// a `wait` at all (#7249).
 	//
-	// Not modeled: what else counts as the reap. dash is quiet after `( : )`,
-	// `x=$(:)` and `x=$(/usr/bin/true)`, and both are quiet after `{ :; } |
-	// :`, while ksh93 writes the notice after `( : )` and `x=$(:)`. Those are
-	// the children each shell forks, and this shell does not know that a
-	// subshell, a substitution or a pipeline of builtins was one.
+	// A pipeline's forked elements count as the reap too, whatever runs in
+	// them: both are quiet after `{ :; } | :` and `: | :` (#7503). What a
+	// subshell or a substitution counts for is
+	// WaitIsQuietForADeathASubshellsReapSaw.
 	WaitIsQuietForADeathAForegroundReapSaw Answer
+
+	// WaitIsQuietForADeathASubshellsReapSaw is whether the copy a `( … )` or
+	// a command substitution runs in is a child whose reap counts for
+	// WaitIsQuietForADeathAForegroundReapSaw even where it ran only
+	// builtins. Yes counts it; No counts only the programs the copy ran.
+	// Asked only where that axis is Yes.
+	//
+	// Measured 2026-12-25 on ksh93u+ 2012-08-01 and dash, `/bin/sleep 3 &
+	// /bin/sleep 0.3; kill -USR1 $!; <x>; wait $!`: dash is quiet for `( : )`,
+	// `x=$(:)`, `x=$(echo a)`, `x=$(/usr/bin/true)` and `( /usr/bin/true )`;
+	// ksh93 writes the notice for the first three and is quiet for the two
+	// that run a program, which is the reap that axis already counts. The
+	// subshell decides, not what is in it: `true` in the same place writes
+	// the notice in both (#7503).
+	//
+	// unpinned dash, ksh: no corpus row orders a job's death before a
+	// subshell; pinned by TestAWaitIsQuietAfterAForkedSubshellsReap.
+	WaitIsQuietForADeathASubshellsReapSaw Answer
 
 	// BackgroundBodyExecsPastAnIgnoreItSet is whether a background body that
 	// set an ignore itself still execs the program it ends on, so that the
@@ -41035,6 +41052,7 @@ func PosixSemantics() Semantics {
 		ReadExactCountShortAtTheEndKeepsWhatItTook: No,
 		// A `wait` says what it reaps whatever came before it, which is bash's.
 		WaitIsQuietForADeathAForegroundReapSaw: No,
+		WaitIsQuietForADeathASubshellsReapSaw:  No,
 		// The fork stays for an ignore it set.
 		BackgroundBodyExecsPastAnIgnoreItSet: BodyExecsPastAnIgnoreItSetNever,
 		// Every element reads the status before the pipeline, which is bash's.

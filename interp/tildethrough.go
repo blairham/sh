@@ -86,11 +86,13 @@ var (
 	tildeMarkCodePointEscaper = strings.NewReplacer(
 		"\ufde7", tildeMarkEscape+"0", tildeThroughEndMark, tildeMarkEscape+"1",
 		tildeThroughWrittenMark, tildeMarkEscape+"2", tildeThroughColonMark, tildeMarkEscape+"3",
-		tildeThroughMark, tildeMarkEscape+"4")
+		tildeThroughMark, tildeMarkEscape+"4",
+	)
 	tildeMarkCodePointUnescaper = strings.NewReplacer(
 		tildeMarkEscape+"0", "\ufde7", tildeMarkEscape+"1", tildeThroughEndMark,
 		tildeMarkEscape+"2", tildeThroughWrittenMark, tildeMarkEscape+"3", tildeThroughColonMark,
-		tildeMarkEscape+"4", tildeThroughMark)
+		tildeMarkEscape+"4", tildeThroughMark,
+	)
 )
 
 // escapeTildeMarkCodePoints is an expansion's text as it enters a word that

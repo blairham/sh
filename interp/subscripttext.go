@@ -217,11 +217,13 @@ const quoteStandInEscape = "\uE003"
 var (
 	quoteStandInEscaper = strings.NewReplacer(
 		"\uE000", quoteStandInEscape+"0", "\uE001", quoteStandInEscape+"1",
-		"\uE002", quoteStandInEscape+"2", quoteStandInEscape, quoteStandInEscape+"3")
+		"\uE002", quoteStandInEscape+"2", quoteStandInEscape, quoteStandInEscape+"3",
+	)
 	quoteStandInRestorer = strings.NewReplacer(
 		quoteStandInEscape+"0", "\uE000", quoteStandInEscape+"1", "\uE001",
 		quoteStandInEscape+"2", "\uE002", quoteStandInEscape+"3", quoteStandInEscape,
-		"\uE000", `"`, "\uE001", "'", "\uE002", `\`)
+		"\uE000", `"`, "\uE001", "'", "\uE002", `\`,
+	)
 )
 
 // escapeQuoteStandIns is a value's text as it enters a subscript whose

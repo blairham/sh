@@ -130,6 +130,23 @@ func (r *Runner) holdingInterrupts() bool {
 			// Here it is a goroutine and ends with the process, as an
 			// element does when no EXIT trap is set. See
 			// interruptAtParenthesesEnd.
+			//
+			// The last element of a pipeline the parentheses run is
+			// theirs, though: it is the parentheses' body as far as
+			// this goes (see runPipeline), so a program it runs holds the
+			// interrupt as a lone one does, and a builtin holds nothing.
+			// Measured 2026-12-25 on ksh93u+ the same way, INT to the
+			// shell's pid alone, P being `exec /bin/sleep 2` (#7673):
+			//
+			//	( P | /bin/cat; echo in ); echo after
+			//	( : | P; echo in ), ( P | /bin/cat | /bin/cat; echo in )
+			//	                        in, killed by INT at 2 s
+			//	( P | /bin/cat; echo in; /bin/sleep 0.1; echo in2 )
+			//	                        in, in2, after, exit 0
+			//	( P | read x; echo in ) killed by INT at 0.4 s
+			//	P | /bin/cat; echo after
+			//	                        killed by INT at 0.4 s: not in
+			//	                        parentheses, nothing holds it
 			return false
 		}
 		if !r.inSubshell && r.lastElementsCommand != nil && r.runningSimple == r.lastElementsCommand {

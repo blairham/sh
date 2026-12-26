@@ -38,7 +38,6 @@ linters:
     #   gocritic
     #   goconst
     #   revive
-    #   bodyclose
     #   contextcheck
     #   rowserrcheck
     #   sqlclosecheck
@@ -72,6 +71,7 @@ linters:
     - misspell # Commonly misspelled English words (US locale)
 
     # Bug detection
+    - bodyclose # Check whether HTTP response body is closed
 
     # Performance
 

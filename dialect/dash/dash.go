@@ -1366,6 +1366,8 @@ func Semantics() interp.Semantics {
 	// unanswered ExitTrapWaitsForBorrowedTextToBeLeft: never asked, since
 	// dash's EXIT trap does not run where the `exit` was written at all —
 	// `{ exit 0; } >o` writes it past the redirection (#7133).
+	// unanswered ExitTrapRunsAsTheOutermostTextEnds: never asked, since
+	// dash runs the EXIT trap inside no text at all (#7134).
 	s.QuitIgnoredWhenNotInteractive = interp.No
 	// And a reset keeps the ignore an *interactive* shell was born with,
 	// which is where this shell has one to take away: measured 2026-10-16,

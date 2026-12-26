@@ -154,6 +154,7 @@ ash   EmptyKeyInATableLiteral
 ash   EmptyParamSubscriptIsAnError
 ash   EmptySubscriptTextIsAMathError
 ash   EmptySubscriptToAnAssignment
+ash   ExitTrapRunsAsTheOutermostTextEnds
 ash   ExitTrapWaitsForBorrowedTextToBeLeft
 ash   ExpansionResultSuppliesGroupSyntax
 ash   ExpansionStoreToTheWholeTable
@@ -597,6 +598,7 @@ dash  ErrexitSeesPipefailFailure
 dash  ExecOptionsRequireACommand
 dash  ExitTrapFiresPastTheEnd
 dash  ExitTrapFiresWhereTheScriptStopped
+dash  ExitTrapRunsAsTheOutermostTextEnds
 dash  ExitTrapWaitsForBorrowedTextToBeLeft
 dash  ExpansionResultSuppliesGroupSyntax
 dash  ExpansionStoreToTheWholeTable
@@ -864,6 +866,7 @@ ksh   EchoLastEscapeFlagWins
 ksh   EmptyBareElementOfASubscriptedLiteralTakesAPosition
 ksh   EmptySubscriptToAnAssignment
 ksh   ErrtraceReachesSubshells
+ksh   ExitTrapRunsAsTheOutermostTextEnds
 ksh   ExitTrapWaitsForBorrowedTextToBeLeft
 ksh   ExportContainerLetterNeedsAValue
 ksh   HangupAtExitNeedsALoginShell

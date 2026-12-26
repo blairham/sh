@@ -7752,10 +7752,10 @@ type Semantics struct {
 	// are the file's, the redirection around the `.` takes the output —
 	// and after leaving it under `-c`, where `$1` and `BASH_SOURCE` are
 	// empty. Its `eval` text has no name of its own, so only the
-	// redirection rows tell its two readings apart. The bash preset keeps
-	// no, the `-c` answer and what this package did before the axis
-	// existed, until the route split is modeled (#7134). ksh93, dash and
-	// ash say no.
+	// redirection rows tell its two readings apart. That split is not the
+	// route: bash runs the trap in the outermost text standing, and under
+	// `-c` the string itself is that text — ExitTrapRunsAsTheOutermostTextEnds
+	// (#7134). So the bash preset says yes. ksh93, dash and ash say no.
 	//
 	// A signal trap's body is no different: `trap 'eval "exit 0"' USR1`
 	// fired from line 6 locates zsh's EXIT trap at `(eval):6`, and
@@ -7855,13 +7855,53 @@ type Semantics struct {
 	//	bash -c '( trap …; { exit 0; } >o )'       o            o
 	//
 	// bash 3.2.57 answers as 5.3.20 on every row. What bash does once the
-	// text is left — whether a redirection around the `eval` or the `.`
-	// still stands, and whose `$1` the trap reads — is #7134's, and this
-	// package runs bash's trap at the end of the shell there for now.
+	// text is left — a redirection around the `eval` or the `.` still
+	// stands, and the trap reads the outermost text's `$1` — is
+	// ExitTrapRunsAsTheOutermostTextEnds (#7134).
 	//
 	// unanswered ksh, dash, ash: never asked, since their EXIT trap does not
 	// run where the `exit` was written at all.
 	ExitTrapWaitsForBorrowedTextToBeLeft Answer
+
+	// ExitTrapRunsAsTheOutermostTextEnds says which of the texts standing at
+	// a stop ExitTrapRunsInsideTheExitingText runs the EXIT trap in: the
+	// outermost — the first `eval`, `.`, trap action or substitution body
+	// the script entered, every text inside it left first — rather than the
+	// innermost. The `-c` string is a text too, and the outermost wherever
+	// it is the shell's own, so under `-c` no `eval` or `.` inside it ever
+	// is. A subshell's own texts start again.
+	//
+	// Asked only where ExitTrapRunsInsideTheExitingText says yes, and only
+	// with no function call standing. Measured 2026-12-25 under `env -i
+	// PATH=/usr/bin:/bin`, `set -- top` first, `inc0.sh` holding `exit 0`
+	// and `a.sh` holding `{ . ./inc0.sh b; } >o`, `trap 'echo T$1' EXIT`,
+	// cells script file and standard input / `-c`:
+	//
+	//	                                    bash 5.3.20       zsh 5.9.3 -f
+	//	. ./inc0.sh a                       Ta / Ttop         Ta
+	//	{ . ./inc0.sh a; } >o               Ta in o / Ttop    Ta in o
+	//	. ./a.sh a                          Ta / Ttop         Tb in o
+	//	{ eval '. ./inc0.sh e'; } >o        Ttop in o / Ttop  Te in o
+	//	eval '{ . ./inc0.sh e; } >o'        Ttop / Ttop       Te in o
+	//	{ eval 'exit 0'; } >o               Ttop in o / Ttop  Ttop in o
+	//	( trap 'echo I$1' EXIT; { . ./inc0.sh a; } >o )
+	//	                                    Ia in o           Ia in o
+	//	x=$( trap 'echo I$1' EXIT; . ./inc0.sh a )
+	//	                                    Itop in x         Ia in x
+	//	{ trap '. ./inc0.sh u' USR1; kill -USR1 $$; } >o
+	//	                                    Ttop in o / Ttop  Tu in o
+	//
+	// The `a.sh` row is the minimal pair: the same stop, two texts standing,
+	// and bash reads the outer file's `$1` with the inner file's
+	// redirection undone where zsh reads the inner one's under it. `set -e`
+	// firing and `${u?x}` in the file answer as `exit` does. bash 3.2.57
+	// answers as 5.3.20 from a script file and standard input; under `-c`
+	// it reads the file's `BASH_SOURCE` but not its `$1` (#7134), and this
+	// preset is 5.3.
+	//
+	// unanswered ksh, dash, ash: never asked, since none of them runs the
+	// trap inside a text at all.
+	ExitTrapRunsAsTheOutermostTextEnds Answer
 
 	// QuitIgnoredWhenNotInteractive makes an untrapped SIGQUIT do nothing at
 	// all rather than end the shell.
@@ -37404,10 +37444,12 @@ type Semantics struct {
 	// `-c`, and ksh93u+ prints `1=top`. ash's trap does not run inside the
 	// file — a redirection around the `.` is already undone by then — so
 	// this is not Semantics.ExitTrapRunsInsideTheExitingText. dash's `.`
-	// takes no operands, so it has nothing to ask. bash 5.3.20 answers yes on
-	// a script file and on standard input and no under `-c`, which is the
-	// route split #7134 holds, so its preset stays No. zsh runs the trap inside
-	// the text and reads the file's operands that way (#7135).
+	// takes no operands, so it has nothing to ask. bash 5.3.20 prints the
+	// file's operands on a script file and on standard input and the caller's
+	// under `-c`, which is its trap running inside the outermost text and not
+	// this — ExitTrapRunsAsTheOutermostTextEnds (#7134) — so its preset stays
+	// No. zsh runs the trap inside the text and reads the file's operands
+	// that way (#7135).
 	ExitLeavesASourcedFilesOperands Answer
 
 	// ExitPastTheByteDiesBySignal is whether `exit N`, for N of 256 plus a

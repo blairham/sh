@@ -2503,6 +2503,14 @@ func Semantics() interp.Semantics {
 	// (#7133).
 	s.ExitTrapRunsWhereTheExitWasWritten = interp.Yes
 	s.ExitTrapWaitsForBorrowedTextToBeLeft = interp.Yes
+	// And a stop inside an `eval` or a sourced file runs it as the
+	// outermost such text ends, every text inside it left first but its own
+	// `$1` and redirections still standing: `{ . ./inc.sh a; } >o` writes
+	// the trap into `o` reading `a` from a script file or standard input.
+	// The `-c` string is the outermost text under `-c`, so there it runs
+	// once the shell is left. Measured 2026-12-25 on 5.3.20 (#7134).
+	s.ExitTrapRunsInsideTheExitingText = interp.Yes
+	s.ExitTrapRunsAsTheOutermostTextEnds = interp.Yes
 	// 5.3 ignores an untrapped QUIT when it is not interactive, where 3.2
 	// dies by it — a divergence between two builds of the same shell, and
 	// this preset is 5.3.

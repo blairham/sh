@@ -2940,6 +2940,10 @@ func Semantics() interp.Semantics {
 	// `-f` (#7133).
 	s.ExitTrapRunsWhereTheExitWasWritten = interp.Yes
 	s.ExitTrapWaitsForBorrowedTextToBeLeft = interp.No
+	// And the text it runs the trap in is the innermost one standing: with
+	// `a.sh` holding `{ . ./inc0.sh b; } >o`, `. ./a.sh a` writes `Tb` into
+	// `o`. Measured 2026-12-25 on 5.9.3 under `-f` (#7134).
+	s.ExitTrapRunsAsTheOutermostTextEnds = interp.No
 	s.QuitIgnoredWhenNotInteractive = interp.Yes
 	// And zsh alone parts from bash on what `trap -` then means: it hands
 	// SIGQUIT back its default action, so `trap - QUIT; kill -QUIT $$` kills

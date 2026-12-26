@@ -22660,10 +22660,12 @@ ksh93, dash and ash leave the text first, and none of them writes into the
 redirection. ash's `a` is a separate question: whether a `.` left through
 `exit` puts the caller's parameters back (#7135).
 
-bash answers by the route. From a script file or standard input it runs the
-trap inside the sourced file: the file names it, and `$1` and `BASH_SOURCE`
-are the file's. Under `-c` both are empty. The preset keeps no, the `-c`
-answer, until the split is modeled (#7134).
+bash says yes too. From a script file or standard input it runs the trap
+inside the sourced file: the file names it, and `$1` and `BASH_SOURCE` are the
+file's. Under `-c` both are empty. That looks like a split by route, but it is
+not one: bash runs the trap in the outermost text standing, and under `-c` the
+string itself is that text. See `ExitTrapRunsAsTheOutermostTextEnds` below
+(#7134).
 
 This is about the text and not the moment. zsh runs the trap where the `exit`
 was written, under the redirections the text itself set up, so
@@ -22765,12 +22767,51 @@ Measured 2026-12-25, `trap 'echo T' EXIT`:
 | `eval '( trap "echo I" EXIT; { exit 0; } >o )'` | `I` in `o` | `I` in `o` |
 | `bash -c '( trap …; { exit 0; } >o )'` | `I` in `o` | `I` in `o` |
 
-What bash does once the text is left — whether a redirection standing around
-the `eval` or the `.` still takes the output, and whose `$1` the trap reads —
-is #7134. This package runs bash's trap at the end of the shell there for now.
+Once the text is left, a redirection standing around the `eval` or the `.`
+still takes bash's output, and the trap reads the outermost text's `$1`. That
+is the next axis (#7134).
 
 dash, ksh93 and ash are never asked, because their EXIT trap does not run
 where the `exit` was written at all.
+
+**`ExitTrapRunsAsTheOutermostTextEnds`** — bash yes · zsh no · dash, ksh93,
+ash not asked
+
+Says which of the texts standing at a stop `ExitTrapRunsInsideTheExitingText`
+runs the EXIT trap in. Yes means the outermost one: the first `eval`, `.`,
+trap action or substitution body the script entered. Every text inside it has
+been left by then, and its own `$1` and the redirections around it still
+stand. No means the innermost one. The `-c` string counts as a text too, and
+it is the outermost one wherever it is the shell's own, so under `-c` no
+`eval` or `.` inside it ever is. A subshell's texts start again.
+
+Measured 2026-12-25 under `env -i PATH=/usr/bin:/bin`. Each script runs
+`trap 'echo T$1' EXIT` and `set -- top` first. `inc0.sh` holds `exit 0`, and
+`a.sh` holds `{ . ./inc0.sh b; } >o`. Cells are script file and standard
+input / `-c`:
+
+| rest of the file | bash 5.3.20 | zsh 5.9.3 `-f` |
+| --- | --- | --- |
+| `. ./inc0.sh a` | `Ta` / `Ttop` | `Ta` |
+| `{ . ./inc0.sh a; } >o` | `Ta` in `o` / `Ttop` | `Ta` in `o` |
+| `. ./a.sh a` | `Ta` / `Ttop` | `Tb` in `o` |
+| `{ eval '. ./inc0.sh e'; } >o` | `Ttop` in `o` / `Ttop` | `Te` in `o` |
+| `eval '{ . ./inc0.sh e; } >o'` | `Ttop` / `Ttop` | `Te` in `o` |
+| `{ eval 'exit 0'; } >o` | `Ttop` in `o` / `Ttop` | `Ttop` in `o` |
+| `( trap 'echo I$1' EXIT; { . ./inc0.sh a; } >o )` | `Ia` in `o` | `Ia` in `o` |
+| `x=$( trap 'echo I$1' EXIT; . ./inc0.sh a )` | `Itop` in `x` | `Ia` in `x` |
+| `{ trap '. ./inc0.sh u' USR1; kill -USR1 $$; } >o` | `Ttop` in `o` / `Ttop` | `Tu` in `o` |
+
+The `a.sh` row is the minimal pair: the same stop with two texts standing.
+bash reads the outer file's `$1`, with the inner file's redirection undone.
+zsh reads the inner file's `$1`, under that redirection. `set -e` firing in
+the file answers the same way `exit` does.
+
+bash 3.2.57 answers as 5.3.20 from a script file and standard input. Under
+`-c` it reads the file's `BASH_SOURCE` but not its `$1`; this preset is 5.3.
+In this package the trap action's case is asked only with a redirection
+standing, since that is the only thing that tells it apart from the end of
+the shell.
 
 **`LoopControlOutsideALoopIsFatal`** — bash no · dash no · ksh93 no · zsh
 yes

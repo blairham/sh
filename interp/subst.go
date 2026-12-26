@@ -160,6 +160,11 @@ func (r *Runner) runCommandSubst(ctx context.Context, span syntax.Span) string {
 	before := r.status
 	var out substOutput
 	sub := r.clone()
+	// The shell waits on this body, and in one dialect runs its handlers
+	// while it does. See Runner.runTheShellsHandlersInABody.
+	if !r.inSubshell {
+		sub.substOwner, sub.substOwnerBefore = r, before
+	}
 	// Deferred first so that it runs last, once nothing below reads the
 	// clone's tables: a finished substitution gives back its hold on the
 	// tables it shares, so this shell's next write needs no copy. See

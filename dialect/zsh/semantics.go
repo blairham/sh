@@ -4245,6 +4245,9 @@ func Semantics() interp.Semantics {
 	s.HandlerForASubstitutionsOwnSignalInACompoundsWordWaitsForACommand = interp.No
 	// Nothing is held past a substitution: it runs as the substitution ends.
 	s.HandlerHeldPastASubstitutionIsLostToASubshell = interp.No
+	// zsh's substitution is a process of its own, so the shell takes the
+	// signal while the body runs.
+	s.HandlersRunWhileASubstitutionsBodyRuns = interp.Yes // #7224
 	s.BackgroundBodyExecsPastAnIgnoreItSet = interp.BodyExecsPastAnIgnoreItSetAlways
 	s.SubshellPassesAnInheritedIgnoreOn = interp.No // #7088
 	s.FailingReturnIsJudgedInItsFrame = interp.Yes  // #7083

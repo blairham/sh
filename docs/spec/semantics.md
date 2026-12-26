@@ -36999,11 +36999,30 @@ Neither does a substitution nested inside the one that sent the signal.
 bash, dash and BusyBox ash keep the handler. zsh never holds it
 (Semantics.HandlerHeldPastASubstitutionIsLostToASubshell).
 
+zsh runs the handler earlier still, while the substitution's body is running.
+zsh's body is a process of its own, so the shell takes the signal as it lands
+and the body carries on. With the script's background job sending USR1 once
+the body has written to a fifo, and the body then polling up to a second for a
+file the handler creates (`trap 'echo T$?; : >done' USR1`), measured
+2026-12-26:
+
+| command | zsh 5.9.3 | ksh93u+ | bash 5.3.20, dash, ash |
+| --- | --- | --- | --- |
+| `false; echo Y "$(… poll; echo i=$((i<50)))"` | `T1 Y i=1` | `T0 Y i=0` | `Y i=0 T0` |
+| `false; x=$(…); echo Y $x` | `T1 Y i=1` | `T0 Y i=0` | `T0 Y i=0` |
+| `false; echo Y "$(exit 4)" "$(…)"` | `T4 Y i=1` | `T0 Y i=0` | `Y i=0 T0` |
+
+This shell runs it at the body's next command, in the shell and with the
+shell's streams, and shows it the `$?` from before the substitution, as at the
+substitution's end (Semantics.HandlersRunWhileASubstitutionsBodyRuns).
+
 **Not modeled**:
 
-- zsh runs the handler as soon as the signal arrives, while the substitution
-  is still running. `$(/bin/kill -INT $$; sleep 1; echo M >&3)` writes `T`
-  before `M` in zsh, and after it in ksh93 and here (#7224).
+- zsh's handler runs whenever the signal lands, so it can fall in the middle
+  of one of the body's commands, and an `exit` in it ends the shell while the
+  body goes on writing. Here it waits for the body's next command, and `exit`
+  waits for the body. A substitution nested in the body, a `( … )` in it and a
+  pipeline's stages do not run it here; in zsh they do (#7224).
 - ksh93 loses the handler when the substitution starts another program after
   the signal lands (`/bin/sleep 1` after the `kill`). It also does not run the
   rest of a body whose builtin `sleep` the signal interrupts (#7225).

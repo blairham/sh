@@ -4316,6 +4316,12 @@ func (r *Runner) markedSubscriptWord(w *syntax.Word, protects func(syntax.Span) 
 		// it back as it is. See plainParamWord (#6353).
 		return v
 	}
+	if v, ok := r.plainQuotedValue(w); ok {
+		// `[[ "$x" == … ]]`'s operand: every span is quoted, so no bracket
+		// is the script's, and a value holding no NUL comes back from the
+		// marking below as it went in. See plainquoted.go.
+		return v
+	}
 	var scan syntax.ArithBracketScan
 	advance := func(text string) {
 		for i := 0; i < len(text); i++ {

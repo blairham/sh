@@ -57,6 +57,11 @@ func (r *Runner) plainAssignValue(w *syntax.Word) (string, bool) {
 
 // plainAssignSpan is one span's text, where it is one plainAssignValue admits.
 func (r *Runner) plainAssignSpan(s *syntax.Span) (string, bool) {
+	if s.Quoting == syntax.DoubleQuoted {
+		// Double-quoted plain text and bare reads, which no pass of an
+		// assignment's acts on. See plainquoted.go.
+		return r.plainQuotedSpan(s)
+	}
 	if s.Quoting != syntax.Unquoted {
 		return "", false
 	}

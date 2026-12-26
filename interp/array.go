@@ -1937,7 +1937,12 @@ func (r *Runner) storeThroughOperandMarking(name, value string, mark func(string
 	if r.unspecified || r.givingUpAlready() {
 		// Unanswered, or the round failed to expand and has been given up as
 		// a failed expansion. See expandedSubscriptText (#7633).
-		return r.status, true
+		// The number is the refused store's, through the same door, as
+		// `printf -v 'x[1+]' v` leaves it. See failedRoundIsARefusedStore.
+		if !r.failedRoundIsARefusedStore() {
+			return r.status, true
+		}
+		return r.storeRefusalStatus(r.inBuiltin, r.status), true
 	}
 	// The *store* is speaking from here on, not the builtin that reached it,
 	// and the location says so: measured, `read 'a[1/0]'` is `zsh:1: division

@@ -81,16 +81,36 @@ func (r *Runner) declareElement(
 			r.startTheLocalFresh(base)
 		}
 	}
-	// In front of everything else, because what the subscript *is* decides
-	// which element the refusals below are about: a text that a second round
+	// The refusals of the element come ahead of the round, so they read the
+	// subscript as it reached the builtin and nothing in it runs. Measured
+	// 2026-12-26 on zsh 5.9.3 under `-c` with `i=0` in front: `readonly
+	// "x[\$((i++))]=v"` writes `x[$((i++))]: can't create readonly array
+	// elements` and leaves i at 0, and so do `integer`, `typeset -A` and a
+	// `typeset` in a function that would make the array local, each with its
+	// own sentence quoting the text unexpanded; with `$((1+))` in place of
+	// `$((i++))` they write that sentence and not the arithmetic's, at 1.
+	//
+	// A freeze that writes nothing of its own comes after it: bash 5.3.20's
+	// `declare -r 'x[$((i++))]=v'` leaves i at 1 and the array frozen (#7728).
+	frozenFirst := f.readonly && !f.readonlyOff && r.sem().ReadonlyElement == ReadonlyElementFrozenFirst
+	if !frozenFirst && r.elementDeclarationRefused(base, sub, f, shadows) {
+		return
+	}
+	// In front of everything else below, because what the subscript *is*
+	// decides which element the rest is about: a text that a second round
 	// turns into `x y` names that key everywhere after this line, the store's
 	// complaints included. See declarationSubscriptText.
 	sub = r.declarationSubscriptText(base, sub)
 	if r.unspecified || r.givingUpAlready() {
 		// Or the round failed to expand: see expandedSubscriptText (#7633).
+		// That failure leaves the refused store's number, as `typeset
+		// 'x[1+]=v'` does. See failedRoundIsARefusedStore.
+		if r.failedRoundIsARefusedStore() {
+			r.storeRefusalEndedTheDeclaration()
+		}
 		return
 	}
-	if r.elementDeclarationRefused(base, sub, f, shadows) {
+	if frozenFirst && r.elementDeclarationRefused(base, sub, f, shadows) {
 		return
 	}
 	// Behind the attribute refusals, which is measured — zsh's `readonly

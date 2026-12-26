@@ -351,6 +351,9 @@ func (r *Runner) evalCondUnary(x *syntax.CondUnary) (bool, error) {
 	// one operand however it was written — which is why `[[ -z $u ]]` needs
 	// no quoting where the `[` builtin does.
 	held := r.holdConditionLine("")
+	// Read before the operand is, so `-v` can tell its own failure from one
+	// an operand before it met.
+	finishingAlready := r.condFinishing
 	marked, err := r.condRead(x.X)
 	held()
 	if err != nil {
@@ -399,6 +402,11 @@ func (r *Runner) evalCondUnary(x *syntax.CondUnary) (bool, error) {
 			// column that finishes: `[[ -v x[$((1+))] ]]` and `[[ -n
 			// $((1+)) || -v x[$((2+))] ]]` each write the sentence once, on
 			// `-c`, a script file and standard input (#7641).
+			if !finishingAlready {
+				// This operand's own failure, which asks about the name
+				// written ahead of it. See nameWrittenAheadIsSet.
+				return r.nameWrittenAheadIsSet(s), nil
+			}
 			return false, nil
 		}
 		set, err := r.condParameterIsSet(x.X, s)
@@ -1595,6 +1603,27 @@ func (r *Runner) writtenAheadOfItsSubstitutions(w *syntax.Word) string {
 	return syntax.PrintWord(&syntax.Word{Spans: ahead})
 }
 
+// nameWrittenAheadIsSet answers a `-v` whose own operand failed to expand, in
+// the condition that finishes over that: whether the name written ahead of
+// the operand's first substitution, up to its first `[`, is set.
+//
+// Measured 2026-12-26 on zsh 5.9.3 under `-c`, `(exit 3)` in front: `[[ -v
+// x[$((1+))] ]]` exits 1 with x never created, and 0 once x holds `(a b)`,
+// an empty array, the empty string, a scalar or a table, so holding the
+// operand fixed, whether the name is set decides. `[[ -v x$((1+)) ]]` and
+// `[[ -v x[$((1+))]y ]]` exit 0 with x set, and `[[ -v ${(P)'a b'}x[1] ]]`,
+// with nothing written ahead, exits 1. `[[ ! -v x[$((1+))] ]]` exits 1. A
+// script file and standard input exit 1 whatever the condition came to — see
+// statusAfterAFinishedCondition (#7728).
+func (r *Runner) nameWrittenAheadIsSet(ahead string) bool {
+	name, _, _ := strings.Cut(ahead, "[")
+	if !isPlainName(name) {
+		return false
+	}
+	set, _ := r.parameterIsSet(name)
+	return set
+}
+
 // spansAheadOfItsSubstitutions is the run of literal spans a word opens with.
 func spansAheadOfItsSubstitutions(w *syntax.Word) []syntax.Span {
 	for i, s := range w.Spans {
@@ -1677,7 +1706,19 @@ func (r *Runner) wordAsWritten(w *syntax.Word) string {
 //
 // so the route and the boundary decide it, and the condition only shows
 // through where nothing between it and the exit says 1 (#5588).
+//
+// A loop between the condition and the exit says 1 as well, inside a subshell
+// or not, which is the raiser refusalZeroIsRaisedBackToOne measured for a
+// refused store. Measured 2026-12-26 on zsh 5.9.3 under `-c`, `x=(a b)` in
+// front and `[[ -n x[$((1+))] ]]`, which holds: alone it exits 0, and inside
+// `for i in 1; do …; done`, `while :; do …; break; done`, `while … ; do
+// break; done` and a function called from a loop it exits 1, as does `( for
+// i in 1; do …; done ); echo st=$?` with `st=1`; a function defined in a loop
+// and called after it exits 0, so the loop running is what decides (#7728).
 func (r *Runner) statusAfterAFinishedCondition(held bool) int {
+	if r.loopDepth > r.subshellLoopFloor {
+		return 1
+	}
 	if r.inSubshell || (r.Route == RouteCommandString && len(r.borrowed) == 0) {
 		return boolInt(!held)
 	}

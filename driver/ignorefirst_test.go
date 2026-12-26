@@ -23,8 +23,13 @@ import (
 // USR2, which nothing in this test binary subscribes to or ignores, so the
 // process starts each row with the runtime's own handler on it and the row's
 // question is the first ignore of the signal, which is the one that can kill.
+//
+// After the join for any watch an earlier test set up and left, though: its
+// prime has the kernel ignoring USR2 until its goroutine subscribes, and the
+// row would otherwise read that ignore as its own (#7702).
 func TestTheKernelIgnoresASignalBeforeTheRuntimeIsTold(t *testing.T) {
 	const sig = syscall.SIGUSR2
+	awaitTheWatch()
 	if signal.Ignored(sig) {
 		t.Skip("born ignoring USR2: nothing for the gap to forward to but the ignore")
 	}
@@ -78,9 +83,11 @@ func TestTheKernelIgnoresASignalBeforeTheRuntimeIsTold(t *testing.T) {
 // ignore, once, which is what the runtime records as its forward from then
 // on. Nothing outside the runtime can read that record, so what is checked is
 // what the subscription finds: both the kernel and os/signal already ignoring
-// the signal at the moment it is made.
+// the signal at the moment it is made. After the join for an earlier test's
+// watch, as above, so its goroutine's subscription cannot land in a row.
 func TestTheWatchSubscribesOverAnIgnore(t *testing.T) {
 	const sig = syscall.SIGUSR2
+	awaitTheWatch()
 	if signal.Ignored(sig) {
 		t.Skip("born ignoring USR2: the forward is the ignore already")
 	}

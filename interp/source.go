@@ -574,7 +574,7 @@ func (r *Runner) runSourcedText(ctx context.Context, src string, s sourced) int 
 	defer func() { r.indirection-- }()
 	// Its complete commands are at the top again, for the mark a killed
 	// notice is located at. See noticeline.go.
-	defer r.enterReadText()()
+	defer r.leaveANoticeScope(r.enterReadText())
 	// Text `eval` and `.` read leaves a refused store's give-up at 1. See
 	// Runner.readerSettlesAStoreGiveUp.
 	defer func(was storeGiveUpReader) { r.storeGiveUpReader = was }(r.storeGiveUpReader)

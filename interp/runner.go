@@ -9533,11 +9533,24 @@ func (r *Runner) dispatch(ctx context.Context, c syntax.Command, fired bool) err
 		// child was handed. See Runner.writeHandedTextOnEntry.
 		r.writeHandedTextOnEntry(c)
 	}
-	if _, simple := c.(*syntax.SimpleCmd); !simple {
+	if _, simple := c.(*syntax.SimpleCmd); !simple && r.marksANoticeLine() {
 		// Inside a compound command, which may move the mark a killed
 		// notice is located at. See noticeline.go.
-		defer r.enterANoticeScope(c)()
+		return r.dispatchInANoticeScope(ctx, c, fired)
 	}
+	return r.dispatchByKind(ctx, c, fired)
+}
+
+// dispatchInANoticeScope is dispatchByKind inside the scope a compound command
+// opens for the mark a killed notice is located at. A function of its own so
+// that dispatch, which every command passes through, defers nothing.
+func (r *Runner) dispatchInANoticeScope(ctx context.Context, c syntax.Command, fired bool) error {
+	defer r.leaveANoticeScope(r.enterANoticeScope(c))
+	return r.dispatchByKind(ctx, c, fired)
+}
+
+// dispatchByKind runs a command by what kind of command it is.
+func (r *Runner) dispatchByKind(ctx context.Context, c syntax.Command, fired bool) error {
 	switch x := c.(type) {
 	case *syntax.SimpleCmd:
 		// A simple command is the one kind that can *run* the failure it

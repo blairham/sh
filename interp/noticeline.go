@@ -58,20 +58,35 @@ func (r *Runner) markATopLevelStatement(st *syntax.Stmt) {
 	}
 }
 
-// enterANoticeScope is called as a compound command begins: nothing inside it
-// is at the top any more, and the constructs that move the mark move it. The
-// returned func puts back what was there.
-func (r *Runner) enterANoticeScope(c syntax.Command) func() {
-	if !r.marksANoticeLine() {
-		return func() {}
+// noticeScope is what a scope found on entry, for leaveANoticeScope to put
+// back. A value rather than a returned func, because a scope is entered for
+// every compound command and every call, and a closure holding these would be
+// an allocation each time (TestConstructAllocations).
+type noticeScope struct {
+	line, nested int
+	kept         bool
+}
+
+// leaveANoticeScope puts back what the scope found on entry.
+func (r *Runner) leaveANoticeScope(s noticeScope) {
+	if s.kept {
+		r.noticeLine, r.noticeNested = s.line, s.nested
 	}
-	line, nested := r.noticeLine, r.noticeNested
+}
+
+// enterANoticeScope is called as a compound command begins: nothing inside it
+// is at the top any more, and the constructs that move the mark move it.
+func (r *Runner) enterANoticeScope(c syntax.Command) noticeScope {
+	if !r.marksANoticeLine() {
+		return noticeScope{}
+	}
+	s := noticeScope{r.noticeLine, r.noticeNested, true}
 	r.noticeNested++
 	switch x := c.(type) {
 	case *syntax.ForClause, *syntax.CaseClause:
 		r.noticeLine = r.lineOf(x.Pos())
 	}
-	return func() { r.noticeLine, r.noticeNested = line, nested }
+	return s
 }
 
 // markAForksOwnLine moves the mark in sub, the copy a `( … )` runs in, to the
@@ -86,25 +101,25 @@ func (r *Runner) markAForksOwnLine(sub *Runner, c *syntax.Subshell) {
 
 // enterACallsNoticeScope is enterANoticeScope for a function call: the mark is
 // the line the body opens on.
-func (r *Runner) enterACallsNoticeScope(fn *syntax.FuncDecl) func() {
+func (r *Runner) enterACallsNoticeScope(fn *syntax.FuncDecl) noticeScope {
 	if !r.marksANoticeLine() || !fn.HasBody() {
-		return func() {}
+		return noticeScope{}
 	}
-	line, nested := r.noticeLine, r.noticeNested
+	s := noticeScope{r.noticeLine, r.noticeNested, true}
 	r.noticeNested++
 	r.noticeLine = r.lineOf(fn.Body().Pos())
-	return func() { r.noticeLine, r.noticeNested = line, nested }
+	return s
 }
 
 // enterReadText is called as `eval` or `.` begins reading its text: the
 // complete commands in it are at the top again.
-func (r *Runner) enterReadText() func() {
+func (r *Runner) enterReadText() noticeScope {
 	if !r.marksANoticeLine() {
-		return func() {}
+		return noticeScope{}
 	}
-	line, nested := r.noticeLine, r.noticeNested
+	s := noticeScope{r.noticeLine, r.noticeNested, true}
 	r.noticeNested = 0
-	return func() { r.noticeLine, r.noticeNested = line, nested }
+	return s
 }
 
 // atTheNoticeLine puts the runner at the mark while a killed notice is written,

@@ -302,6 +302,10 @@ func TestTheLastCommandSavesNothing(t *testing.T) {
 		{`{ ` + g + ` </dev/null; } 2>/dev/null; :`, true, "12"},
 		{`for i in 1; do ` + g + ` </dev/null; done`, true, "11"},
 		{`f() { ` + g + ` </dev/null; }; f`, true, "11"},
+		// But a `function name { … }` call's body is (#7764).
+		{`function f { ` + g + ` </dev/null; }; f`, true, "10"},
+		{`function f { ` + g + ` </dev/null; }; f; :`, true, "11"},
+		{`function f { ` + g + ` </dev/null; :; }; f`, true, "11"},
 		{`f() { exec {v}</dev/null; echo $v; }; f 2>/dev/null`, true, "10"},
 		{`f() { exec {v}</dev/null; echo $v; }; f 2>/dev/null; :`, true, "11"},
 		{`eval '` + g + ` </dev/null'`, true, "10"},

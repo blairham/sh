@@ -115,12 +115,20 @@ func (r *Runner) group(ctx context.Context, c *syntax.Group) error {
 		// See Runner.handedTextWrittenBeforeACopy.
 		defer r.handedTextWrittenBeforeACopy()()
 	}
-	if r.isTail(c) {
+	tail := r.isTail(c)
+	if tail {
 		// Run straight through, so its last command is the shell's last. See
 		// unforkedtail.go.
 		r.handTail(c.List)
 	}
-	return r.withRedirs(ctx, c.Redirs, func() error { return r.runList(ctx, c.List) })
+	return r.withRedirs(ctx, c.Redirs, func() error {
+		err := r.runList(ctx, c.List)
+		if tail && err == nil {
+			// Under the group's own redirections. See exittrapinthetail.go.
+			r.runExitTrapInsideTheLastCommand(ctx, c.Pos())
+		}
+		return err
+	})
 }
 
 func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
@@ -433,10 +441,16 @@ func (r *Runner) ifClause(ctx context.Context, c *syntax.IfClause) error {
 		// unforkedtail.go.
 		tail := r.isTail(c)
 		branch := func(list []*syntax.Stmt) error {
-			if tail {
-				r.handTail(list)
+			if !tail {
+				return r.runList(ctx, list)
 			}
-			return r.runList(ctx, list)
+			r.handTail(list)
+			err := r.runList(ctx, list)
+			if err == nil {
+				// See exittrapinthetail.go.
+				r.runExitTrapInsideTheLastCommand(ctx, c.Pos())
+			}
+			return err
 		}
 		if err := r.condList(ctx, c.Cond); err != nil {
 			return err
@@ -785,7 +799,8 @@ func (r *Runner) forClause(ctx context.Context, c *syntax.ForClause) error {
 			// the body — and before the body, because bash's header is the
 			// line that introduces the iteration.
 			r.traceForNames(c.Header, c.Names, items, i)
-			if i+stride >= len(items) && r.isTail(c) {
+			lastPass := i+stride >= len(items) && r.isTail(c)
+			if lastPass {
 				// The last pass is the shell's last; the ones before it are
 				// not. See unforkedtail.go.
 				r.handTail(c.Body)
@@ -793,6 +808,10 @@ func (r *Runner) forClause(ctx context.Context, c *syntax.ForClause) error {
 			}
 			if err := r.runList(ctx, c.Body); err != nil {
 				return err
+			}
+			if lastPass {
+				// See exittrapinthetail.go.
+				r.runExitTrapInsideTheLastCommand(ctx, c.Pos())
 			}
 			body = r.status
 			if stop := r.loopControl(); stop {
@@ -1138,7 +1157,24 @@ func (r *Runner) caseClause(ctx context.Context, c *syntax.CaseClause) error {
 	// the *reader* above is deliberately not moved with it: the two were
 	// measured to have different setters. See Runner.constructLine.
 	defer r.enterLineConstruct(c.Pos())()
+	// Whether the `case` is the shell's last, and whether an arm ran: the
+	// EXIT trap then runs inside it, under its redirections. See
+	// exittrapinthetail.go.
+	tail, armRan := r.isTail(c), false
 	return r.withRedirs(ctx, c.Redirs, func() error {
+		err := r.caseArms(ctx, c, &armRan)
+		if err == nil && tail && armRan {
+			r.runExitTrapInsideTheLastCommand(ctx, c.Pos())
+		}
+		return err
+	})
+}
+
+// caseArms is the body of caseClause, inside the `case`'s redirections: the
+// subject, the patterns and the arms. armRan reports whether an arm's body
+// was reached.
+func (r *Runner) caseArms(ctx context.Context, c *syntax.CaseClause, armRan *bool) error {
+	{
 		// The subject expands but is neither field-split nor globbed, even
 		// unquoted — the same exemption `[[ ]]` operands and a scalar
 		// assignment value have, unanimous across the panel: a subject
@@ -1236,6 +1272,7 @@ func (r *Runner) caseClause(ctx context.Context, c *syntax.CaseClause) error {
 			// `len(item.Body) > 0` test was here and was dead — the mutant
 			// that removes it changes no measured row.
 			r.status = before
+			*armRan = true
 			if r.isTail(c) && item.Term != syntax.TokSemiAmp && item.Term != syntax.TokDSemiAmp &&
 				item.Term != syntax.TokSemiPipe {
 				// The arm is the shell's last, where nothing runs after it.
@@ -1306,7 +1343,7 @@ func (r *Runner) caseClause(ctx context.Context, c *syntax.CaseClause) error {
 			r.status = subst.status
 		}
 		return nil
-	})
+	}
 }
 
 // caseItemMatched tests one item's patterns against the subject and reports

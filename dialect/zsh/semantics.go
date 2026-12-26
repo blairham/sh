@@ -2948,6 +2948,12 @@ func Semantics() interp.Semantics {
 	// `a.sh` holding `{ . ./inc0.sh b; } >o`, `. ./a.sh a` writes `Tb` into
 	// `o`. Measured 2026-12-25 on 5.9.3 under `-f` (#7134).
 	s.ExitTrapRunsAsTheOutermostTextEnds = interp.No
+	// And a `-c` string ending on a group, an `if` that took a branch, a
+	// `for` over words or a `case` that matched runs it inside that
+	// construct, under its redirections and on its line: `trap 'echo T'
+	// EXIT; { :; } >/dev/null` prints nothing. Measured 2026-12-26 on 5.9.3
+	// under `-f` (#7100).
+	s.ExitTrapRunsInsideTheLastCommand = interp.Yes
 	s.QuitIgnoredWhenNotInteractive = interp.Yes
 	// And zsh alone parts from bash on what `trap -` then means: it hands
 	// SIGQUIT back its default action, so `trap - QUIT; kill -QUIT $$` kills

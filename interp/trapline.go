@@ -90,6 +90,11 @@ func (r *Runner) firedAt() int {
 			// The shell did not run out; the request left it on a line.
 			return r.line
 		}
+		if r.exitTrapFiredInTheTail != 0 {
+			// Running inside the construct the string ended on, on its
+			// line. See Semantics.ExitTrapRunsInsideTheLastCommand.
+			return r.exitTrapFiredInTheTail
+		}
 		if r.Route == RouteCommandString {
 			// A command string that ran out is counted from its first line,
 			// as though its lines had gone with it. See

@@ -7938,6 +7938,57 @@ type Semantics struct {
 	// trap inside a text at all.
 	ExitTrapRunsAsTheOutermostTextEnds Answer
 
+	// ExitTrapRunsInsideTheLastCommand runs the EXIT trap of a `-c` string
+	// inside the construct the string ends on, under that construct's
+	// redirections and on its line, rather than once the shell has left it.
+	//
+	// The construct is one that runs a list of its own as the shell's last
+	// command: a brace group, the branch of an `if` that ran, the last pass
+	// of a `for` over words, and the arm of a `case` that ran (see
+	// unforkedtail.go). The trap runs as that list ends, in the innermost
+	// such construct. Measured 2026-12-26 under `-c`, `trap 'echo T' EXIT`
+	// first, reading where T went:
+	//
+	//	                                          zsh 5.9.3 -f  bash 5.3.20, dash
+	//	{ :; } >/dev/null                         nowhere       out
+	//	if true; then :; fi >/dev/null            nowhere       out
+	//	if false; then :; else :; fi >/dev/null   nowhere       out
+	//	for i in 1 2; do echo $i; done >o         o, after 2    out
+	//	for i in 1; do break; done >/dev/null     nowhere       out
+	//	case x in x) :;; esac >/dev/null          nowhere       out
+	//	case x in x) :;& y) :;; esac >/dev/null   nowhere       out
+	//	{ echo a; { echo b; } >o2; } >o           o2            out
+	//	true && { :; } >/dev/null                 nowhere       out
+	//	{ ( : ); } >/dev/null, { f; } >/dev/null  nowhere       out
+	//	{ :; } >/dev/null; :                      out           out
+	//	{ :; } >/dev/null && :, ! { :; } >/dev/null  out        out
+	//	{ :; } | cat >/dev/null, … &              out           out
+	//	if false; then :; fi >/dev/null           out           out
+	//	for i in; do :; done, case x in y) …      out           out
+	//	while, repeat, select, for ((…)), ( : )   out           out
+	//	f >/dev/null, : >/dev/null                out           out
+	//
+	// A newline-separated string locates the trap at the construct's line:
+	// `:`⏎`trap 'echo L=$LINENO' EXIT`⏎`if true; then`⏎`:`⏎`fi` is `L=3`, and
+	// an `if` on line 5 inside a group opened on line 3 is `L=5`. A script
+	// file and standard input run the trap past the end either way, and so
+	// does zsh's `zshexit` hook, which writes to standard output with the
+	// trap in `/dev/null`.
+	//
+	// ksh93u+ is a no with a difference of its own: it leaves the last
+	// command's redirections standing whatever the command is, so `( : )
+	// >/dev/null` and `f >/dev/null` lose T too, where `: >/dev/null` does
+	// not. That is not modeled.
+	//
+	// PosixSemantics and CoreSemantics answer no, since the question is put
+	// to every `-c` string ending on one of the four constructs with a trap
+	// set.
+	//
+	// unpinned zsh: the rows are pinned by
+	// TestACommandStringRunsItsExitTrapInsideTheConstructItEndsOn and
+	// TestTheExitTrapInsideTheLastCommandIsLocatedOnItsLine.
+	ExitTrapRunsInsideTheLastCommand Answer
+
 	// QuitIgnoredWhenNotInteractive makes an untrapped SIGQUIT do nothing at
 	// all rather than end the shell.
 	//
@@ -23535,11 +23586,11 @@ type Semantics struct {
 	// it — measured 2026-10-30 on zsh 5.9.2, a seven-line string ending on
 	// `:` locates the trap at 1 where the same text as a file or on standard
 	// input is at 8, and so does one ending on a `while` loop, a subshell, a
-	// `[[ ]]`, a function call, a `.` or an `eval` (#6953). Not modeled: a
-	// string whose last command is an `if` with a branch taken, a `for`, a
-	// `case` or a brace group locates it at that command's own line, because
-	// zsh runs the trap *inside* that command, under its redirections — `{
-	// :; } >/dev/null` as the last command sends the trap's output there too.
+	// `[[ ]]`, a function call, a `.` or an `eval` (#6953). A string whose
+	// last command is an `if` with a branch taken, a `for`, a `case` or a
+	// brace group locates it at that command's own line instead, because zsh
+	// runs the trap *inside* that command: see
+	// ExitTrapRunsInsideTheLastCommand (#7100).
 	ExitTrapFiresPastTheEnd Answer
 
 	// ExitTrapFiresWhereTheScriptStopped counts the EXIT trap as having fired
@@ -39971,6 +40022,10 @@ func PosixSemantics() Semantics {
 		// is ksh93, dash and BusyBox ash. bash and zsh say otherwise
 		// themselves.
 		ExitTrapRunsWhereTheExitWasWritten: No,
+		// And after the last command of a `-c` string has been left, its
+		// redirections undone: bash, dash and the standard's "on exit from
+		// the shell". zsh says otherwise itself.
+		ExitTrapRunsInsideTheLastCommand: No,
 		// Standard input is read at a prompt under `-i` whatever kind of
 		// descriptor it is. ksh93 says otherwise itself.
 		InteractiveRewindableStdinIsAScript: No,
@@ -41622,6 +41677,11 @@ func CoreSemantics() Semantics {
 		// unanswered one would refuse the ordinary `trap … EXIT; exit`. See
 		// Semantics.ExitTrapRunsWhereTheExitWasWritten.
 		ExitTrapRunsWhereTheExitWasWritten: No,
+		// And once the last command of a `-c` string has been left, for the
+		// same reason: the question is put to every such string ending on a
+		// group, an `if`, a `for` or a `case` with a trap set. See
+		// Semantics.ExitTrapRunsInsideTheLastCommand.
+		ExitTrapRunsInsideTheLastCommand: No,
 		// The load stays behind the call's redirections, which is where it
 		// always was: the question is put to every call wherever a loader is
 		// installed. See Semantics.UndefinedFunctionLoadsBeforeTheRedirections.

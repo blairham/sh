@@ -110,6 +110,7 @@ ash   CompoundRedirectionFailureIsJudged
 ash   ConditionWholeArraySubscript
 ash   ContainerWriteThroughAReferenceNamesTheReference
 ash   CoprocEndsInAnArray
+ash   CountedReadEndsItsValueAtANul
 ash   DebugTrapRefiresOnEnteringAFunction
 ash   DebugTrapRunsBeforeTheCommand
 ash   DebugTrapRunsInSubshells
@@ -529,6 +530,8 @@ dash  CompoundPipelineStatusRecord
 dash  ConditionWholeArraySubscript
 dash  ContainerWriteThroughAReferenceNamesTheReference
 dash  CoprocEndsInAnArray
+dash  CountedReadEndsItsValueAtANul
+dash  CountedReadStopTurnsTheNextNewlineIntoANul
 dash  DebugTrapRefiresOnEnteringAFunction
 dash  DebugTrapRunsBeforeTheCommand
 dash  DebugTrapRunsInSubshells
@@ -913,6 +916,8 @@ zsh   BareReferenceLetterFollowsTheReference
 zsh   BraceFreesProducedGroupSyntax
 zsh   BraceMakesAProducedStarOrBracketText
 zsh   ContainerWriteThroughAReferenceNamesTheReference
+zsh   CountedReadEndsItsValueAtANul
+zsh   CountedReadStopTurnsTheNextNewlineIntoANul
 zsh   DeclarationMayShadowAnEnclosingScopesReadonly
 zsh   DeclarationRereadsAParenthesizedValue
 zsh   DeclarationThroughAReferenceMakesTheTargetLocal

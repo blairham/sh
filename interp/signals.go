@@ -149,6 +149,11 @@ type signalState struct {
 	// from outside the process, which is not a thing a shell's own failed
 	// write ever is.
 	writeAbsorbed map[string]int
+	// queuedEver counts every arrival queue has put on pending, written only
+	// with mu held. It never goes down, so a reading taken at one moment
+	// says, at a later one, how many of the arrivals on pending came after
+	// it. See Runner.loseArrivalsSinceTheFirstChild.
+	queuedEver uint64
 	// groupCopies counts, per condition, the arrivals a `kill` aimed at the
 	// shell's own process group has already recorded at the send, so that
 	// the kernel's copy of each — which os/signal forwards a moment later on
@@ -320,6 +325,7 @@ func (s *signalState) queue(names ...string) {
 			continue
 		}
 		s.pending = append(s.pending, name)
+		s.queuedEver++
 		s.queued.Store(true)
 	}
 }
@@ -1034,13 +1040,19 @@ func (r *Runner) selfSignaled(name string) {
 	// Asked before the lock, because answering an axis can write a refusal
 	// and nothing written to a stream belongs inside this mutex.
 	held := r.signalIsHeldUntilInputOrAChild(name)
+	origin := r.selfSignalOrigin()
+	if origin == originSubstitution && r.subshellStartedAChild() {
+		// A substitution that has started a child sends it as any other
+		// process does. See subshellchild.go.
+		origin = originElsewhere
+	}
 	s := r.sigs()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.origins == nil {
 		s.origins = map[string][]trapOrigin{}
 	}
-	s.origins[name] = append(s.origins[name], r.selfSignalOrigin())
+	s.origins[name] = append(s.origins[name], origin)
 	if held {
 		// Not between commands: this one waits for the shell to read more of
 		// its program or to finish waiting for a child. See

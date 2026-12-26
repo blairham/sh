@@ -5582,6 +5582,13 @@ type Runner struct {
 	// Semantics.SubshellExitTrapFiresWhereItStopped. Set where the subshell
 	// is made, and cleared by clone so it reaches no further.
 	subshellUnforked bool
+	// startedAChild says such a subshell's body has started a child — a
+	// program, a pipeline or a background job — and childArrivalMark is the
+	// arrival count as it did; forkedByAJob says one of them was a
+	// background job. Cleared by clone, so a subshell inside starts with
+	// none. See subshellchild.go.
+	startedAChild, forkedByAJob bool
+	childArrivalMark            uint64
 	// unforked is the innermost such subshell this runner is in, in the
 	// dialect where one waits a fatal signal from outside out — kept by
 	// clone, so a copy inside one knows it is. See unforkeddeath.go.
@@ -6783,6 +6790,7 @@ func (r *Runner) clone() *Runner {
 	// Runner.unsetEmptiesAnUnwrittenArray.
 	c.subshellWroteArrays, c.arraysAreAView, c.forkedForABackgroundJob = nil, false, false
 	c.subshellUnforked = false
+	c.startedAChild, c.forkedByAJob, c.childArrivalMark = false, false, 0
 	// A trace line a command is holding back belongs to the shell holding
 	// it: a subshell cloned while one waits — `typeset c=(b=$(echo two))`
 	// makes one for the member's value — must not write its parent's line
@@ -12729,6 +12737,9 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 	// the numbering is preserved rather than packed.
 	cmd.ExtraFiles = r.childFiles()
 
+	// A child starting, in a subshell that runs in the shell's own process.
+	// See subshellchild.go.
+	r.aChildStarts(false)
 	// A body with an EXIT trap it runs on a death ends the job itself if one
 	// comes while it waits, here or in a copy it waits for. See
 	// exittrapinabody.go.

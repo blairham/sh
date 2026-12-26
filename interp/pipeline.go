@@ -328,6 +328,10 @@ func (r *Runner) lockReader(in io.Reader) io.Reader {
 func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pipelineTiming, timed, quiet bool) error {
 	r.pipeLast = pipelineLast{}
 	n := len(p.Cmds)
+	// A pipeline is a child the subshell starts. See subshellchild.go.
+	if n > 1 {
+		r.aChildStarts(false)
+	}
 	readers := make([]*os.File, n)
 	writers := make([]*os.File, n)
 	// The number each end is registered under as a private copy, or -1. See

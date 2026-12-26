@@ -283,4 +283,6 @@ func (r *Runner) startsAJob() {
 	if r.unforked != nil && r.inTheShellsOwnProcess() {
 		r.unforked.forked.Store(true)
 	}
+	// And it is a child the subshell started. See subshellchild.go.
+	r.aChildStarts(true)
 }

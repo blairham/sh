@@ -88,7 +88,9 @@ import "syscall"
 // shell's own process, after it has sent the shell a trapped signal, where
 // the dialect says so. It reports whether r has been ended.
 func (r *Runner) endsTheSubshellOnATrappedSignal(sig syscall.Signal) bool {
-	if !r.subshellUnforked || !r.inTheShellsOwnProcess() ||
+	// Not once its body has started a child, after which the signal is taken
+	// as any other process's. See subshellchild.go.
+	if !r.subshellUnforked || !r.inTheShellsOwnProcess() || r.subshellStartedAChild() ||
 		!r.ask(r.sem().SubshellEndsWhenItSendsTheShellATrappedSignal,
 			"whether a subshell ends when it sends the shell a trapped signal") {
 		return false

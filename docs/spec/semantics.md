@@ -37271,9 +37271,29 @@ substitution's end (Semantics.HandlersRunWhileASubstitutionsBodyRuns).
   body goes on writing. Here it waits for the body's next command, and `exit`
   waits for the body. A substitution nested in the body, a `( … )` in it and a
   pipeline's stages do not run it here; in zsh they do (#7224).
-- ksh93 loses the handler when the substitution starts another program after
-  the signal lands (`/bin/sleep 1` after the `kill`). It also does not run the
-  rest of a body whose builtin `sleep` the signal interrupts (#7225).
+- ksh93 does not run the rest of a body whose builtin `sleep` the signal
+  interrupts (#7770).
+
+ksh93 also changes how a `( … )` or `$( … )` it runs in its own process takes
+a trapped signal once the body has started a child: a program, a pipeline or a
+background job, and not a subshell inside the body. From then on the body's own
+`kill $$` no longer ends it, and the handler waits as one for a signal from
+another process does. An arrival that lands after that first child is lost
+when the body begins another child or subshell before it ends, and when a
+later arrival follows it; the trap stays set. After a background job nothing
+is lost. With `trap 'echo T' USR1; false;` in front and `echo after` behind,
+measured 2026-12-26:
+
+| command | ksh93u+ | bash 5.3.20, dash, ash | zsh 5.9.3 |
+| --- | --- | --- | --- |
+| `echo Y "$(kill -USR1 $$; /usr/bin/true)"` | `Y T after` | `Y T after` | `T Y after` |
+| `echo Y "$(/usr/bin/true; kill -USR1 $$; /usr/bin/true)"` | `Y after` | `Y T after` | `T Y after` |
+| `echo Y "$(/usr/bin/true; kill -USR1 $$; echo hi)"` | `T Y hi after` | `Y hi T after` | `T Y hi after` |
+| `echo Y "$(/usr/bin/true; kill -USR1 $$; { :; })"` | `T Y after` | `Y T after` | `T Y after` |
+| `echo Y "$(/usr/bin/true & wait; kill -USR1 $$; /usr/bin/true)"` | `T Y after` | `Y T after` | `T Y after` |
+| `(/usr/bin/true; /bin/kill -USR1 $$; echo in; (:); echo in2)` | `in in2 after` | `in in2 T after` | `in in2 T after` |
+
+(Semantics.SubshellThatStartedAChildKeepsOnlyItsLastArrival.)
 
 #### A signal a command substitution sends the shell itself
 

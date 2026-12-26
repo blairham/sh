@@ -154,6 +154,9 @@ func (r *Runner) runCommandSubst(ctx context.Context, span syntax.Span) string {
 	// Runner.loseAHeldHandlerToASubshell.
 	if len(f.Stmts) > 0 {
 		r.loseAHeldHandlerToASubshell()
+		// And what arrived since a first child the subshell this runs in
+		// started. See subshellchild.go.
+		r.aSubshellStarts()
 	}
 	// `$?` as the substitution found it, for a handler that runs as it ends.
 	// See Runner.runHandlersAsASubstitutionEnds.
@@ -325,6 +328,9 @@ func (r *Runner) runCommandSubst(ctx context.Context, span syntax.Span) string {
 	if !r.statusHeldPastASubstitutionSet {
 		r.statusHeldPastASubstitution, r.statusHeldPastASubstitutionSet = before, true
 	}
+	// Only the last arrival since the body's first child outlives it. See
+	// subshellchild.go.
+	sub.loseArrivalsSinceTheFirstChild(true)
 	// The status of a substitution is the status of what ran inside it, which
 	// `x=$(false)` relies on.
 	r.status = sub.status

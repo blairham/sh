@@ -6418,6 +6418,12 @@ type Runner struct {
 	// streams are the shell's own. See
 	// Runner.runExitTrapWhereTheExitWasWritten.
 	redirListsStanding int
+	// underRedirs is what the three standard streams and the descriptor
+	// table were when the outermost of those lists was applied — what the
+	// shell is left with once every one of them is put back. Read only while
+	// redirListsStanding is above nought. See
+	// Runner.runExitTrapInsideTheExitingCall.
+	underRedirs shellUnderRedirs
 	// borrowedFiles counts how deep inside sourced *files* this runner is,
 	// which decides whether a prompt's wording applies to what it is running.
 	//

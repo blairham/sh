@@ -22711,6 +22711,28 @@ outermost call is left, under the redirections its caller wrote around it:
 **Borrowed text is a third**, the axis below: bash's `-c` cells and its
 `eval` row.
 
+**A no holds inside a call too** (#7137). dash and ash run the trap inside the
+exiting call, where the call's locals are still visible, but with every
+redirection on the call, around it and inside it already undone. The trap
+writes to the streams and descriptors the shell had before the outermost
+redirection list standing was applied. Measured 2026-12-25 on dash 0.5.12 and
+BusyBox ash in the pinned alpine image, every route alike:
+
+| rest of the file | dash, ash | bash 5.3.20 |
+| --- | --- | --- |
+| `f() { exit 0; }; { f; } >o` | stdout | `o` |
+| `f() { exit 0; }; f >o` | stdout | `o` |
+| `f() { exit 0 >o; }; f` | stdout | `o` |
+| `f() { local v=in; { exit 0; } >o; }; f`, trap `echo T$v` | `Tin` on stdout | `Tin` in `o` |
+| `g() { exit 0; }; f() { { g; } >o; }; f` | stdout | `o` |
+| `f() { eval '{ exit 0; } >o'; }; f` | stdout | `o` |
+| `exec 3>&1; { f; } 3>o`, trap `echo T >&3` | stdout | `o` |
+| `f() { exec >o; exit 0; }; f` | `o` | `o` |
+
+An `exec` redirection is not one the shell puts back, so it stays. A
+subshell's own streams are where it starts: `{ ( trap 'echo I' EXIT; f ); } >o`
+writes `I` into `o` in every column.
+
 Only for `exit`. zsh writes into `o` for `set -e` firing inside
 `{ false; } >o` and for `${u?x}` inside `{ …; } >o` too, and bash does for the
 first and not the second; neither is modeled here. Not asked in an interactive

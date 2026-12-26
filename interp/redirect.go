@@ -183,7 +183,12 @@ func (r *Runner) applyRedirList(
 		return nil
 	}))
 	// And one more list standing until the command ends. See
-	// Runner.redirListsStanding.
+	// Runner.redirListsStanding. The outermost one records the streams and
+	// the table it found, which are the shell's own: what every list standing
+	// would put back. See Runner.underRedirs.
+	if r.redirListsStanding == 0 {
+		r.underRedirs = r.shellUnderRedirsNow()
+	}
 	r.redirListsStanding++
 	closers = append(closers, standingRedirList{r})
 	// The descriptor table is restored the same way the streams are, and by
@@ -4021,4 +4026,31 @@ func (m *joinModes) mismatch(rd *syntax.Redirect, fd int) bool {
 		m.set(n, input)
 	}
 	return false
+}
+
+// shellUnderRedirs is what a redirection list puts back as its command ends —
+// the three standard streams and the descriptor table, with the marks that
+// travel with it — taken together, as the outermost list standing found
+// them. See Runner.underRedirs.
+type shellUnderRedirs struct {
+	out, err  io.Writer
+	in        io.Reader
+	fds       map[int]any
+	execFds   map[int]bool
+	dupFds    map[int]bool
+	readMarks map[int]readMark
+}
+
+// shellUnderRedirsNow is the streams and the table as they stand.
+func (r *Runner) shellUnderRedirsNow() shellUnderRedirs {
+	return shellUnderRedirs{
+		out: r.Stdout, err: r.Stderr, in: r.Stdin,
+		fds: r.fds, execFds: r.execFds, dupFds: r.dupFds, readMarks: r.readMarks,
+	}
+}
+
+// setShellUnderRedirs puts s in place of the streams and the table.
+func (r *Runner) setShellUnderRedirs(s shellUnderRedirs) {
+	r.Stdout, r.Stderr, r.Stdin = s.out, s.err, s.in
+	r.fds, r.execFds, r.dupFds, r.readMarks = s.fds, s.execFds, s.dupFds, s.readMarks
 }

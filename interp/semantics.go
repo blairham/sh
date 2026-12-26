@@ -7807,6 +7807,28 @@ type Semantics struct {
 	// **Borrowed text is the third.** bash's two `-c` cells and its `eval`
 	// row are ExitTrapWaitsForBorrowedTextToBeLeft: the text an `exit` was
 	// read in is left, its redirections with it, before bash runs the trap.
+	//
+	// **And a "no" holds inside a call too** (#7137). dash and ash run the
+	// trap inside the exiting call — the call's locals are still visible —
+	// but with every redirection on the call, around it and inside it
+	// already undone, so the trap writes to the streams and descriptors the
+	// shell had before the outermost list standing was applied. Measured
+	// 2026-12-25 on dash 0.5.12 and BusyBox ash (the pinned image), every
+	// route alike, `trap 'echo T$v' EXIT`:
+	//
+	//	                                        dash, ash    bash 5.3.20
+	//	f() { exit 0; }; { f; } >o              out          o
+	//	f() { exit 0; }; f >o                   out          o
+	//	f() { exit 0 >o; }; f                   out          o
+	//	f() { local v=in; { exit 0; } >o; }; f  Tin on out   Tin in o
+	//	g() { exit 0; }; f() { { g; } >o; }; f  out          o
+	//	f() { eval '{ exit 0; } >o'; }; f       out          o
+	//	exec 3>&1; { f; } 3>o, trap writes >&3  out          o
+	//	f() { exec >o; exit 0; }; f             o            o
+	//
+	// `exec`'s redirection is not one the shell puts back, so it stays. A
+	// subshell's own streams are where it starts: `{ ( trap…; f ); } >o`
+	// writes into `o` in every column.
 	ExitTrapRunsWhereTheExitWasWritten Answer
 
 	// ExitTrapWaitsForBorrowedTextToBeLeft holds the EXIT trap an `exit`

@@ -23,6 +23,11 @@ package interp
 // the two that put a writer back (putBack) restore a name that was registered
 // before. A value rather than a map, so a clone has its own copy by being a
 // copy of the runner.
+//
+// One table outside the seven sets the bits too: a dialect's mark that a
+// valueless local keeps the outer value (Runner.MarkLocalKeepsTheOuterValue),
+// which every declaration asks about every name it makes, and which zsh fills
+// with three names, so it is never empty there (#6423).
 type nameFilter [16]uint64
 
 // nameFilterBits is the two bit positions name sets, from one FNV-1a hash.

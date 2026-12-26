@@ -63,7 +63,7 @@ func (r *Runner) restoredActionValues(names []string) map[string]string {
 	}
 	var before map[string]string
 	for _, name := range names {
-		if _, ok := r.assignmentActions[name]; !ok {
+		if _, ok := r.registeredAction(name); !ok {
 			continue
 		}
 		if before == nil {
@@ -88,7 +88,7 @@ func (r *Runner) speakRestoredAssignments(before map[string]string, names []stri
 		return
 	}
 	for _, name := range names {
-		act, ok := r.assignmentActions[name]
+		act, ok := r.registeredAction(name)
 		if !ok {
 			continue
 		}

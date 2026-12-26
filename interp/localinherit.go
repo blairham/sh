@@ -253,6 +253,15 @@ func (r *Runner) MarkLocalKeepsTheOuterValue(name string) {
 		r.localKeepsOuter = map[string]bool{}
 	}
 	r.localKeepsOuter[name] = true
+	r.specialNames.add(name)
+}
+
+// keepsOuterMarked reports whether MarkLocalKeepsTheOuterValue marked name,
+// asking the registered-name filter first: the mark sets its bits as every
+// registration does, and an ordinary name a declaration makes was never
+// marked (#6423).
+func (r *Runner) keepsOuterMarked(name string) bool {
+	return r.specialNames.mayHold(name) && r.localKeepsOuter[name]
 }
 
 // localKeepsTheOuterValue is MarkLocalKeepsTheOuterValue's mark read back, for
@@ -271,7 +280,7 @@ func (r *Runner) MarkLocalKeepsTheOuterValue(name string) {
 // local of it in a function a frozen local of it called is the same frozen
 // value, `integer-local-readonly-special` there.
 func (r *Runner) localKeepsTheOuterValue(name string) bool {
-	if !r.localKeepsOuter[name] {
+	if !r.keepsOuterMarked(name) {
 		return false
 	}
 	return !r.localInAnEnclosingScope(name) || r.outerBindingWasFrozen(name)

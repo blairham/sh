@@ -91,7 +91,9 @@ func (r *Runner) storesPlainly(name string, folded cellAttrs) bool {
 		len(r.privateShield) > 0 || len(r.nameref) > 0 || r.scalarAssignmentGlobs() {
 		return false
 	}
-	if r.LocaleCharset != nil {
+	// Every locale variable's name begins with an L, and an identifier is
+	// never empty.
+	if r.LocaleCharset != nil && name[0] == 'L' {
 		for _, v := range localeVariables {
 			if v == name {
 				return false
@@ -103,7 +105,7 @@ func (r *Runner) storesPlainly(name string, folded cellAttrs) bool {
 	if c := r.cell(name); c != nil && (c.has&^slotScalar != 0 || c.attrs&^folded != 0) {
 		return false
 	}
-	if r.disciplined[name] || r.compoundVariable[name] || r.capitalized[name] {
+	if flagIn(r.disciplined, name) || flagIn(r.compoundVariable, name) || flagIn(r.capitalized, name) {
 		return false
 	}
 	// The tables the shell registers its own names in. One test of a filter
@@ -135,13 +137,7 @@ func (r *Runner) storesPlainly(name string, folded cellAttrs) bool {
 			return false
 		}
 	}
-	if _, ok := r.floatPrecision[name]; ok {
-		return false
-	}
-	if _, ok := r.fieldWidth[name]; ok {
-		return false
-	}
-	return true
+	return !keyedIn(r.floatPrecision, name) && !keyedIn(r.fieldWidth, name)
 }
 
 // valueOnlyReads reports whether expanding w can do nothing but read: no

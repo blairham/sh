@@ -84,6 +84,11 @@ func (r *Runner) applyRedirs(
 	if len(rs) == 0 {
 		return holds.closers(nil), nil
 	}
+	// A substitution's body redirecting its own output, which forks it in
+	// one dialect. See substoutputfork.go.
+	if r.isSubstBody {
+		r.notesARedirectedOutput(rs)
+	}
 	closers, err := r.applyRedirList(ctx, rs, compound, owner, holds)
 	holds.applied()
 	return holds.closers(closers), err

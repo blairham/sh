@@ -5602,6 +5602,11 @@ type Runner struct {
 	// none. See subshellchild.go.
 	startedAChild, forkedByAJob bool
 	childArrivalMark            uint64
+	// isSubstBody says this runner is a `$( … )` body itself, and not a
+	// subshell inside one, and redirectedItsOutput that such a body has
+	// redirected its standard output. Cleared by clone. See
+	// substoutputfork.go.
+	isSubstBody, redirectedItsOutput bool
 	// unforked is the innermost such subshell this runner is in, in the
 	// dialect where one waits a fatal signal from outside out — kept by
 	// clone, so a copy inside one knows it is. See unforkeddeath.go.
@@ -6808,6 +6813,7 @@ func (r *Runner) clone() *Runner {
 	c.subshellWroteArrays, c.arraysAreAView, c.forkedForABackgroundJob = nil, false, false
 	c.subshellUnforked = false
 	c.startedAChild, c.forkedByAJob, c.childArrivalMark = false, false, 0
+	c.isSubstBody, c.redirectedItsOutput = false, false
 	// A trace line a command is holding back belongs to the shell holding
 	// it: a subshell cloned while one waits — `typeset c=(b=$(echo two))`
 	// makes one for the member's value — must not write its parent's line

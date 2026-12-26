@@ -4291,6 +4291,8 @@ func Semantics() interp.Semantics {
 	s.HandlerHeldPastASubstitutionIsLostToASubshell = interp.No
 	// A subshell is a process of its own, so a child it starts changes nothing.
 	s.SubshellThatStartedAChildKeepsOnlyItsLastArrival = interp.No
+	s.SubshellEndsWhereAnArrivalInterruptsItsSleep = interp.No
+	s.SubstitutionForksWhereItsBodyRedirectsItsOutput = interp.No
 	// zsh's substitution is a process of its own, so the shell takes the
 	// signal while the body runs.
 	s.HandlersRunWhileASubstitutionsBodyRuns = interp.Yes // #7224

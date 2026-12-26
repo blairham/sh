@@ -1440,9 +1440,17 @@ func (r *Runner) pendingTrap() (syscall.Signal, bool) {
 // `read` that stops to run handlers in the middle of it takes the list there,
 // and marks afresh before it waits again (readWatch.runHandlers).
 func (r *Runner) pendingTrapFrom(mark int) (syscall.Signal, bool) {
-	s := r.signals
+	if name, ok := r.signals.trappedArrivalFrom(mark); ok {
+		return trapConditionSignal(name), true
+	}
+	return 0, false
+}
+
+// trappedArrivalFrom is the condition of the first arrival from mark on that
+// the shell answers with a handler, a child's death aside. s may be nil.
+func (s *signalState) trappedArrivalFrom(mark int) (string, bool) {
 	if s == nil {
-		return 0, false
+		return "", false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1452,10 +1460,10 @@ func (r *Runner) pendingTrapFrom(mark int) (syscall.Signal, bool) {
 			continue
 		}
 		if body, ok := s.traps[name]; ok && body != "" {
-			return trapConditionSignal(name), true
+			return name, true
 		}
 	}
-	return 0, false
+	return "", false
 }
 
 // arrivalMark is how many arrivals the shell is holding now, for a wait that
@@ -1568,6 +1576,20 @@ func (r *Runner) awaitOrArrivalFor(
 			}
 		}
 	}
+	return r.awaitOnTheShellsList(s, done, giveUp, arrived, dying)
+}
+
+// awaitOnTheShellsList is the shell's own half of awaitOrArrivalFor: it waits
+// on s, the shell's list, until done or giveUp is closed or arrived names a
+// signal. A `sleep` in a subshell the shell runs in its own process waits
+// here too, in the dialect where an arrival for the shell ends it. See
+// subshellsleep.go.
+func (r *Runner) awaitOnTheShellsList(
+	s *signalState,
+	done, giveUp <-chan struct{},
+	arrived func() (syscall.Signal, bool),
+	dying <-chan struct{},
+) (sig syscall.Signal, trapped, gaveUp bool) {
 	for {
 		if sig, ok := arrived(); ok {
 			return sig, true, false

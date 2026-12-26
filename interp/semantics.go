@@ -7490,7 +7490,10 @@ type Semantics struct {
 	// ERR; false; echo "after $?"`, g sending TERM, is `after 1` and `bye 0`
 	// in ksh93, where bash dies of TERM, unless `set -e` stops the shell for
 	// the failure. Measured 2026-12-26 on ksh93u+ 2012-08-01; see
-	// Runner.endTheErrActionOnADeath (#7749).
+	// Runner.endTheErrActionOnADeath (#7749). Then the stop carries the
+	// status the death left: 271 and the death where g is a function, 15 and
+	// an exit where the action reads a `.` file sending TERM, 258 for INT
+	// either way. See Runner.errActionDeathShows (#7757).
 	DeathInAFunctionEndsTheCallAsKilled Answer
 
 	// OutsideInterruptPassesAPosixCall narrows DeathInAFunctionEndsTheCallAsKilled

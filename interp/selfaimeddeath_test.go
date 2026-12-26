@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -449,6 +450,80 @@ func TestADeathInAnErrActionStillEndsTheShellWhereNothingCatchesIt(t *testing.T)
 			got, _ := leavingBy(t, src, errActionDeathSem(Yes), syscall.SIGTERM, false)
 			if got.died != syscall.SIGTERM || strings.Contains(got.out, "after") {
 				t.Errorf("ended %+v, want killed by TERM before `after`", got)
+			}
+		})
+	}
+}
+
+// Under `set -e` the shell stops for the failure an ERR action ran for, and
+// a death that ended the action decides how: the innermost text the death
+// landed in, a function or a `.` file the action entered, and whether the
+// signal is INT. A function, or INT, reads as killed — 256 plus the signal,
+// and the shell dies of it; a `.` file reads as the signal's number, and the
+// shell exits with it (#7757).
+//
+// Measured 2026-12-26 on ksh93u+ 2012-08-01, `-c`, a script file and standard
+// input alike, `trap 'echo "bye $?"' EXIT; set -e` and the line. See
+// Runner.errActionDeathShows.
+func TestADeathInAnErrActionUnderErrexitStopsWithWhatItLeft(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	term := write("term", "kill -TERM $$; echo inf\n")
+	hup := write("hup", "kill -HUP $$\n")
+	intr := write("int", "kill -INT $$\n")
+	calls := write("calls", "g\n")
+	fails := write("fails", "false; echo inf\n")
+	const g = "g() { kill -TERM $$; echo ing; }; "
+	exits := func(n int) leaving { return leaving{out: "bye " + strconv.Itoa(n) + "\n", status: n} }
+	dies := func(sig syscall.Signal) leaving {
+		return leaving{out: "bye " + strconv.Itoa(256+int(sig)) + "\n", status: 128 + int(sig), died: sig}
+	}
+	for _, tc := range []struct {
+		name, src string
+		want      leaving
+	}{
+		{name: "a call", src: g + "trap 'g; echo in' ERR; (exit 5); echo after", want: dies(syscall.SIGTERM)},
+		{name: "a file", src: "trap '. " + term + "; echo in' ERR; (exit 5); echo after", want: exits(15)},
+		{name: "a file sending HUP", src: "trap '. " + hup + "' ERR; (exit 5)", want: exits(1)},
+		{name: "a file in an eval", src: `trap 'eval ". ` + term + `"' ERR; (exit 5)`, want: exits(15)},
+		// The signal held, the innermost text changed: a file calling g.
+		{name: "a file calling a call", src: g + "trap '. " + calls + "' ERR; (exit 5)", want: dies(syscall.SIGTERM)},
+		{name: "a call reading a file", src: "g() { . " + term + "; }; trap g ERR; (exit 5)", want: exits(15)},
+		// The text held, the signal changed: INT reads as killed in a file.
+		{name: "a file sending INT", src: "trap '. " + intr + "' ERR; (exit 5)", want: dies(syscall.SIGINT)},
+		{name: "an interrupt", src: "trap 'kill -INT $$; echo in' ERR; false; echo after", want: dies(syscall.SIGINT)},
+		{
+			name: "inside a call", src: "trap '. " + term + "' ERR; h() { false; echo inh; }; h; echo after",
+			want: exits(15),
+		},
+		{name: "inside a file", src: "trap '. " + term + "' ERR; . " + fails + "; echo after", want: exits(15)},
+		{name: "set -e in the action", src: "set +e; trap 'set -e; . " + term + "' ERR; false; echo after", want: exits(15)},
+		{
+			name: "set +e in the action", src: g + `trap 'set +e; g' ERR; false; echo "after $?"`,
+			want: leaving{out: "after 1\nbye 0\n"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sig := tc.want.died
+			if sig == 0 {
+				sig = syscall.SIGTERM
+			}
+			// What else the stop asks, answered as ksh93 answers it.
+			sem := errActionDeathSem(Yes)
+			sem.HangupIsAnOrderlyExit = No
+			sem.StopInsideACallRunsTheExitTrapInsideIt = No
+			sem.ExitTrapRunsInsideTheExitingText = No
+			sem.ErrexitStopShowsTheExitTrapTheCallsWithoutTheirLocals = No
+			src := `trap 'echo "bye $?"' EXIT; set -e; ` + tc.src
+			got, _ := leavingBy(t, src, sem, sig, false)
+			if got != tc.want {
+				t.Errorf("ended %+v, want %+v", got, tc.want)
 			}
 		})
 	}

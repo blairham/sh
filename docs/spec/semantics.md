@@ -22870,10 +22870,57 @@ construct's line. `:`, then the trap, then `if true; then`, `:`, `fi` gives
 `L=3`. A script file and standard input run the trap past the end in every
 row.
 
-ksh93u+ also answers no, but with a difference of its own: it leaves the last
-command's redirections standing whatever the command is. So `( : ) >/dev/null`
-and `f >/dev/null` lose `T`, while `: >/dev/null` does not. That is not
-modeled (#7100).
+ksh93u+ also answers no, but with a difference of its own: it never puts the
+last command's redirections back. So `( : ) >/dev/null` and `f >/dev/null` lose
+`T`, while `: >/dev/null` does not. See
+`ExitTrapRunsUnderTheLastCommandsRedirections`.
+
+**`ExitTrapRunsUnderTheLastCommandsRedirections`** — ksh93 yes · bash no ·
+dash no · zsh no · ash no
+
+Says whether a `-c` string's EXIT trap runs under the redirections of the
+string's last command, in the shell that never puts that command's list back.
+The places that count as last are the ones `OwnDescriptors`' save rule reaches
+(#6637): the end of the string, the right of `&&` or `||`, an `eval`'s text,
+the parentheses, and the branch, arm or body a compound command hands its tail
+to. A loop's body and a function's body do not count. Of the commands in those
+places, a compound command and a function call keep their list, while a
+builtin's or a program's is put back. Yes means the trap runs as the list would
+have been undone, so it writes where the command wrote. Only the innermost
+list counts, and only while no list standing over it would be put back.
+
+Measured 2026-12-26 on ksh93u+ (2012-08-01) under `-c`, with
+`trap 'echo T st=$?' EXIT` first, reading where `T` went:
+
+| rest of the string | ksh93u+ |
+| --- | --- |
+| `{ :; } >o`, `( : ) >o`, `[[ x ]] >o`, `f >o` | `o` |
+| `while false; do :; done >o`, `if false; then :; fi >o` | `o` |
+| `case x in y) :;; esac >o` | `o` |
+| `for i in 1 2; do echo $i; done >o` | `o`, after `2` |
+| `: && { :; } >o`, `eval "{ :; } >o"` | `o` |
+| `{ { :; } >o2; } >o`, `if true; then { :; } >o2; fi >o` | `o2` |
+| `{ :; : >o2; } >o`, `f() { : >o2; }; f >o` | `o` |
+| `{ exit 5; :; } >o`, `set -e; { false; :; } >o` | `o` |
+| `{ : ${q?b}; } >o`, a read-only assignment in the group | `o`, `st=1` |
+| `: >o`, `/bin/echo a >o`, `x=1 >o` | standard output |
+| `{ :; } >o; :`, `{ :; } >o && :`, `! { :; } >o` | standard output |
+| `{ :; } \| cat >o`, `time { :; } >o` | standard output |
+| `for i in 1; do { :; } >o2; done`, `f() { { :; } >o2; }; f` | standard output |
+| `( { :; } >o2 )`, `eval "{ :; } >o2" >o` | standard output |
+| `{ : ${q?b}; }` | standard output, `st=0` |
+
+The pair that shows what decides it is `{ :; } >o` against `: >o`. Both are
+the last command and both are redirected the same way; only the kind of command
+differs, and that moves the trap. `{ :; } >o` against `{ :; } >o; :` holds the
+kind fixed and moves whether it is last.
+
+A give-up the trap runs under the list for reads the status the command failed
+with, not the earlier one it reads at the end of the shell. `$LINENO` in the
+trap reads 1 in every row. A script file and standard input put the list back.
+A signal's death also leaves the list up, which is not modeled here. Neither is
+the descent into a `function name { … }` body: `function f { { :; } >o2; }; f`
+writes into `o2`.
 
 **`LoopControlOutsideALoopIsFatal`** — bash no · dash no · ksh93 no · zsh
 yes

@@ -5225,6 +5225,11 @@ func Semantics() interp.Semantics {
 	// (#6473) — but it holds one for a pipeline's last element: `echo x | {
 	// exec {v}</dev/null; echo $v; }` is 11. Measured 2026-10-15 (#6503).
 	s.OwnDescriptors = interp.LastPipelineElementsInputTakesANumber
+	// And since nothing is put back for the last command of a `-c` string,
+	// its EXIT trap runs under that command's redirections: `{ :; }
+	// >/dev/null`, `( : ) >/dev/null` and `f >/dev/null` write T nowhere,
+	// where `: >/dev/null` and `{ :; } >/dev/null; :` write it out (#7736).
+	s.ExitTrapRunsUnderTheLastCommandsRedirections = interp.Yes
 
 	// A `{name}>f` descriptor goes back with the command's other
 	// redirections, and closing through a name that holds nothing is not

@@ -6450,6 +6450,12 @@ type Runner struct {
 	// redirListsStanding is above nought. See
 	// Runner.runExitTrapInsideTheExitingCall.
 	underRedirs shellUnderRedirs
+	// copyWait follows a signal a lone `( … )` aimed at this shell and left
+	// waiting, out through the commands holding the copy, and groupsRedirs
+	// says the redirections being applied are a brace group's. See
+	// copysignalmoment.go.
+	copyWait     copyWait
+	groupsRedirs bool
 	// borrowedFiles counts how deep inside sourced *files* this runner is,
 	// which decides whether a prompt's wording applies to what it is running.
 	//
@@ -6702,6 +6708,9 @@ func (r *Runner) clone() *Runner {
 	// And the redirections it was made under are its own streams, which
 	// nothing in the copy puts back. See Runner.redirListsStanding.
 	c.redirListsStanding = 0
+	// And a copy's arrival the parent is holding is the parent's to answer.
+	// See copysignalmoment.go.
+	c.copyWait, c.groupsRedirs = copyWait{}, false
 	// The hold on the working directory crosses, because a subshell of a real
 	// shell inherits the *directory* and not a name for it: a fork's cwd is
 	// the parent's object, so `mv ../d ../e; (cd .)` works in every shell in
@@ -6846,11 +6855,18 @@ func (r *Runner) withRedirsOwnedBy(
 	// both. Before the redirections are applied, because applying them is
 	// what expands the word.
 	defer r.scopeProcSubs()()
+	// Whether these are a brace group's, which one dialect's handler for a
+	// copy's signal never runs inside. See answerACopyBeforeItsRedirectionsGo.
+	aGroups := r.groupsRedirs
+	r.groupsRedirs = false
 	// A compound command's body runs in this shell, so its here-documents
 	// expand here — measured, `while read x; do :; done <<END` with a body
 	// of `$(( n++ ))` leaves the increment behind in all four shells.
 	closers, err := r.applyRedirs(ctx, rs, true, owner)
 	defer func() {
+		if len(rs) > 0 {
+			r.answerACopyBeforeItsRedirectionsGo(ctx, owner == redirOwnerASubshell, aGroups)
+		}
 		for _, c := range closers {
 			_ = c.Close()
 		}
@@ -8836,6 +8852,9 @@ func (r *Runner) stmt(ctx context.Context, st *syntax.Stmt) error {
 	if !r.handlerAwaitsACommand {
 		r.runPendingTraps(ctx)
 	}
+	// A copy's arrival is answered here in every shell, so nothing is left
+	// for a redirection's end to decide. See copysignalmoment.go.
+	r.copyWait = copyWait{}
 	// And, in a command substitution's body, the shell's own, in the
 	// dialect that runs them while the body runs. See substhandlers.go.
 	r.runTheShellsHandlersInABody(ctx)
@@ -9669,9 +9688,9 @@ func (r *Runner) dispatch(ctx context.Context, c syntax.Command, fired bool) err
 	if _, simple := c.(*syntax.SimpleCmd); !simple && r.marksANoticeLine() {
 		// Inside a compound command, which may move the mark a killed
 		// notice is located at. See noticeline.go.
-		return r.dispatchInANoticeScope(ctx, c, fired)
+		return r.endedACommand(c, r.dispatchInANoticeScope(ctx, c, fired))
 	}
-	return r.dispatchByKind(ctx, c, fired)
+	return r.endedACommand(c, r.dispatchByKind(ctx, c, fired))
 }
 
 // dispatchInANoticeScope is dispatchByKind inside the scope a compound command
@@ -11115,6 +11134,12 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 			// has moved. See Runner.ownStdin and Runner.backgroundStdin.
 			r.noteExecReplacedStdin()
 			return
+		}
+		if len(c.Redirs) > 0 {
+			// What a copy in an `eval` string or a `.` file left waiting, in
+			// the dialect answering it inside this command's redirections.
+			// See answerACopyBeforeItsRedirectionsGo.
+			r.answerACopyBeforeItsRedirectionsGo(ctx, false, false)
 		}
 		for _, c := range closers {
 			_ = c.Close()

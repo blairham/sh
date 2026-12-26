@@ -281,7 +281,8 @@ func TestAPlainBuiltinAnswersAsSimpleCommandDoes(t *testing.T) {
 // then update the list. A name gone from here is one simpleCommand no longer
 // reaches, which plainBuiltinCommand may still be doing.
 var theRoadToAPlainBuiltin = []string{
-	"IsSpecialBuiltinHere", "aPrefixSuppliesThePath", "applyArrayOperandsPastAFailedOpen",
+	"IsSpecialBuiltinHere", "aPrefixSuppliesThePath", "answerACopyBeforeItsRedirectionsGo",
+	"applyArrayOperandsPastAFailedOpen",
 	"applyDeferredFreeze", "applyRedirs", "applyTheBuiltinPrefix", "armProgramGlob",
 	"arrayOperandName", "arrayOperands", "ask", "assignFailed", "assignOperands", "assignmentGaveUp",
 	"assignmentWordsOf", "beginGlobUnit", "beginPrefixWalk", "builtinDeclarationOperand",

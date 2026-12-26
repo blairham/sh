@@ -167,6 +167,11 @@ func Semantics() interp.Semantics {
 	// The same, and zsh is worth stating rather than assuming: it forks for
 	// a `( )` that has a command after it, which is where this was measured.
 	s.SubshellRunsOnAfterSignalingTheShell = interp.Yes
+	// And what that copy aims at the shell is answered as the copy ends,
+	// past its own redirections and inside every other: `( kill -USR1 $$ )
+	// 2>f` writes the handler past f, `{ ( kill -USR1 $$ ); } 2>f` into it.
+	// Measured 2026-12-26, zsh 5.9.3 (#7358).
+	s.CopysSignalIsAnswered = interp.CopysSignalAsItEnds
 	// And with the signal trapped: `trap 'echo T' USR1; (kill -USR1 $$; echo
 	// in); echo "after $?"` writes `in`, `T` and `after 0`. Measured
 	// 2026-11-01 on zsh 5.9.2 (#7168).

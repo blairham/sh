@@ -534,6 +534,12 @@ func Semantics() interp.Semantics {
 	// The same, and measured the same way: dash forks for `( )`, so the
 	// subshell outlives the signal its `kill` sent the shell.
 	s.SubshellRunsOnAfterSignalingTheShell = interp.Yes
+	// And what that copy aims at the shell is answered as the body of a
+	// command other than a brace group ends, inside that command's
+	// redirections: `if true; then ( kill -USR1 $$ ); fi 2>f` and `eval '(
+	// kill -USR1 $$ )' 2>f` write the handler into f, `{ ( kill -USR1 $$ );
+	// } 2>f` past it. Measured 2026-12-26 (#7358).
+	s.CopysSignalIsAnswered = interp.CopysSignalAsABodyEnds
 	// And with the signal trapped: `trap 'echo T' USR1; (kill -USR1 $$; echo
 	// in); echo "after $?"` writes `in`, `T` and `after 0`. Measured
 	// 2026-11-01 (#7168).

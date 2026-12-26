@@ -1267,6 +1267,9 @@ func (r *Runner) takeSelfPending() []string {
 // dash, bash 5.3, ksh93 and zsh all put the handler's output in that file, so
 // the handler runs while the redirection is still in force.
 func (r *Runner) runSelfRaisedTraps(ctx context.Context) {
+	if r.copysArrivalAwaitsARedirection() {
+		return
+	}
 	if !r.inSubshell || len(r.selfPending) == 0 && r.inbox == nil && !r.copiesSignaled() {
 		return
 	}

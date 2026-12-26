@@ -8216,6 +8216,30 @@ type Semantics struct {
 	// forking reading, and it is five of the six.
 	SubshellRunsOnAfterSignalingTheShell Answer
 
+	// CopysSignalIsAnswered decides where the handler for a signal a lone
+	// `( … )` copy aimed at the shell — at `$$`, or at the body it is a copy
+	// of — runs, when that copy is the last command inside a redirection.
+	// Each shell answers it at the next command too, so the question is only
+	// asked as a redirection is about to be put back with the arrival still
+	// waiting. See CopysSignalMoment for the four answers and
+	// Runner.answerACopyBeforeItsRedirectionsGo (#7358).
+	//
+	// unpinned bash: no corpus row has a copy signal the shell inside a
+	// redirection. Pinned by TestACopysSignalIsAnsweredWhereEachShellAnswersIt.
+	//
+	// unpinned zsh: the same reach. Pinned by
+	// TestACopysSignalIsAnsweredWhereEachShellAnswersIt.
+	//
+	// unpinned ksh: the same reach. Pinned by
+	// TestACopysSignalIsAnsweredWhereEachShellAnswersIt.
+	//
+	// unpinned dash: the same reach. Pinned by
+	// TestACopysSignalIsAnsweredWhereEachShellAnswersIt.
+	//
+	// unpinned ash: the same reach. Pinned by
+	// TestACopysSignalIsAnsweredWhereEachShellAnswersIt.
+	CopysSignalIsAnswered CopysSignalMoment
+
 	// SubshellEndsWhenItSendsTheShellATrappedSignal ends a `( … )` or
 	// `$( … )` the shell runs in its own process when something inside it
 	// sends the shell a signal the shell has trapped: the subshell stops as
@@ -47451,6 +47475,63 @@ func (r *Runner) ask(a Answer, axis string) bool {
 	r.status = 2
 	r.unspecified = true
 	return false
+}
+
+// CopysSignalMoment is where a shell runs the handler for a signal a lone
+// `( … )` copy aimed at it — see [Semantics.CopysSignalIsAnswered]. Each
+// later answer is reached later on the way out of the constructs holding the
+// copy, and every shell answers at the next command at the latest.
+//
+// Measured 2026-12-26 under `-c`, each shell in a process group of its own,
+// `trap 'echo U >&2' USR1` in front of each row, `{U}` meaning the handler
+// wrote into the file and `U` that it wrote past it:
+//
+//	                                         bash  zsh   ksh93  dash, ash
+//	( kill -USR1 $$ ) 2>f; echo b            U b   U b   b {U}  U b
+//	{ ( kill -USR1 $$ ) 2>/dev/null; } 2>f   U b   b {U} b      U b
+//	{ ( kill -USR1 $$ ); } 2>f; echo b       U b   b {U} b {U}  U b
+//	{ { ( kill -USR1 $$ ); }; } 2>f; echo b  b {U} b {U} b {U}  U b
+//	eval '( kill -USR1 $$ )' 2>f; echo b     U b   b {U} b {U}  b {U}
+//	if true; then ( kill …; ); fi 2>f; …     U b   b {U} b {U}  b {U}
+//	{ if true; then ( kill …; ); fi; } 2>f   b {U} b {U} b {U}  b {U}
+//	f() { ( kill -USR1 $$ ); }; f 2>f; …     b {U} in every shell
+//
+// with bash 5.3.20 and 3.2.57 alike, zsh 5.9.3, ksh93u+ 2012-08-01, dash and
+// BusyBox ash in the pinned alpine image; the same, aimed at the body's own
+// pid from inside a `( … )`, in bash and zsh. `. ./f` answers as `eval`
+// does, and a `for` or `case` as `if` does (#7358).
+type CopysSignalMoment uint8
+
+const (
+	// CopysSignalMomentUnspecified is no answer, refused where asked.
+	CopysSignalMomentUnspecified CopysSignalMoment = iota
+	// CopysSignalInsideItsRedirections answers before the copy's own
+	// redirections are put back: ksh93, which runs the copy in its own
+	// process and answers as the `kill` returns.
+	CopysSignalInsideItsRedirections
+	// CopysSignalAsItEnds answers as the wait for the copy ends, past its own
+	// redirections and inside every other: zsh.
+	CopysSignalAsItEnds
+	// CopysSignalAsABodyEnds answers as the body of a command other than a
+	// brace group ends — an `if`, a loop, a `case`, an `eval` string, a `.`
+	// file — inside that command's redirections; a group's never holds it:
+	// dash and BusyBox ash.
+	CopysSignalAsABodyEnds
+	// CopysSignalAsACommandEnds answers as a command holding the copy ends,
+	// once that command's redirections are put back: bash.
+	CopysSignalAsACommandEnds
+)
+
+// copysSignalMoment reads Semantics.CopysSignalIsAnswered, refusing by name
+// where no dialect answered it.
+func (r *Runner) copysSignalMoment() CopysSignalMoment {
+	m := r.sem().CopysSignalIsAnswered
+	if m == CopysSignalMomentUnspecified {
+		r.diagf("%s\n", r.unanswered("where the handler for a signal a `( … )` copy aimed at the shell runs"))
+		r.status = 2
+		r.unspecified = true
+	}
+	return m
 }
 
 // ReadonlyWordReading is which of the two things a dialect's `readonly` is —

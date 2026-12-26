@@ -2409,6 +2409,11 @@ func Semantics() interp.Semantics {
 	s.ErrExitEntersACommandSubstitution = interp.No
 	s.ChildInterruptEndsTheScript = interp.No
 	s.SubshellRunsOnAfterSignalingTheShell = interp.Yes
+	// And what that copy aims at the shell is answered as the body of a
+	// command other than a brace group ends, inside that command's
+	// redirections, as dash answers it. Measured 2026-12-26 in BusyBox ash in
+	// the pinned alpine image (#7358).
+	s.CopysSignalIsAnswered = interp.CopysSignalAsABodyEnds
 	// Not measured with the signal trapped (#7168), and the fork above is
 	// the reason the subshell would run on.
 	s.SubshellEndsWhenItSendsTheShellATrappedSignal = interp.No

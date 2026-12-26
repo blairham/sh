@@ -4525,6 +4525,10 @@ func Semantics() interp.Semantics {
 	// the next command. Measured: `(kill -TERM $$; echo inner)` prints
 	// nothing at all, where the five that fork print `inner` and then die.
 	s.SubshellRunsOnAfterSignalingTheShell = interp.No
+	// And what a `( … )` aims at the shell is answered inside even the
+	// copy's own redirections: `( kill -USR1 $$ ) 2>f` writes the handler
+	// into f. Measured 2026-12-26, ksh93u+ 2012-08-01 (#7358).
+	s.CopysSignalIsAnswered = interp.CopysSignalInsideItsRedirections
 	// And a trapped one ends it the same way, the handler running in the
 	// shell once it is over: `trap 'echo T' USR1; (kill -USR1 $$; echo in);
 	// echo "after $?"` writes `T` and `after 286`. Measured 2026-11-01 on

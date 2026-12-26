@@ -1581,6 +1581,10 @@ func Semantics() interp.Semantics {
 	// them, which is ksh93's answer and not bash's.
 	s.BareReadTakesTheLineWhole = interp.No
 	s.GlobExpansionResults = interp.No
+	// Read only once `setopt globsubst` has moved the axis above: the `~`,
+	// `~user`, `~+`, `~-` or `=cmd` a globbed result begins with is
+	// expanded. See Semantics.GlobbedResultTakesFilenameExpansion (#7774).
+	s.GlobbedResultTakesFilenameExpansion = interp.Yes
 	// A word beginning `%?` is the `%?string` job spec, so that `?` is not a
 	// pattern. Measured 2026-10-01; see Semantics.JobSpecQuestionMarkIsLiteral.
 	s.JobSpecQuestionMarkIsLiteral = interp.Yes

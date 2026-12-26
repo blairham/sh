@@ -575,6 +575,29 @@ type Semantics struct {
 	// expansion and is not an option — see interp/tildeflag.go, where the two
 	// meet.
 	GlobExpansionResults Answer
+	// GlobbedResultTakesFilenameExpansion is whether the result of an
+	// unquoted parameter expansion or command substitution that
+	// GlobExpansionResults makes a pattern also takes the filename expansion
+	// a written word gets at its head: a leading `~`, `~user`, `~+` or `~-`
+	// resolved, and a leading `=cmd` where EqualsExpansion holds. Read only
+	// where GlobExpansionResults says yes, and never for a quoted expansion.
+	//
+	// Yes in zsh, which reaches it only under `setopt globsubst`. Measured
+	// 2026-12-26 on zsh 5.9.3 with `x='~'`: `y=$x`, `print $x`, `a=($x)`,
+	// `typeset t=$x`, `y=$(print '~')`, `[[ $x == "$HOME"* ]]`,
+	// `[[ $HOME == $x ]]` and `case $HOME in $x)` all read the home
+	// directory, as do `x='~root'`, `x='~+'` and `x='=ls'` for theirs, while
+	// `print w=$x`, `y=pre$x` and `"$x"` leave the `~` as it is. It is the
+	// head of the word that counts, not of the value: `e=; y=$e$x` expands.
+	// Under `shfileexpansion` — set by `emulate sh` and `emulate ksh` —
+	// nothing expands, because the filename stage has already run.
+	//
+	// No in bash 5.3, ksh93 and dash, whose results are globbed with the `~`
+	// left as written: `x='~'; echo $x; y=$x` prints `~` twice in all three.
+	//
+	// The `${~spec}` flag gives one substitution this expansion whatever the
+	// answer here; see interp/tildeflag.go, where the two meet.
+	GlobbedResultTakesFilenameExpansion Answer
 	// JobSpecQuestionMarkIsLiteral is whether a `?` standing right after a
 	// word's leading `%` is a character rather than a pattern when the word
 	// is matched against the filesystem. Yes in zsh, which reads the spelling
@@ -40258,7 +40281,11 @@ func PosixSemantics() Semantics {
 		// so do bash and ksh93; zsh is the departure.
 		TrailingSeparatorEndsAField: No,
 		GlobExpansionResults:        Yes,
-		GlobNoMatchIsError:          No,
+		// Tilde expansion comes before parameter expansion in 2.6, so a `~`
+		// a value supplies is never read as one. See
+		// GlobbedResultTakesFilenameExpansion.
+		GlobbedResultTakesFilenameExpansion: No,
+		GlobNoMatchIsError:                  No,
 		// The standard refuses no unmatched pattern, so it has nothing to
 		// hand to a program; bash's `failglob` ends the line as it does
 		// anywhere. See UnmatchedPatternFailsOnlyTheProgram.

@@ -1240,7 +1240,7 @@ func (r *Runner) wordTextUnsplit(
 		// own, and those do not depend on the head: `q=a${~p}` with
 		// `p='~/x:~/y'` keeps the first tilde, which is not at a head, and
 		// expands the second, which follows a colon.
-		if colonTildes && tildeFlagOn(s) {
+		if colonTildes && r.tildeHalfOn(s) {
 			text = r.substitutedColonTildes(text)
 		}
 		if mark != nil {
@@ -3408,8 +3408,11 @@ func (r *Runner) expandSpan(s syntax.Span, sp splitPolicy, head bool) (text stri
 		return text, split
 	case syntax.CommandSubst:
 		v := r.commandSubst(r.ctx, s)
-		return r.expansionResult(v, unquoted, r.sem().GlobExpansionResults,
+		text, split := r.expansionResult(v, unquoted, r.sem().GlobExpansionResults,
 			sp.answer(r.sem().SplitCommandSubstitution), "splitting an unquoted command substitution")
+		// A globbed result's head takes the filename expansion a written
+		// word's does, where the dialect says so (#7774).
+		return r.tildeFlagHead(s, head, text), split
 	case syntax.ProcSubstIn, syntax.ProcSubstOut, syntax.ProcSubstFile:
 		// A path, and a path is never split or globbed however it was
 		// written: what came back is a name this shell just made, not text

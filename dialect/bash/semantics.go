@@ -3028,6 +3028,9 @@ func Semantics() interp.Semantics {
 	// `/usr/bin/true | /usr/bin/true` is `C C after`. Measured 2026-12-25 on
 	// 5.3.20; see interp/waitingsignalagain.go (#7242).
 	s.WaitingChildConditionArrivingAgainRunsOnce = interp.No
+	// And a `wait` waits every child out with CHLD trapped: `S1 & S6 &
+	// wait` is `C C`, 0. Measured 2026-12-26 on 5.3.20 (#7714).
+	s.ChildConditionEndsAWait = interp.ChildConditionNeverEndsAWait
 	s.ErrTrapFiresForAnErrorTheShellGaveUpOver = interp.No
 	// `read -d £` stops at the first byte of the `£`, under a UTF-8 locale
 	// too, and the second begins the next record. Measured 2026-10-02 on

@@ -6808,6 +6808,14 @@ type Semantics struct {
 	// Asked only where it decides something: a batch of waiting arrivals that
 	// holds a handled `CHLD` more than once.
 	WaitingChildConditionArrivingAgainRunsOnce Answer
+	// ChildConditionEndsAWait is whether a trapped `CHLD` that arrives while
+	// `wait` is waiting ends the wait, the way any other trapped signal does,
+	// with 128 plus SIGCHLD's number (148 on darwin, 145 on linux). See
+	// ChildConditionWaitEnding for the measurements (#7714).
+	//
+	// Asked only where it decides something: a handled `CHLD` waiting to run
+	// while a `wait` on a job is waiting.
+	ChildConditionEndsAWait ChildConditionWaitEnding
 	// ArithInfAndNaNAreConstants reads the names `inf` and `nan`, in any
 	// case, as the two floating constants rather than as parameters — before
 	// any parameter of that name. Measured 2026-10-02: with `Inf=4`, zsh
@@ -42276,6 +42284,66 @@ func (m ReadHandlerMoment) String() string {
 		return "read handlers run when a wait is interrupted"
 	case ReadHandlersRunAsSoonAsTheyArrive:
 		return "read handlers run as soon as they arrive"
+	}
+	return "unspecified"
+}
+
+// ChildConditionWaitEnding is whether a trapped `CHLD` arriving during a
+// `wait` ends it. See Semantics.ChildConditionEndsAWait.
+//
+// Measured 2026-12-26 under `-c`, each shell in a process group of its own,
+// `trap 'echo C' CHLD` in front of each row; dash is `/bin/dash` on darwin,
+// BusyBox ash 1.37.0 is the pinned alpine image, bash is GNU bash 5.3.20,
+// ksh93u+ and zsh 5.9.3:
+//
+//	                                       dash        ash          bash, ksh93, zsh
+//	S1 & S6 & wait; echo $?; wait; echo $?  C 148 C 0   C 145 C 145  C C 0 0
+//	S1 & p=$!; S6 & wait $p; echo $?        C 0         C 145        C 0
+//	S1 & S6 & q=$!; wait $q; echo $?        C 148       C 145        C C 0
+//	S3 & wait; echo $?                      C 0         C 145        C 0
+//	sh -c 'sleep .2; exit 3' & p=$!;
+//	  wait $p; echo $?; wait $p; echo $?    C 3 3       C 145 3      C 3 3
+//
+// S1, S3 and S6 being `/bin/sleep` 0.1, 0.3 and 0.6. The rule dash keeps is
+// keyed on **whether the job waited for is still running**: the second and
+// third rows hold the arrival fixed — the first child ending — and change
+// only which job the wait is on, and only the wait on the job still running
+// comes back. ash's is keyed on the **arrival** alone: the same two rows both
+// come back, and so does a wait on one child for that child's own ending,
+// whose status a second `wait` then reports. A `wait` cut short leaves its
+// jobs where they were: dash and ash list the children still running as
+// Running and the one that ended as Done.
+//
+// Not modeled: `trap ” CHLD` cuts the wait short too in dash and ash,
+// at the first child's end, where this shell raises nothing for a condition
+// whose handler runs nothing.
+type ChildConditionWaitEnding uint8
+
+const (
+	// ChildConditionWaitEndingUnspecified is no answer, refused by name, and
+	// only where a handled `CHLD` arrives during a `wait`.
+	ChildConditionWaitEndingUnspecified ChildConditionWaitEnding = iota
+	// ChildConditionNeverEndsAWait waits every job out: the condition is
+	// what the wait is for. bash 5.3, ksh93u+ and zsh 5.9.3.
+	ChildConditionNeverEndsAWait
+	// ChildConditionEndsAWaitForAJobStillRunning ends a wait on a job that
+	// is still running when the condition arrives, and reports the job's
+	// own status where the arrival is the job's ending. dash.
+	ChildConditionEndsAWaitForAJobStillRunning
+	// ChildConditionAlwaysEndsAWait ends the wait on any arrival of the
+	// condition, the ending of the job waited for included. BusyBox ash
+	// 1.37.0.
+	ChildConditionAlwaysEndsAWait
+)
+
+func (e ChildConditionWaitEnding) String() string {
+	switch e {
+	case ChildConditionNeverEndsAWait:
+		return "a child's state change never ends a wait"
+	case ChildConditionEndsAWaitForAJobStillRunning:
+		return "a child's state change ends a wait for a job still running"
+	case ChildConditionAlwaysEndsAWait:
+		return "a child's state change always ends a wait"
 	}
 	return "unspecified"
 }

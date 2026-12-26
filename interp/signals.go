@@ -1351,6 +1351,11 @@ func (r *Runner) takePending() []string {
 // A signal that is *not* a child's death still ends the wait: `wait` cut
 // short by a trapped USR1 is what the panel is unanimous about and what the
 // paragraph above this is measured from.
+//
+// That is bash's answer, and ksh93's and zsh's. dash's `wait` on a job still
+// running and BusyBox ash's on any job do come back on a trapped CHLD, which
+// a `wait` on a job asks separately — see Runner.childConditionEndsThisWait
+// and Semantics.ChildConditionEndsAWait (#7714).
 func (r *Runner) pendingTrap() (syscall.Signal, bool) {
 	return r.pendingTrapFrom(0)
 }

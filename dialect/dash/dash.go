@@ -1823,6 +1823,11 @@ func Semantics() interp.Semantics {
 	// `/usr/bin/true | /usr/bin/true` is `C after`. Measured 2026-12-25; see
 	// interp/waitingsignalagain.go (#7242).
 	s.WaitingChildConditionArrivingAgainRunsOnce = interp.Yes
+	// And a `wait` on a job still running comes back on a trapped CHLD with
+	// 148, where one on the job that just ended reports its status: `S1 &
+	// p=$!; S6 & wait $p` is 0 and `wait` on the second child is 148.
+	// Measured 2026-12-26 on /bin/dash (#7714).
+	s.ChildConditionEndsAWait = interp.ChildConditionEndsAWaitForAJobStillRunning
 	// unanswered ArithStoreRefusalIsAnError: there are no arrays to store an
 	// element of.
 	// unanswered PrintfQuoteOfNoArgumentIsEmpty: `%q` is `invalid

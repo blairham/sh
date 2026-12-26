@@ -3,7 +3,10 @@
 
 package interp
 
-import "slices"
+import (
+	"slices"
+	"syscall"
+)
 
 // A signal that arrives again while it is already waiting — after it arrived
 // and before its handler had a turn (#7166).
@@ -69,6 +72,8 @@ import "slices"
 // What dash and ash do with a `wait` that a child ends during is a different
 // rule again: their `wait` comes back on the trapped CHLD, so the children
 // still running wait for the next turn rather than folding into this one.
+// That is Semantics.ChildConditionEndsAWait, read by
+// Runner.childConditionEndsThisWait below (#7714).
 
 // waitingSignalAgainAxis names the axis in a refusal.
 const waitingSignalAgainAxis = "how often a signal that arrived again while it was waiting runs its handler"
@@ -162,4 +167,67 @@ func repeatsAHandledSignal(batch []string, handled func(string) bool) (signals, 
 		}
 	}
 	return signals, child
+}
+
+// childConditionEndsAWaitAxis names Semantics.ChildConditionEndsAWait in a
+// refusal.
+const childConditionEndsAWaitAxis = "whether a trapped `CHLD` that arrives during a `wait` ends it"
+
+// pendingTrapForAJobWait is the question a `wait` on j asks each time
+// something may have arrived: pendingTrap, which never ends one on a child's
+// state change, and then Runner.childConditionEndsThisWait, which ends it on
+// one in the dialects whose `wait` comes back for it.
+func (r *Runner) pendingTrapForAJobWait(j *Job) func() (syscall.Signal, bool) {
+	return func() (syscall.Signal, bool) {
+		if sig, ok := r.pendingTrap(); ok {
+			return sig, true
+		}
+		return r.childConditionEndsThisWait(j)
+	}
+}
+
+// childConditionEndsThisWait reports whether a handled `CHLD` waiting to run
+// ends a `wait` on j, with the signal it reports — 128 plus SIGCHLD's own
+// number, 148 on darwin and 145 on linux. See
+// Semantics.ChildConditionEndsAWait for the measurements (#7714).
+//
+// Asked only where a handled `CHLD` is waiting while the wait is on, which is
+// the one place the answers part. Unanswered, it is refused by name and the
+// wait ends with nothing to report; the caller sees r.unspecified.
+func (r *Runner) childConditionEndsThisWait(j *Job) (syscall.Signal, bool) {
+	if !r.handledChildConditionWaiting() {
+		return 0, false
+	}
+	switch a := r.sem().ChildConditionEndsAWait; a {
+	case ChildConditionNeverEndsAWait:
+		return 0, false
+	case ChildConditionEndsAWaitForAJobStillRunning:
+		// The job's own ending is recorded a moment before the close that
+		// releases this wait, so a `CHLD` seen with the job already ending
+		// is the job's own, and the job's status is the answer.
+		if j.ending.Load() {
+			return 0, false
+		}
+	case ChildConditionAlwaysEndsAWait:
+	default:
+		r.ask(Unspecified, childConditionEndsAWaitAxis)
+		return 0, true
+	}
+	return trapConditionSignal("CHLD"), true
+}
+
+// handledChildConditionWaiting reports whether a `CHLD` with a handler that
+// runs something is among the arrivals waiting to run.
+func (r *Runner) handledChildConditionWaiting() bool {
+	s := r.signals
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.drainForwarded()
+	if body, ok := s.traps["CHLD"]; !ok || body == "" {
+		return false
+	}
+	return slices.Contains(s.pending, "CHLD")
 }

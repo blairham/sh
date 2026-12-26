@@ -3795,6 +3795,9 @@ func Semantics() interp.Semantics {
 	// Measured 2026-12-25 on ksh93u+; see interp/waitingsignalagain.go
 	// (#7242).
 	s.WaitingChildConditionArrivingAgainRunsOnce = interp.No
+	// And a `wait` waits every child out with CHLD trapped: `S1 & S6 &
+	// wait` is `C C`, 0. Measured 2026-12-26 on ksh93u+ (#7714).
+	s.ChildConditionEndsAWait = interp.ChildConditionNeverEndsAWait
 	s.ErrTrapFiresForAnErrorTheShellGaveUpOver = interp.No
 	// `printf '[%q]'` with no operand is `[]`, measured 2026-10-02 on 93u+
 	// 2012-08-01 (#5153).

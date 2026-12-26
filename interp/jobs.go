@@ -192,6 +192,12 @@ type Job struct {
 	// the shell's goroutine while the job's own goroutine writes it. See
 	// Runner.awaitAReapedProgramsJob.
 	bodysProgram atomic.Int64
+	// ending says the job's ending has been settled: set inside
+	// finishRecording, before the `CHLD` it records and before the close.
+	// A `wait` on this job that sees a `CHLD` with this set is seeing the
+	// job's own, which the close is a moment behind. See
+	// Runner.childConditionEndsThisWait.
+	ending atomic.Bool
 	// deathSent says this shell's `kill` sent the job's one program a
 	// signal that ends it by default, and no fork the shell waited for has
 	// been held for that death yet. See
@@ -830,6 +836,7 @@ func (j *Job) finishRecording(status int, sig syscall.Signal, record func()) (fi
 		finished = true
 		j.Status = status
 		j.EndSig = int(sig)
+		j.ending.Store(true)
 		if record != nil {
 			record()
 		}
@@ -1591,7 +1598,11 @@ func (r *Runner) waitFor(j *Job) (status int, sig syscall.Signal, interrupted, s
 	// A background body about to wait on a job of its own. See
 	// Runner.settleBackgroundJobBeforeAJobWait (#7061).
 	r.settleBackgroundJobBeforeAJobWait(j.waitChannel())
-	sig, hit, gaveUp := r.awaitOrTrap(j.waitChannel(), giveUp)
+	sig, hit, gaveUp := r.awaitOrArrivalFor(j.waitChannel(), giveUp,
+		r.pendingTrapForAJobWait(j), r.anArrivalEndsABodysWait)
+	if r.unspecified {
+		return 0, 0, false, false
+	}
 	if hit {
 		return 0, sig, true, false
 	}

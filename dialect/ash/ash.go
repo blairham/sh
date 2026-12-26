@@ -2029,6 +2029,10 @@ func Semantics() interp.Semantics {
 	// `/bin/true | /bin/true` is `C after`. Measured 2026-12-25 on BusyBox
 	// 1.37.0 in `busybox:1.37`; see interp/waitingsignalagain.go (#7242).
 	s.WaitingChildConditionArrivingAgainRunsOnce = interp.Yes
+	// And a `wait` comes back on any trapped CHLD, the ending of the very
+	// child it waited for included: `S3 & wait` is `C`, 145. Measured
+	// 2026-12-26 on BusyBox 1.37.0 in the pinned alpine image (#7714).
+	s.ChildConditionEndsAWait = interp.ChildConditionAlwaysEndsAWait
 	s.ErrTrapFiresForAnErrorTheShellGaveUpOver = interp.No
 	// The ERR trap stays in the frame that set it, and errtrace carries it
 	// into a function but not into a subshell. Measured 2026-10-03 in the

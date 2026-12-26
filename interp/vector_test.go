@@ -259,6 +259,10 @@ func testSemantics() Semantics {
 	// it waited: a pipeline of two counts two. The suite that is *about* it
 	// sets both — see waitingchildagain_test.go.
 	s.WaitingChildConditionArrivingAgainRunsOnce = No
+	// And a `wait` waits every child out, which is what the trap tests here
+	// were written against. The suite that is *about* it sets all three —
+	// see childendswait_test.go.
+	s.ChildConditionEndsAWait = ChildConditionNeverEndsAWait
 
 	// `read` — the option letters decide which of its axes are even
 	// reachable, and the four below are the ones the letters open up.

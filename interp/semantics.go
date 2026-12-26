@@ -8082,10 +8082,10 @@ type Semantics struct {
 	// does zsh's `zshexit` hook, which writes to standard output with the
 	// trap in `/dev/null`.
 	//
-	// ksh93u+ is a no with a difference of its own: it leaves the last
-	// command's redirections standing whatever the command is, so `( : )
-	// >/dev/null` and `f >/dev/null` lose T too, where `: >/dev/null` does
-	// not. That is not modeled.
+	// ksh93u+ is a no with a difference of its own, and a wider one: the
+	// last command's redirections are never put back at all, so `( : )
+	// >/dev/null`, `f >/dev/null` and a `while` lose T too, where `:
+	// >/dev/null` does not. That is ExitTrapRunsUnderTheLastCommandsRedirections.
 	//
 	// PosixSemantics and CoreSemantics answer no, since the question is put
 	// to every `-c` string ending on one of the four constructs with a trap
@@ -8095,6 +8095,56 @@ type Semantics struct {
 	// TestACommandStringRunsItsExitTrapInsideTheConstructItEndsOn and
 	// TestTheExitTrapInsideTheLastCommandIsLocatedOnItsLine.
 	ExitTrapRunsInsideTheLastCommand Answer
+
+	// ExitTrapRunsUnderTheLastCommandsRedirections runs the EXIT trap of a
+	// `-c` string with the redirections of its last command still standing.
+	// It applies wherever the dialect puts nothing back for that command's
+	// list: a compound command or a function call that is the last thing the
+	// shell runs (see Runner.tailPutsNothingBack). The trap runs once the
+	// command is over, however it ended, and before its list is undone.
+	//
+	// Asked only where that save rule holds, so only the dialect with the
+	// rule is asked. Measured 2026-12-26 on ksh93u+ (2012-08-01) under `-c`
+	// with `trap 'echo T' EXIT` first, reading where T went (#7736):
+	//
+	//	                                                ksh93u+
+	//	{ :; } >o, { false; } >o, ( : ) >o, [[ x ]] >o   o
+	//	f() { :; }; f >o, while false; do :; done >o     o
+	//	if false; then :; fi >o, case x in y) …; esac >o o
+	//	for i in 1 2; do echo $i; done >o                o, after 1 and 2
+	//	: && { :; } >o, false || { :; } >o               o
+	//	{ { :; } >o2; } >o, if true; then { :; } >o2; fi o2
+	//	{ :; : >o2; } >o, f() { : >o2; }; f >o           o
+	//	{ exit 0; } >o, { exit 0; :; } >o, f() { exit 0; }; f >o   o
+	//	set -e; { false; :; } >o, { : ${q?b}; } >o       o
+	//	eval '{ :; } >o'                                 o
+	//	: >o, echo a >o, /bin/echo a >o, x=1 >o          out
+	//	{ :; } >o; :, { :; } >o && :, ! { :; } >o        out
+	//	{ :; } | cat >o, time { :; } >o                  out
+	//	for i in 1; do { :; } >o2; done                  out
+	//	f() { { :; } >o2; }; f, ( { :; } >o2 )           out
+	//	{ { exit 0; } >o2; :; } >o                       o
+	//
+	// So the last command decides: the same `{ :; } >o` followed by `; :` is
+	// put back. Which kind of command decides too, among last commands: a
+	// builtin or a program run as a simple command has its list undone (or
+	// never applied in the shell), while a function call has not. The places
+	// the last command can be inside are the save rule's: a group, an `if`
+	// branch, a `case` arm, the right of `&&` or `||`, and an `eval`'s text.
+	// A loop's body and a function's body are not among them. A stop does
+	// not change it, because an inner list it unwinds through is put back and
+	// the last command's list is not. A script file and standard input put
+	// back everything and write T to standard output. `$LINENO` reads 1
+	// either way.
+	//
+	// A `function`-word body's last command is one ksh93 also leaves alone
+	// (`function f { { :; } >o2; }; f` writes into o2), and that is not
+	// modeled: the save rule does not reach into function bodies.
+	//
+	// bash 5.3.20 and dash write every row to standard output, and zsh 5.9.3
+	// is ExitTrapRunsInsideTheLastCommand. None of them has the save rule,
+	// so none is asked.
+	ExitTrapRunsUnderTheLastCommandsRedirections Answer
 
 	// QuitIgnoredWhenNotInteractive makes an untrapped SIGQUIT do nothing at
 	// all rather than end the shell.
@@ -40271,6 +40321,9 @@ func PosixSemantics() Semantics {
 		// redirections undone: bash, dash and the standard's "on exit from
 		// the shell". zsh says otherwise itself.
 		ExitTrapRunsInsideTheLastCommand: No,
+		// And the trap does not run under the last command's redirections
+		// before they are undone. ksh93 says otherwise itself.
+		ExitTrapRunsUnderTheLastCommandsRedirections: No,
 		// Standard input is read at a prompt under `-i` whatever kind of
 		// descriptor it is. ksh93 says otherwise itself.
 		InteractiveRewindableStdinIsAScript: No,
@@ -41932,6 +41985,9 @@ func CoreSemantics() Semantics {
 		// group, an `if`, a `for` or a `case` with a trap set. See
 		// Semantics.ExitTrapRunsInsideTheLastCommand.
 		ExitTrapRunsInsideTheLastCommand: No,
+		// Nor under the last command's redirections. See
+		// Semantics.ExitTrapRunsUnderTheLastCommandsRedirections.
+		ExitTrapRunsUnderTheLastCommandsRedirections: No,
 		// The load stays behind the call's redirections, which is where it
 		// always was: the question is put to every call wherever a loader is
 		// installed. See Semantics.UndefinedFunctionLoadsBeforeTheRedirections.

@@ -3657,6 +3657,15 @@ type Runner struct {
 	// compound command has handed the tail on to its body. See
 	// Runner.tailPutsNothingBack.
 	listOnTheTail bool
+	// nothingBackListsStanding is how many of the redirection lists standing
+	// are ones the dialect never puts back, so the EXIT trap runs under them
+	// only while nothing standing would be put back over them. See
+	// Runner.runExitTrapUnderTheLastCommandsRedirections.
+	nothingBackListsStanding int
+	// exitTrapUnderTheLastList says the EXIT trap is being run under the last
+	// command's redirections, where it reads the status the command failed
+	// with rather than the earlier one a give-up shows.
+	exitTrapUnderTheLastList bool
 	// lastWordEdges is what the last word built into fields left at its two
 	// ends, read straight after the build by the one caller that asks. See
 	// keepAnExpansionsEdges.
@@ -6883,6 +6892,10 @@ func (r *Runner) withRedirsOwnedBy(
 	// copy's signal never runs inside. See answerACopyBeforeItsRedirectionsGo.
 	aGroups := r.groupsRedirs
 	r.groupsRedirs = false
+	// Whether this list is the last command's and never put back, read
+	// before the body hands the tail on. See
+	// Runner.runExitTrapUnderTheLastCommandsRedirections.
+	nothingBack := r.putsNothingBackForTheLastList(rs)
 	// A compound command's body runs in this shell, so its here-documents
 	// expand here — measured, `while read x; do :; done <<END` with a body
 	// of `$(( n++ ))` leaves the increment behind in all four shells.
@@ -6914,7 +6927,17 @@ func (r *Runner) withRedirsOwnedBy(
 		r.endsTheShellOverABadTarget(owner == redirOwnerThisShell)
 		return nil
 	}
-	return body()
+	if !nothingBack {
+		return body()
+	}
+	defer r.standNothingBack()()
+	if err := body(); err != nil {
+		return err
+	}
+	// The list stays up past the end of the shell, so the EXIT trap is run
+	// under it here, before the closers above take it down.
+	r.runExitTrapUnderTheLastCommandsRedirections(ctx)
+	return nil
 }
 
 // Verbose reports `set -v`, for the front end that holds the raw lines.
@@ -8443,7 +8466,7 @@ func (r *Runner) runExitTrap(ctx context.Context) (exitedInTheBody bool) {
 	// `trap` inside it replaces rather than recurses.
 	r.exitTrap = nil
 	before, beforeSig := r.status, r.diedOfSig
-	if r.exitTrapAfterAGiveUp(r.ctl) &&
+	if !r.exitTrapUnderTheLastList && r.exitTrapAfterAGiveUp(r.ctl) &&
 		r.ask(r.sem().ExitTrapAfterAGiveUpSeesEarlierStatus, "the `$?` an EXIT trap reads after a fatal error") {
 		// Shown to the body alone: the shell still leaves with `before`,
 		// and a bare `exit` in the body reports that too. See
@@ -11135,6 +11158,10 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		traceDest = r.traceDestination()
 	}
 	r.fdVarStores, r.openedStdin = nil, nil
+	// Whether this is the last command's list and never put back, which a
+	// function call it runs leaves up for the EXIT trap. See
+	// Runner.runExitTrapUnderTheLastCommandsRedirections.
+	nothingBack := r.putsNothingBackForTheLastList(c.Redirs)
 	closers, err := r.applyRedirs(ctx, c.Redirs, false, owner)
 	fdStores := r.fdVarStores
 	openedStdin := r.openedStdin
@@ -11516,12 +11543,20 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		// command inside it was handed, the caller reads what the call was.
 		// Unanimous across bash, ksh93 and zsh, and #3134's first defect.
 		defer r.underscoreAcrossAFunctionCall(beforeLastArg, beforeLastArgSet).undo()
+		if nothingBack {
+			defer r.standNothingBack()()
+		}
 		err := r.callFunc(ctx, fn, argv[1:])
 		// Not for the call a trap makes to its `TRAP…` function: measured,
 		// `TRAPUSR1(){ false }` reports nothing when the signal arrives,
 		// where `trap false USR1` reports the line.
 		if _, _, trapCall := r.trapFunctionCondition(argv[0]); err == nil && (!trapCall || !r.inTrapBody) {
 			r.reportExitValue(r.status)
+		}
+		// A call's list is one the dialect leaves up when the call is the
+		// last command, where a builtin's or a program's is put back.
+		if err == nil && nothingBack {
+			r.runExitTrapUnderTheLastCommandsRedirections(ctx)
 		}
 		return err
 	}

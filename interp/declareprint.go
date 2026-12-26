@@ -1452,6 +1452,13 @@ func (r *Runner) exportSpelledDeclaration(d declaration) string {
 		// empty word is its spelling rather than an escape.
 		head = strings.TrimSuffix(head, " "+d.name) + " " + d.tied.scalar
 		elems, _ := r.arrayElems(d.tied.array)
+		if v, set := r.getVar(d.tied.scalar); set && d.tied.orphaned {
+			// The array half is gone and the pairing kept, so the elements
+			// listed are the scalar's, split as a write to it would split
+			// them: `PATH=/a::/b` lists `( /a '' /b )` and an empty value
+			// lists one empty element (#6838).
+			elems = strings.Split(v, d.tied.sep)
+		}
 		quoted := make([]string, len(elems))
 		for i, v := range elems {
 			quoted[i] = r.declareQuoted(v, ListedValueInAList)

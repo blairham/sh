@@ -380,6 +380,7 @@ ash   FdMoveSuffixMustBeWritten
 ash   PrefixToARegularBuiltinFollowsAReference
 ash   KeyedFloatElementIsListedAtPrecisionZero
 ash   SubscriptedPrefixHandsAProgramItsArray
+ash   AppendPrefixReachesExecsReplacement
 
 bash  ALoneTrapCommandKeepsTrapListing
 bash  ArithDivisionByZeroYieldsAValue
@@ -841,6 +842,7 @@ dash  FdMoveSuffixMustBeWritten
 dash  PrefixToARegularBuiltinFollowsAReference
 dash  KeyedFloatElementIsListedAtPrecisionZero
 dash  SubscriptedPrefixHandsAProgramItsArray
+dash  AppendPrefixReachesExecsReplacement
 
 ksh   AppendingSubscriptedLiteralStoresFromTheFirstPosition
 ksh   ArithSubscriptSkippedWhenNameUnset

@@ -333,6 +333,8 @@ func Semantics() interp.Semantics {
 	// 2026-09-16 on dash 0.5.12 (#3433).
 	// unanswered SubscriptedPrefixHandsAProgramItsArray: the same wall, and
 	// no arrays to hand a program (#7669).
+	// unanswered AppendPrefixReachesExecsReplacement: `b+=Q` is a command
+	// name here, `b+=Q: not found` (#7682).
 	// An unquoted list is its elements taken one at a time, never their
 	// join — the reading POSIX describes, and the one an empty element
 	// disappears under: `IFS=:; set -- x "" y` is two fields here and three

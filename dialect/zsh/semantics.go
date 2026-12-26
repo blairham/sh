@@ -4233,6 +4233,9 @@ func Semantics() interp.Semantics {
 	s.ExecClearedReplacementIsHandedItsPathAsUnderscore = interp.No // #7537
 	s.ExecNameReachesTheProgramsItsCommandStarts = interp.Yes       // #7121
 	s.ExecClearedEnvironmentKeepsTheExecsPrefix = interp.No         // #7621
+	// `b=x; (b+=Q exec /usr/bin/printenv b)` writes `xQ`. Measured
+	// 2026-12-25 on 5.9.3 (#7682).
+	s.AppendPrefixReachesExecsReplacement = interp.Yes
 	// And typed at a prompt it costs the line and not the session: measured
 	// 2026-10-16 through a pseudo-terminal, `return 4; echo n2` writes
 	// nothing, and the next line reads `$?` as 4 and runs (#6717).

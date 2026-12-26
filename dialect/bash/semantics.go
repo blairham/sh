@@ -3980,6 +3980,9 @@ func Semantics() interp.Semantics {
 	s.ExecReplacementIsHandedItsPathAsUnderscore = interp.No
 	s.ExecNameReachesTheProgramsItsCommandStarts = interp.No // #7121
 	s.ExecClearedEnvironmentKeepsTheExecsPrefix = interp.No  // #7621
+	// `b=x; (b+=Q exec /usr/bin/printenv b)` writes `xQ`. Measured
+	// 2026-12-25 on 5.3.20 (#7682).
+	s.AppendPrefixReachesExecsReplacement = interp.Yes
 	s.SetTestReadsAnAbsentNamesSubscript = interp.Yes
 	s.LengthOfAnUnsetNameReadsNoSubscript = interp.Yes
 	s.ExpansionStoreRefusalGivesUpAtTwo = interp.Yes

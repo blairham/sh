@@ -53,3 +53,62 @@ func TestAnElementPrefixHandsAProgramItsArray(t *testing.T) {
 		})
 	}
 }
+
+// TestAnArrayReachesNoChildWhereKsh93HandsNothing pins #7682: three routes
+// on which an array went to a child that ksh93 hands nothing. Measured
+// 2026-12-25 on ksh93u+ 2012-08-01, `env -i PATH=/usr/bin:/bin`, `-c`.
+//
+// Each group holds the array fixed and moves one thing. An exported array
+// reaches a child as its element 0, so an unset element 0 is no entry. In
+// front of `exec` it is the entry that decides and not the array: `b[0]=W`
+// and `b=W` leave the same array behind and only the second is handed. And an
+// append or an element write in front of a special builtin leaves the export
+// attribute where it was, where an assignment takes it off.
+func TestAnArrayReachesNoChildWhereKsh93HandsNothing(t *testing.T) {
+	const pe = "/usr/bin/printenv"
+	const st = `; echo "[$?]"`
+	for _, c := range []struct{ name, src, want string }{
+		// Element 0 decides what an exported array hands.
+		{"exported", `b=(x y z); export b; ` + pe + ` b` + st, "x\n[0]\n"},
+		{"exported, element 0 unset", `b=(x y z); unset "b[0]"; export b; ` + pe + ` b` + st, "[1]\n"},
+		{"unset after the export", `b=(x y z); export b; unset "b[0]"; ` + pe + ` b` + st, "[1]\n"},
+		{"element 0 unset, behind exec", `b=(x y z); unset "b[0]"; export b; (exec ` + pe + ` b)` + st, "[1]\n"},
+		{
+			"element 0 unset, an element prefix",
+			`b=(x y z); unset "b[0]"; export b; b[1]=Z ` + pe + ` b` + st,
+			"[1]\n",
+		},
+		// A `function g` call's element prefix makes the call's own `([1]=Z)`.
+		{"a function-form call", `b=(x y z); function g { ` + pe + ` b` + st + `; }; b[1]=Z g`, "[1]\n"},
+		{"a function-form call, element 0", `b=(x y z); function g { ` + pe + ` b` + st + `; }; b[0]=Z g`, "Z\n[0]\n"},
+		{"a function-form call, a scalar", `b=(x y z); function g { ` + pe + ` b` + st + `; }; b=Q g`, "Q\n[0]\n"},
+		// In front of exec, the entry decides.
+		{"exec, element 1", `b=(x y z); (b[1]=Z exec ` + pe + ` b)` + st, "[1]\n"},
+		{"exec, element 0", `b=(x y z); (b[0]=W exec ` + pe + ` b)` + st, "[1]\n"},
+		{"exec, the same array by a scalar", `b=(x y z); (b=W exec ` + pe + ` b)` + st, "W\n[0]\n"},
+		{"exec, a literal", `b=(x y z); (b=(p q) exec ` + pe + ` b)` + st, "[1]\n"},
+		{"exec, a scalar and an element", `b=(x y z); (b[1]=Z b=Q exec ` + pe + ` b)` + st, "Q\n[0]\n"},
+		{"exec, exported", `b=(x y z); export b; (b[1]=Z exec ` + pe + ` b)` + st, "x\n[0]\n"},
+		{"exec, exported, element 0", `b=(x y z); export b; (b[0]=W exec ` + pe + ` b)` + st, "W\n[0]\n"},
+		{"command exec", `b=(x y z); (b[0]=W command exec ` + pe + ` b)` + st, "[1]\n"},
+		{"exec, a table", `typeset -A h=([k]=v); (h[k]=Z exec ` + pe + ` h)` + st, "[1]\n"},
+		{"exec, and after", `b=(x y z); b[1]=Z exec; typeset -p b`, "typeset -a b=(x Z z)\n"},
+		// And an append in front of exec, which this column alone withholds.
+		{"exec, an append", `b=x; (b+=Q exec ` + pe + ` b)` + st, "[1]\n"},
+		{"exec, an assignment", `b=x; (b=Q exec ` + pe + ` b)` + st, "Q\n[0]\n"},
+		{"exec, an exported append", `export b=x; (b+=Q exec ` + pe + ` b)` + st, "xQ\n[0]\n"},
+		{"exec -c, an append", `b=x; (b+=Q exec -c ` + pe + ` b)` + st, "[1]\n"},
+		{"command, an append", `b=x; b+=Q command ` + pe + ` b` + st, "xQ\n[0]\n"},
+		// The attribute an append or an element write leaves alone.
+		{"an assignment takes the export off", `export b=x; b=Q :; ` + pe + ` b` + st, "[1]\n"},
+		{"an append does not", `export b=x; b+=Q :; ` + pe + ` b` + st, "xQ\n[0]\n"},
+		{"nor an element write", `b=(x y z); export b; b[1]=Z :; ` + pe + ` b` + st, "x\n[0]\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, _ := runKshWithTools(t, c.src)
+			if out != c.want {
+				t.Errorf("%s\n got %q\nwant %q", c.src, out, c.want)
+			}
+		})
+	}
+}

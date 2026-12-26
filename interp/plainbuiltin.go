@@ -354,8 +354,9 @@ func (r *Runner) runPlainBuiltin(ctx context.Context, c *syntax.SimpleCmd, argv 
 	// The prefix's names, held and kept — none — for the call. See
 	// Runner.prefixHeldNames.
 	outerHeld, outerKept, outerShadowed := r.prefixHeldNames, r.prefixKeptNames, r.prefixShadowed
-	outerUndo := r.prefixHeldUndo
+	outerUndo, outerAssigns := r.prefixHeldUndo, r.prefixHeldAssigns
 	r.prefixHeldNames, r.prefixKeptNames, r.prefixShadowed, r.prefixHeldUndo = nil, nil, nil, nil
+	r.prefixHeldAssigns = nil
 	// The builtin on the record, and every declaration record a builtin's
 	// call carries, cleared for this one: the five read none of them, and a
 	// command they could reach would find what simpleCommand leaves there.
@@ -442,7 +443,7 @@ func (r *Runner) runPlainBuiltin(ctx context.Context, c *syntax.SimpleCmd, argv 
 	r.operandsOverANonArray = outerOverANonArray
 	kept, shadowed := r.prefixKeptNames, r.prefixShadowed
 	r.prefixHeldNames, r.prefixKeptNames, r.prefixShadowed = outerHeld, outerKept, outerShadowed
-	r.prefixHeldUndo = outerUndo
+	r.prefixHeldUndo, r.prefixHeldAssigns = outerUndo, outerAssigns
 	r.restoreVarsExcept(nil, kept, shadowed)
 	return st, fatal
 }

@@ -178,6 +178,7 @@ func seedStacks(r *Runner) {
 	r.prefixHeldFolds = append(make([]prefixHeldFold, 0, 4), prefixHeldFold{})
 	r.coprocOwnEnds = append(make([]coprocNearEnd, 0, 4), coprocNearEnd{})
 	r.prefixHeldNames = append(make([]string, 0, 4), "seed")
+	r.prefixHeldAssigns = append(make([]*syntax.Assign, 0, 4), &syntax.Assign{Name: "seed"})
 	r.scriptParamsUnderCalls = append(make([]string, 0, 4), "seed")
 	r.fdVarStores = append(make([]fdVarStore, 0, 4), fdVarStore{"seed", "10"})
 	r.prefixKeptNames = append(make([]string, 0, 4), "seed")

@@ -4731,6 +4731,9 @@ func Semantics() interp.Semantics {
 	s.ExecClearedReplacementIsHandedItsPathAsUnderscore = interp.Yes // #7537
 	s.ExecNameReachesTheProgramsItsCommandStarts = interp.No         // #7121
 	s.ExecClearedEnvironmentKeepsTheExecsPrefix = interp.Yes         // #7621
+	// `b=x; (b+=Q exec /usr/bin/printenv b)` hands nothing, where `b=Q`
+	// there hands `Q`. Measured 2026-12-25 on ksh93u+ 2012-08-01 (#7682).
+	s.AppendPrefixReachesExecsReplacement = interp.No
 	s.ExitPastTheByteDiesBySignal = interp.Yes
 	s.SelfSentInterruptShowsItsDeath = interp.Yes
 	s.SetTestReadsAnAbsentNamesSubscript = interp.Yes

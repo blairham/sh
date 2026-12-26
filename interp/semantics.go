@@ -16928,7 +16928,11 @@ type Semantics struct {
 
 	// ExportedCompoundReachesAChildAsItsFirstValue hands a child an entry for
 	// an exported name holding an **array or a table**, whose value is the
-	// array's first element or the table's first value.
+	// array's element 0 or the table's first value. An array whose element 0
+	// is unset gets no entry, not its first set element: measured 2026-12-25
+	// on ksh93u+, `b=(x y z); unset "b[0]"; export b; printenv b` is status 1,
+	// and so is a `function g` called as `b[1]=Z g`, whose `b` is the
+	// exported `([1]=Z)` (#7682).
 	//
 	// The alternative is no entry at all, which is not a nicety: a name and
 	// no name are different things to the program that reads the
@@ -37208,6 +37212,31 @@ type Semantics struct {
 	// for any environment. Asked only where `-c` cleared the environment
 	// and the `exec` carries a prefix. Yes in ksh. See Runner.execEnviron.
 	ExecClearedEnvironmentKeepsTheExecsPrefix Answer
+
+	// AppendPrefixReachesExecsReplacement is whether a scalar `name+=value`
+	// in front of `exec` puts the name in the environment of the program
+	// that replaces the shell, as `name=value` there does in every column.
+	// The noun is the **operator**: hold the name and what it holds fixed and
+	// only `=` against `+=` decides. Measured 2026-12-25 under `env -i
+	// PATH=/usr/bin:/bin`, `-c`, the program `/usr/bin/printenv b` in a
+	// subshell (#7682):
+	//
+	//	                         ksh93u+ 2012  bash 5.3.20  zsh 5.9.3
+	//	b=x; b=Q exec            Q             Q            Q
+	//	b=x; b+=Q exec           (nothing)     xQ           xQ
+	//	unset b; b+=Q exec       (nothing)     Q            Q
+	//	export b=x; b+=Q exec    xQ            xQ           xQ
+	//	b=x; b+=Q exec -c        (nothing)
+	//
+	// The append is made either way — ksh93's `b=x; b+=Q exec; echo $b` is
+	// `xQ` — and an exported name goes with its new value, so what ksh93
+	// withholds is only the hand-off of an unexported name. In front of a
+	// program run directly or behind `command`, `b+=Q` hands `xQ` in all
+	// three, so the axis is asked only of the prefix `exec` reaches. An
+	// append that stores an array hands nothing in any column, and is not
+	// asked. unanswered dash and ash: `b+=Q` is a command name there. See
+	// Runner.prefixNamesNoReplacementIsHanded.
+	AppendPrefixReachesExecsReplacement Answer
 
 	// ExecNameReachesTheProgramsItsCommandStarts is whether the name `exec
 	// -a` gives reaches every program this shell starts while that `exec` is

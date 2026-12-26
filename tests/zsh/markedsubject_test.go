@@ -34,7 +34,11 @@ func TestAMarkedSubjectHoldingMarkCodePointsIsText(t *testing.T) {
 				}
 			}
 			got, _ := runZsh(t, dir, "IFS= read -r s <v; "+tc.src)
-			if strings.Contains(got, "FIRED\n") || strings.Contains(got, "RAN") && !strings.Contains(got, "REPLY=RAN") {
+			// Run, the command's output stands in the value's place and the
+			// qualifier's text is gone, so either word appears without the
+			// text around it.
+			if strings.Contains(got, "FIRED") && !strings.Contains(got, "echo FIRED") ||
+				strings.Contains(got, "RAN") && !strings.Contains(got, "REPLY=RAN") {
 				t.Errorf("the value ran: %q", got)
 			}
 			if !strings.Contains(got, "\uFDEE") && !strings.Contains(got, "\uFDEF") {

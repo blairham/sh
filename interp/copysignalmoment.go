@@ -21,8 +21,11 @@ import (
 // (endedACommand), and each list of redirections asks, before it is put back,
 // whether the shell has reached its answer by then
 // (answerACopyBeforeItsRedirectionsGo). Where nothing stands, nothing can
-// tell the moments apart, the arrival waits for the next command as it always
-// did, and the axis is never asked.
+// tell the moments apart for a handler, the arrival waits for the next
+// command as it always did, and the axis is never asked. A death is the
+// exception: the EXIT trap reads `$?`, which the commands around the copy can
+// change before the next command, so the axis is read for it as the copy
+// ends (see noteACopysArrival).
 
 // copyWait is the arrival a copy left waiting, and what has ended around it.
 type copyWait struct {
@@ -35,8 +38,45 @@ type copyWait struct {
 
 // noteACopysArrival starts following what the copy c left this shell, if it
 // left anything. Called inside the copy's own redirections, as it ends.
+//
+// Except a death the copy left the shell at the top, in the dialect that
+// answers a copy inside its own redirections: that is taken here, as the copy
+// ends, whether or not a redirection stands. The EXIT trap reads `$?`, and an
+// `if`, a `!` or a `while` around the copy changes `$?` before any next
+// command. Measured 2026-12-26 on ksh93u+ 2012-08-01, five runs each under
+// `-c`, as a script file and on standard input, all identical, `trap 'echo
+// "bye $?"' EXIT` in front of each line:
+//
+//	if (kill -TERM $$); then :; fi             bye 271, killed by TERM
+//	if { (kill -TERM $$); }; then :; fi        bye 271
+//	(exit 5); if (kill -TERM $$); then :; fi   bye 271
+//	! true; ! (kill -TERM $$)                  bye 271
+//	while (kill -TERM $$); do :; done          bye 271
+//	if (kill -HUP $$); then :; fi, or USR1     bye 257, bye 286, killed by it
+//	if (kill -INT $$); then :; fi              bye 258, killed by INT
+//	if (kill -TERM $$) 2>/dev/null; then :; fi bye 271
+//	(kill -TERM $$); echo after                bye 271
+//
+// This shell read `bye 0` in the first five rows and in the HUP, USR1 and
+// INT ones: the death waited for the next
+// command, by which time the `if`, the `!` or the `while` had left its own
+// status. With a redirection on the copy it already read 271, the copy
+// being answered inside that redirection. So with the copy held, whether the
+// compound around it changes `$?` before the next command is what moves this
+// shell's answer and never ksh93's: the copy's end decides. bash 5.3.20
+// reads what the shell held as it made the copy — bye 0, 1, 0 and 0 for the
+// first, fourth, fifth and last rows — which is
+// SelfAimedDeathIsTakenAtTheNextCommand; zsh 5.9.3 and dash run no EXIT trap
+// on the death (#7764).
 func (r *Runner) noteACopysArrival(c *syntax.Subshell) {
 	if !r.aCopysArrivalWaits() {
+		return
+	}
+	// Read and not asked: a death is not the place to refuse a script, and
+	// an unanswered axis leaves the death to the next command, as before.
+	if !r.inSubshell && r.dyingOfASubshellsSignal() &&
+		r.sem().CopysSignalIsAnswered == CopysSignalInsideItsRedirections {
+		r.takeACopysDeath()
 		return
 	}
 	r.copyWait = copyWait{copy: c}

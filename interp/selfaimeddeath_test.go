@@ -655,6 +655,53 @@ func TestACopysDeathUnderErrexitReadsWhatTheCopyHeld(t *testing.T) {
 	}
 }
 
+// A death a copy's `kill` sends the shell is taken as the copy ends, in the
+// dialect that answers a copy inside its own redirections, so the EXIT trap
+// reads what the copy ended with even where an `if`, a `!` or a `while`
+// around it changes `$?` before the next command. Where the copy is answered
+// at a later moment the death still waits for the next command (#7764).
+//
+// Measured 2026-12-26 on ksh93u+ 2012-08-01, five runs each under `-c`, as a
+// script file and on standard input, `trap 'echo "bye $?"' EXIT` and the
+// line; USR1 read 286 there, 256 plus its number on macOS. See
+// Runner.noteACopysArrival.
+func TestACopysDeathIsTakenAsTheCopyEnds(t *testing.T) {
+	dies := func(shown int, sig syscall.Signal) leaving {
+		return leaving{out: "bye " + strconv.Itoa(shown) + "\n", status: 128 + int(sig), died: sig}
+	}
+	for _, tc := range []struct {
+		name, src string
+		moment    CopysSignalMoment
+		want      leaving
+	}{
+		// The copy held, whether the compound around it changes `$?` varied.
+		{"a group", "{ (kill -TERM $$); }", CopysSignalInsideItsRedirections, dies(271, syscall.SIGTERM)},
+		{"an if", "if (kill -TERM $$); then :; fi", CopysSignalInsideItsRedirections, dies(271, syscall.SIGTERM)},
+		{"a group in an if", "if { (kill -TERM $$); }; then :; fi", CopysSignalInsideItsRedirections, dies(271, syscall.SIGTERM)},
+		{"after exit 5", "(exit 5); if (kill -TERM $$); then :; fi", CopysSignalInsideItsRedirections, dies(271, syscall.SIGTERM)},
+		{"a negation", "! true; ! (kill -TERM $$)", CopysSignalInsideItsRedirections, dies(271, syscall.SIGTERM)},
+		{"a negation in an if", "if ! (kill -TERM $$); then echo then; fi", CopysSignalInsideItsRedirections, dies(271, syscall.SIGTERM)},
+		{"a while", "while (kill -TERM $$); do :; done", CopysSignalInsideItsRedirections, dies(271, syscall.SIGTERM)},
+		{"HUP", "if (kill -HUP $$); then :; fi", CopysSignalInsideItsRedirections, dies(257, syscall.SIGHUP)},
+		{"USR1", "if (kill -USR1 $$); then :; fi", CopysSignalInsideItsRedirections, dies(256+int(syscall.SIGUSR1), syscall.SIGUSR1)},
+		{"INT", "if (kill -INT $$); then :; fi", CopysSignalInsideItsRedirections, dies(258, syscall.SIGINT)},
+		// The moment varied: a later one leaves the death to the next command.
+		{"an if, answered as a command ends", "if (kill -TERM $$); then :; fi", CopysSignalAsACommandEnds, dies(0, syscall.SIGTERM)},
+		{"a negation, answered as a command ends", "! (kill -TERM $$)", CopysSignalAsACommandEnds, dies(0, syscall.SIGTERM)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sem := errActionDeathSem(Yes)
+			sem.HangupIsAnOrderlyExit = No
+			sem.SubshellRunsOnAfterSignalingTheShell = No
+			sem.CopysSignalIsAnswered = tc.moment
+			got, _ := leavingBy(t, `trap 'echo "bye $?"' EXIT; `+tc.src, sem, tc.want.died, false)
+			if got != tc.want {
+				t.Errorf("ended %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 // errActionDeathSem is selfAimedSem answered as ksh93 answers the rest of
 // what an ERR action's death asks, with answer for whether a death in a
 // function reads as the call killed.

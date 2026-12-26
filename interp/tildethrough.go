@@ -4,6 +4,7 @@
 package interp
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/blairham/sh/syntax"
@@ -71,9 +72,86 @@ func (r *Runner) resolveTildesThrough(s string, escaped bool) string {
 	return r.resolveTildesThroughWith(s, escaped, globEscape)
 }
 
+// tildeMarkEscape stands in front of a digit for one of a value's own code
+// points from U+FDE7 to U+FDEB, in a word that wrote tilde marks: U+FDE7 is
+// `0`, tildeThroughEndMark `1`, and so on up to tildeThroughMark at `4`.
+// wroteTildeMarks tells a word that wrote no marks from one that did, but
+// inside one that did a value's code point and a mark were the same text, so
+// `x=/\ufdebb; y=~root$x` lost the value's character in zsh and ksh lost a
+// U+FDE8 the same way. Escaped where an expansion's text enters such a word
+// and read back once its marks are, the value comes through as it was (#7602).
+const tildeMarkEscape = "\ufde7"
+
+var (
+	tildeMarkCodePointEscaper = strings.NewReplacer(
+		"\ufde7", tildeMarkEscape+"0", tildeThroughEndMark, tildeMarkEscape+"1",
+		tildeThroughWrittenMark, tildeMarkEscape+"2", tildeThroughColonMark, tildeMarkEscape+"3",
+		tildeThroughMark, tildeMarkEscape+"4")
+	tildeMarkCodePointUnescaper = strings.NewReplacer(
+		tildeMarkEscape+"0", "\ufde7", tildeMarkEscape+"1", tildeThroughEndMark,
+		tildeMarkEscape+"2", tildeThroughWrittenMark, tildeMarkEscape+"3", tildeThroughColonMark,
+		tildeMarkEscape+"4", tildeThroughMark)
+)
+
+// escapeTildeMarkCodePoints is an expansion's text as it enters a word that
+// wrote tilde marks. See tildeMarkEscape.
+func escapeTildeMarkCodePoints(v string) string {
+	if !holdsAMark(v) {
+		return v
+	}
+	return tildeMarkCodePointEscaper.Replace(v)
+}
+
+// escapeTildeMarkCodePointsIn is escapeTildeMarkCodePoints over the fields
+// a list expansion came to. The fields may be a variable's own, so a copy is
+// made rather than written over.
+func escapeTildeMarkCodePointsIn(parts []string) []string {
+	if !slices.ContainsFunc(parts, holdsAMark) {
+		return parts
+	}
+	out := make([]string, len(parts))
+	for i, p := range parts {
+		out[i] = escapeTildeMarkCodePoints(p)
+	}
+	return out
+}
+
+// escapeValueText is escapeTildeMarkCodePoints for the text of span s, in a
+// word that marked says wrote tilde marks: a literal is the word's own and is
+// left alone.
+func escapeValueText(marked bool, s syntax.Span, text string) string {
+	if !marked || s.Kind == syntax.Literal {
+		return text
+	}
+	return escapeTildeMarkCodePoints(text)
+}
+
+// escapeValueParts is escapeValueText over the fields of a list expansion.
+func escapeValueParts(marked bool, s syntax.Span, parts []string) []string {
+	if !marked || s.Kind == syntax.Literal {
+		return parts
+	}
+	return escapeTildeMarkCodePointsIn(parts)
+}
+
+// unescapeTildeMarkCodePoints is escapeTildeMarkCodePoints undone.
+func unescapeTildeMarkCodePoints(s string) string {
+	if !strings.Contains(s, tildeMarkEscape) {
+		return s
+	}
+	return tildeMarkCodePointUnescaper.Replace(s)
+}
+
 // resolveTildesThroughWith is resolveTildesThrough with the escape a
-// directory takes in the escaped form named.
+// directory takes in the escaped form named. The value code points escaped
+// on their way in are read back here. See tildeMarkEscape.
 func (r *Runner) resolveTildesThroughWith(s string, escaped bool, escape func(string) string) string {
+	return unescapeTildeMarkCodePoints(r.resolveTildeMarks(s, escaped, escape))
+}
+
+// resolveTildeMarks is resolveTildesThroughWith before the value code points
+// are read back.
+func (r *Runner) resolveTildeMarks(s string, escaped bool, escape func(string) string) string {
 	if !holdsAMark(s) {
 		// All four marks are spelled in the noncharacter block, so a string
 		// with none of that block's lead byte holds none of them and the
@@ -118,7 +196,7 @@ func (r *Runner) resolveTildesThroughWith(s string, escaped bool, escape func(st
 			s = s[after:]
 			continue
 		}
-		dir, _, ok, miss := r.tildeSplit("~" + name)
+		dir, _, ok, miss := r.tildeSplit("~" + unescapeTildeMarkCodePoints(name))
 		if !ok {
 			r.refuseTilde(miss)
 			b.WriteByte('~')

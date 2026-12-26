@@ -184,6 +184,7 @@ func (r *Runner) patternOf(w *syntax.Word) string {
 	// that separates a live `|` from a written one. See markWrittenBars.
 	var fromValue [][2]int
 	spans := r.patternTilde(w, &b)
+	tildeMarked := wroteTildeMarks(spans)
 	// Which regular-expression flavor the word's backslashes belong to, if
 	// any: they are the expression's there rather than this matcher's. See
 	// tildeKeepsBackslash for which of them the reading reaches.
@@ -218,6 +219,7 @@ func (r *Runner) patternOf(w *syntax.Word) string {
 		release := r.armSubscriptSubsts(s)
 		text, live := r.patternSpan(s)
 		release.undo()
+		text = escapeValueText(tildeMarked, s, text) // see tildeMarkEscape
 		if live {
 			if s.Kind != syntax.Literal {
 				fromValue = append(fromValue, [2]int{b.Len(), b.Len() + len(text)})
@@ -240,7 +242,7 @@ func (r *Runner) patternOf(w *syntax.Word) string {
 		b.WriteString(escapePatternMetaIn(text, meta))
 	}
 	text := b.String()
-	if wroteTildeMarks(spans) {
+	if tildeMarked {
 		text = r.resolvePatternTildesThrough(text)
 	}
 	return r.markWrittenBars(text, fromValue)

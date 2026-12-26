@@ -3687,6 +3687,10 @@ type Runner struct {
 	// so a later step's subject holds marks of ours. See
 	// Runner.subjectHoldsForeignMarks.
 	marksWrittenFor *syntax.ParamExpr
+	// quoteStandInsOut says the subscript being rendered will have its quote
+	// stand-ins put back, so a value's own are escaped. See
+	// Runner.renderWithStandIns.
+	quoteStandInsOut bool
 	// subscriptValuesHeld is what each subscript expression came to while one
 	// subscript is being read, so its readers share one evaluation. See
 	// Runner.holdSubscriptValues.

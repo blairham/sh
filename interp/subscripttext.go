@@ -163,7 +163,7 @@ func (r *Runner) expandedKeyAsWritten(operand string) (key string, again, applie
 	if !ok || e.Index == nil {
 		return "", false, true
 	}
-	got := restoreQuotes(r.renderSubscript(e.Index, keyKeepsEscape))
+	got := r.renderWithStandIns(e.Index, keyKeepsEscape)
 	if got == sub || got == "" {
 		return "", false, true
 	}
@@ -207,9 +207,43 @@ func standInQuotes(sub string) string {
 	return b.String()
 }
 
-// restoreQuotes is standInQuotes undone.
+// quoteStandInEscape stands in front of a digit for one of a value's own code
+// points from U+E000 to U+E003, in a subscript whose stand-ins are put back:
+// a key `"$x"` with x holding U+E000 was stored with a `"` in its place,
+// because the stand-ins and the value's characters were the same text by the
+// time they were put back (#7602).
+const quoteStandInEscape = "\uE003"
+
+var (
+	quoteStandInEscaper = strings.NewReplacer(
+		"\uE000", quoteStandInEscape+"0", "\uE001", quoteStandInEscape+"1",
+		"\uE002", quoteStandInEscape+"2", quoteStandInEscape, quoteStandInEscape+"3")
+	quoteStandInRestorer = strings.NewReplacer(
+		quoteStandInEscape+"0", "\uE000", quoteStandInEscape+"1", "\uE001",
+		quoteStandInEscape+"2", "\uE002", quoteStandInEscape+"3", quoteStandInEscape,
+		"\uE000", `"`, "\uE001", "'", "\uE002", `\`)
+)
+
+// escapeQuoteStandIns is a value's text as it enters a subscript whose
+// stand-ins are put back. See quoteStandInEscape.
+func escapeQuoteStandIns(v string) string {
+	if !strings.ContainsAny(v, quoteStandIns+quoteStandInEscape) {
+		return v
+	}
+	return quoteStandInEscaper.Replace(v)
+}
+
+// restoreQuotes is standInQuotes undone, with a value's own stand-in code
+// points read back from their escapes.
 func restoreQuotes(s string) string {
-	return strings.NewReplacer("\uE000", `"`, "\uE001", "'", "\uE002", `\`).Replace(s)
+	return quoteStandInRestorer.Replace(s)
+}
+
+// renderWithStandIns is the rendering of a subscript read with its quote
+// characters stood in, with them put back.
+func (r *Runner) renderWithStandIns(w *syntax.Word, keepEscape func(string) bool) string {
+	r.quoteStandInsOut = true
+	return restoreQuotes(r.renderSubscript(w, keepEscape))
 }
 
 // subscriptTextCouldExpand reports whether a second round could possibly

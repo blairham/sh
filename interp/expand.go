@@ -229,6 +229,7 @@ func (r *Runner) expandWordFieldsTracked(w *syntax.Word, track bool) ([]string, 
 	// unless splitting started a new one, which is what makes x$(f)y attach
 	// its literal text to the first and last resulting fields.
 	b := newWordFields()
+	tildeMarked := wroteTildeMarks(w.Spans)
 	if track {
 		// The runs of each field, kept for the brace pass that runs after
 		// the word rather than before it. See interp/bracefields.go.
@@ -319,6 +320,9 @@ func (r *Runner) expandWordFieldsTracked(w *syntax.Word, track bool) ([]string, 
 			text, split = r.expandSpan(s, policy, head)
 		}
 		release.undo()
+		// A value's own tilde-mark code points, told from the marks. See
+		// tildeMarkEscape.
+		parts, text = escapeValueParts(tildeMarked, s, parts), escapeValueText(tildeMarked, s, text)
 		if atList {
 			if len(parts) == 0 && s.Quoting != syntax.Unquoted {
 				// A quoted `$@` — or a quoted `${a[@]}` — that produced no
@@ -448,7 +452,7 @@ func (r *Runner) expandWordFieldsTracked(w *syntax.Word, track bool) ([]string, 
 	fields := r.wordResult(&b)
 	// A tilde whose name ran through a quote or an expansion, read now that
 	// the word has come to its text. See tildeThroughMark.
-	if wroteTildeMarks(w.Spans) {
+	if tildeMarked {
 		fields = r.resolveFieldsTildesThrough(fields)
 	}
 	if fields == nil && r.braceNameCameToNothing(&b, braceName) {
@@ -1199,6 +1203,7 @@ func (r *Runner) wordTextUnsplit(
 	defer r.withoutGlobbing()()
 	defer r.inWord(w)()
 	var b spanText
+	tildeMarked := wroteTildeMarks(w.Spans)
 	for i, s := range w.Spans {
 		if (r.expandErr && !failed) || r.ctl == controlExit {
 			// The word is abandoned at its first failed expansion, here as
@@ -1227,6 +1232,7 @@ func (r *Runner) wordTextUnsplit(
 			text, _ = r.expandSpan(s, splitNever, head)
 		}
 		release.undo()
+		text = escapeValueText(tildeMarked, s, text) // see tildeMarkEscape
 		if !keepMarks {
 			text = globUnescape(text)
 		}
@@ -1244,7 +1250,7 @@ func (r *Runner) wordTextUnsplit(
 	}
 	// The same cut an ordinary word's fields get, on the one text this
 	// reading makes. See Runner.cutAtNul.
-	if !wroteTildeMarks(w.Spans) {
+	if !tildeMarked {
 		return r.cutAtNul(b.String(), keepMarks)
 	}
 	return r.resolveTildesThrough(r.cutAtNul(b.String(), keepMarks), keepMarks)
@@ -1338,6 +1344,7 @@ func (r *Runner) expandRedirectTargetViews(w *syntax.Word) (fields, words []stri
 	f := newWordFields()
 	u := newWordFields()
 	var b strings.Builder
+	tildeMarked := wroteTildeMarks(w.Spans)
 
 	for _, s := range w.Spans {
 		head := b.Len() == 0
@@ -1348,6 +1355,7 @@ func (r *Runner) expandRedirectTargetViews(w *syntax.Word) (fields, words []stri
 		// the panel runs it once. See subscriptSubstHold (#3240).
 		release := r.armSubscriptSubsts(s)
 		parts, marks, atList := r.expandAt(s, splitAlways, head)
+		parts = escapeValueParts(tildeMarked, s, parts) // see tildeMarkEscape
 		if atList {
 			// The plain view is the one that keeps no fields, so it is the
 			// one the separator rule applies to. The fields view below is
@@ -1377,6 +1385,7 @@ func (r *Runner) expandRedirectTargetViews(w *syntax.Word) (fields, words []stri
 		}
 		text, split := r.expandSpan(s, splitAlways, head)
 		release.undo()
+		text = escapeValueText(tildeMarked, s, text)
 		b.WriteString(text)
 		// And never splits, whatever the span asked for — except a command
 		// substitution, which is split in the shell that reads the words
@@ -1410,7 +1419,7 @@ func (r *Runner) expandRedirectTargetViews(w *syntax.Word) (fields, words []stri
 	plain = r.cutAtNul(globUnescape(b.String()), false)
 	words = r.cutFieldsAtNul(u.result())
 	fields = r.cutFieldsAtNul(f.result())
-	if wroteTildeMarks(w.Spans) {
+	if tildeMarked {
 		plain = r.resolveTildesThrough(plain, false)
 		words = r.resolveFieldsTildesThrough(words)
 		fields = r.resolveFieldsTildesThrough(fields)

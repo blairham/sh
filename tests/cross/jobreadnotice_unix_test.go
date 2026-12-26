@@ -10,10 +10,20 @@ import (
 	"regexp"
 	"runtime"
 	"strconv"
-	"strings"
 	"syscall"
 	"testing"
 )
+
+// jobHasEndedThenAReap waits until the job `$!` names is gone and then runs a
+// program in the foreground, which is how bash learns of a child's end at the
+// latest. Polled rather than awaited on a fifo: a job that opens a fifo's
+// writing end and dies at once can be missed by the reader blocked opening the
+// other end, which then waits for a writer that has come and gone. That is a
+// darwin kernel race, not a shell's, and real bash 5.3.20 hung on it at the
+// sixth of 3000 tries of `/bin/sh -c 'exec 3>F; kill -USR1 $$' & read r <F`.
+// It hung these tests on the macOS runner (#7717). A zombie answers `kill -0`
+// until its parent reaps it, so the loop ends once the shell has the status.
+const jobHasEndedThenAReap = `until ! kill -0 $! 2>/dev/null; do :; done; /usr/bin/true`
 
 // **A background job a signal ended is reported at the shell's next read**
 // (#7645). bash 5.3 writes the notice a `wait` naming the job would write,
@@ -22,18 +32,16 @@ import (
 // reported the job, the read writes nothing. A TERM and a trapped signal write
 // nothing. Under `-c`, with nothing left to read, nothing is written.
 //
-// Measured 2026-12-25 under `-c` on GNU bash 5.3.20, K being `/bin/sh -c 'exec
-// 3>F; kill -USR1 $$'` with F a fifo. The shell's `read r <F` returns once K
-// has died, so K's end comes before the line that follows. Every row is what
-// bash wrote, PIDs aside. Before this change, this shell wrote no notice on
-// any row except the two where a `wait $!` or `jobs` reports the job. dash,
-// ksh93u+ and zsh 5.9.2 write no notice on any row.
+// Measured 2026-12-25 under `-c` on GNU bash 5.3.20, K being `/bin/sh -c
+// 'kill -USR1 $$'`, and again 2026-12-26 with K's end awaited by
+// jobHasEndedThenAReap. Every row is what bash wrote, PIDs aside. Before this
+// change, this shell wrote no notice on any row except the two where a `wait
+// $!` or `jobs` reports the job. dash, ksh93u+ and zsh 5.9.2 write no notice
+// on any row.
 func TestABackgroundJobASignalEndedIsReportedAtTheNextRead(t *testing.T) {
-	const k = `/bin/sh -c 'exec 3>@fifo@; kill -USR1 $$'`
-	const term = `/bin/sh -c 'exec 3>@fifo@; kill $$'`
-	// K has ended once the read returns, and a program the shell then runs
-	// and reaps in the foreground is how bash learns of it at the latest.
-	const ended = `read r <@fifo@; /usr/bin/true`
+	const k = `/bin/sh -c 'kill -USR1 $$'`
+	const term = `/bin/sh -c 'kill $$'`
+	const ended = jobHasEndedThenAReap
 	usr1 := "User defined signal 1"
 	if runtime.GOOS == "darwin" {
 		usr1 += ": " + strconv.Itoa(int(syscall.SIGUSR1))
@@ -72,31 +80,22 @@ func TestABackgroundJobASignalEndedIsReportedAtTheNextRead(t *testing.T) {
 		{"a subshell", `( ` + k + ` & ` + ended + "; echo in )\necho b", "in\nb\n", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			fifo := t.TempDir() + "/fifo"
-			if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			at := func(s string) string { return strings.ReplaceAll(s, "@fifo@", fifo) }
-			ws, out, errs := runInAGroup(t, "bash", at(c.script))
+			ws, out, errs := runInAGroup(t, "bash", c.script)
 			if ws.Signaled() || ws.ExitStatus() != 0 {
 				t.Errorf("ended %v, want an exit at 0 (stderr %q)", ws, errs)
 			}
-			if out != at(c.out) {
-				t.Errorf("wrote %q, want %q (stderr %q)", out, at(c.out), errs)
+			if out != c.out {
+				t.Errorf("wrote %q, want %q (stderr %q)", out, c.out, errs)
 			}
-			if got := pids.ReplaceAllString(errs, "${1}PID "); got != at(c.errs) {
-				t.Errorf("wrote\n%s\nwant\n%s", got, at(c.errs))
+			if got := pids.ReplaceAllString(errs, "${1}PID "); got != c.errs {
+				t.Errorf("wrote\n%s\nwant\n%s", got, c.errs)
 			}
 		})
 	}
 	// And the dialects with no such notice write none.
 	for _, dialect := range []string{"dash", "ksh", "zsh"} {
 		t.Run(dialect, func(t *testing.T) {
-			fifo := t.TempDir() + "/fifo"
-			if err := syscall.Mkfifo(fifo, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			script := strings.ReplaceAll(k+` & `+ended+"; echo a\necho b", "@fifo@", fifo)
+			script := k + ` & ` + ended + "; echo a\necho b"
 			ws, out, errs := runInAGroup(t, dialect, script)
 			if ws.Signaled() || ws.ExitStatus() != 0 || out != "a\nb\n" || errs != "" {
 				t.Errorf("ended %v and wrote %q, %q; want a and b alone", ws, out, errs)

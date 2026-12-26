@@ -6,9 +6,7 @@
 package bash_test
 
 import (
-	"path/filepath"
 	"regexp"
-	"syscall"
 	"testing"
 )
 
@@ -21,15 +19,16 @@ var aPid = regexp.MustCompile(`\b[0-9]{3,} `)
 // decides, not whether the job had ended: each pair below holds one of the
 // two fixed and moves the other.
 //
-// A job has ended before the `wait` once the shell's `read r <f` has returned:
-// the job holds the fifo's only writer open until it exits, so the read sees
-// end of file only then, and the `/usr/bin/true` after it is the foreground
-// reap that lets the shell notice. Measured 2026-12-25 under `-c` on GNU bash
-// 5.3.20 with these very scripts; /bin/bash 3.2.57 and zsh 5.9.3 list
-// nothing on any row. Before this change, this shell listed nothing either.
+// A job has ended before the `wait` once `kill -0` finds it gone, and the
+// `/usr/bin/true` after that is the foreground reap that lets the shell
+// notice. Polled rather than awaited on a fifo, whose writer opening and
+// dying at once can be missed by a reader on darwin, which then waits forever
+// (#7717). Measured 2026-12-26 under `-c` on GNU bash 5.3.20 with these very
+// scripts; /bin/bash 3.2.57 and zsh 5.9.3 list nothing on any row. Before
+// this change, this shell listed nothing either.
 func TestABareWaitKeepsTheLastJob(t *testing.T) {
-	const job = `/bin/sh -c 'exec 3>f; exit 3'`
-	const ended = ` & read r <f; /usr/bin/true; `
+	const job = `/bin/sh -c 'exit 3'`
+	const ended = ` & until ! kill -0 $! 2>/dev/null; do :; done; /usr/bin/true; `
 	const row = "[1]+  Exit 3                     " + job + "\n"
 	cases := []struct {
 		name, src, want string
@@ -47,20 +46,16 @@ func TestABareWaitKeepsTheLastJob(t *testing.T) {
 		// Two jobs that had both ended: only the second, `$!`, is kept, and
 		// the first is not even a `wait` by pid's any more.
 		{
-			"two ended", job + ended + `p=$!; /bin/sh -c 'exec 3>f; exit 4'` + ended +
+			"two ended", job + ended + `p=$!; /bin/sh -c 'exit 4'` + ended +
 				`wait; jobs; wait $p; echo "first=$?"`,
-			"[2]+  Exit 4                     /bin/sh -c 'exec 3>f; exit 4'\n" +
+			"[2]+  Exit 4                     /bin/sh -c 'exit 4'\n" +
 				"bash: line 1: wait: pid N is not a child of this shell\nfirst=127\n",
 		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			dir := t.TempDir()
-			if err := syscall.Mkfifo(filepath.Join(dir, "f"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			out, st := runBash(t, dir, c.src)
+			out, st := runBash(t, t.TempDir(), c.src)
 			out = aPid.ReplaceAllString(out, "N ")
 			if out != c.want || st != 0 {
 				t.Errorf("got %q (status %d), want %q", out, st, c.want)

@@ -488,6 +488,14 @@ type Runner struct {
 	// it can learn it for. See interp/ignoreonentry.go.
 	IgnoredOnEntry func(sig syscall.Signal) bool
 
+	// ControllingTerminal names the controlling terminal of the process, and
+	// reports false where it has none. Nil — the default — means none, which
+	// a library Runner cannot know: the controlling terminal is the
+	// process's, and finding out means opening it. A front end answers it.
+	// Asked only where a shell holds no terminal on standard input or
+	// output; see Runner.TerminalName and interp/terminalname.go.
+	ControllingTerminal func() (string, bool)
+
 	// HandleSignal is the process's half of a top-level `trap` with a body,
 	// called before the shell subscribes to sig: a front end that answers a
 	// signal at the kernel rather than through os/signal — by leaving it at

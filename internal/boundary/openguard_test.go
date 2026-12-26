@@ -117,6 +117,10 @@ var exempt = map[string]string{
 		"than to read anything. A fixed path the front end chose, and gating it would stop " +
 		"^C and ^Z reaching commands while protecting no file. A redirection a script writes " +
 		"to /dev/tty is an ordinary open and is gated.",
+	"driver.controllingTerminalName": "/dev/tty, opened and closed at once to learn whether the " +
+		"process has a controlling terminal, so zsh's $TTY and its interactive PIPE can fall back to " +
+		"it (#7741). A fixed path the front end chose, nothing is read through it, and a policy that " +
+		"refused it would change what $TTY says while protecting no file.",
 	"driver.readFdDir": "/dev/fd, listed to learn which descriptors this process was started " +
 		"holding. The capabilities are in the table before a line is read, so there is nothing " +
 		"a refusal could prevent — which is the argument ActionInherit already makes.",

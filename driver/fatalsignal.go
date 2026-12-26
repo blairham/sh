@@ -339,6 +339,7 @@ func letGoOfTheWatch() {
 	signal.Stop(fatalWatch.ch)
 	close(fatalWatch.ch)
 	fatalWatch.ch, fatalWatch.settled, fatalWatch.holding = nil, nil, false
+	forgetInterruptsSent()
 	// HUP and INT are the two the runtime lets an ignore stand for, and it
 	// tells an inherited ignore from its own handler by what the disposition
 	// was when a subscription last put that handler on. A shell that ignored
@@ -462,6 +463,9 @@ func watchFatalSignals(r *interp.Runner) {
 				sig, ok := s.(syscall.Signal)
 				if !ok {
 					continue
+				}
+				if sig == syscall.SIGINT {
+					interruptsHeard.note()
 				}
 				if traps := fatalWatch.traps.Load(); traps != nil && (*traps)(sig) {
 					// The script has claimed it, and interp's own
@@ -608,6 +612,7 @@ func holdInterrupts() {
 	if !signal.Ignored(syscall.SIGINT) {
 		signal.Notify(fatalWatch.ch, syscall.SIGINT)
 	}
+	noteInterruptsSent()
 }
 
 // settleInterrupts is interp.Runner.SettleInterrupts for a shell that owns the
@@ -629,7 +634,95 @@ func settleInterrupts() {
 	if !holding {
 		return
 	}
+	awaitInterruptsSent()
 	answeredSoFarFor(syscall.SIGINT, true)
+}
+
+// interruptsHeard counts the SIGINTs the watch has had from the runtime.
+var interruptsHeard heardCount
+
+// heardCount is a count that can be waited on.
+type heardCount struct {
+	mu   sync.Mutex
+	n    uint64
+	more chan struct{} // closed at the next note, or nil
+}
+
+func (h *heardCount) note() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.n++
+	if h.more != nil {
+		close(h.more)
+		h.more = nil
+	}
+}
+
+func (h *heardCount) load() uint64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.n
+}
+
+// past returns a channel closed once the count is past than.
+func (h *heardCount) past(than uint64) <-chan struct{} {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.n > than {
+		c := make(chan struct{})
+		close(c)
+		return c
+	}
+	if h.more == nil {
+		h.more = make(chan struct{})
+	}
+	return h.more
+}
+
+// interruptsLook is what awaitInterruptsSent keeps between ends of a hold.
+var interruptsLook struct {
+	mu sync.Mutex
+	// heard is interruptsHeard as it stood just before the kernel was last
+	// asked: any SIGINT sent after that asking is heard after it.
+	heard uint64
+}
+
+// sentButUnheardGrace bounds the wait for a SIGINT the kernel says was sent.
+// It is never reached by one the runtime hands over, which ends the wait at
+// once; it is there for one that will never be handed over, sent in the
+// window of a child's start while the shell ignored it.
+const sentButUnheardGrace = time.Second
+
+// awaitInterruptsSent returns once the runtime has handed the watch every
+// SIGINT the kernel says was sent since the last end of a hold, where the
+// kernel can say so: see interruptsent_darwin.go. For answeredSoFarFor's
+// reason it also returns once the watch is waiting on the shell.
+func awaitInterruptsSent() {
+	passed := interruptsToAwait()
+	if passed == nil {
+		return
+	}
+	grace := time.NewTimer(sentButUnheardGrace)
+	defer grace.Stop()
+	select {
+	case <-passed:
+	case <-waitingOnTheShell():
+	case <-grace.C:
+	}
+}
+
+// interruptsToAwait asks the kernel whether a SIGINT was sent since it was
+// last asked, and returns a channel closed once the runtime has handed the
+// watch one sent since then — or nil, where none was or the shell ignores it.
+func interruptsToAwait() <-chan struct{} {
+	interruptsLook.mu.Lock()
+	defer interruptsLook.mu.Unlock()
+	before := interruptsLook.heard
+	interruptsLook.heard = interruptsHeard.load()
+	if interruptsSent() == 0 || signal.Ignored(syscall.SIGINT) {
+		return nil
+	}
+	return interruptsHeard.past(before)
 }
 
 // asTheHoldEnds, when set, runs as settleInterrupts starts. Nil outside tests:

@@ -68,3 +68,51 @@ func TestTheJobOfAListBoundAtItsLastPipelineListsThatPipeline(t *testing.T) {
 		t.Errorf("answered %q, want %q", out, want)
 	}
 }
+
+// In bash 5.3 a `&` job whose body is a bare and-or list runs no EXIT trap set
+// in the job's own process, however the list ends, `exit` included; ksh93,
+// dash and ash run it. The bare list decides: the same list in braces, a lone
+// command, a `!` pipeline or a pipeline in its place runs the trap in bash too,
+// and so does a `( … )` or pipeline element inside the list, a process of its
+// own.
+//
+// Measured 2026-12-25 under `-c` on bash 5.3.20, ksh93u+, dash and BusyBox ash
+// in the pinned alpine image (#7699). See
+// interp.Semantics.BackgroundAndOrListSkipsItsExitTrap.
+func TestABackgroundAndOrListsExitTrapInOneDialect(t *testing.T) {
+	const list = `trap "echo X" EXIT && echo in & wait; echo out`
+	for _, tc := range []struct {
+		dialect, src, want string
+	}{
+		{"bash", list, "in\nout\n"},
+		{"bash", `trap "echo X" EXIT || echo in & wait; echo out`, "out\n"},
+		{"bash", `true && trap "echo X" EXIT & wait; echo out`, "out\n"},
+		{"bash", `{ trap "echo X" EXIT; } && echo in & wait; echo out`, "in\nout\n"},
+		{"bash", `f() { trap "echo X" EXIT; }; true && f & wait; echo out`, "out\n"},
+		{"bash", `trap "echo X" EXIT && exit 3 & wait; echo out`, "out\n"},
+		// The pair: the same list in braces is one command, and runs it.
+		{"bash", `{ trap "echo X" EXIT && echo in; } & wait; echo out`, "in\nX\nout\n"},
+		{"bash", `! trap "echo X" EXIT & wait; echo out`, "X\nout\n"},
+		{"bash", `trap "echo X" EXIT | /bin/cat & wait; echo out`, "X\nout\n"},
+		{"bash", `trap "echo X" EXIT & wait; echo out`, "X\nout\n"},
+		// A process of its own inside the list runs its own.
+		{"bash", `true && trap "echo X" EXIT | /bin/cat & wait; echo out`, "X\nout\n"},
+		{"bash", `true && ( trap "echo X" EXIT; echo in ) & wait; echo out`, "in\nX\nout\n"},
+		// And the shells that run it.
+		{"ksh", list, "in\nX\nout\n"},
+		{"ksh", `trap "echo X" EXIT && exit 3 & wait; echo out`, "X\nout\n"},
+		{"dash", list, "in\nX\nout\n"},
+		{"ash", list, "in\nX\nout\n"},
+	} {
+		t.Run(tc.dialect+"/"+tc.src, func(t *testing.T) {
+			out, _, err := presets[tc.dialect].Combined(t,
+				dialecttest.Base{Dir: t.TempDir(), Route: interp.RouteCommandString}, tc.src+"\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out != tc.want {
+				t.Errorf("answered %q, want %q", out, tc.want)
+			}
+		})
+	}
+}

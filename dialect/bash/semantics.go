@@ -3967,6 +3967,7 @@ func Semantics() interp.Semantics {
 	s.SetMInAForkedBodyTurnsOnJobControl = interp.Yes
 	s.BuiltinOutputGoesThroughAStdioBuffer = interp.No
 	s.ForkedSimpleCommandSkipsItsExitTrap = interp.No
+	s.BackgroundAndOrListSkipsItsExitTrap = interp.Yes
 	s.AJobsTailCallFollowsIntoAParenFunction = interp.Yes
 	s.ExitTrapInsideACallSeesTheScriptsParameters = interp.No
 	s.SetTestReadsAScalarAsElementZero = interp.Yes

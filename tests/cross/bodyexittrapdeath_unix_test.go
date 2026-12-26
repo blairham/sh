@@ -148,3 +148,32 @@ func TestAKilledBodysExitTrapReadsTheStatusTheCommandBeganWith(t *testing.T) {
 		})
 	}
 }
+
+// A bare and-or list killed while it waits for its last program runs its
+// EXIT trap, reading the status that program began with, in the dialect that
+// otherwise runs none for such a list (BackgroundAndOrListSkipsItsExitTrap):
+// the death is the one way out that keeps it. No moment between commands
+// comes after the program, so the death is taken as the job ends.
+//
+// Measured 2026-12-25 under `-c`, each shell in a process group of its own:
+// bash 5.3.20 and ksh93u+ write what each row wants (#7699).
+func TestAKilledAndOrListRunsItsExitTrap(t *testing.T) {
+	const p = `/bin/sh -c 'echo r > @fifo@; read y < @fifo@; echo woke; echo d > @fifo@'`
+	const then = ` & read x < @fifo@; kill -TERM $!; wait $!; echo st=$?; echo go > @fifo@; read z < @fifo@`
+	term := int(syscall.SIGTERM)
+	st, st256 := "st="+strconv.Itoa(128+term), "st="+strconv.Itoa(256+term)
+	for _, c := range []struct {
+		dialect, name, script, out string
+	}{
+		{"bash", "the tail", `trap 'echo h $?' EXIT && ` + p, "h 0\n" + st + "\nwoke\n"},
+		{"bash", "after a failure", `trap 'echo h $?' EXIT && (exit 3) || ` + p, "h 3\n" + st + "\nwoke\n"},
+		{"ksh", "the tail", `trap 'echo h $?' EXIT && ` + p, "h 0\n" + st256 + "\nwoke\n"},
+	} {
+		t.Run(c.dialect+"/"+c.name, func(t *testing.T) {
+			_, out, _ := runInAGroup(t, c.dialect, withAFifo(t, c.script+then))
+			if out != c.out {
+				t.Errorf("wrote %q, want %q", out, c.out)
+			}
+		})
+	}
+}

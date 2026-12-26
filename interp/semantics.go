@@ -37718,6 +37718,43 @@ type Semantics struct {
 	// Runner.endSubshell.
 	ForkedSimpleCommandSkipsItsExitTrap Answer
 
+	// BackgroundAndOrListSkipsItsExitTrap is whether a `&` job whose body is
+	// a bare and-or list ends without running an EXIT trap set in the job's
+	// own process.
+	//
+	//	trap "echo X" EXIT && echo in & wait; echo out
+	//
+	// writes `in`, `out` in bash 5.3.20 and `in`, `X`, `out` in ksh93u+, dash
+	// and BusyBox ash. Keyed on the list being the whole job: the same list in
+	// braces, `{ trap "echo X" EXIT && echo in; } &`, runs X in bash too, and
+	// so does a lone command, a `!` pipeline, or a pipeline in the job's place.
+	// Set anywhere in the list's process — `{ trap …; } && echo in &`, `true
+	// && { trap …; echo in; } &`, `true && f &` with f setting it — X does not
+	// run, and an `exit` in the list does not bring it back: `trap … && exit 3
+	// &` writes nothing. A pipeline element or `( … )` inside the list is a
+	// process of its own and runs its own, `true && trap … | cat &` writing
+	// X. A death does not skip it either: the list killed by TERM while it
+	// waits for a program runs the trap. Measured 2026-12-25 under `-c`: bash
+	// 5.3.20 yes; ksh93u+, dash and ash no (#7699). bash 3.2.57 runs an EXIT
+	// trap in a background job only on `exit`, the list included, which no
+	// dialect models. See Runner.endSubshell.
+	//
+	// unpinned bash: no corpus row backgrounds a list holding a trap; pinned
+	// by TestABackgroundAndOrListsExitTrapInOneDialect.
+	//
+	// unpinned ksh: the same reach, pinned by
+	// TestABackgroundAndOrListsExitTrapInOneDialect.
+	//
+	// unpinned dash: the same reach, pinned by
+	// TestABackgroundAndOrListsExitTrapInOneDialect.
+	//
+	// unpinned zsh: never asked, since an `&` ending a list there makes a job
+	// of the last pipeline alone (AmpersandBindsToTheLastPipeline).
+	//
+	// unpinned ash: measured in the pinned alpine image; no corpus row
+	// reaches it.
+	BackgroundAndOrListSkipsItsExitTrap Answer
+
 	// AJobsTailCallFollowsIntoAParenFunction is whether a background job's
 	// body ending in a call to a function declared `name()` — not with the
 	// `function` keyword — has that function's last command exec'd by the
@@ -41264,6 +41301,7 @@ func PosixSemantics() Semantics {
 		SetMInAForkedBodyTurnsOnJobControl:            No,
 		BuiltinOutputGoesThroughAStdioBuffer:          No,
 		ForkedSimpleCommandSkipsItsExitTrap:           No,
+		BackgroundAndOrListSkipsItsExitTrap:           No,
 		AJobsTailCallFollowsIntoAParenFunction:        Yes,
 		ExitTrapInsideACallSeesTheScriptsParameters:   No,
 		SetTestReadsAScalarAsElementZero:              No,

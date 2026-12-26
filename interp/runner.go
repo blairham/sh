@@ -12707,7 +12707,7 @@ func (r *Runner) waitForBackgroundProcess(cmd *exec.Cmd) int {
 			case err := <-done:
 				return r.backgroundExitStatus(err)
 			case <-r.bodysDying():
-				return 128 + int(r.bodysDeath())
+				return 128 + int(r.giveUpForTheBodysDeath())
 			}
 		}
 		return r.backgroundExitStatus(cmd.Wait())
@@ -18127,6 +18127,7 @@ func (r *Runner) awaitForegroundCommand(pid int) (Wait, error) {
 				return Wait{}, errAbandonedForACopysSignal
 			}
 		case <-body:
+			r.giveUpForTheBodysDeath()
 			return Wait{}, errAbandonedForTheBodysDeath
 		}
 	}

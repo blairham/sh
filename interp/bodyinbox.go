@@ -102,9 +102,11 @@ type bodyInbox struct {
 	// on a death, so a death ends the job only once the body has run it;
 	// abandoned says a death ended the job without the body, which then
 	// runs no EXIT trap; and aside says the body is running that trap, for
-	// which the death it is dying of is set aside. See exittrapinabody.go.
-	trapWaits        int
-	abandoned, aside bool
+	// which the death it is dying of is set aside; givenUp says a wait was
+	// given up for that death, so the trap reads the status the interrupted
+	// command began with. See exittrapinabody.go.
+	trapWaits                 int
+	abandoned, aside, givenUp bool
 	// wake is poked as a handled arrival is queued, for a body sitting in
 	// `wait`. See waitinabody.go.
 	wake chan struct{}

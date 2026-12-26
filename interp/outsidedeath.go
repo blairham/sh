@@ -545,10 +545,24 @@ func (r *Runner) actOnOutsideDeath() bool {
 // shows the status settled here as the one the interrupted command began
 // with when it takes the death at its next command. Only for a death still
 // waiting to be taken: one a `( … )` held to its end is that subshell's.
+//
+// And a background body's death that landed while the body waited for a
+// pipeline, which it takes at its next moment as the shell takes this one:
+// the same two readings, measured the same way with `{ trap 'echo h $?'
+// EXIT; (exit 3); P | cat; } &` — `h 3` in bash 5.3.20 and `h 0` in ksh93u+
+// (#7694). See Runner.takeTheBodysDeath.
 func (r *Runner) aPipelineGaveUpForADeath(began int) {
+	if r.sem().ExitTrapRunsOnSignalDeath != Yes {
+		return
+	}
 	s := r.signals
-	if s == nil || r.inSubshell || s.outside.state.Load() != outsidePosted ||
-		r.sem().ExitTrapRunsOnSignalDeath != Yes {
+	body := r.inbox != nil && r.exitTrap != nil
+	if body {
+		_, sig := r.inbox.death()
+		body = sig != 0
+	}
+	outside := s != nil && !r.inSubshell && s.outside.state.Load() == outsidePosted
+	if !outside && !body {
 		return
 	}
 	shown := 0
@@ -556,7 +570,13 @@ func (r *Runner) aPipelineGaveUpForADeath(began int) {
 		"the `$?` the EXIT trap reads after a death during a pipeline") {
 		shown = began
 	}
-	s.outside.abandoned.Store(true)
+	if outside {
+		s.outside.abandoned.Store(true)
+	} else {
+		r.inbox.mu.Lock()
+		r.inbox.givenUp = true
+		r.inbox.mu.Unlock()
+	}
 	r.statusWhenTheCommandBegan = shown
 }
 

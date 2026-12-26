@@ -1622,14 +1622,11 @@ func (r *Runner) runPendingTraps(ctx context.Context) {
 		if r.stopForTheBodysDeath() {
 			return
 		}
-		if r.inbox != nil {
-			// A signal that ends the body, before anything it had queued:
-			// a process killed by one runs nothing more. See bodyinbox.go.
-			if name, sig := r.inbox.death(); sig != 0 {
-				r.diedAsAJob = true
-				r.signalDeath(name, sig)
-				return
-			}
+		// A signal that ends the body, before anything it had queued: a
+		// process killed by one runs nothing more. See bodyinbox.go and
+		// Runner.takeTheBodysDeath.
+		if r.inbox != nil && r.takeTheBodysDeath() {
+			return
 		}
 		// And what a copy of this body aimed at it, which settles exactly
 		// as the body's own `kill` would have: a handler goes on the list

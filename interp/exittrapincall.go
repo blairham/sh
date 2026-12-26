@@ -38,6 +38,42 @@ func (r *Runner) runExitTrapInsideTheExitingCall(ctx context.Context) {
 		"the EXIT trap running inside the call that exited") {
 		return
 	}
+	r.runExitTrapWithTheCallsStanding(ctx)
+}
+
+// runExitTrapInsideTheStoppingCall is runExitTrapInsideTheExitingCall for the
+// two stops other than `exit` that end the shell from inside a function call:
+// `set -e` firing and `${x?word}`. Called by Runner.stmt once the statement
+// that raised the stop has been judged, which is the innermost place both
+// stops are seen with every call still standing; the first statement to run
+// the trap clears it, so the ones the stop unwinds through find nothing. See
+// [Semantics.StopInsideACallRunsTheExitTrapInsideIt].
+//
+// The stop goes on unwinding exactly as it was raised afterwards, unless the
+// trap's own body exited: what the constructs it still passes through make of
+// `set -e`, and the status the shell leaves with, are that stop's own.
+func (r *Runner) runExitTrapInsideTheStoppingCall(ctx context.Context) {
+	if r.exitTrap == nil || r.ctl != controlExit || r.exitRan ||
+		(!r.errexitStopped && r.abandon != abandonParamError) || !r.insideAFunctionCall() {
+		return
+	}
+	if !r.exitTrapMayRunBeforeTheEnd() {
+		return
+	}
+	if !r.ask(r.sem().StopInsideACallRunsTheExitTrapInsideIt,
+		"the EXIT trap running inside the call `set -e` or `${x?word}` stopped") {
+		return
+	}
+	ctl, abandon, errexit := r.ctl, r.abandon, r.errexitStopped
+	if !r.runExitTrapWithTheCallsStanding(ctx) {
+		r.ctl, r.abandon, r.errexitStopped = ctl, abandon, errexit
+	}
+}
+
+// runExitTrapWithTheCallsStanding runs the EXIT trap from inside the calls a
+// stop is leaving, in the view the dialect gives it there, and reports
+// whether the trap's own body exited.
+func (r *Runner) runExitTrapWithTheCallsStanding(ctx context.Context) bool {
 	// With the script's own parameters back, in the dialects that show them
 	// to it while the call's locals stay. See
 	// Semantics.ExitTrapInsideACallSeesTheScriptsParameters.
@@ -59,7 +95,7 @@ func (r *Runner) runExitTrapInsideTheExitingCall(ctx context.Context) {
 	}
 	// Runner.Finish reaches runExitTrap too, and finds nothing: the trap is
 	// cleared on the way in, which is what keeps one body from running twice.
-	r.runExitTrap(ctx)
+	return r.runExitTrap(ctx)
 }
 
 // insideAFunctionCall reports whether any frame standing is a call of a

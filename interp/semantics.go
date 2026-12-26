@@ -7746,6 +7746,42 @@ type Semantics struct {
 	// this preset is 5.3.
 	ExitTrapRunsInsideTheExitingCall Answer
 
+	// StopInsideACallRunsTheExitTrapInsideIt is ExitTrapRunsInsideTheExitingCall
+	// for the two stops other than `exit` that end the shell from inside a
+	// function call: `set -e` firing, and `${x?word}`. Where it says yes the
+	// EXIT trap runs where the stop was raised, with every call standing, and
+	// reads their locals; where it says no the calls come down first.
+	//
+	//	trap 'echo "x=$x y=$y a=$1"' EXIT
+	//	g() { local y=gy; STOP; }; f() { local x=in; g garg; }
+	//	x=out; y=outy; set -- top; f arg
+	//
+	// Measured 2026-12-26 under `-c`, on a script file and on standard input
+	// alike (#7725):
+	//
+	//	STOP                  dash 0.5.12, ash 1.37.0   ksh93u+       zsh 5.9.3 -f
+	//	set -e; false         x=in y=gy a=top           x=out a=top   no trap
+	//	: ${q?b}              x=in y=gy a=top           x=out a=top   no trap
+	//	exit 3 (the control)  x=in y=gy a=top           x=out a=top   x=out a=top
+	//
+	// ksh93's row is its `function f { typeset x=in; … }` form, where the
+	// local is one. BusyBox ash is the pinned alpine image. The `a=` column
+	// is ExitTrapInsideACallSeesTheScriptsParameters, which this asks next,
+	// and where the trap's output goes is ExitTrapRunsWhereTheExitWasWritten:
+	// dash writes `f() { …; false; }; { f; } >o` to standard output, with
+	// every redirection undone, exactly as it does for `exit`.
+	//
+	// bash is no, and is a shape of its own rather than either answer. bash
+	// 5.3.20 shows a `set -e` stop the innermost call's positional parameters
+	// and `FUNCNAME` while every call's locals are gone (`x=out y=outy
+	// a=garg`), and runs a `${x?word}` stop inside every call (`x=in y=gy
+	// a=garg`) when `set -e` is on and outside them all when it is off — the
+	// option and not whether it is in force, since `f || :` does the same.
+	// That is #7744's. zsh runs no EXIT trap on either stop inside a
+	// function (#6952) and holds a call's own trap for them instead
+	// (StopInsideACallLosesTheHeldExitTrap).
+	StopInsideACallRunsTheExitTrapInsideIt Answer
+
 	// ExitTrapRunsInsideTheExitingText runs the EXIT trap while the `eval`
 	// text or the sourced file that a stop was raised in is still the place
 	// the shell is in, rather than once the shell has unwound to the top.

@@ -2193,6 +2193,9 @@ func Semantics() interp.Semantics {
 	// through `-c`, where zsh's does not (#6666).
 	s.FatalErrorOnACommandStringSkipsTheExitTrap = interp.No
 	s.ExitTrapRunsInsideTheExitingCall = interp.Yes
+	// And so do `set -e` firing and `${x?word}` inside a call, as in dash:
+	// measured in the pinned alpine image (#7725).
+	s.StopInsideACallRunsTheExitTrapInsideIt = interp.Yes
 	// unanswered ExitTrapWaitsForBorrowedTextToBeLeft: never asked, since
 	// BusyBox ash's EXIT trap does not run where the `exit` was written at
 	// all — `{ exit 0; } >/dev/null` writes it past the redirection (#7133).

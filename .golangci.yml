@@ -39,7 +39,6 @@ linters:
     #   goconst
     #   revive
     #   contextcheck
-    #   rowserrcheck
     #   sqlclosecheck
     #   errname
     #   errorlint
@@ -72,6 +71,7 @@ linters:
 
     # Bug detection
     - bodyclose # Check whether HTTP response body is closed
+    - rowserrcheck # Check whether Err of rows is checked
 
     # Performance
 

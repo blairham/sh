@@ -152,13 +152,55 @@ func (r *Runner) takeTheSelfAimedDeath() bool {
 // copy's `kill` sent the shell: in the dialect that takes the shell's own at
 // the next command, what the shell held when it made the copy, and otherwise
 // what it holds now that the copy is done.
-func (r *Runner) copysSelfAimedDeathShows(d sharedDeath) int {
-	if !r.exitTrapRunsOnThisDeath(d.name, d.sig) ||
-		!r.ask(r.sem().SelfAimedDeathIsTakenAtTheNextCommand,
-			"where a fatal signal the shell sent itself is taken") {
-		return r.status
+//
+// Except, in the dialect that takes the shell's own as `kill` returns, where
+// the copy is a `( … )` it ran in its own process with `set -e` live and not
+// suppressed around it: there the copy's `kill` is taken as the shell's own
+// is, and the trap reads what the copy held as its `kill` ran, wherever the
+// copy stands — at the top, in a function, a `.` file or an `eval` — unless
+// the signal is INT. asKillRan says that is what shown is, which nothing
+// around the copy then changes.
+//
+// Measured 2026-12-26 on ksh93u+ 2012-08-01, `-c`, five runs each, all
+// identical, `trap 'echo "bye $?"' EXIT` in front of each line, kc1 a `.`
+// file holding `! true; (kill -TERM $$)`:
+//
+//	set -e; ! true; (kill -TERM $$); echo after     bye 1, killed by TERM
+//	! true; (kill -TERM $$); echo after             bye 271, killed by TERM
+//	set -e; ! true; (true; kill -TERM $$)           bye 0
+//	set -e; (! true; kill -TERM $$)                 bye 1
+//	set -e; (kill -TERM $(exit 4) $$)               bye 4
+//	set -e; ! true; (set +e; kill -TERM $$)         bye 0
+//	set -e; ! true; ( (kill -TERM $$) )             bye 1
+//	set -e; ! true; : | (kill -TERM $$)             bye 0
+//	set -e; g() { ! true; (kill -TERM $$); }; g     bye 1
+//	set -e; . ./kc1   and   set -e; eval ". ./kc1"  bye 1
+//	set -e; ! true; (kill -HUP $$), or USR1         bye 1, killed by it
+//	set -e; ! true; (kill -INT $$)                  bye 258, killed by INT
+//	set -e; if (kill -TERM $$); then :; fi          bye 271
+//	set -e; ! (kill -TERM $$), or `(…) && :`        bye 271
+//	! true; (set -e; kill -TERM $$)                 bye 271
+//	set -e; ! true; x=$(kill -TERM $$)              bye 271
+//	set -e; ! true; (kill -TERM $$) | cat           bye 0, as without set -e
+//
+// So with the copy held at `! true; (kill -TERM $$)`, `set -e` on against
+// off says `set -e` live around the copy decides, and with `set -e` held on,
+// `(true; kill)` against `(! true; kill)` says the copy's own status at the
+// `kill` is what is read. Nothing after the copy runs in any row. bash 5.3
+// reads `bye 1` in the first three rows whatever `set -e` says; zsh and dash
+// run no EXIT trap on the death (#7762).
+func (r *Runner) copysSelfAimedDeathShows(d sharedDeath) (shown int, asKillRan bool) {
+	if !r.exitTrapRunsOnThisDeath(d.name, d.sig) {
+		return r.status, false
 	}
-	return d.holding
+	if !r.ask(r.sem().SelfAimedDeathIsTakenAtTheNextCommand,
+		"where a fatal signal the shell sent itself is taken") {
+		if d.underErrexit && d.sig != syscall.SIGINT {
+			return d.copyHeld, true
+		}
+		return r.status, false
+	}
+	return d.holding, false
 }
 
 // showTheExitTrap records shown as the status the EXIT trap reads for the
@@ -187,6 +229,10 @@ type deathLanded struct {
 	// was held, which `set -e` can turn into an exit. See
 	// Runner.deathUnderErrexitShows.
 	selfAimed bool
+	// asTheCopysKillRan is a death a copy's `kill` sent the shell, taken
+	// as the copy's `kill` returned, which nothing around the copy changes.
+	// See Runner.copysSelfAimedDeathShows.
+	asTheCopysKillRan bool
 }
 
 // showTheExitTrapOf is showTheExitTrap told how the death landed.
@@ -197,7 +243,7 @@ func (r *Runner) showTheExitTrapOf(shown int, name string, sig syscall.Signal, h
 	// What a `function name { … }` call the death ends shows its own EXIT
 	// trap, before the rule below. See keywordcalldeath.go.
 	r.deathTaken.held = shown
-	if !r.exitTrapRunsOnThisDeath(name, sig) {
+	if !r.exitTrapRunsOnThisDeath(name, sig) || how.asTheCopysKillRan {
 		r.exitTrapShownStatus = &shown
 		return
 	}

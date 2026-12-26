@@ -68,6 +68,11 @@ type setAsideDeath struct {
 func (r *Runner) setTheDeathAside() {
 	r.exitTrapDeath = setAsideDeath{name: r.killedBy, sig: r.killedBySig, stopped: r.stoppedBySignal}
 	r.killedBy, r.killedBySig, r.stoppedBySignal = "", 0, false
+	// And a background body's, which its inbox would otherwise hand it
+	// again at the body's first command. See exittrapinabody.go.
+	if r.inbox != nil {
+		r.inbox.setAside(true)
+	}
 }
 
 // takeTheDeathBack ends the shell's EXIT trap as far as the death is
@@ -77,6 +82,9 @@ func (r *Runner) setTheDeathAside() {
 func (r *Runner) takeTheDeathBack() {
 	d := r.exitTrapDeath
 	r.exitTrapDeath = setAsideDeath{}
+	if r.inbox != nil {
+		r.inbox.setAside(false)
+	}
 	r.stoppedBySignal = r.stoppedBySignal || d.stopped
 	if r.killedBySig != 0 {
 		return

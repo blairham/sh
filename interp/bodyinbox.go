@@ -96,6 +96,13 @@ type bodyInbox struct {
 	fatal     syscall.Signal
 	fatalName string
 	died      chan struct{}
+	// trapWaits says the body is waiting for a program of its own with an
+	// EXIT trap it runs on a death, so a death ends the job only once the
+	// body has run it; abandoned says a death ended the job without the
+	// body, which then runs no EXIT trap; and aside says the body is
+	// running that trap, for which the death it is dying of is set aside.
+	// See exittrapinabody.go.
+	trapWaits, abandoned, aside bool
 	// wake is poked as a handled arrival is queued, for a body sitting in
 	// `wait`. See waitinabody.go.
 	wake chan struct{}
@@ -127,6 +134,9 @@ func (b *bodyInbox) kill(name string, sig syscall.Signal) {
 func (b *bodyInbox) death() (string, syscall.Signal) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.aside {
+		return "", 0
+	}
 	return b.fatalName, b.fatal
 }
 
@@ -400,7 +410,7 @@ func (r *Runner) abandonOnDeath(j *Job, ended func(int, syscall.Signal)) {
 			return
 		}
 		name, sig := b.death()
-		if name == "HUP" || sig == 0 {
+		if name == "HUP" || sig == 0 || !b.abandonForTheDeath() {
 			return
 		}
 		ended(128+int(sig), sig)

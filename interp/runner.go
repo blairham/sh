@@ -8261,6 +8261,11 @@ func (r *Runner) runExitTrap(ctx context.Context) (exitedInTheBody bool) {
 	if r.exitTrapSkippedByADeath() {
 		return false
 	}
+	// And a background body whose job a death already ended from outside
+	// it. See exittrapinabody.go.
+	if r.inbox != nil && r.diedOfItsOwnSignal() && r.inbox.wasAbandoned() {
+		return false
+	}
 	// And a shell ending over an error it reported, with `set -e` on, in the
 	// one column that runs no EXIT trap there — see
 	// Runner.exitTrapSkippedByAFatalError for the table and for why neither
@@ -12408,6 +12413,9 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 	cmd.ExtraFiles = r.childFiles()
 
 	if r.bg != nil {
+		// A body with an EXIT trap it runs on a death ends the job itself
+		// if one comes while it waits. See exittrapinabody.go.
+		defer r.waitingWithItsTrap()()
 		// Started rather than run, so the pid can be recorded before it is
 		// waited for — `$!` has to be answerable immediately. Through
 		// startMasked, because a child inherits the file-creation mask at the
@@ -12544,7 +12552,7 @@ func (r *Runner) waitForBackgroundProcess(cmd *exec.Cmd) int {
 			select {
 			case err := <-done:
 				return r.backgroundExitStatus(err)
-			case <-r.inbox.died:
+			case <-r.inbox.dying():
 				_, sig := r.inbox.death()
 				return 128 + int(sig)
 			}

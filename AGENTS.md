@@ -75,6 +75,10 @@ refuses what every real shell accepts is a core nobody can write against.
     syntax/           lexer, grammar, AST — public
     interp/           execution, the semantics vector, the extension points
     driver/           the front end: -c, a script file, argv[0], exit status
+    embed/            the one package with a compatibility promise (semver):
+                      a small facade for programs that run the shell inside
+                      themselves — Go builtins, predicates, a held session
+                      (#7580). Additive only; never widen it casually
     dialect/bash/     one package per shell: Dialect, Semantics, Diagnostics, Style
     dialect/zsh/      …
     dialect/ksh/      …

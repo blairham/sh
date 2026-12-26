@@ -10,8 +10,9 @@ import "github.com/blairham/sh/syntax"
 // program decides, a mark the shell moves as it goes. A complete command read
 // at the top of a script, a sourced file or an `eval`'s text moves the mark to
 // the line that command ends on. A function call moves it to the line its body
-// opens on, a `for … in` and a `case` to their own first line, and a `( … )`
-// to the line of its `)`. Each of those puts the mark back as it ends. An
+// opens on, a `for … in`, a `select` and a `case` to their own first line, and
+// a `( … )` to the line of its `)` — except for the program the copy would have
+// exec'd, whose death is the parentheses' own and is at the parent's mark. Each of those puts the mark back as it ends. An
 // `if`, a `while` or `until`, a brace group, an arithmetic `for`, an and-or
 // list and a simple command leave it alone. A pipeline's job listing is located
 // at the same mark.
@@ -83,7 +84,10 @@ func (r *Runner) enterANoticeScope(c syntax.Command) noticeScope {
 	s := noticeScope{r.noticeLine, r.noticeNested, true}
 	r.noticeNested++
 	switch x := c.(type) {
-	case *syntax.ForClause, *syntax.CaseClause:
+	case *syntax.ForClause, *syntax.CaseClause, *syntax.SelectClause:
+		// A `select` is the third: measured, `f() {⏎:⏎select x in a;
+		// do⏎K⏎break⏎done <<<1⏎}⏎f` writes 3, and the same loop at the top
+		// after a `:` line writes 2.
 		r.noticeLine = r.lineOf(x.Pos())
 	}
 	return s
@@ -93,9 +97,16 @@ func (r *Runner) enterANoticeScope(c syntax.Command) noticeScope {
 // line of its `)`. Only in the copy: the notice for the parentheses dying
 // themselves is the parent's, and is located at the parent's mark —
 // measured, `f() {⏎:⏎( kill -USR1 $BASHPID )⏎:⏎}⏎f` writes line 1.
+//
+// The same holds for the program the fork would have exec'd, the list's tail
+// (see Runner.recordKilled): the fork *is* that program, so its death is the
+// parentheses' own and is located at the parent's mark too — measured, `f()
+// {⏎:⏎(⏎:⏎K⏎)⏎}⏎f` writes `( :; K )` at line 1, where `f() {⏎:⏎(⏎K⏎:⏎)⏎}⏎f`
+// writes K at line 6.
 func (r *Runner) markAForksOwnLine(sub *Runner, c *syntax.Subshell) {
 	if r.marksANoticeLine() {
 		sub.noticeLine = r.lineOf(c.End())
+		sub.parensNoticeLine = r.noticeLine
 	}
 }
 
@@ -126,10 +137,28 @@ func (r *Runner) enterReadText() noticeScope {
 // where this dialect keeps one and something has set it. The returned func puts
 // the runner back.
 func (r *Runner) atTheNoticeLine() func() {
-	if r.noticeLine == 0 || !r.marksANoticeLine() {
+	return r.atANoticeLine(r.noticeLine)
+}
+
+// atAProgramsNoticeLine is atTheNoticeLine for the notice a program's own death
+// writes, which is the parent's mark where the program is the one a `( … )`
+// copy would have exec'd. Not for a pipeline's job listing: that tail is a job
+// the copy runs and lists itself, at its own mark — measured, `f() {⏎:⏎(⏎: |
+// K⏎)⏎}⏎f` lists it at line 5, the `)`.
+func (r *Runner) atAProgramsNoticeLine() func() {
+	if r.parensFork != nil && r.killed == r.parensFork {
+		// The parentheses dying as the program they exec'd. See
+		// markAForksOwnLine.
+		return r.atANoticeLine(r.parensNoticeLine)
+	}
+	return r.atANoticeLine(r.noticeLine)
+}
+
+func (r *Runner) atANoticeLine(mark int) func() {
+	if mark == 0 || !r.marksANoticeLine() {
 		return func() {}
 	}
 	line := r.line
-	r.line = r.noticeLine
+	r.line = mark
 	return func() { r.line = line }
 }

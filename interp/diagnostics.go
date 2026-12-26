@@ -4875,8 +4875,10 @@ type Diagnostics struct {
 	// rather than at the command's own line. A complete command read at the
 	// top of a script, a sourced file or an `eval`'s text sets it to the line
 	// that command ends on. A function call sets the line its body opens on,
-	// a `for … in` and a `case` set their own first line, and a `( … )` sets
-	// the line of its `)`. Every other construct leaves it as it was, and
+	// a `for … in`, a `select` and a `case` set their own first line, and a
+	// `( … )` sets the line of its `)` for what its copy reports — the
+	// program it would have exec'd is its own death, at the parent's line.
+	// Every other construct leaves it as it was, and
 	// each one that sets it puts it back as it ends. bash alone; the others
 	// write no line in the notice. Measured 2026-12-25 under `-c`, from a
 	// script file and on standard input alike, on GNU bash 5.3.20, K being

@@ -27,7 +27,8 @@ import (
 // every row but the top-level ones.
 func TestAKilledNoticeIsLocatedAtTheEnclosingMark(t *testing.T) {
 	const k = `/bin/sh -c 'kill -USR1 $$'`
-	at := regexp.MustCompile(`(?m)^bash: line ([0-9]+): `)
+	// Not anchored: a select's `#? ` prompt is on the line before the notice.
+	at := regexp.MustCompile(`bash: line ([0-9]+): `)
 	for _, c := range []struct {
 		name, script string
 		lines        []string
@@ -46,10 +47,19 @@ func TestAKilledNoticeIsLocatedAtTheEnclosingMark(t *testing.T) {
 		{"a case in a function", "f() {\n:\ncase x in\nx)\nK\nesac\n}\nf", []string{"3"}},
 		{"parentheses in a function", "f() {\n:\n(\nK\n:\n)\n}\nf", []string{"6"}},
 		{"parentheses dying in a function", "f() {\n:\n( kill -USR1 $BASHPID )\n:\n}\nf", []string{"1"}},
+		// The program the copy would have exec'd is the parentheses dying,
+		// against K not being the tail just above.
+		{"parentheses exec'ing K in a function", "f() {\n:\n(\n:\nK\n)\n}\nf", []string{"1"}},
+		{"a parenthesized body exec'ing K", "f() (\n:\nK\n)\nf", []string{"1"}},
+		{"a parenthesized body running K", "f() (\n:\nK\n:\n)\nf", []string{"5"}},
+		// But a pipeline as the tail is a job the copy lists itself.
+		{"a pipeline as the parentheses' tail", "f() {\n:\n(\n: | K\n)\n}\nf", []string{"5"}},
+		{"a select in a function", "f() {\n:\nselect x in a; do\nK\nbreak\ndone <<<1\n}\nf", []string{"3"}},
 		{"a pipeline in a function", "f() {\n:\n: | K\n}\nf", []string{"1"}},
 		// At the top: the line the complete command ends on.
 		{"an if at the top", ":\nif :; then\n:\nK\nfi", []string{"5"}},
 		{"a for at the top", ":\nfor i in 1; do\n:\nK\ndone", []string{"2"}},
+		{"a select at the top", ":\nselect x in a; do\n:\nK\nbreak\ndone <<<1", []string{"2"}},
 		{"an and-or list at the top", "K &&\n:", []string{"2"}},
 		// A wait is a command of its own and locates its own notice.
 		{"a wait in a function", "f() {\n:\nK &\n:\nwait $!\n}\nf", []string{"5"}},

@@ -128,7 +128,7 @@ func (r *Runner) reportKilled(sig syscall.Signal, pid int) {
 	}
 	// Located at the mark the construct around the program set, in the
 	// dialect that keeps one. See noticeline.go (#7619).
-	defer r.atTheNoticeLine()()
+	defer r.atAProgramsNoticeLine()()
 	r.killedNotice(sig, pid, r.killedCommandText())
 }
 

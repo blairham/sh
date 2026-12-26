@@ -5339,6 +5339,10 @@ type Runner struct {
 	// See noticeline.go (#7619).
 	noticeLine   int
 	noticeNested int
+	// parensNoticeLine is the mark of the runner this one is the `( … )`
+	// copy of, where the parentheses' own death is located. See
+	// markAForksOwnLine.
+	parensNoticeLine int
 	// killedExpr is a pipeline a killed notice names in place of killed,
 	// set only while the notice for one of its forked elements is written.
 	// See reportKilledElements.

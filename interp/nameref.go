@@ -1591,8 +1591,8 @@ func (r *Runner) warnAboutACycle(name string) {
 // So the bare assignment is a **failed assignment**, costing exactly what a
 // readonly reassignment costs — `readonly r; r=2` ends the script at 1, and at
 // 127 under `-o posix`, the same pair — and it goes the readonly refusal's
-// route with the cycle's sentence in place of the freeze's. (That route ends
-// at 1 under `-o posix` for both today; #7891 has the row.) A declaration of
+// route with the cycle's sentence in place of the freeze's, 127 and all (see
+// Runner.posixModeEndsTheAssignmentAtTheStringsStatus, #7912). A declaration of
 // the name says the warning twice and fails nothing, where a readonly name's
 // declaration fails at 1: the sentence there is not the readonly one and
 // neither is the cost.

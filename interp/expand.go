@@ -5785,10 +5785,11 @@ func (r *Runner) elementOpApplier(e *syntax.ParamExpr) func(string) string {
 	case syntax.ParamReplace:
 		pattern := r.patternOf(e.Arg)
 		// The replacement too, once for the list, where the pattern reports
-		// nothing that would change it from one element to the next. See
-		// replaceWithReading.
-		reading := new(func(string) string)
-		return func(v string) string { return r.replaceWithReading(v, pattern, e, reading) }
+		// nothing that would change it from one element to the next — and the
+		// pattern's options, where nothing can change them. See
+		// replaceWithReading and listReplacement.
+		held := new(listReplacement)
+		return func(v string) string { return r.replaceWithReading(v, pattern, e, held) }
 	default:
 		pattern := r.patternOf(e.Arg)
 		return func(v string) string { return r.changeCaseWith(v, pattern, e) }
@@ -6520,13 +6521,13 @@ func (r *Runner) replaceWith(value, pattern string, e *syntax.ParamExpr) string 
 	return r.replaceWithReading(value, pattern, e, nil)
 }
 
-// replaceWithReading is replaceWith with somewhere to keep the replacement's
-// reading between calls, for a list that applies one expansion's operator to
-// each of its elements. nil reads it afresh.
-func (r *Runner) replaceWithReading(value, pattern string, e *syntax.ParamExpr, cached *func(string) string) string {
+// replaceWithReading is replaceWith with somewhere to keep what one element
+// learned for the next, for a list that applies one expansion's operator to
+// each of its elements. nil reads everything afresh.
+func (r *Runner) replaceWithReading(value, pattern string, e *syntax.ParamExpr, held *listReplacement) string {
 	pattern, e = r.readAnchor(pattern, e)
 	if e.Anchor == '#' && strings.HasPrefix(pattern, "%") && r.sem().ReplacementAnchorsCombine == Yes {
-		return r.replaceWhole(value, pattern[1:], e, cached)
+		return r.replaceWhole(value, pattern[1:], e, held)
 	}
 	if pattern == "" && e.Anchor == 0 && !r.emptyPatternFires(value) {
 		return value
@@ -6534,12 +6535,15 @@ func (r *Runner) replaceWithReading(value, pattern string, e *syntax.ParamExpr, 
 	if pattern == "" && e.Anchor != 0 && !r.anchoredEmptyPatternFires() {
 		return value
 	}
+	var cached *func(string) string
+	if held != nil {
+		cached = &held.reading
+	}
 	var bad bool
-	o, refused := r.replacementPattern(pattern, &bad, value)
+	o, refused := r.listReplacementPattern(pattern, &bad, value, e, held)
 	if refused {
 		return value
 	}
-	o = r.recordingPatternOpts(o, pattern)
 	// One spelling of "read the replacement", used by both branches. It is
 	// `replacementOf` and not `joinWord` because a replacement is **text**
 	// and not a pattern (#1337), and having the two branches read it two
@@ -11218,7 +11222,7 @@ func (r *Runner) SetDollarZeroName(name string) { r.zeroNameOverride = name }
 //
 // The longest match at the start is the whole value whenever the whole value
 // matches, so this is the start anchor with every shorter match declined.
-func (r *Runner) replaceWhole(value, pattern string, e *syntax.ParamExpr, cached *func(string) string) string {
+func (r *Runner) replaceWhole(value, pattern string, e *syntax.ParamExpr, held *listReplacement) string {
 	if searchingFlag(e) {
 		// Anchored at both ends, the match is the whole value or nothing,
 		// so the shortest match is the whole value too. Measured 2026-10-03
@@ -11230,7 +11234,7 @@ func (r *Runner) replaceWhole(value, pattern string, e *syntax.ParamExpr, cached
 		whole.Flags = strings.ReplaceAll(whole.Flags, "S", "")
 		e = &whole
 	}
-	out := r.replaceWithReading(value, pattern, e, cached)
+	out := r.replaceWithReading(value, pattern, e, held)
 	if !r.matchPatternR(pattern, value, patternInAWord) {
 		return value
 	}

@@ -531,10 +531,55 @@ func (r *Runner) renderSubscript(w *syntax.Word, keepEscape func(string) bool) s
 				b.WriteString(r.singleQuotedSubscriptText(s.Value, keepEscape))
 				continue
 			}
+			if s.Quoting == syntax.DoubleQuoted {
+				b.WriteString(doubleQuotedSubscriptText(s.Value, keepEscape))
+				continue
+			}
 			b.WriteString(s.Value)
 		}
 	}
 	b.WriteString(quote(open))
+	return b.String()
+}
+
+// doubleQuotedSubscriptText is the text between a pair of double quotes in a
+// subscript, written back with the escapes it was written with. The quotes go
+// back around it, so their escapes have to come back too; keepEscape, the same
+// answer an unquoted escape gets, decides which ones.
+//
+// The lexer has already spent two kinds of escape by the time this sees the
+// text. A `\"` arrives as a bare `"`, so it gets its backslash back when
+// keepEscape keeps one there. A `\(` arrives with its backslash intact, because
+// inside double quotes it is not an escape at all, so the backslash goes when
+// keepEscape drops one there. Measured 2026-12-26 on zsh 5.9.3 (`-f`, a script
+// file), with `b=X`, listing the key each `h[KEY]=1` left (#7803):
+//
+//	h["q\"$b"]    "q\"X"     ours wrote "q"X"
+//	h["a\]b"]     "a]b"      ours wrote "a\]b", as for ( ) [ { }
+//	h["a\*b"]     "a\*b"
+//	h["a\\\(b"]   "a\(b"
+//	h["a\\\"b"]   "a\\"b"
+//	h["a\\\\b"]   "a\\b"
+//
+// A search operand keeps every escape, so with `"a\"b"` and `"a"b"` both in
+// the array, `${a[(i)"a\"b"]}` finds the first.
+func doubleQuotedSubscriptText(text string, keepEscape func(string) bool) string {
+	if !strings.ContainsAny(text, `"\`) {
+		return text
+	}
+	var b strings.Builder
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		switch {
+		case c == '"' && keepEscape(`"`):
+			b.WriteString(`\"`)
+			continue
+		case c == '\\' && i+1 < len(text) && strings.IndexByte("()[]{}", text[i+1]) >= 0 &&
+			!keepEscape(text[i+1:i+2]):
+			continue
+		}
+		b.WriteByte(c)
+	}
 	return b.String()
 }
 

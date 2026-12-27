@@ -178,6 +178,10 @@ func intoTheBand(fd int) (int, bool) {
 	return got, true
 }
 
+// devNull is the null device's name, which openRegularRaised need not ask
+// about.
+const devNull = "/dev/null"
+
 // openRegularRaised opens a path that names a regular file, or nothing yet,
 // inside transientFds from the open to the move, as openRaised opens a
 // command's own substitution pipe and for the same reason: a file the parent
@@ -218,6 +222,14 @@ func (r *Runner) openRegularRaised(ctx context.Context, a *Action, path string, 
 	}
 	if r.Gate != nil {
 		return r.openGatedRaised(ctx, a, path, flags)
+	}
+	if path == devNull {
+		// The null device is a character device wherever this shell runs, so
+		// the stat below would only send it down the ordinary road. Asked of
+		// the name on every `2>/dev/null`, it was the largest single cost of
+		// the redirection: 14k instructions of the 207k one took on darwin,
+		// where the stat walks devfs (#6423).
+		return nil, false, nil
 	}
 	st, err := opened.AtHeld(path, os.Stat)
 	if err == nil && !st.Mode().IsRegular() || err != nil && !errors.Is(err, fs.ErrNotExist) {

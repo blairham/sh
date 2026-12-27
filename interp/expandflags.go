@@ -1781,6 +1781,10 @@ func (r *Runner) applyFlagOp(e *syntax.ParamExpr, words []string, set, isList bo
 			if out, ok := r.modifiedElements(words, e); ok {
 				return out, true, true, false
 			}
+			// With `$0` on the front for the positional list, as on the
+			// unflagged route: a flag does not change what the slice counts
+			// over. See slicesThePositionals (#7871).
+			words = r.positionalSliceElems(e, words)
 			return sliceElems(words, r.numOf(e.Arg, e, e.Arg2), e, r), true, true, false
 		}
 		words[0] = r.substringRange(words[0], e)
@@ -2392,16 +2396,19 @@ func (r *Runner) rangeModifiers(
 		if !reads() {
 			return nil, nil, false
 		}
+		// The slice before the modifiers counts over `$0` for the
+		// positional list, as every other slice of it does: `${@:1:u}` is
+		// `P Q R` on `set -- p q r`, measured on zsh 5.9.3 (#7871).
 		from := &syntax.ParamExpr{Name: e.Name, Op: e.Op, Arg: e.Arg}
 		return r.modifierSegments(modifierSource(e.Arg2Text, e.Arg2), "", false),
-			sliceElems(words, r.numOf(e.Arg, e, nil), from, r), true
+			sliceElems(r.positionalSliceElems(e, words), r.numOf(e.Arg, e, nil), from, r), true
 	}
 	lenWord, mods, split := splitLengthFromModifiers(e.Arg2)
 	if !split || !reads() {
 		return nil, nil, false
 	}
 	from := &syntax.ParamExpr{Name: e.Name, Op: e.Op, Arg: e.Arg, Arg2: lenWord}
-	return mods, sliceElems(words, r.numOf(e.Arg, e, lenWord), from, r), true
+	return mods, sliceElems(r.positionalSliceElems(e, words), r.numOf(e.Arg, e, lenWord), from, r), true
 }
 
 // bareEmptyMarks appends to marks one entry per word, true where the word is

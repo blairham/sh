@@ -1352,6 +1352,11 @@ type Runner struct {
 	// has no effect a script can see. See SetDynamicAssocSetWithoutBuilding.
 	dynamicAssocSetUnbuilt map[string]bool
 
+	// dynamicArraySlicedFromZero names the produced arrays a slice counts
+	// over with `$0` on the front, as it does `$@`. See
+	// SetDynamicArraySlicedFromZero.
+	dynamicArraySlicedFromZero map[string]bool
+
 	// dynamicAssocKeyOrder is the order a produced association's keys are
 	// read in, where sorted is what every other table answers. See
 	// SetDynamicAssocKeyOrder.

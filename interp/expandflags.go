@@ -446,7 +446,12 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 	// would have handed it one.
 	scalarContext := sp == splitNever && !r.expandingNestedInner
 	joined := false
+	slicedBeforeTheJoin := false
 	if quoted && isList && !e.Length && !r.flagKeepsFields(e) && !markJoin && !refFields {
+		if slicesElementsBeforeTheJoin(e) {
+			words = sliceElems(r.positionalSliceElems(e, words), r.numOf(e.Arg, e, e.Arg2), e, r)
+			slicedBeforeTheJoin = true
+		}
 		words = []string{strings.Join(words, r.flagJoinSep(e))}
 		isList = false
 		joined = true
@@ -488,7 +493,10 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 		}
 	}
 
-	words, isList, ok, nothing := r.applyFlagOp(e, words, set, isList, indirect, quoted)
+	ok, nothing := true, false
+	if !slicedBeforeTheJoin {
+		words, isList, ok, nothing = r.applyFlagOp(e, words, set, isList, indirect, quoted)
+	}
 	if !ok {
 		return nil, false, false, false
 	}
@@ -2409,6 +2417,43 @@ func (r *Runner) rangeModifiers(
 	}
 	from := &syntax.ParamExpr{Name: e.Name, Op: e.Op, Arg: e.Arg, Arg2: lenWord}
 	return mods, sliceElems(r.positionalSliceElems(e, words), r.numOf(e.Arg, e, lenWord), from, r), true
+}
+
+// slicesElementsBeforeTheJoin reports whether e is a range slice that a
+// quoted, joined list takes over its elements before the join, rather than
+// over the joined string after it.
+//
+// **The operator decides**, and not the flag: a numeric range slices the
+// elements and the join follows, whatever the group carries, where every
+// other operator — a trim, a replacement, a modifier range — sees the joined
+// word, which is what the quoted join at rule 5 is for. Measured 2026-12-27
+// on zsh 5.9.3, `-f -c` with `X` as `$0` after `set -- p q r` and
+// `a=(p q r)`, five runs a row, identical every run (#7875):
+//
+//	"${a:1}"          q r      the unflagged control
+//	"${(U)a:1}"       Q R      the minimal pair: only the flag differs
+//	"${(j:,:)a:1}"    q,r      the join takes the group's separator
+//	"${(U)a:1:1}"     Q
+//	"${(U)a[*]:1}"    Q R
+//	"${(U)*:1}"       P Q R    counted from $0, as every positional slice is
+//	"${(s: :)a:1}"    q, r     sliced, joined, then split: no empty field
+//	"${(U)a:5}"       one empty field
+//	"${(U)b:t}"       Y.C      b=(/a/x.c /b/y.c): a modifier range is the
+//	                           joined word's, so it keeps rule 5's order
+//
+// A range spelled as modifiers, with or without a slice in front of them, is
+// left where it was: what zsh does with one inside quotes is its own question
+// and is not answered by this one.
+func slicesElementsBeforeTheJoin(e *syntax.ParamExpr) bool {
+	if e.Op != syntax.ParamSubstring {
+		return false
+	}
+	if rangeReadsAsAModifier(e.Arg, e.ArgText) ||
+		(e.Arg2 != nil && rangeReadsAsAModifier(e.Arg2, e.Arg2Text)) {
+		return false
+	}
+	_, _, split := splitLengthFromModifiers(e.Arg2)
+	return !split
 }
 
 // bareEmptyMarks appends to marks one entry per word, true where the word is

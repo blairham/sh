@@ -2823,6 +2823,10 @@ type Runner struct {
 	// subscriptSubstHold, which is why a subscript's `$( … )` runs once
 	// rather than once per road to it.
 	subscriptSubsts subscriptSubstHold
+
+	// cycleWarns counts the name-reference cycle warnings one expansion has
+	// said. See cyclewarnings.go.
+	cycleWarns cycleWarnHold
 	// braceFan is the work one word's expansions did, kept for the other
 	// names its braces made — see braceFanHold, which is why `{a,b}$(f)`
 	// runs `f` once in the columns that say so rather than once per name.

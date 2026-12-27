@@ -8253,11 +8253,19 @@ func biLocal(r *Runner, ctx context.Context, args []string) int {
 	// A line of plain names over nothing needs none of the setup below: see
 	// plainline.go. What it does not take is the rest of the line.
 	if plainLineWords(args) && r.plainLineRunner() && r.plainLocalLine(declareFlags{}) {
-		rest, status, done := r.localPlainLine(args)
+		rest, status, done := r.localPlainLine(args, declareFlags{})
 		if done {
 			return status
 		}
 		args = rest
+	} else if f, ok := r.containerLetterLine(args); ok {
+		// And a line of one container letter over plain names, whose rest
+		// goes to the full road with the letter in front of it again.
+		rest, status, done := r.localPlainLine(args[1:], f)
+		if done {
+			return status
+		}
+		args = append([]string{args[0]}, rest...)
 	}
 	return localLine(r, ctx, args)
 }
@@ -8518,7 +8526,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 	// A line with no letters may take an operand over a name with nothing
 	// standing under it without the questions below — see emptyshadow.go.
 	var plainScope *scope
-	if r.plainLocalLine(f) {
+	if r.plainLocalLine(f) || r.plainContainerLocalLine(f) {
 		plainScope = r.scopes[len(r.scopes)-1]
 	}
 	for _, a := range args {
@@ -8534,8 +8542,9 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 		// See declareNames: this line's numeric letter evaluates the value.
 		r.declarationEvaluatesItsValue = hasValue && (f.integer || f.float)
 		if plainScope != nil {
-			// The line has no letters, or only `-i` (onlyTheIntegerLetter), and the
-			// step is the one localPlainLine takes: see plainline.go.
+			// The line has no letters, or only `-i` (onlyTheIntegerLetter) or
+			// `-a`/`-A` (onlyTheContainerLetter), and the step is the one
+			// localPlainLine takes: see plainline.go.
 			taken, stop := r.localOverNothing(plainScope, name, value, hasValue, appends, f, asked)
 			if stop {
 				return r.status

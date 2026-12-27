@@ -30,7 +30,7 @@ var thePlainLineSetup = map[string][]string{
 		"declarePlacedLiteralsAlone", "declarePrint", "declarePrintPerformsItsOperands", "declaringPrivate",
 		"endAfterABadName", "endHiddenWatch", "filteredPrintListing", "localDeclarationOptions",
 		"localDeclarationWord", "localListingIsTheRunningCallsOwn", "localOutsideAFunction",
-		"localUnderCommandPrefix", "noteTheHideLetter", "parseDeclareFlags", "plainLocalLine",
+		"localUnderCommandPrefix", "noteTheHideLetter", "parseDeclareFlags", "plainContainerLocalLine", "plainLocalLine",
 		"privateDeclarationRan", "refuseTheValue", "refusedLineDeclaresItsLiterals",
 		"restrictedRefusalStatus", "saveOptionsForThisCall", "scopes", "sem",
 		"signAloneIsNotAPrivateDeclaration", "status", "tieDeclaration", "unspecified",

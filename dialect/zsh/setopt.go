@@ -3217,12 +3217,12 @@ func resolveOptionName(name string) (zshOption, bool, bool) {
 }
 
 // exactOptionName looks one spelling up without stripping anything, through
-// the alias table first.
-func exactOptionName(name string) (zshOption, bool, bool) {
-	if i, inv, ok := exactOptionIndex(name); ok {
-		return zshOptions[i], inv, true
+// the alias table first, and leaves out which way the spelling points.
+func exactOptionName(name string) (zshOption, bool) {
+	if i, _, ok := exactOptionIndex(name); ok {
+		return zshOptions[i], true
 	}
-	return zshOption{}, false, false
+	return zshOption{}, false
 }
 
 // conditionOption answers `[[ -o name ]]` out of this namespace rather than

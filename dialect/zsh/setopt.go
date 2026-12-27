@@ -3210,25 +3210,16 @@ func normalizeOption(name string) string {
 // only then is a single `no` stripped. A compat spelling resolves to its
 // canonical entry at either step, so `nophysical` is `chaselinks` off.
 func resolveOptionName(name string) (zshOption, bool, bool) {
-	if o, inv, ok := exactOptionName(name); ok {
-		return o, inv, true
+	if i, inv, ok := resolveOptionIndex(name); ok {
+		return zshOptions[i], inv, true
 	}
-	rest, ok := strings.CutPrefix(name, "no")
-	if !ok {
-		return zshOption{}, false, false
-	}
-	o, inv, ok := exactOptionName(rest)
-	return o, !inv, ok
+	return zshOption{}, false, false
 }
 
 // exactOptionName looks one spelling up without stripping anything, through
 // the alias table first.
 func exactOptionName(name string) (zshOption, bool, bool) {
-	inv := false
-	if a, ok := zshOptionAliases[name]; ok {
-		name, inv = a.base, a.inv
-	}
-	if i, ok := zshOptionIndex[name]; ok {
+	if i, inv, ok := exactOptionIndex(name); ok {
 		return zshOptions[i], inv, true
 	}
 	return zshOption{}, false, false
@@ -3518,13 +3509,13 @@ func moved(ok bool, o zshOption) interp.OptionMove {
 // with `emulate`, whose `-o name` and `+o name` are the same request written
 // on another builtin's command line.
 func setOption(r *interp.Runner, name string, on bool) int {
-	o, inverted, ok := resolveOptionName(normalizeOption(name))
+	o, inverted, ok := lookupOption(name)
 	if !ok {
 		r.Diagnosef("no such option: %s\n", name)
 		return 1
 	}
 	want := on != inverted
-	if mover := invocationMover(r, o); mover != nil {
+	if mover := invocationMover(r, *o); mover != nil {
 		// The command line that started the shell, which is a route of its
 		// own and is asked before either answer below. See moveOption.
 		return mover(r, want)

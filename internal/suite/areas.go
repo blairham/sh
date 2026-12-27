@@ -10,7 +10,8 @@ import (
 	"strings"
 )
 
-// The area set, and the cell space #2291's second leg is counted from.
+// Area is one member of the area set, and the cell space #2291's second leg
+// is counted from.
 //
 // # Why the areas had to come into the tree before anything could count them
 //

@@ -100,14 +100,14 @@ type Completion struct {
 type MenuReason uint8
 
 const (
-	// MenuNotStarted: the matches' common prefix goes in, and a listing
+	// MenuNotStarted says the matches' common prefix goes in, and a listing
 	// or a bell is the answer where there is none.
 	MenuNotStarted MenuReason = iota
-	// MenuOnARepeat: a second completion request in a row, after the first
+	// MenuOnARepeat is a second completion request in a row, after the first
 	// left the word ambiguous, under the option that makes that a menu —
 	// zsh's AUTO_MENU. See EditorStyle.MenuOnARepeatedCompletionOption.
 	MenuOnARepeat
-	// MenuAsked: the key asked for a menu itself, or the option that starts
+	// MenuAsked says the key asked for a menu itself, or the option that starts
 	// one on the first request is on — zsh's MENU_COMPLETE.
 	MenuAsked
 )

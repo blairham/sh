@@ -178,7 +178,7 @@ func (r *Run) Confirm(
 	return held, dropped, nil
 }
 
-// ChangeReport is what `make oracle` prints about the cells it rewrote.
+// CellChangeReport is what `make oracle` prints about the cells it rewrote.
 //
 // **Saying how many is the whole of it.** A regeneration that silently
 // rewrites one unrelated cell is indistinguishable from one that rewrites

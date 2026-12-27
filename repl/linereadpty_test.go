@@ -28,7 +28,7 @@ func TestACommandCanAskForTheEditor(t *testing.T) {
 	var end interp.LineEditEnd
 	s := newSessionWith(t, func(sh *Shell) {
 		sh.Runner.StoreScalar("PS1", "UPPER\n[\\#]")
-		sh.Runner.Register("edit", func(r *interp.Runner, _ context.Context, args []string) int {
+		sh.Runner.Register("edit", func(r *interp.Runner, _ context.Context, _ []string) int {
 			got, end = r.EditLine(interp.LineEdit{Prompt: "P ", Initial: "world"})
 			_, _ = fmt.Fprintf(r.Stdout, "got=[%s]\n", got)
 			return 0
@@ -74,7 +74,7 @@ func TestACommandCanAskForTheEditor(t *testing.T) {
 // the session still usable afterwards.
 func TestACommandIsToldTheEditWasAbandoned(t *testing.T) {
 	s := newSessionWith(t, func(sh *Shell) {
-		sh.Runner.Register("edit", func(r *interp.Runner, _ context.Context, args []string) int {
+		sh.Runner.Register("edit", func(r *interp.Runner, _ context.Context, _ []string) int {
 			line, end := r.EditLine(interp.LineEdit{Initial: "keepme"})
 			_, _ = fmt.Fprintf(r.Stdout, "end=%d line=[%s]\n", end, line)
 			return 0
@@ -110,7 +110,7 @@ func TestACompletionInsideSuchAReadDraws(t *testing.T) {
 			}
 			return Words(got...)
 		})}
-		sh.Runner.Register("edit", func(r *interp.Runner, _ context.Context, args []string) int {
+		sh.Runner.Register("edit", func(r *interp.Runner, _ context.Context, _ []string) int {
 			line, _ := r.EditLine(interp.LineEdit{Initial: ": uniq"})
 			_, _ = fmt.Fprintf(r.Stdout, "got=[%s]\n", line)
 			return 0
@@ -143,7 +143,7 @@ func TestAPromptValueInARequestIsRendered(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			var got string
 			s := newSessionWith(t, func(sh *Shell) {
-				sh.Runner.Register("edit", func(r *interp.Runner, _ context.Context, args []string) int {
+				sh.Runner.Register("edit", func(r *interp.Runner, _ context.Context, _ []string) int {
 					got, _ = r.EditLine(interp.LineEdit{Prompt: `N\#> `, ExpandPrompt: c.expand, Initial: "keep"})
 					_, _ = fmt.Fprintf(r.Stdout, "got=[%s]\n", got)
 					return 0

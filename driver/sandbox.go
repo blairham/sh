@@ -91,6 +91,7 @@ import (
 // narrowed it.
 type Gates []interp.Gate
 
+// Allow allows an action only when every gate in g allows it.
 func (g Gates) Allow(ctx context.Context, a interp.Action) interp.Decision {
 	for _, one := range g {
 		if one.Allow(ctx, a) == interp.Deny {
@@ -104,6 +105,7 @@ func (g Gates) Allow(ctx context.Context, a interp.Action) interp.Decision {
 // eye and an audit file to keep are different jobs and a person may want both.
 type Sinks []interp.Sink
 
+// Emit hands e to every sink in s, in order.
 func (s Sinks) Emit(ctx context.Context, e interp.Event) {
 	for _, one := range s {
 		one.Emit(ctx, e)

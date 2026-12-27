@@ -341,6 +341,8 @@ func plainUnit(c *cpiece) bool {
 // branch is matchBranch's loop with the subject taken out. Each arm below is
 // the arm of matchBranch it is named after, asked in the same order of the
 // same helpers; the comments there say why each one is what it is.
+//
+//nolint:gocognit // complexity outlier: refactor in #7907
 func (c *compiler) branch(p string, pp int, o patternOpts) *cnode {
 	var head *cnode
 	tail := &head

@@ -40267,6 +40267,8 @@ const (
 // PosixSemantics is what the specification requires, which is not what any
 // shell does in full — it is the right target for a portability check and the
 // wrong one for a runtime.
+//
+//nolint:funlen // data table: one entry per measured fact, so the length is the table's
 func PosixSemantics() Semantics {
 	return Semantics{
 		// A subshell's inherited ignore reaches what it starts: the standard

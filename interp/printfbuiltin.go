@@ -369,6 +369,8 @@ func (r *Runner) printfPositionOutOfRange(n int) int {
 // consumed, the status of any complaint, and how the pass ended — which is
 // printfPassEnd's three and not a bool, because one shell drops the rest of a
 // pass without ending the builtin.
+//
+//nolint:gocognit // complexity outlier: refactor in #7907
 func (r *Runner) printfOnce(format string, operands []string) (int, int, printfPassEnd) {
 	used, status := 0, 0
 	// The highest position a conversion named this pass. See

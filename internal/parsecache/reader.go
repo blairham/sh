@@ -87,7 +87,12 @@ func NewReader(cache Cache, path, src string, d syntax.Dialect, sh Shell) *Reade
 // from the cache and the reads it recorded into it. They exist for the tests
 // and instruments that have to tell a tree the cache handed out from one the
 // parser made — which no output can, by design.
-var Served, Recorded atomic.Int64
+var (
+	// Served counts the reads a Reader answered from the cache.
+	Served atomic.Int64
+	// Recorded counts the reads a Reader recorded into the cache.
+	Recorded atomic.Int64
+)
 
 // The modes an entry is written in, which are two different sequences of
 // reads of the same text and are cached apart.

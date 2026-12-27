@@ -10134,6 +10134,8 @@ func (r *Runner) simple(ctx context.Context, c *syntax.SimpleCmd, fired bool) er
 }
 
 // simpleCommand is the rest of Runner.simple.
+//
+//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired bool) error {
 	if !r.startSimpleCommand(ctx, fired) {
 		return nil
@@ -17698,6 +17700,8 @@ func (r *Runner) assignValue(a *syntax.Assign) string {
 
 // assign performs one assignment, which is three different things wearing the
 // same syntax: a scalar, a whole array, or one element of one.
+//
+//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (r *Runner) assign(ctx context.Context, a *syntax.Assign) {
 	if chain, ok := r.elementWriteThroughAnElementReference(a); ok {
 		// `e[k]=1` with `e` aimed at `a[x]`, in the column where that is

@@ -231,7 +231,8 @@ func Sweep(ctx context.Context, scope Scope, dialect syntax.Dialect, reference s
 		if err != nil {
 			continue
 		}
-		if _, perr := syntax.Parse(string(src), dialect); perr == nil {
+		_, perr := syntax.Parse(string(src), dialect)
+		if perr == nil {
 			rep.Parsed++
 			// The reverse question, asked of the files we *read*. It is the
 			// expensive half — one reference start per accepted file, where
@@ -241,18 +242,18 @@ func Sweep(ctx context.Context, scope Scope, dialect syntax.Dialect, reference s
 				rep.Lax = append(rep.Lax, path)
 			}
 			continue
-		} else if !accepts(ctx, reference, path) {
+		}
+		if !accepts(ctx, reference, path) {
 			rep.NotShell++
 			continue
-		} else {
-			res := Result{Path: path, Err: perr}
-			var e *syntax.Error
-			if asParseError(perr, &e) {
-				res.Line = int(e.Pos.Line)
-				res.Text = LineAt(string(src), int(e.Pos.Line))
-			}
-			rep.Failures = append(rep.Failures, res)
 		}
+		res := Result{Path: path, Err: perr}
+		var e *syntax.Error
+		if asParseError(perr, &e) {
+			res.Line = int(e.Pos.Line)
+			res.Text = LineAt(string(src), int(e.Pos.Line))
+		}
+		rep.Failures = append(rep.Failures, res)
 	}
 	sort.Slice(rep.Failures, func(i, j int) bool { return rep.Failures[i].Path < rep.Failures[j].Path })
 	sort.Strings(rep.Lax)

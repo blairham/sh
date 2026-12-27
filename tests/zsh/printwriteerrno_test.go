@@ -95,4 +95,4 @@ func runZshWithFullDisk(t *testing.T, src string) string {
 // fullDisk is a standard output with no room left on it.
 type fullDisk struct{}
 
-func (fullDisk) Write(p []byte) (int, error) { return 0, syscall.ENOSPC }
+func (fullDisk) Write([]byte) (int, error) { return 0, syscall.ENOSPC }

@@ -134,7 +134,7 @@ func TestTabOnABlankLineAndTheListQuestion(t *testing.T) {
 		})
 		mark := len(screen.Text())
 		send(t, control, "y")
-		until(t, screen, "the listing", func(g *cellgrid.Grid, p int) bool { return len(screen.Text()) > mark+40 })
+		until(t, screen, "the listing", func(*cellgrid.Grid, int) bool { return len(screen.Text()) > mark+40 })
 		g := render(screen)
 		for r := range g.Rows() {
 			if strings.HasPrefix(g.Text(r), "zsh: do you wish") {

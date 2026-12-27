@@ -189,6 +189,8 @@ func (r *Runner) expandFlagged(s syntax.Span, sp splitPolicy, head bool) ([]stri
 // escapeSep says whether the escape that a marked `(~)` separator has to sit
 // outside of would run at all; escaped reports that it has already been done
 // here, around that separator, so the caller must not do it again.
+//
+//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 	escapeSep func(string) string,
 ) (words []string, isList, escaped, ok bool) {
@@ -1381,6 +1383,8 @@ func splitFlagEdges(e *syntax.ParamExpr, quoted bool) bool {
 
 // flagBase is the value the pipeline starts from: the words, whether the
 // parameter was set, and whether the value is a list rather than a scalar.
+//
+//nolint:nestif // complexity outlier: refactor in #7907
 func (r *Runner) flagBase(e *syntax.ParamExpr) (words []string, set, isList bool) {
 	if e.Inner != nil {
 		// An expansion standing where a name would. The flags then apply to

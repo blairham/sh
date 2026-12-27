@@ -154,7 +154,7 @@ func TestExitTrapIsFunctionLocalIsAnAxis(t *testing.T) {
 func TestExitTrapIsFunctionLocalIsReadWhenTheTrapIsSet(t *testing.T) {
 	flipTo := func(a Answer) func(*Runner) {
 		return func(r *Runner) {
-			r.Register("flip", func(r *Runner, _ context.Context, args []string) int {
+			r.Register("flip", func(r *Runner, _ context.Context, _ []string) int {
 				s := *r.Semantics
 				s.ExitTrapIsFunctionLocal = a
 				r.Semantics = &s
@@ -209,7 +209,7 @@ func TestExitTrapIsFunctionLocalIsReadWhenTheTrapIsSet(t *testing.T) {
 // the return in either row — and moves only the answer at the entry.
 func TestExitTrapIsFunctionLocalAtTheEntryDecidesWhatComesBack(t *testing.T) {
 	flipToNo := func(r *Runner) {
-		r.Register("flip", func(r *Runner, _ context.Context, args []string) int {
+		r.Register("flip", func(r *Runner, _ context.Context, _ []string) int {
 			s := *r.Semantics
 			s.ExitTrapIsFunctionLocal = No
 			r.Semantics = &s

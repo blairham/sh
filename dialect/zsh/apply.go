@@ -30,6 +30,8 @@ import (
 // The second row is what makes the measurement discriminating: a shell that
 // simply searched the current directory for both would agree with the first
 // and break the second. See where the name is registered below.
+//
+//nolint:funlen // data table: one registration per builtin, hook and table this dialect installs
 func Apply(r *interp.Runner) {
 	// Room for everything registered below, before any of it is: see
 	// tablesizes.go.

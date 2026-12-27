@@ -34,6 +34,8 @@ import (
 // reading anything.
 
 // Probes are the axes the golden record can grade today.
+//
+//nolint:funlen,gocognit // data table: one entry per check, each with its own closure
 func Probes() []Probe {
 	return []Probe{
 		{

@@ -524,6 +524,8 @@ const declareOptionLetters = "aAiprx"
 // A letter outside the set goes through the shared refusal, so a letter the
 // dialect has and this shell does not is named as missing rather than as
 // unknown, in the dialect's words.
+//
+//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (r *Runner) parseDeclareFlags(name string, args []string, known string) (rest []string, f declareFlags, code int) {
 	args = r.minusWordsUnderALeadingPlus(args)
 	if r.unspecified {
@@ -1456,6 +1458,8 @@ func (r *Runner) exportContainerLetterForThisOperand(name string, f declareFlags
 // Its own function because `integer` is the same declaration under a second
 // name with the integer attribute already decided, and a second copy of this
 // is the thing that would drift. See integerbuiltin.go.
+//
+//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func (r *Runner) declareNames(name string, args []string, f declareFlags) (endStatus int) {
 	defer func() {
 		if st, ok := r.restrictedRefusalStatus(args, f, false); ok {
@@ -3861,6 +3865,8 @@ func (r *Runner) applyAttributesOver(name string, f declareFlags, value *string)
 }
 
 // applyLetters is applyAttributes without the produced parameter's half.
+//
+//nolint:gocognit // complexity outlier: refactor in #7907
 func (r *Runner) applyLetters(name string, f declareFlags) {
 	// What the name was before this line's numeric letters land, which the
 	// case letters below ask. See caseLettersKeptApart.

@@ -516,7 +516,7 @@ func TestTheLocalesAnswersAreChecked(t *testing.T) {
 	// after it and the word runs on.
 	src := padded("echo \"\xa3\x5c\" done\n")
 	whole := zsh.Dialect()
-	whole.CharacterWidth = func(b, next byte) int {
+	whole.CharacterWidth = func(b, _ byte) int {
 		if b >= 0x81 && b <= 0xfe {
 			return 2
 		}
@@ -573,7 +573,8 @@ func TestADamagedEntryIsNotUsed(t *testing.T) {
 	}
 	var name string
 	var good []byte
-	for name, good = range mem.m {
+	for k, v := range mem.m {
+		name, good = k, v
 	}
 	want := parsed(src, d, fresh(false), schedule{})
 	cuts := 0

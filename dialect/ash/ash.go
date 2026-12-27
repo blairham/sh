@@ -262,6 +262,8 @@ func Dialect() syntax.Dialect {
 // with dash on `[^x]`, on `echo` needing `-e`, on a valueless `local`, on
 // `**` and on `base#digits`. It is dash's sibling by ancestry and not by
 // behavior.
+//
+//nolint:funlen // data table: one entry per measured fact, so the length is the table's
 func Semantics() interp.Semantics {
 	s := interp.PosixSemantics()
 	// As dash, and measured on BusyBox 1.37.0 in the pinned image the same
@@ -3309,6 +3311,8 @@ func Semantics() interp.Semantics {
 // unexpected "("` against `Syntax error: "(" unexpected`, which is the single
 // largest family of differences between the two siblings and accounts for
 // 458 rows of the corpus on its own.
+//
+//nolint:funlen // data table: one entry per measured fact, so the length is the table's
 func Diagnostics() interp.Diagnostics {
 	return interp.Diagnostics{
 		// An assignment written in front of a command is traced on the

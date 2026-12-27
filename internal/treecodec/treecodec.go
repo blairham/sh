@@ -1364,7 +1364,12 @@ func (d *Decoder) read(p *plan, at unsafe.Pointer) {
 // BodiesDeferred and BodiesRead count, for this process, the definitions'
 // bodies a decoder left encoded and the ones of those that were then asked
 // for: what deferring saved is the difference. For tests and for measuring.
-var BodiesDeferred, BodiesRead atomic.Int64
+var (
+	// BodiesDeferred counts the bodies a decoder left encoded.
+	BodiesDeferred atomic.Int64
+	// BodiesRead counts the deferred bodies that were then asked for.
+	BodiesRead atomic.Int64
+)
 
 // bodyPool holds the decoders deferred bodies are read with. A body is read
 // long after the tree that held it, by whichever goroutine calls the

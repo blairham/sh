@@ -303,7 +303,7 @@ func TestTheHandleRidesTheWidgetsContext(t *testing.T) {
 	var out strings.Builder
 	s := Shell{
 		KeyBindings: func(Keymap) map[string]Binding { return map[string]Binding{"\a": {Function: "w"}} },
-		RunWidget: func(ctx context.Context, name string, in Line) (Line, bool) {
+		RunWidget: func(ctx context.Context, _ string, in Line) (Line, bool) {
 			fromContext, found = ActionsFrom(ctx)
 			return in, true
 		},

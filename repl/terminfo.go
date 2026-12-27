@@ -76,7 +76,7 @@ package repl
 // any lookup has no `is3` either, and an `OTi2` holding its bytes instead.
 // ConvertedCapabilities is that second reading, and the dialect says when it
 // is in force.
-//
+
 // TerminalCapabilityKind is which of the description's three sections a
 // capability came from.
 //

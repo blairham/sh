@@ -2923,6 +2923,8 @@ func (r *Runner) parseArithStored(s string) (arithNum, error) {
 // written says the text stood in the expression rather than in a variable the
 // expression named, which decides the sign of the zero an overflow comes to
 // where an overflow comes to zero at all.
+//
+//nolint:nestif // complexity outlier: refactor in #7907
 func (r *Runner) readArithNum(s, tail string, written bool) (arithNum, error) {
 	if n, ok := plainDecimal(s); ok && plainDecimalShortcut {
 		// A decimal numeral with no sign but `-`, no leading zero, no

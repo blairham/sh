@@ -10,8 +10,8 @@ import (
 	"github.com/blairham/sh/syntax"
 )
 
-// Hooks are the functions a session runs between commands: one before every
-// prompt, one after a line has been read and before it runs.
+// HookStyle names the hooks, the functions a session runs between commands:
+// one before every prompt, one after a line has been read and before it runs.
 //
 // A dialect that has them names them here and this package fires them. The
 // zero value is a shell with none, which is what three of the four are — see

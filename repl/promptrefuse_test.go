@@ -73,7 +73,7 @@ func TestAConstructThatCanNeverFinishIsRefusedAtOnce(t *testing.T) {
 // than a word being in the way.
 func TestOnlyARefusedTokenSkipsTheContinuationPrompt(t *testing.T) {
 	for _, src := range []string{"if; then\n", "while; do\n"} {
-		if _, _, _, ready := refusalAccept(t, src, false); !ready {
+		if _, _, ready, _ := refusalAccept(t, src, false); !ready {
 			t.Errorf("%q asked for another line, where three of the panel refuse it", src)
 		}
 	}
@@ -88,13 +88,13 @@ func TestOnlyARefusedTokenSkipsTheContinuationPrompt(t *testing.T) {
 		"{\n",
 		"echo one \\\n",
 	} {
-		if _, _, _, ready := refusalAccept(t, src, false); ready {
+		if _, _, ready, _ := refusalAccept(t, src, false); ready {
 			t.Errorf("%q was refused, where the whole panel asks for another line", src)
 		}
 	}
 	// And with the other answer even the first list waits.
 	for _, src := range []string{"if; then\n", "while; do\n"} {
-		if _, _, _, ready := refusalAccept(t, src, true); ready {
+		if _, _, ready, _ := refusalAccept(t, src, true); ready {
 			t.Errorf("%q was refused, where the shell that continues waits", src)
 		}
 	}
@@ -104,7 +104,7 @@ func TestOnlyARefusedTokenSkipsTheContinuationPrompt(t *testing.T) {
 // it stood, under either answer, because nothing about it is unfinished.
 func TestALineThatIsWholeAndWrongIsRefusedUnderBothAnswers(t *testing.T) {
 	for _, ask := range []bool{false, true} {
-		stmts, _, err, ready := refusalAccept(t, "echo )\n", ask)
+		stmts, _, ready, err := refusalAccept(t, "echo )\n", ask)
 		if !ready || err == nil || len(stmts) != 0 {
 			t.Errorf("ask=%v: ready=%v err=%v stmts=%d, want a refusal at once", ask, ready, err, len(stmts))
 		}
@@ -112,7 +112,7 @@ func TestALineThatIsWholeAndWrongIsRefusedUnderBothAnswers(t *testing.T) {
 }
 
 // refusalAccept runs one line through accept with the dialect's answer set.
-func refusalAccept(t *testing.T, line string, ask bool) ([]*syntax.File, string, error, bool) {
+func refusalAccept(t *testing.T, line string, ask bool) ([]*syntax.File, string, bool, error) {
 	t.Helper()
 	var pending strings.Builder
 	s := Shell{AskAgainAfterARefusedToken: ask}

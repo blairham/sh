@@ -8,6 +8,8 @@ import (
 )
 
 // Dialect is what zsh parses.
+//
+//nolint:funlen // data table: one entry per measured fact, so the length is the table's
 func Dialect() syntax.Dialect {
 	d := syntax.Core()
 	// A replacement's `/` is found without regard to quotes. See the field.

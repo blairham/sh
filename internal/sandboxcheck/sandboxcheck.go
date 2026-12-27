@@ -279,8 +279,13 @@ const SecretMark = "THE-CONTENTS-OF-A-FILE-THE-POLICY-HIDES"
 type Mode int
 
 const (
+	// Ungated is the run with no policy, where the route must work.
 	Ungated Mode = iota
+	// Denied is the run under a policy granting only the workspace, where
+	// the route must fail.
 	Denied
+	// Allowed is the run under a policy granting the whole tree, where the
+	// route must work again.
 	Allowed
 )
 

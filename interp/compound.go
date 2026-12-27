@@ -604,6 +604,7 @@ func (r *Runner) loop(ctx context.Context, c *syntax.LoopClause) error {
 	})
 }
 
+//nolint:gocognit // complexity outlier: refactor in #7907
 func (r *Runner) forClause(ctx context.Context, c *syntax.ForClause) error {
 	// And a `for` moves the reader to its own first line for as long as it
 	// runs, which is what a `select` nested in one reports — see
@@ -2099,6 +2100,8 @@ type inPlaceCall struct {
 // here and one everywhere else.
 //
 // nil is "look both up", which is every other call.
+//
+//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name string,
 	args []string, inPlace *inPlaceCall,
 ) error {

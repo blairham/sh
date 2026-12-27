@@ -4404,6 +4404,8 @@ func isNameIn(s string, dot bool) bool {
 // They interleave in the source — `>b echo hi` and `echo one >b two` both work
 // — so redirections are lifted out wherever they appear rather than expected
 // as a suffix.
+//
+//nolint:gocognit // complexity outlier: refactor in #7907
 func (p *Parser) parseSimple() Command {
 	c := &SimpleCmd{Start: p.tok.Pos}
 	seenArg := false
@@ -4829,6 +4831,7 @@ func (p *Parser) touchesPrevious(after Pos) bool {
 	return p.tok.Pos.Offset == after.Offset
 }
 
+//nolint:gocognit,nestif // complexity outlier: refactor in #7907
 func (p *Parser) parseAssign(h assignHead) *Assign {
 	a := &Assign{Name: h.name, Member: h.member, Start: p.tok.Pos, Append: h.append}
 	if h.index != nil {

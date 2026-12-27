@@ -817,6 +817,8 @@ const specialParams = "@*#?-$!0123456789"
 // of the two it is (see ParamExpr.BareIndexText), and the spelling itself is
 // kept on the node, because one refusal writes the `$` back only for it (see
 // ParamExpr.Bare).
+//
+//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func (p *Parser) parseParamExp(src string, start Pos, q Quoting, bare bool) *ParamExpr {
 	e := &ParamExpr{Start: start, Stop: start, Bare: bare, EnclosedInDoubleQuotes: q == DoubleQuoted}
 	s := src

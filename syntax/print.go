@@ -1218,6 +1218,7 @@ func (p *printer) braceGroup(list []*Stmt) {
 	p.str("}")
 }
 
+//nolint:funlen // dispatch table: one case per command node kind
 func (p *printer) command(c Command) {
 	switch x := c.(type) {
 	case *SimpleCmd:

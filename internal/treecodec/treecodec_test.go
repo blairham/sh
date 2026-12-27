@@ -400,7 +400,7 @@ func TestADialectsFingerprintSeesEveryAnswer(t *testing.T) {
 			if !fv.IsNil() {
 				fv.Set(reflect.Zero(fv.Type()))
 			} else {
-				fv.Set(reflect.MakeFunc(fv.Type(), func(args []reflect.Value) []reflect.Value {
+				fv.Set(reflect.MakeFunc(fv.Type(), func([]reflect.Value) []reflect.Value {
 					out := make([]reflect.Value, fv.Type().NumOut())
 					for i := range out {
 						out[i] = reflect.Zero(fv.Type().Out(i))

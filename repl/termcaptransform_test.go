@@ -113,7 +113,7 @@ func TestClearingTheScreenLaysThePromptsGround(t *testing.T) {
 	var out strings.Builder
 	style := EditorStyle{ClearBeforeThePrompt: "\x1b[0m\x1b[27m\x1b[24m\x1b[J"}
 	e := Shell{Editor: style}.newEditor(t.Context(), &terminalState{})
-	e.transformTermcap = func(code, arg string) (string, bool) { return "<" + code + ">", true }
+	e.transformTermcap = func(code, _ string) (string, bool) { return "<" + code + ">", true }
 	e.in, e.out = typing("ab\x0c\r"), &out
 	if _, err := e.readLine(drawPrompt("$ ")); err != nil {
 		t.Fatal(err)

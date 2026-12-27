@@ -129,6 +129,8 @@ func Dialect() syntax.Dialect {
 }
 
 // Semantics is what dash means where the shells conflict.
+//
+//nolint:funlen // data table: one entry per measured fact, so the length is the table's
 func Semantics() interp.Semantics {
 	s := interp.PosixSemantics()
 	// A body that is nothing but `(( … ))` is a nested subshell running a
@@ -2646,6 +2648,8 @@ func Semantics() interp.Semantics {
 }
 
 // Diagnostics is how dash reports failure.
+//
+//nolint:funlen // data table: one entry per measured fact, so the length is the table's
 func Diagnostics() interp.Diagnostics {
 	return interp.Diagnostics{
 		// An assignment written in front of a command is traced on the

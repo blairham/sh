@@ -839,6 +839,8 @@ func zparseoptsLongest(specs []zparseoptsSpec, text string) int {
 // default array whether or not any description names it** — `A=(pre);
 // zparseopts -a A a=q` with no arguments at all leaves `A` empty. With `-K` an
 // array whose descriptions never matched keeps what it held.
+//
+//nolint:nestif // complexity outlier: refactor in #7907
 func zparseoptsStore(
 	r *interp.Runner, opts zparseoptsOpts, specs []zparseoptsSpec,
 	res zparseoptsResolution, matches []zparseoptsMatch,
@@ -925,7 +927,7 @@ func zparseoptsStore(
 			if !refused {
 				bad, refused = opts.assoc, true
 			}
-		} else if opts.keep && len(assoc) == 0 {
+		} else if opts.keep && len(assoc) == 0 { //nolint:revive // empty-block: the chain's documented no-op case
 			// `-K` with nothing matched leaves the association alone, so
 			// there is no store for a freeze to refuse: measured,
 			// `typeset -r v=1; zparseopts -K -A v a` says nothing.

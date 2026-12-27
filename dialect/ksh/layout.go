@@ -5,8 +5,8 @@ package ksh
 
 import "github.com/blairham/sh/syntax"
 
-// How this shell lays a function out when it says one back — `functions`,
-// `typeset -f`, `whence -v` with a body.
+// FunctionLayout is how this shell lays a function out when it says one back
+// — `functions`, `typeset -f`, `whence -v` with a body.
 //
 // It is the **compact** arrangement: no line per statement, no indentation,
 // and the separators the source used. Measured 2026-09-12 on ksh93u+

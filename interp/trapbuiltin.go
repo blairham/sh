@@ -140,6 +140,8 @@ func (r *Runner) printsBareWithConditions(conds []string) bool {
 //
 // A condition that is not trapped prints nothing and is not an error, which
 // is how `trap -p EXIT` reports "nothing there" in both dialects that have it.
+//
+//nolint:gocognit,nestif // complexity outlier: refactor in #7907
 func (r *Runner) printTraps(conds []string, bare bool) int {
 	// The listing a subshell inherited, where this dialect still shows it —
 	// nil at the top level, in a subshell that has modified a trap, and in

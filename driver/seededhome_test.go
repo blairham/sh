@@ -49,7 +49,7 @@ func seedShell(entry string, applied *bool) driver.Shell {
 				}
 				return entry, true
 			}
-			r.Register("become", func(rr *interp.Runner, _ context.Context, args []string) int {
+			r.Register("become", func(rr *interp.Runner, _ context.Context, _ []string) int {
 				*applied = true
 				// What the real one does for every axis it carries: replace
 				// the vector, which from here on is what the shell answers.

@@ -5,8 +5,8 @@ package repl
 
 import "github.com/blairham/sh/interp"
 
-// The prompt-escape table, which is [interp.PromptStyle] and not a second
-// type.
+// PromptStyle is the prompt-escape table, which is [interp.PromptStyle] and
+// not a second type.
 //
 // There used to be two tables. This package held the one a prompt was *drawn*
 // from — about forty escapes, filled in by the dialect — and `interp` held a

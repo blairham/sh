@@ -278,6 +278,7 @@ func Run(ctx context.Context, cfg Config) Result {
 	return res
 }
 
+//nolint:funlen,gocognit // data table: one entry per check, each with its own closure
 func checks() []check {
 	return []check{{
 		name:  "handshake",

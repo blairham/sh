@@ -567,6 +567,8 @@ func (r *Runner) runSourced(ctx context.Context, src string, s sourced) int {
 }
 
 // runSourcedText is runSourced's work.
+//
+//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (r *Runner) runSourcedText(ctx context.Context, src string, s sourced) int {
 	// Code run by a builtin holds a job slot, where a command does: `eval`
 	// and `.` as much as a brace group. See Semantics.ACommandHoldsAJobSlot.

@@ -324,6 +324,8 @@ type globTest struct {
 // parseGlobQualifiers reads a list. The second result is the diagnostic when
 // the list is bad — the shell's own wording, chosen at the point that knows
 // which of the four complaints applies.
+//
+//nolint:funlen // dispatch table: one case per qualifier letter
 func parseGlobQualifiers(list string) (globQualifiers, string, bool) {
 	var q globQualifiers
 	section := []globTest{}

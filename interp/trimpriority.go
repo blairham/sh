@@ -225,40 +225,14 @@ func (c *prioCompiler) group(body string, quant byte, o patternOpts) bool {
 func (c *prioCompiler) seq(p string, o patternOpts) bool {
 	for p != "" {
 		if o.extended {
-			if _, _, ok := splitExclusion(p, &o); ok {
+			rest, next, handled, ok := c.seqExtended(p, o)
+			if !ok {
 				return false
 			}
-			if p[0] == '^' {
-				return false
-			}
-			if body, rest, ok := splitPatternFlags(p, o.emptyBracket); ok {
-				if a := anchorPatternFlag(body); a != anchorNone {
-					c.emit(prioInst{op: prioAssert, anchor: a})
-					p = rest
-					continue
-				}
-				next, unknown := applyPatternFlags(body, o)
-				if unknown != 0 {
-					return false
-				}
-				// The fold holds for the rest of this branch and no
-				// further: o is this branch's own, so an arm's flag ends
-				// at the arm, as zsh's does — `FOO*((#i)baz|QUX)` on
-				// FOOBAZBARQUX takes QUX by its exact case. The
-				// reporting flags change nothing here; armEnd re-matches
-				// the piece this search chose, and that match is the one
-				// that fills $match.
-				o, p = next, rest
+			o = next
+			if handled {
+				p = rest
 				continue
-			}
-			if item, rest, ok := splitClosableItem(p, -1, &o); ok {
-				if lo, hi, after, isClosure := closureBounds(rest, &o); isClosure {
-					if !c.repeat(lo, hi, func() bool { return c.seq(item, o) }) {
-						return false
-					}
-					p = after
-					continue
-				}
 			}
 		}
 		if _, ok := splitCountedGroup(p, -1, &o); ok {
@@ -308,6 +282,47 @@ func (c *prioCompiler) seq(p string, o patternOpts) bool {
 		}
 	}
 	return true
+}
+
+// seqExtended compiles the extended-glob piece at the front of p for seq:
+// a pattern-flag group or a closure. handled says p began with one, and
+// rest is what follows it. ok is false where the pattern holds something
+// this compiler declines (an exclusion, a leading `^`, an unknown flag).
+// next is o as the piece leaves it, which seq carries on with whether or
+// not anything was handled, since the splitters may have moved it.
+func (c *prioCompiler) seqExtended(p string, o patternOpts) (rest string, next patternOpts, handled, ok bool) {
+	if _, _, excl := splitExclusion(p, &o); excl {
+		return p, o, false, false
+	}
+	if p[0] == '^' {
+		return p, o, false, false
+	}
+	if body, after, isFlags := splitPatternFlags(p, o.emptyBracket); isFlags {
+		if a := anchorPatternFlag(body); a != anchorNone {
+			c.emit(prioInst{op: prioAssert, anchor: a})
+			return after, o, true, true
+		}
+		flagged, unknown := applyPatternFlags(body, o)
+		if unknown != 0 {
+			return p, o, false, false
+		}
+		// The fold holds for the rest of this branch and no further: o is
+		// this branch's own, so an arm's flag ends at the arm, as zsh's
+		// does — `FOO*((#i)baz|QUX)` on FOOBAZBARQUX takes QUX by its
+		// exact case. The reporting flags change nothing here; armEnd
+		// re-matches the piece this search chose, and that match is the
+		// one that fills $match.
+		return after, flagged, true, true
+	}
+	if item, tail, isItem := splitClosableItem(p, -1, &o); isItem {
+		if lo, hi, after, isClosure := closureBounds(tail, &o); isClosure {
+			if !c.repeat(lo, hi, func() bool { return c.seq(item, o) }) {
+				return p, o, false, false
+			}
+			return after, o, true, true
+		}
+	}
+	return p, o, false, true
 }
 
 // prioVM is the simulation's working memory, made once per search and

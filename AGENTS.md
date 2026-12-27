@@ -423,10 +423,12 @@ not record. One archive per platform carrying all six binaries, Linux and
 macOS only — every route into this program is a POSIX one. The first tag was
 `v0.0.0`, and every tag through `v0.0.39` was pushed by hand.
 
-The version is computed, not chosen. Until `v1.0.0`, `feat` and `fix` both
-bump the patch and a breaking change bumps the minor — the `0.0.x` line the
-hand-cut tags used — from the pull request titles since the last release (see
-*Pull request titles*). release-please runs on the `blairham-release` GitHub
+The version is computed, not chosen, from the pull request titles since the
+last release (see *Pull request titles*). Until `v1.0.0`, `fix` bumps the
+patch and `feat` or a breaking change bumps the minor (`bump-minor-pre-major`
+without `bump-patch-for-minor-pre-major`). The hand-cut tags and the first
+release-please releases ran a `0.0.x` line with `feat` bumping only the patch;
+`v0.0.43` was the last of it, and the first `feat` after it releases `v0.1.0`. release-please runs on the `blairham-release` GitHub
 App's token (`RELEASE_APP_CLIENT_ID` variable, `RELEASE_APP_PRIVATE_KEY`
 secret), because a pull request opened with `GITHUB_TOKEN` never triggers
 workflows, so its required checks would never report.

@@ -226,7 +226,7 @@ func (p Place) Close() {
 // still reading entries out of.
 func (p Place) Enter() (*os.Root, error) {
 	if p.Root == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // A place with no root has nothing to enter; callers check the root.
 	}
 	return EnterParanoid(p.Root, p.Name)
 }

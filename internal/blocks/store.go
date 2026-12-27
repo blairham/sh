@@ -236,7 +236,7 @@ func (s *Store) indexFile(ctx context.Context, start time.Time) (*os.File, error
 	if errors.Is(err, boundary.ErrRefused) {
 		// Refused, and silently: a policy that hid the store meant for it not
 		// to be written, and the sink has the refusal.
-		return nil, nil
+		return nil, nil //nolint:nilnil // A refused store is silence, not an error.
 	}
 	if err != nil {
 		return nil, err

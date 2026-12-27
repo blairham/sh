@@ -23,8 +23,9 @@ func TestTheParameterNamesAreTheViewsKeys(t *testing.T) {
 	if out.Len() > 0 {
 		t.Fatalf("setting up wrote %q", out.String())
 	}
-	var viewKeys []string
-	for k := range zshParametersView(r) {
+	view := zshParametersView(r)
+	viewKeys := make([]string, 0, len(view))
+	for k := range view {
 		viewKeys = append(viewKeys, k)
 	}
 	slices.Sort(viewKeys)

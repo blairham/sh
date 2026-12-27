@@ -159,11 +159,28 @@ func (r *Runner) inWord(w *syntax.Word) func() {
 		r.expandingWord, r.expandingSpan = prevWord, prevSpan
 		r.expandingOuterWord, r.expandingArith = prevOuter, prevArith
 		r.deferredInThisWord = prevDeferred
-		// Live marks an operand wrote are carried out into the word around
-		// it — `${${s:s/Q/?/}}` and `${x:-${s:s/Q/?/}}` glob — so the
-		// enclosing word reads them too. A word of its own reads none.
-		r.liveMarkedInThisWord = prevLive || prevWord != nil && r.liveMarkedInThisWord
+		r.carryLiveMarksOut(prevLive)
 	}
+}
+
+// carryLiveMarksOut puts back the live-mark state inWord saved, once the word
+// around it has been put back. Live marks an operand wrote are carried out
+// into that word — `${${s:s/Q/?/}}` and `${x:-${s:s/Q/?/}}` glob — so it
+// reads them too, in the span that holds the operand and no other. A word of
+// its own reads none.
+//
+// liveMarkedAt needs no saving: only writing marks moves it, so an operand
+// that wrote none left the enclosing word's where it was.
+//
+// It is a method of its own, and inWord saves no more than it does, so that
+// inWord stays cheap enough to inline and the closure it returns stays on the
+// stack at every call site.
+func (r *Runner) carryLiveMarksOut(prevLive bool) {
+	if r.expandingWord != nil && r.liveMarkedInThisWord {
+		r.liveMarkedAt = wordSpan{r.expandingWord, r.expandingSpan}
+		return
+	}
+	r.liveMarkedInThisWord = prevLive
 }
 
 // expandOneWordFields is that pipeline stopped before the match, giving the
@@ -10674,7 +10691,7 @@ func (r *Runner) nestedInnerFields(e *syntax.ParamExpr) []string {
 	if carry && !slices.ContainsFunc(words, holdsMarkCodePoint) {
 		// A field holding a value's own U+FDEF is carried as text. See
 		// Runner.subjectHoldsForeignMarks.
-		r.liveMarkedInThisWord = true
+		r.markLiveWritten()
 		r.marksWrittenFor = e
 		words = liveMarkedFields(words)
 	} else {
@@ -11168,7 +11185,7 @@ const equalsMark = "\ufded"
 // equalsHeadMark is equalsMark where a flagged word at the head of its word
 // opens on a live `=`, and nothing otherwise.
 func (r *Runner) equalsHeadMark(head bool, v string) string {
-	if head && r.liveMarkedInThisWord && strings.HasPrefix(v, liveMark+"=") {
+	if head && r.liveMarkedHere() && strings.HasPrefix(v, liveMark+"=") {
 		return equalsMark
 	}
 	return ""

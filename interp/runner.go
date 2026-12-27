@@ -3697,6 +3697,10 @@ type Runner struct {
 	// and an `=cmd` head. Anywhere else liveMark and equalsMark are a value's
 	// own characters; see Runner.liveMarksRead (#7602).
 	liveMarkedInThisWord bool
+	// liveMarkedAt is the word, and the span of it, whose expansion wrote the
+	// live marks liveMarkedInThisWord says were written. See
+	// Runner.markLiveWritten.
+	liveMarkedAt wordSpan
 	// marksWrittenFor is the expansion an earlier step of which wrote marks,
 	// so a later step's subject holds marks of ours. See
 	// Runner.subjectHoldsForeignMarks.

@@ -1,18 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Blair Hamilton
 // SPDX-License-Identifier: Apache-2.0
 
-package jsonrpc
-
-import (
-	"bufio"
-	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
-	"io"
-	"sync"
-)
-
 // Package jsonrpc is JSON-RPC 2.0 over a newline-delimited stream: one side
 // launches the other as a subprocess, messages cross on that process's
 // standard input and standard output as UTF-8, one message per line, and
@@ -33,6 +21,17 @@ import (
 // is below, and a dependency that arrives with a linter of its own (AGENTS.md)
 // has to be worth more than the file it replaces. encoding/json does the part
 // that is genuinely hard.
+package jsonrpc
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"sync"
+)
 
 // The standard JSON-RPC 2.0 error codes, plus -32800, which is the code a
 // request abandoned by its caller is answered with.

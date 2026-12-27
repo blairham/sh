@@ -252,6 +252,7 @@ func (p Place) Child(inside *os.Root, entry string) Place {
 
 // The operations, each one call either way.
 
+// Lstat describes the place without following a final symbolic link.
 func (p Place) Lstat() (fs.FileInfo, error) {
 	if p.Root == nil {
 		return os.Lstat(p.Name)
@@ -259,6 +260,7 @@ func (p Place) Lstat() (fs.FileInfo, error) {
 	return p.Root.Lstat(p.Name)
 }
 
+// ReadDir lists the directory at the place, sorted by name.
 func (p Place) ReadDir() ([]os.DirEntry, error) {
 	if p.Root == nil {
 		return os.ReadDir(p.Name)
@@ -280,7 +282,7 @@ func (p Place) ReadDir() ([]os.DirEntry, error) {
 	return entries, nil
 }
 
-// RemoveDir removes an empty directory, and unlinkOnly removes a name that is
+// RemoveDir removes an empty directory, and UnlinkOnly removes a name that is
 // not one.
 //
 // Two methods rather than one with a bool, because the kernel has two calls
@@ -294,6 +296,7 @@ func (p Place) RemoveDir() error {
 	return p.Root.Remove(p.Name)
 }
 
+// UnlinkOnly removes a name that is not a directory; see RemoveDir.
 func (p Place) UnlinkOnly() error {
 	if p.Root == nil {
 		return Unlink(p.Name)
@@ -328,6 +331,8 @@ func (p Place) Chmod(mode fs.FileMode) error {
 	return os.Chmod(p.Follows(), mode)
 }
 
+// Chown changes the owner of what the place names, following a final
+// symbolic link.
 func (p Place) Chown(uid, gid int) error {
 	return os.Chown(p.Follows(), uid, gid)
 }
@@ -340,6 +345,8 @@ func (p Place) Follows() string {
 	return p.Full
 }
 
+// Lchown changes the owner of the place itself, not following a final
+// symbolic link.
 func (p Place) Lchown(uid, gid int) error {
 	if p.Root == nil {
 		return os.Lchown(p.Name, uid, gid)

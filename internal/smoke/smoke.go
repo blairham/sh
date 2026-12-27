@@ -240,6 +240,7 @@ func Bash() Dialect {
 	}
 }
 
+// Zsh is the other dialect the suite drives; see Bash.
 func Zsh() Dialect {
 	// zsh draws the host and a percent sign when nothing has said otherwise,
 	// spells its prompt escapes with a percent rather than a backslash, and
@@ -285,11 +286,11 @@ func Zsh() Dialect {
 type Outcome int
 
 const (
-	// Pass: the shell did what a shell does.
+	// Pass says the shell did what a shell does.
 	Pass Outcome = iota
-	// Fail: it did not.
+	// Fail says it did not.
 	Fail
-	// Blocked: the check could not be reached, because something it needs
+	// Blocked says the check could not be reached, because something it needs
 	// was itself broken or missing. Counted with the failures and never with
 	// the passes — a check that did not run is not a check that succeeded —
 	// but reported separately, because "the rc file was never read" and "the

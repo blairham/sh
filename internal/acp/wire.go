@@ -534,7 +534,7 @@ type WriteTextFileRequest struct {
 // a client which later has something to say there can say it.
 type WriteTextFileResponse struct{}
 
-// AuthRequired is the code an agent answers when it will do nothing until it
+// CodeAuthRequired is the code an agent answers when it will do nothing until it
 // has been authenticated.
 //
 // It is in ACP's own reserved range rather than JSON-RPC's, and a client has

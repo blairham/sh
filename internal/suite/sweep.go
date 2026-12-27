@@ -156,9 +156,11 @@ func driverVerdicts(verdict bool, res Result) (strictOnFailure, refFailed int) {
 	return 0, 1
 }
 
-// StrictRate and LineRate are the band's two rates.
+// StrictRate is the band's strict rate: strict files over scored ones.
 func (b Band) StrictRate() float64 { return ratio(b.Strict, b.Scored) }
-func (b Band) LineRate() float64   { return ratio64(b.Common, b.Longest) }
+
+// LineRate is the band's line agreement: common lines over the longer side's.
+func (b Band) LineRate() float64 { return ratio64(b.Common, b.Longest) }
 
 // StatusPair is a pair of exit statuses and how many files ended that way.
 // Numbers carry nothing of the file, which is why the runtime half of this
@@ -355,10 +357,15 @@ func (r Report) CaseDefectReports() []string {
 // things without it, and the report may not print them alike.
 func (r Report) ProseAsked() bool { return r.Suite.SelfDoc != "" }
 
-// StrictRate, ParseRate and LineRate are the three numbers, as fractions.
+// StrictRate is the first of the three numbers, as a fraction: strict files
+// over scored ones.
 func (r Report) StrictRate() float64 { return ratio(r.Strict, r.Scored) }
-func (r Report) ParseRate() float64  { return ratio(r.Parsed, r.Files) }
-func (r Report) LineRate() float64   { return ratio64(r.Common, r.Longest) }
+
+// ParseRate is the second: files parsed over files.
+func (r Report) ParseRate() float64 { return ratio(r.Parsed, r.Files) }
+
+// LineRate is the third: common lines over the longer side's.
+func (r Report) LineRate() float64 { return ratio64(r.Common, r.Longest) }
 
 func ratio(a, b int) float64 {
 	if b == 0 {

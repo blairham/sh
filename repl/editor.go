@@ -1035,11 +1035,11 @@ func (e *editor) keyLoop(prompt drawnPrompt) (string, error) {
 		// A count typed before this key is spent by it. Some keys spend it
 		// here and are done — see spendCount — and the rest are played as
 		// many times as it says.
-		if handled, b := e.spendCount(buf[0], prompt); handled {
+		handled, b := e.spendCount(buf[0], prompt)
+		if handled {
 			continue
-		} else {
-			buf[0] = b
 		}
+		buf[0] = b
 		e.completedBefore, e.lastTab = e.lastTab, false
 		// And whether the keystroke before this one was a menu completion,
 		// which is what decides between stepping the walk it started and

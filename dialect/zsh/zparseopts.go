@@ -925,7 +925,7 @@ func zparseoptsStore(
 			if !refused {
 				bad, refused = opts.assoc, true
 			}
-		} else if opts.keep && len(assoc) == 0 {
+		} else if opts.keep && len(assoc) == 0 { //nolint:revive // empty-block: the chain's documented no-op case
 			// `-K` with nothing matched leaves the association alone, so
 			// there is no store for a freeze to refuse: measured,
 			// `typeset -r v=1; zparseopts -K -A v a` says nothing.

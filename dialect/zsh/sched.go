@@ -139,7 +139,7 @@ type schedEntry struct {
 	command string
 }
 
-func schedBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
+func schedBuiltin(r *interp.Runner, _ context.Context, args []string) int {
 	if len(args) == 0 {
 		return listSchedule(r)
 	}

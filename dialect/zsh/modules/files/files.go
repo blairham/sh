@@ -110,6 +110,8 @@ type fileFlags struct {
 	haveMode bool
 }
 
+// Register installs the module's builtins on r: each `zf_` name, and its
+// plain spelling withdrawn until a `zmodload` puts it back.
 func Register(r *interp.Runner) {
 	for _, op := range fileOps() {
 		if op.name == "sync" && !fileSyncSupported {
@@ -1060,7 +1062,7 @@ func fileErrText(err error) string {
 	return err.Error()
 }
 
-// filesPlainNames is the nine plain spellings — `rm`, `mv`, `ln` and the rest
+// PlainNames is the nine plain spellings — `rm`, `mv`, `ln` and the rest
 // — which are registered but withdrawn, so a script gets them only by loading
 // the module. Read off fileOps so it cannot fall behind it, and skipping the
 // one operation a platform may not have for the same reason registration

@@ -639,8 +639,6 @@ type Shell struct {
 	Name string
 }
 
-// Run reads, evaluates and prints until the input ends.
-//
 // inFile is the session's input as a descriptor, or nil where it is not one.
 //
 // Every question this package asks about the terminal goes through here, and
@@ -653,6 +651,8 @@ func (s Shell) inFile() *os.File {
 	return f
 }
 
+// Run reads, evaluates and prints until the input ends.
+//
 // It returns the status of the last command, which is what the shell exits
 // with — the same thing a script's last command decides.
 func (s Shell) Run(ctx context.Context) (int, error) {
@@ -1072,7 +1072,7 @@ func (s Shell) Run(ctx context.Context) (int, error) {
 		// 1, 5, 6. accept already keeps the history that way — it remembers
 		// the whole accumulated text as one line — and only the numbering
 		// disagreed with it.
-		stmts, text, perr, ready := s.take(&pending, record, line)
+		stmts, text, ready, perr := s.take(&pending, record, line)
 		if !ready {
 			continue
 		}
@@ -2064,7 +2064,7 @@ func (s Shell) runPlain(
 			line = expanded
 		}
 
-		stmts, text, perr, ready := s.take(&pending, record, line)
+		stmts, text, ready, perr := s.take(&pending, record, line)
 		if !ready {
 			// Nothing to run yet. take returns no statements and no error in
 			// that case, so this guard cannot change an outcome — it says
@@ -2135,7 +2135,7 @@ func (s Shell) accept(
 	pending *strings.Builder,
 	remember func(string),
 	line string,
-) ([]*syntax.File, string, error, bool) {
+) ([]*syntax.File, string, bool, error) {
 	first := s.countLine(pending.Len() == 0)
 	c := s.counted()
 	// The same physical line, into the collector that will make one history
@@ -2185,7 +2185,7 @@ func (s Shell) accept(
 			HeredocExpands: p.OpenHeredocExpands(),
 			Dialect:        s.parseDialect(),
 		}
-		return nil, "", nil, false
+		return nil, "", false, nil
 	}
 	// What the parser had to say about the construct, now that it is whole or
 	// refused for good — here and not above, because an unfinished one is
@@ -2229,7 +2229,7 @@ func (s Shell) accept(
 		// form. See interp.Runner.HistoryJoinsATypedCommand.
 		remember(s.historyEntry(joined, text))
 	}
-	return stmts, text, err, true
+	return stmts, text, true, err
 }
 
 // splitsHistoryLines is the dialect's answer about how many entries a command
@@ -2945,11 +2945,11 @@ func (s Shell) take(
 	pending *strings.Builder,
 	remember func(string),
 	line string,
-) ([]*syntax.File, string, error, bool) {
+) ([]*syntax.File, string, bool, error) {
 	blank := strings.TrimSpace(pending.String()+line) == ""
-	stmts, text, perr, ready := s.accept(pending, remember, line)
+	stmts, text, ready, perr := s.accept(pending, remember, line)
 	if !ready {
-		return nil, "", nil, false
+		return nil, "", false, nil
 	}
 	s.counted().accepted(blank, perr == nil)
 	if perr != nil && s.RefusedLineIsNotCounted {
@@ -2957,7 +2957,7 @@ func (s Shell) take(
 		// numbered as it was. See interp.Semantics.PromptRefusedLineIsNotCounted.
 		s.counted().line--
 	}
-	return stmts, text, perr, true
+	return stmts, text, true, perr
 }
 
 // recording is what an accepted line goes into the session's history

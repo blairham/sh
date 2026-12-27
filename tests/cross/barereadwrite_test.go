@@ -21,29 +21,29 @@ import (
 // everywhere, so it reads the file in ksh93 too.
 func TestABareReadWriteRedirectionOpensTheDialectsDescriptor(t *testing.T) {
 	const (
-		echo  = `echo hi <>f; read -r l <f; echo "f=[$l]"`
-		read  = `printf 'abcdef\n' >f; read -r l <>f; echo "st=$? l=[$l]"`
-		zero  = `printf 'abcdef\n' >f; read -r l 0<>f; echo "st=$? l=[$l]"`
-		exec_ = `: >f; exec 3>&1; exec <>f; echo hi; exec 1>&3; read -r l <f; echo "x=[$l]"`
+		echo    = `echo hi <>f; read -r l <f; echo "f=[$l]"`
+		read    = `printf 'abcdef\n' >f; read -r l <>f; echo "st=$? l=[$l]"`
+		zero    = `printf 'abcdef\n' >f; read -r l 0<>f; echo "st=$? l=[$l]"`
+		viaExec = `: >f; exec 3>&1; exec <>f; echo hi; exec 1>&3; read -r l <f; echo "x=[$l]"`
 	)
 	output := map[string]string{
-		echo:  "f=[hi]\n",
-		read:  "st=1 l=[]\n",
-		zero:  "st=0 l=[abcdef]\n",
-		exec_: "x=[hi]\n",
+		echo:    "f=[hi]\n",
+		read:    "st=1 l=[]\n",
+		zero:    "st=0 l=[abcdef]\n",
+		viaExec: "x=[hi]\n",
 	}
 	input := map[string]string{
-		echo:  "hi\nf=[]\n",
-		read:  "st=0 l=[abcdef]\n",
-		zero:  "st=0 l=[abcdef]\n",
-		exec_: "hi\nx=[]\n",
+		echo:    "hi\nf=[]\n",
+		read:    "st=0 l=[abcdef]\n",
+		zero:    "st=0 l=[abcdef]\n",
+		viaExec: "hi\nx=[]\n",
 	}
 	for _, dialect := range []string{"ksh", "bash", "zsh", "dash", "ash", "posix"} {
 		want := input
 		if dialect == "ksh" {
 			want = output
 		}
-		for _, src := range []string{echo, read, zero, exec_} {
+		for _, src := range []string{echo, read, zero, viaExec} {
 			out, _, err := presets[dialect].Combined(t, dialecttest.Base{Dir: t.TempDir()}, src)
 			if err != nil {
 				t.Fatal(err)

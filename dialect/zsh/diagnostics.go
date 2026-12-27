@@ -7,7 +7,6 @@ import (
 	"github.com/blairham/sh/interp"
 )
 
-// Diagnostics is how zsh reports failure.
 // ownDiagnostics is this dialect's table for a builtin that has no runner's to
 // read, on the heap: the table is about 10 KB and its methods take it by
 // pointer, so a copy made on a frame would be a copy on every call of the
@@ -17,6 +16,7 @@ func ownDiagnostics() *interp.Diagnostics {
 	return &d
 }
 
+// Diagnostics is how zsh reports failure.
 func Diagnostics() interp.Diagnostics {
 	return interp.Diagnostics{
 		// A substitution's body is numbered without its command's line

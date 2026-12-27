@@ -5,7 +5,8 @@ package mathfunc
 
 import "github.com/blairham/sh/interp"
 
-// The math functions that do not exist until `zsh/mathfunc` is loaded.
+// Withdraw takes away the math functions that do not exist until
+// `zsh/mathfunc` is loaded.
 //
 // The **`f:` third** of the same gate, and the last of the three: #4922 did
 // the parameters, #5029 the builtins, and this was left standing by both —

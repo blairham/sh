@@ -216,6 +216,9 @@ func wordingOnly(want, got Result) bool {
 	return want.Stdout == got.Stdout && sameOutcome(want, got)
 }
 
+// RunConformance runs cases through the binary t and through the reference
+// shell named against, and reports how the two compare. A target with no
+// path reports that it was not built.
 func RunConformance(ctx context.Context, t Target, against string, cases []Case) (*Report, error) {
 	if t.Path == "" {
 		return &Report{NotBuilt: true}, nil

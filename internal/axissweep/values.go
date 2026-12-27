@@ -87,7 +87,7 @@ func dialectPresets() map[string]interp.Semantics {
 	return out
 }
 
-// Values reports what the presets do with every axis.
+// PresetUse reports what the presets do with every axis.
 func PresetUse() ([]ValueUse, error) {
 	fields, err := Fields(reflect.TypeOf(interp.Semantics{}))
 	if err != nil {

@@ -213,7 +213,8 @@ func splitOnDoubleDash(args []string) [][]string {
 func describeGroupOf(r *interp.Runner, words []string) (describeGroup, bool) {
 	var g describeGroup
 	i := 0
-	for ; i < len(words) && (words[i] == "-g" || words[i] == "-o" || words[i] == "-t"); i++ {
+	for i < len(words) && (words[i] == "-g" || words[i] == "-o" || words[i] == "-t") {
+		i++
 	}
 	if i >= len(words) {
 		r.Diagnosef("not enough arguments\n")

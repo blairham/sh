@@ -3947,11 +3947,11 @@ func (sh *Shell) stdinAfterCommandString(r *interp.Runner) *program {
 // asStandardInput is this source relabeled as the standard-input half that
 // follows it: the same shell and the same parameters, reported the way the
 // standard-input route reports.
-func (in source) asStandardInput(sh *Shell) source {
-	in.src, in.input, in.wholeFirst = "", "", false
-	in.onStdin, in.thenStdin = true, false
-	in.dg = sh.diagnosticsFor(stdinDiagnostics)
-	return in
+func (s source) asStandardInput(sh *Shell) source {
+	s.src, s.input, s.wholeFirst = "", "", false
+	s.onStdin, s.thenStdin = true, false
+	s.dg = sh.diagnosticsFor(stdinDiagnostics)
+	return s
 }
 
 // ending is how a run of lines stopped, which decides what the caller owes the

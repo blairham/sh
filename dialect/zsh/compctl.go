@@ -89,7 +89,7 @@ const compctlArgLetters = "kgsKSPpWMXtJVyxHu"
 
 func registerCompctl(r *interp.Runner) { r.Register("compctl", compctlBuiltin) }
 
-func compctlBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
+func compctlBuiltin(r *interp.Runner, _ context.Context, args []string) int {
 	listing, rest := false, args
 	if len(rest) > 0 && rest[0] == "-L" {
 		listing, rest = true, rest[1:]

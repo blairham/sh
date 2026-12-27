@@ -12,8 +12,9 @@ import (
 	"github.com/blairham/sh/internal/boundary"
 )
 
-// The **mail check**: the look at a mailbox between prompts that says when
-// something has arrived and nobody has read it.
+// MailStyle is how a dialect does the **mail check**: the look at a mailbox
+// between prompts that says when something has arrived and nobody has read
+// it.
 //
 // Measured 2026-09-28 through a pseudo-terminal against zsh 5.9.2 — `zsh -f
 // -i` under `env -i PATH=/usr/bin:/bin TERM=dumb` with a scratch `HOME`,

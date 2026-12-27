@@ -5345,13 +5345,13 @@ func Semantics() interp.Semantics {
 	return s
 }
 
-// Diagnostics is how ksh93 reports failure.
 // kshKillUsage is printed on its own for `kill` with no operands, and again
 // after an unknown option — with no shell name or line in front of it either
 // time, which is not how ksh93 prints anything else.
 const kshKillUsage = "Usage: kill [-lL] [-n signum] [-s signame] job ...\n" +
 	"   Or: kill [ options ] -l [arg ...]"
 
+// Diagnostics is how ksh93 reports failure.
 func Diagnostics() interp.Diagnostics {
 	d := interp.Diagnostics{
 		// A substitution's body is numbered without its command's line
@@ -6911,6 +6911,10 @@ func parseWording(lineArg int, rest string) (inAScript, atAPrompt string) {
 		"syntax error: " + rest
 }
 
+// kshNamespaceMembers is what `${.sh}` reads. See Apply.
+const kshNamespaceMembers = "command dollar edchar edcol edmode edtext file fun level lineno " +
+	"match math name pool stats subscript subshell type value version"
+
 // Apply adjusts the substrate to ksh93: one removal and one addition.
 //
 // Which builtins a shell provides is neither grammar nor a conflict of
@@ -6927,10 +6931,6 @@ func parseWording(lineArg int, rest string) (inAScript, atAPrompt string) {
 // `source` arrives because ksh93 has it as a synonym for `.` and dash does
 // not, which makes the name a dialect's answer. It is the same function under
 // a second name rather than a second implementation.
-// kshNamespaceMembers is what `${.sh}` reads. See Apply.
-const kshNamespaceMembers = "command dollar edchar edcol edmode edtext file fun level lineno " +
-	"match math name pool stats subscript subshell type value version"
-
 func Apply(r *interp.Runner) {
 	// The prompt-escape table, so the escape language travels with the
 	// dialect rather than only with the front end. ksh93's is a language of

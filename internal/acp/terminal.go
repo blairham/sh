@@ -115,12 +115,13 @@ type WaitForTerminalExitResponse struct {
 	Signal   *string `json:"signal"`
 }
 
-// KillTerminalResponse and ReleaseTerminalResponse are empty, and are objects
-// rather than nothing for the reason the write response is.
-type (
-	KillTerminalResponse    struct{}
-	ReleaseTerminalResponse struct{}
-)
+// KillTerminalResponse is empty, and is an object rather than nothing for the
+// reason the write response is.
+type KillTerminalResponse struct{}
+
+// ReleaseTerminalResponse is empty for the same reason as
+// KillTerminalResponse.
+type ReleaseTerminalResponse struct{}
 
 // A TerminalCommand is one command line an agent asked this client to run, as
 // terminal/create described it. An alias of the machinery's own, so that an

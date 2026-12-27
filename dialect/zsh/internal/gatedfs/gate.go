@@ -192,14 +192,18 @@ func NotThere(op, path string) error {
 // walk got there. What the place changes is the call that follows — see
 // dialect/zsh/internal/gatedfs/place.go.
 
+// MayModifyAt asks the gate whether p may be modified.
 func MayModifyAt(r *interp.Runner, ctx context.Context, p Place) bool {
 	return r.AllowModify(ctx, p.Full)
 }
 
+// MayModifyTargetAt is MayModifyTargetPath asked of p.
 func MayModifyTargetAt(r *interp.Runner, ctx context.Context, p Place) bool {
 	return MayModifyTargetPath(r, ctx, p.Full)
 }
 
+// LstatAt is p's Lstat through the gate: a place the gate will not let a
+// probe see answers as not there.
 func LstatAt(r *interp.Runner, ctx context.Context, p Place) (fs.FileInfo, error) {
 	if !r.AllowProbe(ctx, p.Full) {
 		return nil, NotThere("lstat", p.Full)

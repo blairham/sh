@@ -200,7 +200,7 @@ func walkOpenRaised(path string, flags int, perm fs.FileMode, ask func(string) e
 			r.Asked = asked
 			return r, nil
 		}
-		if refused, ok := refusalOf(openErr); ok {
+		if ok, refused := refusalOf(openErr); ok {
 			// The check refused the creation and nothing was created. Its
 			// own error is returned as it was given rather than wrapped in
 			// the *fs.PathError a failed open produces, because the caller
@@ -445,12 +445,12 @@ type refused struct{ error }
 func (r refused) Unwrap() error { return r.error }
 
 // refusalOf reports whether an error is a check's refusal, and unwraps it.
-func refusalOf(err error) (error, bool) {
+func refusalOf(err error) (bool, error) {
 	var r refused
 	if errors.As(err, &r) {
-		return r.error, true
+		return true, r.error
 	}
-	return nil, false
+	return false, nil
 }
 
 // readlink reports whether a component that would not open is a symbolic link,

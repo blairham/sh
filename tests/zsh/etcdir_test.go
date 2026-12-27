@@ -51,7 +51,7 @@ func TestSystemStartupDirectory(t *testing.T) {
 			// An administrator with no zsh files at all still gets a
 			// directory to look in, and finds nothing in it.
 			name: "nothing there",
-			make: func(t *testing.T, etc string) { t.Helper() },
+			make: func(t *testing.T, _ string) { t.Helper() },
 			want: func(etc string) string { return etc },
 		},
 		{

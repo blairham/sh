@@ -102,7 +102,7 @@ func TestTheNoticeSaysWhyAndWhich(t *testing.T) {
 	record := sh.recording(e, &added, new([]string))
 
 	line := "export AWS_ACCESS_KEY_ID=" + fakeKeyID
-	if _, _, _, ready := sh.take(&pending, record, line); !ready {
+	if _, _, ready, _ := sh.take(&pending, record, line); !ready {
 		t.Fatal("a complete line was not ready")
 	}
 	notice := out.String()
@@ -141,7 +141,7 @@ func TestTheNoticeSaysWhyAndWhich(t *testing.T) {
 	// An ordinary line says nothing at all. A notice on a line that is fine
 	// is the same failure as a missing one, in the other direction.
 	out.Reset()
-	if _, _, _, ready := sh.take(&pending, record, "grep -r token ."); !ready {
+	if _, _, ready, _ := sh.take(&pending, record, "grep -r token ."); !ready {
 		t.Fatal("a complete line was not ready")
 	}
 	if out.Len() != 0 {

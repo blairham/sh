@@ -510,6 +510,7 @@ func seedTables(r *Runner) {
 	}
 	r.dynamicAssocEmptied = map[string]bool{"seed": true}
 	r.dynamicAssocSetUnbuilt = map[string]bool{"seed": true}
+	r.dynamicArraySlicedFromZero = map[string]bool{"seed": true}
 	r.dynamicAssocKeyOrder = map[string]func([]string) []string{
 		"seed": func(keys []string) []string { return keys },
 	}

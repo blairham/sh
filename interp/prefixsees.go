@@ -72,6 +72,10 @@ type heldPrefix struct {
 // substitution behind it hands a child what the route will (#7003).
 func (h *heldPrefix) hold(r *Runner, name, value string) {
 	h.undo = append(h.undo, r.saveVar(name))
+	// A produced parameter whose prefix is a plain cell is held as one, so
+	// the entries behind it read the value: `RANDOM=3 x=$RANDOM env` hands
+	// the child x=3. See ProducedDeclaration.PrefixIsPlain.
+	r.prefixOverAProducedNameIsPlain(&h.undo[len(h.undo)-1], false)
 	r.arraysDel(name)
 	r.dropAssocTable(name)
 	r.attrClear(name, attrRemoved)

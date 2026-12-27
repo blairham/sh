@@ -97,25 +97,52 @@ func (r *Runner) namerefTarget(name string) (string, bool) {
 // namerefWalk is namerefTarget with the third thing a walk learns: whether it
 // came back to where it started, which is the cycle the warning is about.
 func (r *Runner) namerefWalk(name string) (target string, cycle, aimed bool) {
+	target, cycle, _, aimed = r.namerefWalkDeep(name)
+	return target, cycle, aimed
+}
+
+// namerefWalkDeep is namerefWalk with the fourth thing a walk can learn: that
+// it gave up at the dialect's depth (Semantics.NamerefDepthLimit) rather than
+// coming back to its start. Such a walk is reported as a cycle, because every
+// route answers it as one, and deep says which sentence it is told in — see
+// Runner.cycleSentence.
+func (r *Runner) namerefWalkDeep(name string) (target string, cycle, deep, aimed bool) {
 	start := name
 	t, ok := r.nameref[name]
 	if !ok {
-		return name, false, false
+		return name, false, false, false
 	}
+	limit := r.sem().NamerefDepthLimit
 	for i := 0; ok && i < namerefDepth; i++ {
 		if t == "" {
 			// A reference aimed at nothing, which is what `typeset -n r`
 			// leaves before its first assignment has aimed it.
-			return name, false, false
+			return name, false, false, false
+		}
+		if limit > 0 && i >= limit {
+			// The hop to t would be one more than the dialect follows, so
+			// the walk stops here whether or not t is the start: a cycle of
+			// nine names is the depth's and not the circle's.
+			return start, true, true, false
 		}
 		if t == start {
 			// Round the loop and back to the name the read started from.
-			return start, true, false
+			return start, true, false, false
 		}
 		name = t
 		t, ok = r.nameref[name]
 	}
-	return name, false, true
+	return name, false, false, true
+}
+
+// cycleSentence is the warning a walk that is answered as a cycle says about
+// name: the circular one when it came back to its start, and the depth one
+// when it gave up at the dialect's depth first (#7910).
+func (r *Runner) cycleSentence(name string) string {
+	if _, _, deep, _ := r.namerefWalkDeep(name); deep {
+		return Wording(r.diag().NamerefDepthWarning, "warning: %[1]s: maximum nameref depth exceeded", name)
+	}
+	return Wording(r.diag().NamerefCircularWarning, "warning: %[1]s: circular name reference", name)
 }
 
 // A target may be an **element** rather than a name: `typeset -n r="a[2]"`
@@ -1619,8 +1646,7 @@ func (r *Runner) cycleWriteRefused(name string, form assignForm) {
 		r.storingTheLoopName:
 		// A `for` variable is refused the same way, and refuseWithASentence
 		// gives up the loop for it. See Runner.outputParameterIsACycle.
-		r.refuseWithASentence(name, form, r.sem().ReadonlyReassignmentFatal,
-			Wording(r.diag().NamerefCircularWarning, "warning: %[1]s: circular name reference", name))
+		r.refuseWithASentence(name, form, r.sem().ReadonlyReassignmentFatal, r.cycleSentence(name))
 	case form == assignedByDeclaration && (r.inBuiltin == "export" || r.inBuiltin == "readonly"):
 		// One more after the operand's own (see declarationOverACycle), and
 		// the builtin fails: `export a=1` is three warnings at 1, `export -n
@@ -1727,8 +1753,8 @@ func (r *Runner) cycleIsAFunctions(name string) bool {
 
 // sayCycleWarning writes the warning, uncounted.
 func (r *Runner) sayCycleWarning(name string) {
-	if w := r.diag().NamerefCircularWarning; w != "" {
-		r.DiagnoseAsTheShellf("%s\n", Wording(w, "warning: %[1]s: circular name reference", name))
+	if r.diag().NamerefCircularWarning != "" {
+		r.DiagnoseAsTheShellf("%s\n", r.cycleSentence(name))
 	}
 }
 
@@ -1768,9 +1794,10 @@ func (r *Runner) warnAboutASelfReferenceOnTheBuiltin(builtin, name string) {
 // Measured on bash 5.3.20 over the same function: reading `$r` writes
 // `warning: r: circular name reference` and `r=SET` writes `warning: r:
 // maximum nameref depth (8) exceeded`, both as the shell. The 8 is bash's own
-// bound and travels with the wording rather than with namerefDepth here,
-// because it is a number this shell reports rather than one it enforces — the
-// resolution below is a single step to the outer cell and never a walk.
+// bound and travels with the wording rather than with namerefDepth here: on
+// this route it is a number this shell reports rather than one it enforces —
+// the resolution below is a single step to the outer cell and never a walk.
+// Where a walk does give up at it, that is Semantics.NamerefDepthLimit.
 func (r *Runner) warnAboutNamerefDepth(name string) {
 	if w := r.diag().NamerefDepthWarning; w != "" {
 		r.DiagnoseAsTheShellf("%s\n", Wording(w, "warning: %[1]s: maximum nameref depth exceeded", name))

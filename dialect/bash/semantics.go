@@ -1116,6 +1116,12 @@ func Semantics() interp.Semantics {
 	// direct `declare -n r=r` is refused in both shells and is the core's
 	// answer rather than this axis — see interp/nameref.go.
 	s.NamerefCycleIsRefused = interp.No
+	// A walk of more than eight references is refused as a cycle is, with
+	// the depth sentence: measured 2026-12-27 on 5.3.20, a chain of nine
+	// references, a cycle of nine names and a reference chained into a
+	// cycle all warn `maximum nameref depth (8) exceeded`, and a chain of
+	// eight reads its target (#7910). See Semantics.NamerefDepthLimit.
+	s.NamerefDepthLimit = 8
 	// A write that would aim a reference at a word that is no name is
 	// refused and the shell carries on: measured 2026-11-01 on 5.3.20 from a
 	// script file, `declare -n m; m=1` gives up the rest of its line and the

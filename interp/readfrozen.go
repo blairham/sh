@@ -94,8 +94,7 @@ func (r *Runner) readMayWriteAs(name string, array bool) bool {
 		// which makes the name an array instead: measured, `read -a a <<<
 		// x` over the cycle is one warning, 0, and `declare -a a=([0]="x")`.
 		r.reportFreezeRefusal(name, assignedByBuiltin, r.ask(r.sem().ReadonlyRefusalInABuiltinIsFatal,
-			"a builtin's refused write to its own output parameter ending the script"),
-			Wording(r.diag().NamerefCircularWarning, "warning: %[1]s: circular name reference", name))
+			"a builtin's refused write to its own output parameter ending the script"), r.cycleSentence(name))
 		return false
 	}
 	target := r.frozenReadName(name)

@@ -74,7 +74,7 @@ func TestAnEmulationIsKeyedOnTheDefaultAndNotOnTheRoute(t *testing.T) {
 			if tc.shell != nil {
 				tc.shell(r)
 			}
-			o, _, ok := exactOptionName(tc.option)
+			o, ok := exactOptionName(tc.option)
 			if !ok {
 				t.Fatalf("%s is not in the option table", tc.option)
 			}

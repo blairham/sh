@@ -32,7 +32,7 @@ func TestTheEmulationPartitionCoversTheTable(t *testing.T) {
 		if n > 1 {
 			t.Errorf("%s is in %d of the three lists, want exactly one", name, n)
 		}
-		if _, _, ok := exactOptionName(name); !ok {
+		if _, ok := exactOptionName(name); !ok {
 			t.Errorf("%s is in a list and not in the option table", name)
 		}
 	}
@@ -102,7 +102,7 @@ func TestTheNineNobodyResetsAreTheShellsOwnState(t *testing.T) {
 // looks exactly like a working entry.
 func TestEveryEmulationDefaultNamesAnOptionInAResetList(t *testing.T) {
 	for name := range emulationDefaults() {
-		if _, _, ok := exactOptionName(name); !ok {
+		if _, ok := exactOptionName(name); !ok {
 			t.Errorf("%s has an emulation default and is not in the option table", name)
 		}
 		if !resetByEmulation(name, true) {
@@ -195,7 +195,7 @@ func TestAnEmulationLeavesItsOwnDefaults(t *testing.T) {
 		}{
 			{"zsh", tc.zsh}, {"sh", tc.sh}, {"ksh", tc.ksh}, {"csh", tc.csh},
 		} {
-			o, _, ok := exactOptionName(tc.name)
+			o, ok := exactOptionName(tc.name)
 			if !ok {
 				t.Fatalf("%s is not in the option table", tc.name)
 			}
@@ -235,7 +235,7 @@ func TestAnEmulationLeavesItsOwnDefaults(t *testing.T) {
 func TestAStrictEmulationPutsBackAnOptionTheInvocationTurnedOff(t *testing.T) {
 	read := func(r *interp.Runner, name string) bool {
 		t.Helper()
-		o, _, ok := exactOptionName(name)
+		o, ok := exactOptionName(name)
 		if !ok {
 			t.Fatalf("%s is not in the option table", name)
 		}

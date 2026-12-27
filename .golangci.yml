@@ -41,7 +41,6 @@ linters:
     #   forcetypeassert
     #   sloglint
     #   nestif
-    #   funlen
     #   gocognit
     #   gocyclo
     #   tparallel
@@ -74,6 +73,7 @@ linters:
     - gosec # Inspects source code for security problems
 
     # Code complexity
+    - funlen # Reports overly long functions
 
     # Testing
     - thelper # Detects test helpers not starting with t.Helper()

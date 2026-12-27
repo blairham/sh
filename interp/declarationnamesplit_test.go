@@ -113,11 +113,11 @@ func TestDeclarationNameSplitAgreesWithTheByteWalk(t *testing.T) {
 		for _, s := range w.Spans {
 			parts = append(parts, s.Value)
 		}
-		gs, go_, ga, gok := r.declarationNameSplit(w)
+		gs, gop, ga, gok := r.declarationNameSplit(w)
 		ws, wo, wa, wok := r.declarationNameSplitByBytes(w)
-		if gs != ws || go_ != wo || ga != wa || gok != wok {
+		if gs != ws || gop != wo || ga != wa || gok != wok {
 			t.Errorf("%q: slices say (%d %d %v %v), bytes say (%d %d %v %v)",
-				strings.Join(parts, "|"), gs, go_, ga, gok, ws, wo, wa, wok)
+				strings.Join(parts, "|"), gs, gop, ga, gok, ws, wo, wa, wok)
 		}
 	}
 }

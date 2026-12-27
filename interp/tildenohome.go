@@ -3,7 +3,8 @@
 
 package interp
 
-// A written `~` that has no home to become.
+// TildeWithNoHomePolicy is what becomes of a written `~` that has no home to
+// become.
 //
 // `HOME` unset is not a rare shape: `env -i` has none, and a login that never
 // set one has none.

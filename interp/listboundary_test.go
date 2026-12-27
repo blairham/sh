@@ -49,8 +49,8 @@ func listBoundaryRun(t *testing.T, src string, boundary Answer) (string, int) {
 func TestTheBoundaryBetweenTwoElementsOfAnUnquotedList(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		name, setup, word  string
-		whitespace, break_ string
+		name, setup, word    string
+		whitespace, breaking string
 	}{
 		// The rows the issue was filed on, under a non-whitespace IFS, which
 		// is the only place this is reachable at all.
@@ -161,7 +161,7 @@ func TestTheBoundaryBetweenTwoElementsOfAnUnquotedList(t *testing.T) {
 			for _, a := range []struct {
 				boundary Answer
 				want     string
-			}{{Yes, c.whitespace}, {No, c.break_}} {
+			}{{Yes, c.whitespace}, {No, c.breaking}} {
 				out, st := listBoundaryRun(t, src, a.boundary)
 				if st != 0 {
 					t.Fatalf("boundary=%v: status %d, want a clean run", a.boundary, st)

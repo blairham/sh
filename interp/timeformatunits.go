@@ -127,7 +127,7 @@ func timeFormatWithUnits(format, text string, elapsed, user, sys time.Duration) 
 			continue
 		}
 		b.WriteString(timeFigureWithUnits(d, modifier))
-		i += 1
+		i++
 		if modifier != 0 {
 			i++
 		}

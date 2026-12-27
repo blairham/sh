@@ -209,6 +209,14 @@ func (r *Runner) ExitRan() bool { return r.ctl == controlExit && r.exitRan }
 // about it leaves the shell exiting with the number `exit` named, which is
 // measured; one that runs `exit` of its own raises the stop again and names a
 // new number, which is measured too.
+func (r *Runner) ResumeAfterExit() bool {
+	if r.ctl != controlExit {
+		return false
+	}
+	r.ctl, r.exitRan, r.exitRanOutsideAFile = controlNone, false, false
+	return true
+}
+
 // ErrExitEnded reports whether what is ending the shell is `set -e` firing,
 // which one dialect's logout file is not read over. See
 // Semantics.LogoutFileReadWhen.
@@ -313,14 +321,6 @@ func (r *Runner) captureLeavingContexts(cutAtAFunction bool) {
 		}
 	}
 	r.leavingContexts, r.leavingCaptured = slices.Clone(stack), true
-}
-
-func (r *Runner) ResumeAfterExit() bool {
-	if r.ctl != controlExit {
-		return false
-	}
-	r.ctl, r.exitRan, r.exitRanOutsideAFile = controlNone, false, false
-	return true
 }
 
 // takeFileError consumes a caught error, putting the runner back into ordinary

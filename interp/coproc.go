@@ -725,6 +725,8 @@ func (r *Runner) CoprocRead() (int, bool) {
 	return r.coproc.read, true
 }
 
+// CoprocWrite is the running coprocess's write end, with the same second
+// result as CoprocRead.
 func (r *Runner) CoprocWrite() (int, bool) {
 	if r.coproc == nil || r.coproc.write < 0 {
 		return 0, false

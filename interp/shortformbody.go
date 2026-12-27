@@ -68,12 +68,6 @@ func (r *Runner) ShortFormBodyIsOneCommandOrNone() bool {
 	return r.lang().ShortFormBody
 }
 
-// SetShortFormBodyIsOneCommandOrNone moves it, for a dialect whose option
-// namespace has a name for the reading.
-//
-// The dialect is copied and replaced rather than written through: the pointer
-// is shared with every subshell cloned from this runner, and a script must not
-// change the grammar of the shell that spawned it.
 // SetShortRepeatBody moves syntax.Dialect.ShortRepeatBody, for the dialect
 // whose `shortrepeat` names it.
 func (r *Runner) SetShortRepeatBody(on bool) {
@@ -88,6 +82,13 @@ func (r *Runner) SetShortRepeatBody(on bool) {
 // ShortRepeatBody reports it.
 func (r *Runner) ShortRepeatBody() bool { return r.lang().ShortRepeatBody }
 
+// SetShortFormBodyIsOneCommandOrNone moves the reading
+// ShortFormBodyIsOneCommandOrNone reports, for a dialect whose option
+// namespace has a name for it.
+//
+// The dialect is copied and replaced rather than written through: the pointer
+// is shared with every subshell cloned from this runner, and a script must not
+// change the grammar of the shell that spawned it.
 func (r *Runner) SetShortFormBodyIsOneCommandOrNone(on bool) {
 	// Asked of the dialect in place, so a request for the state it is
 	// already in copies nothing. See Runner.lang.

@@ -954,7 +954,7 @@ func (r *Runner) blamedOnTheSubscript(x *syntax.ArithIndex, n arithNum, err erro
 // an array — and a value that is no literal is re-read as a name where the
 // dialect does that.
 func (r *Runner) arithElemValue(written, v string) (arithNum, error) {
-	if n, err, stop := r.arithRecursionExceeded(written); stop {
+	if n, stop, err := r.arithRecursionExceeded(written); stop {
 		return n, err
 	}
 	return r.arithNumOfStored(v)
@@ -2180,8 +2180,8 @@ func (r *Runner) evalBinary(x *syntax.ArithBinary) (arithNum, error) {
 // otherwise — so `3/2` is 1 even in a shell that has floats, and `3.0/2` is
 // 1.5. A comparison is the exception in the other direction: it answers 0 or 1
 // whatever it compared.
-func (sh *Runner) apply(op string, l, r arithNum) (arithNum, error) {
-	if v, ok := sh.compare(op, l, r); ok {
+func (r *Runner) apply(op string, lhs, rhs arithNum) (arithNum, error) {
+	if v, ok := r.compare(op, lhs, rhs); ok {
 		return v, nil
 	}
 	if op == "^^" || op == "^^=" {
@@ -2192,19 +2192,19 @@ func (sh *Runner) apply(op string, l, r arithNum) (arithNum, error) {
 		// is 1 in the shell that has the operator. Both operands are
 		// evaluated by the caller, since neither side can decide the answer
 		// alone and there is nothing to short-circuit.
-		return intNum(boolInt(l.isZero() != r.isZero())), nil
+		return intNum(boolInt(lhs.isZero() != rhs.isZero())), nil
 	}
-	if l.floatKind() || r.floatKind() {
-		return sh.applyFloat(op, l, r)
+	if lhs.floatKind() || rhs.floatKind() {
+		return r.applyFloat(op, lhs, rhs)
 	}
-	li, ri := l.asInt(), r.asInt()
+	li, ri := lhs.asInt(), rhs.asInt()
 	switch op {
 	case "+":
-		return sh.carriedInADouble(l.asFloat()+r.asFloat(), li+ri), nil
+		return r.carriedInADouble(lhs.asFloat()+rhs.asFloat(), li+ri), nil
 	case "-":
-		return sh.carriedInADouble(l.asFloat()-r.asFloat(), li-ri), nil
+		return r.carriedInADouble(lhs.asFloat()-rhs.asFloat(), li-ri), nil
 	case "*":
-		return sh.carriedInADouble(l.asFloat()*r.asFloat(), li*ri), nil
+		return r.carriedInADouble(lhs.asFloat()*rhs.asFloat(), li*ri), nil
 	case "/", "%":
 		if ri == 0 {
 			// The value beside the failure is what the one column that goes
@@ -2214,29 +2214,29 @@ func (sh *Runner) apply(op string, l, r arithNum) (arithNum, error) {
 			// Semantics.ArithDivisionByZeroYieldsAValue and evalBinary.
 			v := intNum(0)
 			if op == "%" {
-				v = l
+				v = lhs
 			}
 			return v, arithError{
-				msg:           Wording(sh.diag().DivisionByZero, "division by zero"),
+				msg:           Wording(r.diag().DivisionByZero, "division by zero"),
 				dividedByZero: true,
 			}
 		}
 		if op == "/" {
-			return sh.carried(li / ri), nil
+			return r.carried(li / ri), nil
 		}
-		return sh.carried(li % ri), nil
+		return r.carried(li % ri), nil
 	case "<<":
-		return sh.carried(li << shiftCount(ri)), nil
+		return r.carried(li << shiftCount(ri)), nil
 	case ">>":
-		return sh.carried(li >> shiftCount(ri)), nil
+		return r.carried(li >> shiftCount(ri)), nil
 	case "&":
-		return sh.carried(li & ri), nil
+		return r.carried(li & ri), nil
 	case "^":
-		return sh.carried(li ^ ri), nil
+		return r.carried(li ^ ri), nil
 	case "|":
-		return sh.carried(li | ri), nil
+		return r.carried(li | ri), nil
 	case "**":
-		return sh.intPow(li, ri)
+		return r.intPow(li, ri)
 	}
 	return intNum(0), arithError{msg: "unknown operator " + op}
 }
@@ -2264,7 +2264,7 @@ func shiftCount(n int) uint { return uint(n) & 63 }
 // carried is carriedInADouble for an operation that cannot overflow the word:
 // the two readings are the same arithmetic and differ only where the value is
 // past what a double holds exactly.
-func (sh *Runner) carried(v int) arithNum { return sh.carriedInADouble(float64(v), v) }
+func (r *Runner) carried(v int) arithNum { return r.carriedInADouble(float64(v), v) }
 
 // carriedInADouble is the value an integer result leaves the shell holding.
 //
@@ -2286,12 +2286,12 @@ func (sh *Runner) carried(v int) arithNum { return sh.carriedInADouble(float64(v
 // integer, the product rounded — while `$(( 2**64 ))` is 1.84467440737096e+19,
 // and why `$(( big + 1 ))` on the largest value is that value again: 2^63 casts
 // to the maximum and the maximum converts back to 2^63.
-func (sh *Runner) carriedInADouble(dbl float64, exact int) arithNum {
+func (r *Runner) carriedInADouble(dbl float64, exact int) arithNum {
 	i, fits := intFromDouble(dbl)
 	if fits && i == exact {
 		return intNum(exact)
 	}
-	if !sh.ask(sh.sem().ArithValuesAreCarriedInAFloat, "arithmetic carried in a float rather than the machine word") {
+	if !r.ask(r.sem().ArithValuesAreCarriedInAFloat, "arithmetic carried in a float rather than the machine word") {
 		return intNum(exact)
 	}
 	if fits {
@@ -2329,10 +2329,10 @@ func intFromDouble(f float64) (int, bool) {
 // them. Overflow wraps, which is what both integer-arithmetic shells do and
 // what squaring modulo the word size preserves; the spec records overflow as
 // unportable by construction, so nothing finer is promised.
-func (sh *Runner) intPow(base, exp int) (arithNum, error) {
+func (r *Runner) intPow(base, exp int) (arithNum, error) {
 	if exp < 0 {
-		if sh.ask(sh.sem().ArithNegativeExponentIsError, "a negative exponent") {
-			return intNum(0), arithError{msg: Wording(sh.diag().ArithNegativeExponent, "exponent less than 0")}
+		if r.ask(r.sem().ArithNegativeExponentIsError, "a negative exponent") {
+			return intNum(0), arithError{msg: Wording(r.diag().ArithNegativeExponent, "exponent less than 0")}
 		}
 		return floatNum(math.Pow(float64(base), float64(exp))), nil
 	}
@@ -2343,32 +2343,32 @@ func (sh *Runner) intPow(base, exp int) (arithNum, error) {
 		}
 		b *= b
 	}
-	return sh.carriedInADouble(math.Pow(float64(base), float64(exp)), v), nil
+	return r.carriedInADouble(math.Pow(float64(base), float64(exp)), v), nil
 }
 
 // compare answers the operators that yield a truth rather than a number. They
 // are separated because their answer is an integer whatever they compared,
 // which is measured: `1.5 < 2` is 1 and not 1. in the shell that prints a
 // point after a whole float.
-func (sh *Runner) compare(op string, l, r arithNum) (arithNum, bool) {
-	if !l.float && !r.float {
+func (r *Runner) compare(op string, lhs, rhs arithNum) (arithNum, bool) {
+	if !lhs.float && !rhs.float {
 		switch op {
 		case "<":
-			return intNum(boolInt(l.i < r.i)), true
+			return intNum(boolInt(lhs.i < rhs.i)), true
 		case "<=":
-			return intNum(boolInt(l.i <= r.i)), true
+			return intNum(boolInt(lhs.i <= rhs.i)), true
 		case ">":
-			return intNum(boolInt(l.i > r.i)), true
+			return intNum(boolInt(lhs.i > rhs.i)), true
 		case ">=":
-			return intNum(boolInt(l.i >= r.i)), true
+			return intNum(boolInt(lhs.i >= rhs.i)), true
 		case "==":
-			return intNum(boolInt(l.i == r.i)), true
+			return intNum(boolInt(lhs.i == rhs.i)), true
 		case "!=":
-			return intNum(boolInt(l.i != r.i)), true
+			return intNum(boolInt(lhs.i != rhs.i)), true
 		}
 		return intNum(0), false
 	}
-	a, b := l.asFloat(), r.asFloat()
+	a, b := lhs.asFloat(), rhs.asFloat()
 	switch op {
 	case "<":
 		return intNum(boolInt(a < b)), true
@@ -2391,8 +2391,8 @@ func (sh *Runner) compare(op string, l, r arithNum) (arithNum, bool) {
 // Division by zero is not an error here: it is an infinity, which is what both
 // shells with floats produce. The integer path keeps the error, because there
 // is no integer to give back.
-func (sh *Runner) applyFloat(op string, l, r arithNum) (arithNum, error) {
-	a, b := l.asFloat(), r.asFloat()
+func (r *Runner) applyFloat(op string, lhs, rhs arithNum) (arithNum, error) {
+	a, b := lhs.asFloat(), rhs.asFloat()
 	switch op {
 	case "+":
 		return floatNum(a + b), nil
@@ -2433,26 +2433,26 @@ func (sh *Runner) applyFloat(op string, l, r arithNum) (arithNum, error) {
 		// own: zsh does not refuse at all, and bash and dash have no float to
 		// offer, so there is no second column that could answer it
 		// differently.
-		if _, err := sh.integerOperand(r, op); err != nil {
+		if _, err := r.integerOperand(rhs, op); err != nil {
 			return intNum(0), err
 		}
-		if l.floatKind() &&
-			sh.ask(sh.sem().ArithIntegerOperatorRefusesFloat, "an integer-only operator refusing a float") {
-			return sh.apply(op, intNum(l.asInt()), r)
+		if lhs.floatKind() &&
+			r.ask(r.sem().ArithIntegerOperatorRefusesFloat, "an integer-only operator refusing a float") {
+			return r.apply(op, intNum(lhs.asInt()), rhs)
 		}
 		return floatNum(math.Mod(a, b)), nil
 	}
 	// Everything else is defined on integers only, and what a float does to
 	// it is the axis: one shell refuses and the other truncates.
-	li, err := sh.integerOperand(l, op)
+	li, err := r.integerOperand(lhs, op)
 	if err != nil {
 		return intNum(0), err
 	}
-	ri, err := sh.integerOperand(r, op)
+	ri, err := r.integerOperand(rhs, op)
 	if err != nil {
 		return intNum(0), err
 	}
-	return sh.apply(op, intNum(li), intNum(ri))
+	return r.apply(op, intNum(li), intNum(ri))
 }
 
 // integerOperand is a value where only an integer will do.
@@ -2460,15 +2460,15 @@ func (sh *Runner) applyFloat(op string, l, r arithNum) (arithNum, error) {
 // `1.5 & 1` and `7 % 2.5` are the cases. ksh93 refuses them and zsh truncates,
 // so the axis is asked — and only when the value really is a float, because a
 // shell whose numbers are all integers never reaches the question.
-func (sh *Runner) integerOperand(n arithNum, op string) (int, error) {
+func (r *Runner) integerOperand(n arithNum, op string) (int, error) {
 	if !n.floatKind() {
 		// A wide value is an integer past the word, not a float, so it is
 		// the saturating cast and no question.
 		return n.asInt(), nil
 	}
-	if sh.ask(sh.sem().ArithIntegerOperatorRefusesFloat, "an integer-only operator refusing a float") {
+	if r.ask(r.sem().ArithIntegerOperatorRefusesFloat, "an integer-only operator refusing a float") {
 		return 0, arithError{
-			msg:   Wording(sh.diag().ArithInvalidFloatOperation, "invalid floating point operation"),
+			msg:   Wording(r.diag().ArithInvalidFloatOperation, "invalid floating point operation"),
 			token: op,
 		}
 	}
@@ -2492,7 +2492,7 @@ func boolInt(b bool) int {
 //
 // The depth bound is not decoration: `x=x` would otherwise recur forever.
 func (r *Runner) arithValueOf(name string) (arithNum, error) {
-	if n, err, stop := r.arithRecursionExceeded(name); stop {
+	if n, stop, err := r.arithRecursionExceeded(name); stop {
 		return n, err
 	}
 	if r.arithValueDepth == 0 {
@@ -2545,7 +2545,7 @@ func (r *Runner) arithValueOf(name string) (arithNum, error) {
 		}
 	}
 	if !ok {
-		if n, err, refused := r.arithNounsetRefusal(name); refused {
+		if n, refused, err := r.arithNounsetRefusal(name); refused {
 			return n, err
 		}
 		if r.arithSubscriptDepth > 0 &&
@@ -2602,12 +2602,12 @@ func (r *Runner) arithValueOf(name string) (arithNum, error) {
 // is also where the command-string route's own status comes from, so
 // `sh -c 'set -u; : $((b))'` ends at 127 as bash does while the same script
 // in a file ends at 1.
-func (r *Runner) arithNounsetRefusal(name string) (arithNum, error, bool) {
+func (r *Runner) arithNounsetRefusal(name string) (arithNum, bool, error) {
 	if !r.nounset {
-		return intNum(0), nil, false
+		return intNum(0), false, nil
 	}
 	if !r.ask(r.sem().ArithUnsetNameUnderNounsetIsRefused, "an unset name read by an expression under `set -u`") {
-		return intNum(0), nil, false
+		return intNum(0), false, nil
 	}
 	if r.ask(r.sem().ArithNounsetRefusalIsFatal, "`set -u` in an expression stopping the shell wherever it is written") {
 		// Through the door every other `set -u` refusal uses, which is what
@@ -2620,7 +2620,7 @@ func (r *Runner) arithNounsetRefusal(name string) (arithNum, error, bool) {
 		r.arithNounsetNamedTheParameter = true
 	}
 	text := Wording(r.diag().UnboundVariable, "%s: parameter not set", name)
-	return intNum(0), arithError{msg: text, token: name, complete: true}, true
+	return intNum(0), true, arithError{msg: text, token: name, complete: true}
 }
 
 // arithRecursionExceeded is the bound on reading a stored value as an
@@ -2645,30 +2645,30 @@ func (r *Runner) arithNounsetRefusal(name string) (arithNum, error, bool) {
 // chain and looks for a name that has come back on itself, so a chain of three
 // hundred distinct names is a value there and a fatal error in the other three.
 // See Semantics.ArithRecursionBound.
-func (r *Runner) arithRecursionExceeded(blamed string) (arithNum, error, bool) {
+func (r *Runner) arithRecursionExceeded(blamed string) (arithNum, bool, error) {
 	// A name already on the chain is a loop; a chain past the frame count is
 	// deep. Neither puts a question to the dialect, so an ordinary `$(( a+b ))`
 	// — where every name is looked at and none recurses — never asks.
 	loop := r.arithValueDepth > 0 && slices.Contains(r.arithValueNames, blamed)
 	deep := r.arithValueDepth > 32
 	if !loop && !deep {
-		return intNum(0), nil, false
+		return intNum(0), false, nil
 	}
 	if r.arithRecursionBound() == ArithRecursionBoundedByACycle {
 		if !loop {
 			// Deep and going somewhere. The chain is followed, which is the
 			// whole of the other reading.
-			return intNum(0), nil, false
+			return intNum(0), false, nil
 		}
 		// The sentence names nothing in this column, so nothing is blamed:
 		// `expression recursion loop detected` and no token, measured
 		// 2026-09-18 against every one of the four loop shapes.
-		return intNum(0), arithError{
+		return intNum(0), true, arithError{
 			// The empty name is passed rather than left out: a dialect whose
 			// sentence carries a verb must produce an empty subject rather
 			// than fmt's own complaint about a missing argument.
 			msg: Wording(r.diag().ArithRecursionLimit, "expression nested too deeply", ""),
-		}, true
+		}
 	}
 	if !deep && r.sem().ArithRecursionBound == ArithRecursionBoundedByDepth {
 		// A loop that has not yet reached the frame count. The shells that
@@ -2679,15 +2679,15 @@ func (r *Runner) arithRecursionExceeded(blamed string) (arithNum, error, bool) {
 		// An axis with **no answer** does not take this road: it stops at the
 		// first sign of either bound, so the complaint arithRecursionBound has
 		// just written is written once rather than once per frame.
-		return intNum(0), nil, false
+		return intNum(0), false, nil
 	}
 	if r.diag().ArithRecursionBlamesTheWrittenName && r.arithValueTopName != "" {
 		blamed = r.arithValueTopName
 	}
-	return intNum(0), arithError{
+	return intNum(0), true, arithError{
 		msg:   Wording(r.diag().ArithRecursionLimit, "expression nested too deeply: %[1]s", blamed),
 		token: blamed,
-	}, true
+	}
 }
 
 // arithNumOfStored reads a value a variable was holding as a number.

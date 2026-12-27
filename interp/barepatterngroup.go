@@ -49,17 +49,6 @@ func (r *Runner) BarePatternGroupsOpenInsideAWord() bool {
 	return r.lang().BarePatternGroupInsideAWord
 }
 
-// SetBarePatternGroups moves both, for a dialect whose option namespace has
-// names for them.
-//
-// One setter for the pair rather than one each, because the two are written
-// together by every caller there can be — an option that moves one has to read
-// the other to know what the grammar becomes — and two setters would take two
-// copies of the dialect to arrive at one answer.
-//
-// The dialect is copied and replaced rather than written through: the pointer
-// is shared with every subshell cloned from this runner, and a script must not
-// change the grammar of the shell that spawned it.
 // SetNumericRangesMatch turns the matching of `<n-m>` on and off, for the
 // dialect whose `shglob` takes it away without taking the word's grammar with
 // it: measured 2026-10-02 on zsh 5.9.2, `setopt shglob; print a<1-10>` is
@@ -76,6 +65,17 @@ func (r *Runner) numericRanges() bool {
 	return r.lang().NumericRangePattern && !r.numericRangesOff
 }
 
+// SetBarePatternGroups moves both, for a dialect whose option namespace has
+// names for them.
+//
+// One setter for the pair rather than one each, because the two are written
+// together by every caller there can be — an option that moves one has to read
+// the other to know what the grammar becomes — and two setters would take two
+// copies of the dialect to arrive at one answer.
+//
+// The dialect is copied and replaced rather than written through: the pointer
+// is shared with every subshell cloned from this runner, and a script must not
+// change the grammar of the shell that spawned it.
 func (r *Runner) SetBarePatternGroups(anywhere, insideAWord bool) {
 	// Asked of the dialect in place, so a request for the state it is
 	// already in copies nothing. See Runner.lang.

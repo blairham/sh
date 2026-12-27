@@ -5,8 +5,8 @@ package interp
 
 import "slices"
 
-// What a **whole-table** listing makes of the running command's own
-// assignment prefix.
+// PrefixInAWholeTableListing is what a **whole-table** listing makes of the
+// running command's own assignment prefix.
 //
 // A listing that *names* a variable sees the prefix's entry in every column
 // of the panel — `k=9 typeset -p k` is the prefix's value everywhere it can

@@ -5,8 +5,8 @@ package interp
 
 import "strings"
 
-// `-x num`: how wide one level of a printed function body is, for the length of
-// one command.
+// FunctionBodyIndentOption reads `-x num`: how wide one level of a printed
+// function body is, for the length of one command.
 //
 // The letter belongs to four names rather than one — `functions -x2 f`,
 // `whence -x2 -f f`, `which -x2 f` and `where -x2 f` all write the same body

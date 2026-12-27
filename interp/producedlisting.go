@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// How a produced parameter lists back.
+// ProducedDeclaration is how a produced parameter lists back.
 //
 // A produced parameter is in none of the tables a listing walks — not Vars,
 // not Arrays, not the keyed one — so `typeset -p RANDOM` answered

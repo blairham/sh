@@ -121,7 +121,7 @@ func (r *Runner) frontThreeOperands(form testForm, args []string) (bool, error) 
 	}
 	connective := args[1] == form.and || args[1] == form.or
 	if !connective {
-		if ok, err, handled := r.binaryTest(form, args[0], args[1], args[2]); handled {
+		if ok, handled, err := r.binaryTest(form, args[0], args[1], args[2]); handled {
 			return ok, err
 		}
 	}
@@ -308,7 +308,7 @@ func (p *frontParser) primary() (bool, error) {
 	}
 	isConnective := rest >= 2 && (next == p.form.and || next == p.form.or)
 	if rest >= 3 && !isConnective {
-		if ok, err, handled := p.r.binaryTest(p.form, word, next, p.args[p.pos+2]); handled {
+		if ok, handled, err := p.r.binaryTest(p.form, word, next, p.args[p.pos+2]); handled {
 			p.pos += 3
 			return ok, err
 		}

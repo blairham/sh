@@ -86,13 +86,13 @@ func leaveShare(p **tableShare) {
 	}
 }
 
-// shareTables is ownTables' half for the copy-on-write tables: the clone
-// already points at the parent's tables through `c := *r`, and both now hold
-// them.
-func (c *Runner) shareTables(r *Runner) {
-	c.funcOriginsShare = shareTable(&r.funcOriginsShare)
-	c.cmdHashShare = shareTable(&r.cmdHashShare)
-	c.assocShare = shareTable(&r.assocShare)
+// shareTables is ownTables' half for the copy-on-write tables: the clone r
+// already points at parent's tables through the copy it was made as, and both
+// now hold them.
+func (r *Runner) shareTables(parent *Runner) {
+	r.funcOriginsShare = shareTable(&parent.funcOriginsShare)
+	r.cmdHashShare = shareTable(&parent.cmdHashShare)
+	r.assocShare = shareTable(&parent.assocShare)
 }
 
 // releaseSharedTables gives back a finished clone's hold on every shared

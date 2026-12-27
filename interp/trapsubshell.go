@@ -68,50 +68,50 @@ func loneTrapBoundary(kind trapContext, lone bool) trapContext {
 // its own table holding only the parent's ignored signals, no EXIT trap, the
 // pseudo-traps marked as arrived rather than set, and the parent's listing
 // as a snapshot for the dialects whose `trap` still shows it.
-func (c *Runner) inheritTraps(r *Runner) {
+func (r *Runner) inheritTraps(parent *Runner) {
 	// The process machinery — arrivals, and a death a subshell caused — is
 	// shared on purpose, and shared *now*: sigs creates it lazily, and a
 	// clone taken before anything trapped would otherwise build a private
 	// one, where a `kill -INT $$` aimed at the parent would be recorded for
 	// nobody.
-	c.signals = r.sigs()
-	c.traps = map[string]string{}
-	c.inheritedIgnored = map[string]bool{}
-	c.highestTrappedSignal = 0
+	r.signals = parent.sigs()
+	r.traps = map[string]string{}
+	r.inheritedIgnored = map[string]bool{}
+	r.highestTrappedSignal = 0
 	// Nothing this subshell raised on itself yet, and nothing of the
 	// parent's either: clone copies the runner by value, so a parent holding
 	// an undelivered arrival of its own would otherwise hand a copy of it to
 	// every child it started.
-	c.selfPending = nil
+	r.selfPending = nil
 	// And nothing held for the parent's next moment: that is the parent's.
 	// See waitinabody.go.
-	c.arrivalsHeldPastTheNextMoment = false
+	r.arrivalsHeldPastTheNextMoment = false
 	// And no inbox: a subshell of a background body is a fork of its own,
 	// which a signal aimed at the job does not reach. See bodyinbox.go.
-	c.inbox, c.inboxGoesToTheParentheses = nil, false
+	r.inbox, r.inboxGoesToTheParentheses = nil, false
 	// But a copy the body waits for gives its waits up for the body's death,
 	// where the body has an EXIT trap to run. See exittrapinabody.go.
-	c.bodyDeath = r.trapWaitsOn()
-	if r.inbox != nil {
-		c.bodyDeathHeld = false
+	r.bodyDeath = parent.trapWaitsOn()
+	if parent.inbox != nil {
+		r.bodyDeathHeld = false
 	}
 	// And nothing held for a moment this subshell has not reached: the list
 	// belongs to the body that raised it, and a body that ends without
 	// waiting for a child takes what it is holding with it. See
 	// Runner.selfHeldForInput.
-	c.selfHeldForInput = nil
+	r.selfHeldForInput = nil
 	// The listed table, so that an ignore the shell was started with and
 	// lists comes across as the ignores it set do. See ignoreonentry.go.
-	for name, action := range r.listedTrapTable() {
+	for name, action := range parent.listedTrapTable() {
 		if action == "" {
-			c.traps[name] = ""
-			c.inheritedIgnored[name] = true
+			r.traps[name] = ""
+			r.inheritedIgnored[name] = true
 		}
 	}
-	c.exitTrap = nil
+	r.exitTrap = nil
 	// And none a call gave up on: that was the parent's, and a subshell
 	// that put it back would be running its parent's handler.
-	c.lostExitTrap, c.execDroppedTheExitTrap = nil, false
+	r.lostExitTrap, r.execDroppedTheExitTrap = nil, false
 	// A handler spelled as a function goes with the trap it stood for: the
 	// conditions a subshell starts with back at their defaults are EXIT and
 	// the signals, so a `TRAPEXIT` or a `TRAPUSR1` no longer names a handler
@@ -119,29 +119,29 @@ func (c *Runner) inheritTraps(r *Runner) {
 	// theirs — see trapfunction.go, and the axes below for where each still
 	// fires. The *function* is still defined either way; what goes is the
 	// binding, which is what the listing reads.
-	for cond := range c.trapFuncs {
-		if c.pseudoTrapSlot(cond) == nil {
-			delete(c.trapFuncs, cond)
+	for cond := range r.trapFuncs {
+		if r.pseudoTrapSlot(cond) == nil {
+			delete(r.trapFuncs, cond)
 		}
 	}
-	c.errTrapInherited = c.errTrap != nil
-	c.debugTrapInherited = c.debugTrap != nil
-	c.returnTrapInherited = c.returnTrap != nil
-	if r.trapSnapshot != nil {
+	r.errTrapInherited = r.errTrap != nil
+	r.debugTrapInherited = r.debugTrap != nil
+	r.returnTrapInherited = r.returnTrap != nil
+	if parent.trapSnapshot != nil {
 		// The parent is itself a subshell still holding its parent's
 		// listing. Whether that listing survived the *outer* boundary has
 		// not been asked yet, so the chain grows rather than resolving: a
 		// `(trap)` inside a pipeline element shows the original traps only
 		// where both axes say keep, which is what ksh93's empty
 		// `(trap) | cat` against its own populated `(trap)` pins down.
-		c.trapSnapshot = r.trapSnapshot
-		c.trapContexts = append(append([]trapContext{}, r.trapContexts...), trapContextSubshell)
+		r.trapSnapshot = parent.trapSnapshot
+		r.trapContexts = append(append([]trapContext{}, parent.trapContexts...), trapContextSubshell)
 		return
 	}
-	c.trapSnapshot = r.entryTrapListing()
-	c.trapContexts = nil
-	if c.trapSnapshot != nil {
-		c.trapContexts = []trapContext{trapContextSubshell}
+	r.trapSnapshot = parent.entryTrapListing()
+	r.trapContexts = nil
+	if r.trapSnapshot != nil {
+		r.trapContexts = []trapContext{trapContextSubshell}
 	}
 }
 
@@ -179,13 +179,13 @@ func (r *Runner) retagTrapBoundary(ctx trapContext) {
 // only behind the listing axis's yes, where the parent holds a handler, so a
 // dialect that clears the listing — or a pipeline with nothing trapped —
 // never hears the question.
-func (c *Runner) keepTheParentsTraps(r *Runner, cmd syntax.Command) {
-	if commandIsParenthesized(cmd) || r.sem().PipelineElementKeepsTrapListing != Yes {
+func (r *Runner) keepTheParentsTraps(parent *Runner, cmd syntax.Command) {
+	if commandIsParenthesized(cmd) || parent.sem().PipelineElementKeepsTrapListing != Yes {
 		return
 	}
-	parent := r.trapTable()
+	parentTraps := parent.trapTable()
 	handled := false
-	for _, action := range parent {
+	for _, action := range parentTraps {
 		if action != "" {
 			handled = true
 			break
@@ -204,30 +204,30 @@ func (c *Runner) keepTheParentsTraps(r *Runner, cmd syntax.Command) {
 		// job being the subshell it came through. Read rather than asked: no
 		// dialect is asked a question for a pipeline that holds no handler.
 		// See Semantics.SubshellPassesAnInheritedIgnoreOn.
-		if c.sem().PipelineElementKeepsTheTraps == Yes {
-			for name := range c.inheritedIgnored {
-				if !r.inheritedIgnored[name] {
-					delete(c.inheritedIgnored, name)
+		if r.sem().PipelineElementKeepsTheTraps == Yes {
+			for name := range r.inheritedIgnored {
+				if !parent.inheritedIgnored[name] {
+					delete(r.inheritedIgnored, name)
 				}
 			}
 		}
 		return
 	}
-	if !c.ask(c.sem().PipelineElementKeepsTheTraps, "a pipeline element keeping the parent's signal traps") {
+	if !r.ask(r.sem().PipelineElementKeepsTheTraps, "a pipeline element keeping the parent's signal traps") {
 		return
 	}
-	maps.Copy(c.traps, parent)
-	clear(c.inheritedIgnored)
-	for cond, fname := range r.trapFuncs {
-		if cond == "EXIT" || r.pseudoTrapSlot(cond) != nil {
+	maps.Copy(r.traps, parentTraps)
+	clear(r.inheritedIgnored)
+	for cond, fname := range parent.trapFuncs {
+		if cond == "EXIT" || parent.pseudoTrapSlot(cond) != nil {
 			continue
 		}
-		if c.trapFuncs == nil {
-			c.trapFuncs = map[string]string{}
+		if r.trapFuncs == nil {
+			r.trapFuncs = map[string]string{}
 		}
-		c.trapFuncs[cond] = fname
+		r.trapFuncs[cond] = fname
 	}
-	c.trapsModified()
+	r.trapsModified()
 }
 
 // trapTable is the signal traps this runner answers for: its own when it

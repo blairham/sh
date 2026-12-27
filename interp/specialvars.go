@@ -776,21 +776,6 @@ func (r *Runner) RefuseUnset(name string) {
 	r.unsetRefused[name] = true
 }
 
-// SetDynamicArrayWriter says what happens when a script assigns to a produced
-// array — the whole of it, one element of it, an append to it, or an `unset`
-// of it, all four arriving here as the elements the name is to hold.
-//
-// The write half of SetDynamicArray, and required rather than optional for
-// any produced array a script is allowed to assign to, for the reason
-// SetDynamicWriter gives for a scalar: the producer answers ahead of the
-// stored array, so a write with nowhere to go is accepted in silence and then
-// read back as whatever the producer says. An `unset` delivers no elements,
-// which is the same message the shell being modeled sends — measured on
-// zsh 5.9.2, `set -- a b c; unset argv` leaves `$#` at 0, exactly as
-// `argv=()` does — so the two need no way to tell each other apart.
-//
-// A produced array a script must *not* assign to is marked readonly instead,
-// which refuses with a sentence.
 // DropProducedParameter takes a producer back off a name, of either shape.
 //
 // The inverse of [Runner.SetDynamic] and [Runner.SetDynamicArray], and it
@@ -827,6 +812,21 @@ func (r *Runner) SetDynamicArraySlicedFromZero(name string) {
 	r.dynamicArraySlicedFromZero[name] = true
 }
 
+// SetDynamicArrayWriter says what happens when a script assigns to a produced
+// array — the whole of it, one element of it, an append to it, or an `unset`
+// of it, all four arriving here as the elements the name is to hold.
+//
+// The write half of SetDynamicArray, and required rather than optional for
+// any produced array a script is allowed to assign to, for the reason
+// SetDynamicWriter gives for a scalar: the producer answers ahead of the
+// stored array, so a write with nowhere to go is accepted in silence and then
+// read back as whatever the producer says. An `unset` delivers no elements,
+// which is the same message the shell being modeled sends — measured on
+// zsh 5.9.2, `set -- a b c; unset argv` leaves `$#` at 0, exactly as
+// `argv=()` does — so the two need no way to tell each other apart.
+//
+// A produced array a script must *not* assign to is marked readonly instead,
+// which refuses with a sentence.
 func (r *Runner) SetDynamicArrayWriter(name string, write func(r *Runner, values []string)) {
 	if r.dynamicArrayWriters == nil {
 		r.dynamicArrayWriters = map[string]func(*Runner, []string){}

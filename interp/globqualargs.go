@@ -328,7 +328,8 @@ func parseOwnerArgument(kind byte, s string) (uint64, int, string) {
 	}
 	if s[0] >= '0' && s[0] <= '9' {
 		i := 0
-		for ; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			i++
 		}
 		id, err := strconv.ParseUint(s[:i], 10, 64)
 		if err != nil {

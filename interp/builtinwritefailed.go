@@ -3,8 +3,8 @@
 
 package interp
 
-// A builtin saying that its own write did not happen, so the shell's sentence
-// for a failed write can be said.
+// BuiltinWriteFailed is a builtin saying that its own write did not happen,
+// so the shell's sentence for a failed write can be said.
 //
 // The shell has two of those sentences and neither belongs to the builtin: one
 // is the dialect's `BuiltinWriteError`, and one is the sentence for a write to a

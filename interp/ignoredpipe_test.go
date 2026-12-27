@@ -35,7 +35,7 @@ import (
 // about the shell's own output, which is where a handler is still in force.
 type brokenPipe struct{}
 
-func (brokenPipe) Write(p []byte) (int, error) { return 0, syscall.EPIPE }
+func (brokenPipe) Write([]byte) (int, error) { return 0, syscall.EPIPE }
 
 func pipeRun(t *testing.T, src string) (errOut string) {
 	t.Helper()

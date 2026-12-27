@@ -46,6 +46,10 @@ import (
 // does, where a color argument ends, what an unknown code becomes — is this
 // one table and this one walker.
 
+// PromptExpandsAlways is [PromptStyle.Expand] for a shell that expands a
+// prompt unconditionally, which is three of the four in the panel.
+func PromptExpandsAlways(*Runner) bool { return true }
+
 // PromptStyle is what a dialect does to a prompt parameter's value before it
 // is drawn.
 //
@@ -58,10 +62,6 @@ import (
 // The zero value draws the value as it stands. That is what a caller without a
 // dialect gets, and it is the substrate's own answer rather than a borrowed
 // one: told nothing about how to transform the text, it does not transform it.
-// PromptExpandsAlways is [PromptStyle.Expand] for a shell that expands a
-// prompt unconditionally, which is three of the four in the panel.
-func PromptExpandsAlways(*Runner) bool { return true }
-
 type PromptStyle struct {
 	// Expand says whether the value goes through parameter and command
 	// expansion each time the prompt is drawn, so `PS1='$PWD> '` follows the
@@ -697,6 +697,9 @@ func (st PromptStyle) UnknownText(code string) string {
 // dialect package has to know how a shell finds out its own host name.
 type PromptField int
 
+// The PromptField values. A comment that names two or more of them describes
+// each one it names, and one introducing a group covers the constants under
+// it.
 const (
 	// FieldNone draws nothing. It is the zero value so that a letter missing
 	// from a table cannot quietly become something else.
@@ -753,8 +756,8 @@ const (
 	FieldPrivilege
 	// FieldShellName is what the shell calls itself.
 	FieldShellName
-	// FieldNewline, FieldReturn and FieldTab are the characters a prompt
-	// cannot hold literally.
+	// FieldNewline is a newline, and it, FieldReturn and FieldTab are the
+	// characters a prompt cannot hold literally.
 	//
 	// Note that FieldTab is not what bash's `\t` draws: that is the time.
 	// The letters mean what the dialect's table says they mean and nothing
@@ -762,7 +765,8 @@ const (
 	FieldNewline
 	FieldReturn
 	FieldTab
-	// The clock, in the shapes the panel draws it. Measured rather than
+	// FieldTime24 and the four after it are the clock, in the shapes the
+	// panel draws it. Measured rather than
 	// chosen: bash's `\t` is 21:55:53, its `\T` is 09:55:56, its `\A` is
 	// 21:55 and its `\@` is 09:56 PM; zsh's `%t` is " 9:56PM", padded to two
 	// characters of hour, and its `%*` is 21:56:51.
@@ -771,17 +775,20 @@ const (
 	FieldTime24HM
 	FieldTime12AMPM
 	FieldTime12Padded
-	// And the same two clocks with the hour not padded at all, which is a
+	// FieldTime24Unpadded and FieldTime24HMUnpadded are the same two clocks
+	// with the hour not padded at all, which is a
 	// difference between the shells rather than between the codes: measured
 	// against both at six in the morning, bash's `\t` drew 06:11:40 and zsh's
 	// `%*` drew 6:11:43, and bash's `\A` drew 06:11 against zsh's `%T` 6:11.
 	FieldTime24Unpadded
 	FieldTime24HMUnpadded
-	// The date: bash's `\d` is "Wed Sep 02" and zsh's `%w` is "Wed 2".
+	// FieldDate is the date as bash's `\d` draws it, "Wed Sep 02", and
+	// FieldDateShort as zsh's `%w` does, "Wed 2".
 	FieldDate
 	FieldDateShort
-	// And zsh's two numeric dates, measured on the sixth of September 2026:
-	// `%W` drew 09/06/26 and `%D` drew 26-09-06.
+	// FieldDateMonthDayYear and FieldDateYearMonthDay are zsh's two numeric
+	// dates, measured on the sixth of September 2026: `%W` drew 09/06/26 and
+	// `%D` drew 26-09-06.
 	FieldDateMonthDayYear
 	FieldDateYearMonthDay
 	// FieldSourceFile is the file being read: the sourced file, the script,
@@ -954,6 +961,9 @@ const (
 // were turned on in — and `%B%S...%u` restored `\e[1m\e[7m`.
 type PromptAttribute int
 
+// The PromptAttribute values, in restore order. AttributeBold,
+// AttributeStandout and AttributeUnderline are the three attributes their
+// names say.
 const (
 	// AttributeNone is the zero value, so a [PromptVisual] that names no
 	// attribute changes none. A code can still restore without owning a

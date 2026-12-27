@@ -5,8 +5,8 @@ package interp
 
 import "strings"
 
-// What the `-p` letter on `export` and `readonly` does once the line carries
-// operands — `export -p s=5`, `readonly -p t`.
+// ExportPrintOperandPolicy is what the `-p` letter on `export` and `readonly`
+// does once the line carries operands — `export -p s=5`, `readonly -p t`.
 //
 // `typeset -p name` is a listing in every column of the panel, and the
 // operand narrows it. These two words are *not* that, and the split is not

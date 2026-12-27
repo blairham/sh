@@ -3,8 +3,8 @@
 
 package interp
 
-// A `-n` declaration over a name that holds an **array** is refused, and the
-// refusal itself is not an axis: both shells that have the letter give it, in
+// NamerefArrayRefusal is the shape of one refusal: a `-n` declaration over a
+// name that holds an **array** is refused, and the refusal itself is not an axis: both shells that have the letter give it, in
 // the same words — `<name>: reference variable cannot be an array` — because
 // a reference is a redirect and an array is a container, and there is nowhere
 // for the subscripts to go.

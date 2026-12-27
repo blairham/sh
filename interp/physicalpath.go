@@ -562,18 +562,18 @@ func (r *Runner) physicalPathCancelingIntoTheDirectoryHeld(base, operand string)
 			built = append(built, comp)
 		}
 	}
-	if resolved, err := r.physicalPath(joined()); err == nil {
+	resolved, err := r.physicalPath(joined())
+	if err == nil {
 		return resolved, nil
-	} else {
-		// **The path that is blamed is the canceled one**, which is what
-		// makes this reading visible in a failure as well as in an arrival:
-		// `cd -P ../real` from inside a link names the directory the
-		// cancellation built and not the operand, because the operand is not
-		// where this shell looked. An operand that failed on its own
-		// components above returns nothing here and is blamed as written,
-		// which is the same shell's answer for `cd -P nosuch/..`.
-		return joined(), err
 	}
+	// **The path that is blamed is the canceled one**, which is what makes
+	// this reading visible in a failure as well as in an arrival: `cd -P
+	// ../real` from inside a link names the directory the cancellation built
+	// and not the operand, because the operand is not where this shell
+	// looked. An operand that failed on its own components above returns
+	// nothing here and is blamed as written, which is the same shell's answer
+	// for `cd -P nosuch/..`.
+	return joined(), err
 }
 
 // resolvedAsFarAsItGoes is where a path physically is, with whatever could

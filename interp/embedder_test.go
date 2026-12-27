@@ -106,7 +106,7 @@ func TestARegisteredBuiltin(t *testing.T) {
 		_, _ = rr.Out().Write([]byte("hello " + strings.Join(args, ",") + "\n"))
 		return 3
 	})
-	r.Register("true", func(rr *Runner, _ context.Context, args []string) int {
+	r.Register("true", func(rr *Runner, _ context.Context, _ []string) int {
 		_, _ = rr.Out().Write([]byte("shadowed\n"))
 		return 0
 	})

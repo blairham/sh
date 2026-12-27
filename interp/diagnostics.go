@@ -14,26 +14,6 @@ import (
 	"github.com/blairham/sh/syntax"
 )
 
-// Diagnostics is how a dialect reports failure.
-//
-// It is a third vector beside [Dialect] and [Semantics], and it exists because
-// the first two could not hold what goes in it. A dialect flag says whether a
-// construct parses; a semantics axis says which of two behaviors a construct
-// has. Neither can say what a shell *prints* when it refuses, or which number
-// it exits with — those are not sides of a question, they are values.
-//
-// It lives here, next to [Semantics] and [PosixSemantics], rather than in the
-// shells built on the substrate. The argument is the one the presets already
-// make: a dialect is a set of measured answers, and where the answers live is
-// already settled. A shell that wants its own wording overrides the vector,
-// exactly as it would override a semantics axis.
-//
-// The zero value means "the substrate's own", not "unset". That is the
-// difference between this and [Semantics], and it is deliberate: a semantics
-// axis with no answer is refused, because answering it would claim some
-// shell's behavior. A status has no such claim to make — the process must
-// exit with *some* number, and refusing to choose is not available. `sh` is
-// itself a shell, so where a dialect says nothing, `sh` answers for itself.
 // BadSubstitutionSubject is the text a bad-substitution diagnostic puts where
 // its verb is.
 //
@@ -134,6 +114,26 @@ const (
 	FunctionListingNameIsBareWithAKeywordForAnAssignment
 )
 
+// Diagnostics is how a dialect reports failure.
+//
+// It is a third vector beside [Dialect] and [Semantics], and it exists because
+// the first two could not hold what goes in it. A dialect flag says whether a
+// construct parses; a semantics axis says which of two behaviors a construct
+// has. Neither can say what a shell *prints* when it refuses, or which number
+// it exits with — those are not sides of a question, they are values.
+//
+// It lives here, next to [Semantics] and [PosixSemantics], rather than in the
+// shells built on the substrate. The argument is the one the presets already
+// make: a dialect is a set of measured answers, and where the answers live is
+// already settled. A shell that wants its own wording overrides the vector,
+// exactly as it would override a semantics axis.
+//
+// The zero value means "the substrate's own", not "unset". That is the
+// difference between this and [Semantics], and it is deliberate: a semantics
+// axis with no answer is refused, because answering it would claim some
+// shell's behavior. A status has no such claim to make — the process must
+// exit with *some* number, and refusing to choose is not available. `sh` is
+// itself a shell, so where a dialect says nothing, `sh` answers for itself.
 type Diagnostics struct {
 	// NamedByAnEmptyWord says the shell was started with an empty argv[0],
 	// which is a name and not the absence of one: where a diagnostic names
@@ -11732,15 +11732,6 @@ func readOn(se *syntax.Error, expr string) bool {
 	return len(expr) > len(se.Expr) && strings.HasPrefix(expr, se.Expr)
 }
 
-// ParseFailure words a parse error the way this dialect words it.
-//
-// It lives here rather than in the front end because the front end is not the
-// only one reporting parse failures: `eval` and `.` parse borrowed text and
-// have to say the same thing about the same failure. The kind is what
-// decides, never the message text — dash says "Bad substitution" for anything
-// wrong inside `${ }` and "Syntax error: …" for everything else, and matching
-// on our own phrasing to tell those apart would break the first time the
-// phrasing changed.
 // newlineLine is the line a refused newline is blamed on in this dialect, and
 // whether that is anywhere other than where the token stands.
 //
@@ -11963,6 +11954,15 @@ func escapeControlByte(c byte) string {
 	return string([]byte{c})
 }
 
+// ParseFailure words a parse error the way this dialect words it.
+//
+// It lives here rather than in the front end because the front end is not the
+// only one reporting parse failures: `eval` and `.` parse borrowed text and
+// have to say the same thing about the same failure. The kind is what
+// decides, never the message text — dash says "Bad substitution" for anything
+// wrong inside `${ }` and "Syntax error: …" for everything else, and matching
+// on our own phrasing to tell those apart would break the first time the
+// phrasing changed.
 func (d *Diagnostics) ParseFailure(err error) string {
 	var se *syntax.Error
 	if !errors.As(err, &se) {
@@ -12235,27 +12235,6 @@ func (d *Diagnostics) ForStdin() *Diagnostics {
 	return n
 }
 
-// keepBodyLocation remembers the two styles a route is about to replace, for
-// the one place the route does not reach: a diagnostic located by the function
-// rule. Measured 2026-10-02 on zsh 5.9.2, the dialect that has the rule, with
-// `g() {` ⏎ `cd /nonexistent` ⏎ `: ${zz:?unset1}` ⏎ `}` then `g` and a
-// `cd /nonexistent2` at the top, on standard input and at a prompt alike:
-//
-//	g:cd:1: no such file or directory: /nonexistent   inside the body, the
-//	g:2: zz: unset1                                   function and its line
-//	cd: no such file or directory: /nonexistent2      and at the top, the
-//	                                                  route's shape
-//
-// where both lines inside the body came out in the route's shape too —
-// `cd: …` and `g: zz: unset1` — which is the front of D04parameter.ztst
-// (#5151). A body written on one line still names no line, as in a script:
-// `h() { cd /x; }; h` is `h:cd: …`.
-//
-// Held rather than re-derived, because the route's own field is already
-// written over by the time a diagnostic is located. Nothing stacks two
-// routes: with a guard that kept the first call's answer taken out, `-fis`
-// over the same body still wrote `g:cd:1:`, so the guard was removed rather
-// than left untested.
 // LocateCommandStringAsAPrompt moves Location and BuiltinLocation to the
 // prompt's, for an interactive shell's `-c` string — see
 // InteractiveCommandStringIsLocatedAsAPrompt — and keeps what they were, which
@@ -12285,6 +12264,27 @@ func (d *Diagnostics) LocateScriptAsAPrompt(general *Diagnostics) {
 	}
 }
 
+// keepBodyLocation remembers the two styles a route is about to replace, for
+// the one place the route does not reach: a diagnostic located by the function
+// rule. Measured 2026-10-02 on zsh 5.9.2, the dialect that has the rule, with
+// `g() {` ⏎ `cd /nonexistent` ⏎ `: ${zz:?unset1}` ⏎ `}` then `g` and a
+// `cd /nonexistent2` at the top, on standard input and at a prompt alike:
+//
+//	g:cd:1: no such file or directory: /nonexistent   inside the body, the
+//	g:2: zz: unset1                                   function and its line
+//	cd: no such file or directory: /nonexistent2      and at the top, the
+//	                                                  route's shape
+//
+// where both lines inside the body came out in the route's shape too —
+// `cd: …` and `g: zz: unset1` — which is the front of D04parameter.ztst
+// (#5151). A body written on one line still names no line, as in a script:
+// `h() { cd /x; }; h` is `h:cd: …`.
+//
+// Held rather than re-derived, because the route's own field is already
+// written over by the time a diagnostic is located. Nothing stacks two
+// routes: with a guard that kept the first call's answer taken out, `-fis`
+// over the same body still wrote `g:cd:1:`, so the guard was removed rather
+// than left untested.
 func (d *Diagnostics) keepBodyLocation() {
 	d.bodyLocation, d.bodyBuiltinLocation, d.bodyLocationKept = d.Location, d.BuiltinLocation, true
 }
@@ -12434,14 +12434,6 @@ func (d *Diagnostics) InvocationOptionDiagnostic(shell, word string) string {
 	return line
 }
 
-// invocationUsageBlock is the shell's own usage block under a refused option
-// at an invocation, rendered with the two verbs it reads: the name the shell
-// was invoked by, then that name's last path element.
-//
-// long picks the second block where a dialect writes one for the `--name`
-// spelling — see InvocationLongOptionUsage. One helper rather than two
-// renderings, because the two callers are the same refusal reached by two
-// routes: the runner's, for a word that got as far as the option table, and
 // InvocationHelpBlock is the usage block a shell writes when its invocation
 // asks it to describe itself, which is the *same* block a refused option gets
 // — measured, and the reason this hands the caller the block rather than
@@ -12453,6 +12445,14 @@ func (d *Diagnostics) InvocationHelpBlock(shell string) string {
 	return d.invocationUsageBlock(shell, true)
 }
 
+// invocationUsageBlock is the shell's own usage block under a refused option
+// at an invocation, rendered with the two verbs it reads: the name the shell
+// was invoked by, then that name's last path element.
+//
+// long picks the second block where a dialect writes one for the `--name`
+// spelling — see InvocationLongOptionUsage. One helper rather than two
+// renderings, because the two callers are the same refusal reached by two
+// routes: the runner's, for a word that got as far as the option table, and
 // InvocationOptionDiagnostic's, for one the front end stopped.
 func (d *Diagnostics) invocationUsageBlock(shell string, long bool) string {
 	u := d.InvocationUsage
@@ -13163,7 +13163,6 @@ func (d *Diagnostics) prefix(name, builtin string, byBuiltin bool, line int) str
 	return name + ": "
 }
 
-// SyntaxError reports the status a failed parse should carry.
 // StatusForParseError is the status a particular parse failure reports, which
 // is not always the dialect's general one.
 func (d *Diagnostics) StatusForParseError(err error) int {
@@ -13301,6 +13300,8 @@ func (d *Diagnostics) runtimeRefusal(err error) (int, bool) {
 	return 0, false
 }
 
+// SyntaxStatus reports the status a failed parse should carry: the dialect's
+// SyntaxErrorStatus, or 2 where it sets none.
 func (d *Diagnostics) SyntaxStatus() int {
 	if d.SyntaxErrorStatus == 0 {
 		return 2

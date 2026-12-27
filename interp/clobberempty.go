@@ -3,8 +3,9 @@
 
 package interp
 
-// ClobbersAnEmptyFile narrows `noclobber`: an existing regular file of size
-// zero may be truncated by a plain `>` after all.
+// SetClobbersAnEmptyFile sets the switch ClobbersAnEmptyFile reports, which
+// narrows `noclobber`: an existing regular file of size zero may be truncated
+// by a plain `>` after all.
 //
 // A session switch rather than a Semantics axis because there is no
 // disagreement to settle — one shell in the panel has the option and the

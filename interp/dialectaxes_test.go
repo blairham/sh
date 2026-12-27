@@ -344,7 +344,7 @@ func TestAQuotedAtOnAnUnsetNameIsAnAxis(t *testing.T) {
 		}
 	}
 	// A non-empty array asks nothing and keeps its fields either way.
-	out, _ = axisRun(t, `a=(x y); set -- "${a[@]}"; echo "n=$#"`, func(s *Semantics) {})
+	out, _ = axisRun(t, `a=(x y); set -- "${a[@]}"; echo "n=$#"`, func(*Semantics) {})
 	if !strings.Contains(out, "n=2") {
 		t.Errorf("got %q, want the fields kept without a question", out)
 	}

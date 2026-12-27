@@ -3,8 +3,9 @@
 
 package interp
 
-// ContinuesPastAFatalError is one shell's switch for "a fatal error gives up
-// the statement rather than the shell".
+// SetContinuesPastAFatalError sets one shell's switch for "a fatal error
+// gives up the statement rather than the shell", which
+// ContinuesPastAFatalError reports.
 //
 // It is a session switch rather than a Semantics axis because there is no
 // disagreement to settle: one shell in the panel has the option and the other

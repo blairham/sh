@@ -499,7 +499,7 @@ func TestARefusedCommandFailsAndTheScriptCarriesOn(t *testing.T) {
 	sem := PosixSemantics()
 	r := newTestRunner(t, &Runner{
 		Semantics: &sem, Stdout: &out, Stderr: &errs,
-		Gate: GateFunc(func(_ context.Context, a Action) Decision { return Deny }),
+		Gate: GateFunc(func(context.Context, Action) Decision { return Deny }),
 	})
 	f, err := syntax.Parse("/bin/echo one; echo mid=$?; :; echo end=$?", syntax.Core())
 	if err != nil {

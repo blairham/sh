@@ -33,9 +33,13 @@ const (
 	// ScalarParameter is a name holding one value, which is every name
 	// carrying none of the other four.
 	ScalarParameter ParameterKind = iota
+	// ArrayParameter is an indexed array, of whatever element attribute.
 	ArrayParameter
+	// AssocParameter is an associative array.
 	AssocParameter
+	// IntegerParameter is a scalar carrying the integer attribute.
 	IntegerParameter
+	// FloatParameter is a scalar carrying the floating-point attribute.
 	FloatParameter
 )
 
@@ -332,14 +336,6 @@ func (r *Runner) parameterExists(name string) bool {
 	return false
 }
 
-// ParameterNames is every name a report on this shell's parameters covers,
-// sorted.
-//
-// Wider than declarableNames, which is a *listing*: that one leaves out the
-// produced parameters on the grounds that a value made up on each read is
-// not state a listing could carry, and that is right for a listing and wrong
-// here. A report on what the shell has must name what the shell has, and
-// `$funcstack` is as real to the script asking as `$PATH` is.
 // ParameterIsNamed reports whether one name is among the ones
 // [Runner.ParameterNames] yields.
 //
@@ -379,6 +375,14 @@ func (r *Runner) ParameterIsNamed(name string) bool {
 	return r.namesTheProducedPipelineStatus(name)
 }
 
+// ParameterNames is every name a report on this shell's parameters covers,
+// sorted.
+//
+// Wider than declarableNames, which is a *listing*: that one leaves out the
+// produced parameters on the grounds that a value made up on each read is
+// not state a listing could carry, and that is right for a listing and wrong
+// here. A report on what the shell has must name what the shell has, and
+// `$funcstack` is as real to the script asking as `$PATH` is.
 func (r *Runner) ParameterNames() []string {
 	// Laid down first, because settling a name can make one and the
 	// candidates below are keyed on how many have been made.

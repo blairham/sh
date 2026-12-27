@@ -1323,15 +1323,8 @@ func (r *Runner) SetAliasExpansionBase(on bool) {
 	r.aliasExpansion = on || r.posixMode
 }
 
-// aliasNameIsRefused reports whether a name holds a character an alias may
-// not carry here.
-//
-// The set is the dialect's — see Semantics.AliasNameRefusedCharacters — and
-// an empty one is a shell that takes any name at all, which is three of the
-// five. Not an axis with a set beside it: the two shells that check do not
-// agree on what is in the set, so the set *is* the answer and an empty one
-// is the whole of "this shell does not check".
-// AliasNameRefused is that question asked from outside the package.
+// AliasNameRefused is aliasNameIsRefused's question asked from outside the
+// package.
 //
 // Exported for a dialect that writes to the alias table by another road than
 // the builtin: bash's `BASH_ALIASES` is an assignment, and an assignment
@@ -1342,6 +1335,14 @@ func (r *Runner) SetAliasExpansionBase(on bool) {
 // is the dialect's and the reading of it must not be written twice.
 func (r *Runner) AliasNameRefused(name string) bool { return r.aliasNameIsRefused(name) }
 
+// aliasNameIsRefused reports whether a name holds a character an alias may
+// not carry here.
+//
+// The set is the dialect's — see Semantics.AliasNameRefusedCharacters — and
+// an empty one is a shell that takes any name at all, which is three of the
+// five. Not an axis with a set beside it: the two shells that check do not
+// agree on what is in the set, so the set *is* the answer and an empty one
+// is the whole of "this shell does not check".
 func (r *Runner) aliasNameIsRefused(name string) bool {
 	set := r.sem().AliasNameRefusedCharacters
 	return set != "" && strings.ContainsAny(name, set)

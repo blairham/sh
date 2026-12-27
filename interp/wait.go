@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// How a command ended.
+// Wait is how a command ended.
 //
 // A shell needs three answers where a library usually wants one: it exited,
 // something killed it, or something *stopped* it and it is still there. The

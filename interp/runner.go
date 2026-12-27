@@ -16377,7 +16377,7 @@ func (r *Runner) setVarAs(name, value string, form assignForm) {
 	// The write half of the member path above, and in the same place relative
 	// to the reference handling that storedValue puts it.
 	name = r.compoundMemberThroughAReference(name)
-	if r.storingSelfNameref == name {
+	if r.storingSelfNameref == name { //nolint:revive // empty-block: the chain's documented no-op case
 		// A write through a self-aimed reference is **already landing**, and
 		// this is the store it borrowed doing its own bookkeeping — see
 		// Runner.selfNamerefStoreOverACompound. Every reference rule below

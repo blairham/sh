@@ -338,7 +338,6 @@ func (r *Runner) Err() io.Writer { return r.stderr() }
 // stale.
 func (r *Runner) In() io.Reader { return r.stdin() }
 
-// SetVar sets a shell variable, creating the map if needed.
 // Diagnosef writes a diagnostic the way a builtin of this package would:
 // located the dialect's way, naming the shell — and the builtin, in the
 // dialect that puts it there.
@@ -545,6 +544,7 @@ func (r *Runner) InSubshell() bool { return r.inSubshell }
 // its own it answers with the shell's. See unforkedtail.go (#7307).
 func (r *Runner) SubshellIsTheShell() bool { return r.unforkedSelf }
 
+// SetVar sets a shell variable, creating the map if needed.
 func (r *Runner) SetVar(name, value string) { r.setVar(name, value) }
 
 // SetOperandVar is SetVar for a name a builtin was **given as an operand**,
@@ -2055,6 +2055,10 @@ func (r *Runner) SetOptionNamespace(lookup func(r *Runner, name string) (on, kno
 // Reporting `false` means "the script has not moved it", and the preset
 // answers — so a dialect can install one switch and leave every other reading
 // alone.
+func (r *Runner) SetDollarZeroScopeSwitch(scope func(r *Runner) (DollarZeroScope, bool)) {
+	r.dollarZeroSwitch = scope
+}
+
 // SetBeforeDebugTrap installs a callback that runs immediately before a DEBUG
 // action does, for a dialect with a parameter naming the command the action
 // fired for.
@@ -2070,10 +2074,6 @@ func (r *Runner) SetOptionNamespace(lookup func(r *Runner, name string) (on, kno
 // the reason SetOptionNamespace gives: a subshell is a cloned runner that
 // keeps this field.
 func (r *Runner) SetBeforeDebugTrap(before func(*Runner)) { r.beforeDebugTrap = before }
-
-func (r *Runner) SetDollarZeroScopeSwitch(scope func(r *Runner) (DollarZeroScope, bool)) {
-	r.dollarZeroSwitch = scope
-}
 
 // ListedOption is one row of a dialect's own `set -o` listing: the spelling
 // this shell prints for the name, and whether that spelling is in effect.
@@ -3010,7 +3010,7 @@ func (r *Runner) AllowReadPath(ctx context.Context, path string) bool {
 // the same rule ActionStat documents and for the same reason: a refusal that
 // identified itself would be an oracle for what the policy hides, which is
 // the thing the refusal exists to prevent.
-func (r *Runner) AllowProbe(ctx context.Context, path string) bool {
+func (r *Runner) AllowProbe(_ context.Context, path string) bool {
 	return !r.probeDenied(r.act(Action{Kind: ActionStat, Path: path}))
 }
 
@@ -3021,7 +3021,7 @@ func (r *Runner) AllowProbe(ctx context.Context, path string) bool {
 // /**` and a tree walk learn the same thing. Refused the same quiet way a
 // probe is, and the caller reports the failure a directory it cannot read
 // would already have caused.
-func (r *Runner) AllowList(ctx context.Context, path string) bool {
+func (r *Runner) AllowList(_ context.Context, path string) bool {
 	return !r.probeDenied(r.act(Action{Kind: ActionReadDir, Path: path}))
 }
 

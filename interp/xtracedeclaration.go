@@ -5,7 +5,8 @@ package interp
 
 import "strings"
 
-// Where `set -x` writes a declaration utility's `name=value` operand.
+// TraceDeclarationOperand is where `set -x` writes a declaration utility's
+// `name=value` operand.
 //
 // `typeset x=1` is one command with one operand, and the panel writes it in
 // three shapes rather than one. Two of them put the operand somewhere other

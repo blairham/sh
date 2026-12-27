@@ -238,12 +238,13 @@ func biJobs(r *Runner, _ context.Context, args []string) int {
 	// partway through the listing. A row printed `Running` was then
 	// forgotten as finished, which no listing could report again, and a
 	// script waiting for that report waited forever (#7919).
-	r.listingEnded = make(map[*Job]bool, len(jobs))
+	ended := make(map[*Job]bool, len(jobs))
 	finished := false
 	for _, j := range jobs {
-		r.listingEnded[j] = j.Finished()
-		finished = finished || r.listingEnded[j]
+		ended[j] = j.Finished()
+		finished = finished || ended[j]
 	}
+	r.listingEnded = ended
 	defer func() { r.listingEnded = nil }()
 	if code := r.printJobs(jobs, form, wanted, explicit, jobsShowsDirectory(opts)); code != 0 {
 		return code

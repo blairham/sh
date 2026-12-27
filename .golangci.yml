@@ -55,7 +55,6 @@ linters:
     #   gocyclo
     #   thelper
     #   tparallel
-    #   importas
     #   interfacebloat
     #   wastedassign
     # Core linters (enabled by default)
@@ -83,6 +82,7 @@ linters:
     - testableexamples # Checks if examples are testable
 
     # Import management
+    - importas # Enforces consistent import aliases
 
     # Interfaces
 

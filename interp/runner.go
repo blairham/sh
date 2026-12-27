@@ -9370,7 +9370,18 @@ func (r *Runner) pipeline(ctx context.Context, p *syntax.Pipeline) error {
 	r.runAHeldHeaderHandlerBeforeAPipe(ctx, p)
 	outerWaited := r.waitedForAChild
 	r.waitedForAChild = false
+	// Here, around pipelineRun, rather than beside the defers in it: Go
+	// open-codes a function's defers only while its returns times its
+	// defers stay at fifteen or under, and with this one among them the
+	// body was over, so every statement paid for a deferred-call record and
+	// the unwinder that walks it (#6423).
 	defer func() { r.waitedForAChild = r.waitedForAChild || outerWaited }()
+	return r.pipelineRun(ctx, p)
+}
+
+// pipelineRun is pipeline once the wait it tracks for the enclosing one has
+// been set aside.
+func (r *Runner) pipelineRun(ctx context.Context, p *syntax.Pipeline) error {
 	// An operand of an `&&`/`||` list whose firing was made once for the
 	// whole list makes none of its own — not the pipeline's, and not the
 	// head or the simple command's firing one element would otherwise make.

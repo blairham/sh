@@ -148,8 +148,8 @@ func whenceOne(r *interp.Runner, ctx context.Context, name, opts string) int {
 		// With it the PATH walk is every hit rather than the first, which is
 		// what composes the two letters — `whence -ap dup` is both copies as
 		// paths where `whence -p dup` is the first as a path (#3198).
-		verbose := max(strings.LastIndexByte(opts, 'v'), strings.LastIndexByte(opts, 'a')) > lastP
-		return whencePath(r, name, verbose, quiet, strings.ContainsRune(opts, 'a'))
+		asSentences := max(strings.LastIndexByte(opts, 'v'), strings.LastIndexByte(opts, 'a')) > lastP
+		return whencePath(r, name, asSentences, quiet, strings.ContainsRune(opts, 'a'))
 	}
 	skipFunctions := strings.ContainsRune(opts, 'f')
 	if strings.ContainsRune(opts, 'a') {

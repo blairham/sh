@@ -12628,18 +12628,18 @@ func (d *Diagnostics) ParseDiagnosticAfter(name, input string, err error, src st
 		return d.Report(name, line, d.ParseFailure(err)+"\n")
 	}
 	out := d.condPreamble(name, input, err)
-	if first, at, ok := d.bodyRefusalWrittenFirst(name, input, err); ok {
+	if first, quoteAt, ok := d.bodyRefusalWrittenFirst(name, input, err); ok {
 		// The program between the delimiters never got to say what was wrong
 		// with it, and one dialect says it first. See
 		// UnterminatedSubstitutionWritesItsBodysRefusal.
 		out += first
 		switch {
-		case at > 0:
+		case quoteAt > 0:
 			// The quote follows it, for the one refusal that carries a
 			// numbering of its own. Everything else leaves the quote where
 			// the construct put it.
-			line = at
-		case at < 0:
+			line = quoteAt
+		case quoteAt < 0:
 			// And where that numbering came to nought the refusal has no
 			// line, so neither has the quote: `v=$(echo hi; ()` with no
 			// newline after it is `s.sh: parse error near `()'` and then

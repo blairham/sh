@@ -395,8 +395,8 @@ func TestExecOptionsAreADialectQuestion(t *testing.T) {
 			return os.ErrPermission
 		},
 	})
-	if _, err := r.Run(context.Background(), f); err != nil {
-		t.Fatal(err)
+	if _, runErr := r.Run(context.Background(), f); runErr != nil {
+		t.Fatal(runErr)
 	}
 	if len(argv) == 0 || argv[0] != "myname" {
 		t.Errorf("argv = %v, want -a to have replaced argv[0]", argv)

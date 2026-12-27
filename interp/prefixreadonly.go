@@ -402,11 +402,11 @@ func (r *Runner) prefixRefusalApplies(p prefixCommand) bool {
 // them are named follows from this: a shell that gives the command up stops at
 // the first refusal and a shell that carries on names them all.
 func (r *Runner) prefixRefusalCost(p prefixCommand) (fatal, skip, giveUpTheLine bool, unanswered string) {
-	if sharpened, fatal := r.posixModeSharpensThePrefixRefusal(p); sharpened {
+	if sharpened, sharpFatal := r.posixModeSharpensThePrefixRefusal(p); sharpened {
 		// The mode answers both halves at once and the fatality and cost
 		// axes are not consulted: see
 		// Semantics.PosixModeSharpensAPrefixRefusal for the rows.
-		return fatal, true, !fatal, ""
+		return sharpFatal, true, !sharpFatal, ""
 	}
 	fatal, answered := r.prefixFatalityForTheCommand(p)
 	if !answered {

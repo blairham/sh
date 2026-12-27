@@ -54,15 +54,15 @@ func jumpSession(t *testing.T, home, store string) (*os.File, *smoke.Screen) {
 	if err != nil {
 		t.Fatalf("opening a pseudo-terminal: %v", err)
 	}
-	if err := pty.SetSize(terminal, 24, 80); err != nil {
-		t.Fatalf("sizing the terminal: %v", err)
+	if sizeErr := pty.SetSize(terminal, 24, 80); sizeErr != nil {
+		t.Fatalf("sizing the terminal: %v", sizeErr)
 	}
 	rc := filepath.Join(home, "rc.sh")
 	// The upper row is `$PWD` in single quotes, so it is expanded when the
 	// prompt is drawn rather than when the file is read — which is what makes
 	// the prompt itself the evidence that the shell moved.
-	if err := os.WriteFile(rc, []byte("PS1='["+"$PWD"+"]\n"+promptMark+"'\n"), 0o600); err != nil {
-		t.Fatal(err)
+	if writeErr := os.WriteFile(rc, []byte("PS1='["+"$PWD"+"]\n"+promptMark+"'\n"), 0o600); writeErr != nil {
+		t.Fatal(writeErr)
 	}
 
 	sh, err := pickDialect("bash")

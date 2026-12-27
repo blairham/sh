@@ -213,10 +213,10 @@ func RunAgent(script string) int {
 					TerminalID string `json:"terminalId"`
 				}
 				_ = json.Unmarshal(res, &t)
-				if _, rpcErr := call("terminal/wait_for_exit", map[string]any{
+				if _, waitErr := call("terminal/wait_for_exit", map[string]any{
 					"sessionId": p.SessionID, "terminalId": t.TerminalID,
-				}); rpcErr != nil {
-					report.Refused, report.Error = true, rpcErr.Message
+				}); waitErr != nil {
+					report.Refused, report.Error = true, waitErr.Message
 					break
 				}
 				outRes, rpcErr := call("terminal/output", map[string]any{

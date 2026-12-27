@@ -36,16 +36,16 @@ func rmStarRun(t *testing.T, dir, src, answer string) string {
 		var out strings.Builder
 		buf := make([]byte, 4096)
 		for {
-			n, err := control.Read(buf)
+			n, readErr := control.Read(buf)
 			out.Write(buf[:n])
-			if err != nil {
+			if readErr != nil {
 				break
 			}
 		}
 		got <- out.String()
 	}()
-	if _, err := control.Write([]byte(answer)); err != nil {
-		t.Fatal(err)
+	if _, writeErr := control.Write([]byte(answer)); writeErr != nil {
+		t.Fatal(writeErr)
 	}
 	f, err := syntax.Parse(src, zsh.Dialect())
 	if err != nil {

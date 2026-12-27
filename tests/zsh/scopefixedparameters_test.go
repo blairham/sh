@@ -148,8 +148,8 @@ f`)
 f() { private -a + HOME; print "st=$?" }
 f
 print after`)
-	if want := "f:private: HOME: can't change type of a special parameter\n"; out != want || st != 1 {
-		t.Errorf("a kind letter on a plus line = %q (status %d), want %q at 1", out, st, want)
+	if wantHome := "f:private: HOME: can't change type of a special parameter\n"; out != wantHome || st != 1 {
+		t.Errorf("a kind letter on a plus line = %q (status %d), want %q at 1", out, st, wantHome)
 	}
 	// With a value the sign is a declaration again, and the parameter is left
 	// exactly as it was.

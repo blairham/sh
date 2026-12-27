@@ -58,9 +58,9 @@ func Transcript(ctx context.Context, bin, dir, dialect string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := c.Initialize(ctx); err != nil {
+	if _, initErr := c.Initialize(ctx); initErr != nil {
 		_ = c.Close()
-		return "", err
+		return "", initErr
 	}
 	session, err := c.NewSession(ctx, dir)
 	if err != nil {

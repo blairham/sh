@@ -67,8 +67,8 @@ func f(d *FuncDecl) any { _ = FuncDecl{BodyCommand: nil}; return d.BodyCommand }
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
-		t.Fatalf("%s is not the module root: %v", root, err)
+	if _, statErr := os.Stat(filepath.Join(root, "go.mod")); statErr != nil {
+		t.Fatalf("%s is not the module root: %v", root, statErr)
 	}
 	files, allowed := 0, 0
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {

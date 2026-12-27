@@ -200,8 +200,8 @@ func zsocketAccept(r *interp.Runner, opts zsocketOpts, arg string) int {
 		// The descriptor goes non-blocking for the length of one call and
 		// comes back, so a listener left over from `-l` is the same listener
 		// afterwards and a later `zsocket -a` without `-t` still waits.
-		if err := syscall.SetNonblock(sys, true); err != nil {
-			r.Diagnosef("could not accept connection: %s\n", sysErrnoText(r, err))
+		if nbErr := syscall.SetNonblock(sys, true); nbErr != nil {
+			r.Diagnosef("could not accept connection: %s\n", sysErrnoText(r, nbErr))
 			return 1
 		}
 		defer func() { _ = syscall.SetNonblock(sys, false) }()

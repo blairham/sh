@@ -86,8 +86,8 @@ func stopsOfAShell(t *testing.T, src string) (syscall.Signal, string) {
 		ch := make(chan waited, 1)
 		go func() {
 			var ws syscall.WaitStatus
-			_, err := syscall.Wait4(proc.Pid, &ws, options, nil)
-			ch <- waited{ws, err}
+			_, waitErr := syscall.Wait4(proc.Pid, &ws, options, nil)
+			ch <- waited{ws, waitErr}
 		}()
 		select {
 		case w := <-ch:
@@ -111,13 +111,13 @@ func stopsOfAShell(t *testing.T, src string) (syscall.Signal, string) {
 		// Stopped in the kill, as a shell with one thread is: nothing after
 		// it has run yet. A stop that landed late, on some other thread of
 		// this Go program, let the echo through first (#7290).
-		if early, err := os.ReadFile(outFile.Name()); err != nil {
-			t.Fatal(err)
+		if early, readErr := os.ReadFile(outFile.Name()); readErr != nil {
+			t.Fatal(readErr)
 		} else if len(early) > 0 {
 			t.Errorf("%s: wrote %q before it stopped; the stop is taken in the kill", src, early)
 		}
-		if err := syscall.Kill(proc.Pid, syscall.SIGCONT); err != nil {
-			t.Fatalf("continue: %v", err)
+		if contErr := syscall.Kill(proc.Pid, syscall.SIGCONT); contErr != nil {
+			t.Fatalf("continue: %v", contErr)
 		}
 		if w = wait(0); w.err != nil {
 			t.Fatalf("wait: %v", w.err)

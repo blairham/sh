@@ -155,8 +155,8 @@ func childShellSession(t *testing.T, rc string, args ...string) (*os.File, *smok
 	if err != nil {
 		t.Fatalf("opening a pseudo-terminal: %v", err)
 	}
-	if err := pty.SetSize(terminal, 24, 100); err != nil {
-		t.Fatalf("sizing the terminal: %v", err)
+	if sizeErr := pty.SetSize(terminal, 24, 100); sizeErr != nil {
+		t.Fatalf("sizing the terminal: %v", sizeErr)
 	}
 	self, err := os.Executable()
 	if err != nil {

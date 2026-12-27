@@ -52,7 +52,7 @@ import (
 // swept forty keys and never asked what the same three characters did to a
 // value, where the same three columns diverge in the same directions.
 func TestHowAListingSpellsTheThreeBytesThePanelSplitsOn(t *testing.T) {
-	presets := map[string]dialecttest.Preset{
+	quotingPresets := map[string]dialecttest.Preset{
 		"bash": {
 			Name: "bash", Dialect: bash.Dialect, Semantics: bash.Semantics,
 			Diagnostics: bash.Diagnostics, Apply: bash.Apply,
@@ -106,7 +106,7 @@ func TestHowAListingSpellsTheThreeBytesThePanelSplitsOn(t *testing.T) {
 			// A UTF-8 locale, because the character rows are that column's:
 			// under C two of the three dialects spell the byte out — see
 			// Semantics.ListedNonAsciiFollowsTheLocale.
-			out, st, err := presets[tc.dialect].Combined(t, dialecttest.Base{
+			out, st, err := quotingPresets[tc.dialect].Combined(t, dialecttest.Base{
 				Env: []string{"LC_ALL=en_US.UTF-8"},
 			}, tc.src)
 			if err != nil || st != 0 {

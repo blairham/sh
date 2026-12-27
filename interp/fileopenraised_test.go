@@ -38,8 +38,8 @@ func TestAParentsFileIsOpenedOutOfAParksWay(t *testing.T) {
 	}
 	dir := t.TempDir()
 	gate, out := filepath.Join(dir, "gate"), filepath.Join(dir, "out")
-	if err := syscall.Mkfifo(gate, 0o600); err != nil {
-		t.Fatal(err)
+	if fifoErr := syscall.Mkfifo(gate, 0o600); fifoErr != nil {
+		t.Fatal(fifoErr)
 	}
 	// Both ways, so that neither the body's open nor this one waits.
 	g, err := os.OpenFile(gate, os.O_RDWR, 0)
@@ -62,8 +62,8 @@ func TestAParentsFileIsOpenedOutOfAParksWay(t *testing.T) {
 			return
 		}
 		held++
-		if _, err := g.WriteString("go\n"); err != nil {
-			t.Errorf("letting the body go: %v", err)
+		if _, writeErr := g.WriteString("go\n"); writeErr != nil {
+			t.Errorf("letting the body go: %v", writeErr)
 			return
 		}
 		deadline := time.After(500 * time.Millisecond)

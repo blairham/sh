@@ -6105,10 +6105,10 @@ func (r *Runner) cdpathReplacesTheLookup() bool {
 //	HOME= cd       an empty HOME, which is not the same as an absent one
 func (r *Runner) cdDestination(args []string, old string) (dir string, dash bool, code int, stop bool) {
 	if len(args) > 1 {
-		if to, code, ok := r.cdSubstituted(args, old); ok {
+		if to, substCode, ok := r.cdSubstituted(args, old); ok {
 			return to, false, 0, false
-		} else if code != 0 {
-			return "", false, code, true
+		} else if substCode != 0 {
+			return "", false, substCode, true
 		}
 	}
 	if len(args) == 0 {
@@ -6734,7 +6734,7 @@ func biRead(r *Runner, ctx context.Context, args []string) int {
 	// -u 3 v` on a file reads two bytes of the file.
 	if readsKeys {
 		explicit := io.Reader(nil)
-		if _, named := optArg['u']; named || coprocSource >= 0 {
+		if _, uNamed := optArg['u']; uNamed || coprocSource >= 0 {
 			explicit = in
 		}
 		src, restore, held := r.readKeySource(explicit)
@@ -8564,15 +8564,15 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 		// an integer, so `getopts ab o` stored 0 for every letter, where zsh
 		// 5.9.2 leaves `o` a plain scalar (getopts/a-function-with-its-own-
 		// optind). A subscripted operand's array letter is the same shape.
-		f, asked := f, lineAsked
+		lineFlags, asked := f, lineAsked
 		name, value, hasValue, appends := r.declarationOperand(a)
 		// See declareNames: this line's numeric letter evaluates the value.
-		r.declarationEvaluatesItsValue = hasValue && (f.integer || f.float)
+		r.declarationEvaluatesItsValue = hasValue && (lineFlags.integer || lineFlags.float)
 		if plainScope != nil {
 			// The line has no letters, or only `-i` (onlyTheIntegerLetter) or
 			// `-a`/`-A` (onlyTheContainerLetter), and the step is the one
 			// localPlainLine takes: see plainline.go.
-			taken, stop := r.localOverNothing(plainScope, name, value, hasValue, appends, f, asked)
+			taken, stop := r.localOverNothing(plainScope, name, value, hasValue, appends, lineFlags, asked)
 			if stop {
 				return r.status
 			}
@@ -8586,7 +8586,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 		// sign is the other way past and is not asked here any more: such a
 		// line is not a private declaration at all, and
 		// signAloneIsNotAPrivateDeclaration says so once for the call.
-		if r.kindLetterOverAShellParameterRefused(name, f) {
+		if r.kindLetterOverAShellParameterRefused(name, lineFlags) {
 			// A kind letter aimed at one of the shell's own parameters. Ahead
 			// of `private`'s two refusals, which is measured rather than
 			// chosen: `f(){ private -A path }` is the type sentence and is
@@ -8595,7 +8595,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 			// See interp/parameterkindfixed.go.
 			return r.status
 		}
-		if r.refusePrivateDeclaration(name, f.hideNamed && f.hide) {
+		if r.refusePrivateDeclaration(name, lineFlags.hideNamed && lineFlags.hide) {
 			// `private` over a name the running call has already declared,
 			// or over one the shell holds a binding for — the two refusals
 			// that belong to the second word and not to this one. Ahead of
@@ -8606,7 +8606,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 			status = 1
 			continue
 		}
-		if r.fixedSlotRefusesThisOperand(name, f) {
+		if r.fixedSlotRefusesThisOperand(name, lineFlags) {
 			// A kind letter aimed at a name this call declared **private**,
 			// whose slot takes the one kind the declaration gave it. Behind
 			// `private`'s own scope refusal, which is measured: `private at;
@@ -8615,7 +8615,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 			// See interp/privatekindfixed.go.
 			return r.status
 		}
-		if f.nameref && r.namerefNameCannotBeSubscripted(word, name) {
+		if lineFlags.nameref && r.namerefNameCannotBeSubscripted(word, name) {
 			// A reference is a name, and a subscript is not part of one —
 			// `local` refuses it in the same words `declare` does, under its
 			// own word. Ahead of the subscript branch below, which would
@@ -8627,12 +8627,12 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 			r.assignFailed = true
 			continue
 		}
-		if !hasValue && r.subscriptedLiteralOperandRefused(name, f) {
+		if !hasValue && r.subscriptedLiteralOperandRefused(name, lineFlags) {
 			// `local b[1]=(p q)`, the same question `typeset` asks of it.
 			// See Runner.subscriptedLiteralOperandRefused (#6828).
 			return r.status
 		}
-		if r.typeLetterOverAnArrayLiteralRefused(name, f) {
+		if r.typeLetterOverAnArrayLiteralRefused(name, lineFlags) {
 			// `local -i z=(1 2)` is refused in the same words `typeset -i
 			// z=(1 2)` is, with `local` in the location — see
 			// typeLetterOverAnArrayLiteralRefused, which is one gate for all
@@ -8651,7 +8651,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 				}
 				// `local a[1]=v` is `typeset a[1]=v` under the other word, and
 				// the scope is the whole of what it adds — see declareelement.go.
-				r.declareElement(base, subs[:len(subs)-1], subs[len(subs)-1], value, appends, f, true)
+				r.declareElement(base, subs[:len(subs)-1], subs[len(subs)-1], value, appends, lineFlags, true)
 				if r.unspecified || r.operandGaveUpTheBuiltin() {
 					return r.status
 				}
@@ -8662,7 +8662,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 			// the array letter on it — measured, bash's `local 'a[1]'`
 			// leaves `declare -a a`, a fresh local array, where this
 			// declared a local literally named `a[1]` (#3501, #1380).
-			n, letters, done := r.valuelessSubscriptedOperand(base, subs, f, true)
+			n, letters, done := r.valuelessSubscriptedOperand(base, subs, lineFlags, true)
 			if done {
 				if r.unspecified || r.operandGaveUpTheBuiltin() {
 					return r.status
@@ -8672,13 +8672,13 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 			if r.unspecified {
 				return r.status
 			}
-			name, f = n, letters
-			asked = askLetters(f)
+			name, lineFlags = n, letters
+			asked = askLetters(lineFlags)
 		}
 		// Before the attributes, for the reason biTypeset gives: `-x` here
 		// must not answer for the name this declaration shadows.
 		wasExported := r.isExported(name)
-		if r.restrictedDeclarationRefused(name, f, hasValue, true) {
+		if r.restrictedDeclarationRefused(name, lineFlags, hasValue, true) {
 			// A name restricted mode froze, which this local may not shadow.
 			// See Runner.restrictedDeclarationRefused.
 			if r.unspecified || r.ctl == controlExit {
@@ -8716,7 +8716,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 		// back, and it becomes a plain assignment.
 		r.localOverACycle(name)
 		fresh, redeclared := r.shadow(name)
-		if r.kindLetterUntiesAScriptTie(name, f) {
+		if r.kindLetterUntiesAScriptTie(name, lineFlags) {
 			// The same untie `typeset` makes, on the one declaration route
 			// that does not go through declareNames: a call's own tie given a
 			// kind letter by `local` in that call. Measured 2026-10-15 on zsh
@@ -8735,7 +8735,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 		// what it points at. After the shadow, which is what leaves a fresh
 		// binding out of it: the copy drops the reference along with every
 		// other attribute. See interp/namerefattribute.go.
-		if target, follows := r.attributeFollowsTheReference(name, f); follows {
+		if target, follows := r.attributeFollowsTheReference(name, lineFlags); follows {
 			name = target
 			wasExported = r.isExported(name)
 			// **The binding this word makes is the target's.** `local`
@@ -8756,8 +8756,8 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 		// kind. See Runner.localSlotKind.
 		slot := ScalarParameter
 		if fresh {
-			slot = r.localSlotKind(name, f)
-			r.slotLettersSurviveTheShadow(name, f)
+			slot = r.localSlotKind(name, lineFlags)
+			r.slotLettersSurviveTheShadow(name, lineFlags)
 			if r.localKeepsTheOuterValue(name) {
 				// A name whose local starts as the outer binding, value and
 				// attributes — a freeze among them, which then refuses this
@@ -8765,24 +8765,24 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 				r.restoreTheOuterBinding(name)
 				r.restoreTheOuterFreeze(name)
 			}
-			r.localIntegerLetterOwnsTheBase(name, f)
+			r.localIntegerLetterOwnsTheBase(name, lineFlags)
 		}
 		if slot == IntegerParameter {
-			f.integer, f.base, f.baseNamed = true, r.localSlotBase(name), true
-			asked = askLetters(f)
+			lineFlags.integer, lineFlags.base, lineFlags.baseNamed = true, r.localSlotBase(name), true
+			asked = askLetters(lineFlags)
 		}
 		// What the name carried before the letters land, which only a
 		// reference's refused aim puts back — so held only where the line
 		// writes the letter (#6373).
 		var held declarationHeld
-		if f.nameref {
+		if lineFlags.nameref {
 			held = r.holdTheDeclaration(name)
 		}
-		r.noteALetterMakingAFrozenScalarAContainer(name, f)
-		r.applyAttributes(name, f)
+		r.noteALetterMakingAFrozenScalarAContainer(name, lineFlags)
+		r.applyAttributes(name, lineFlags)
 		// Over a binding this line made only — see biDeclare's call.
 		if !redeclared {
-			r.localExportAttribute(name, f.export)
+			r.localExportAttribute(name, lineFlags.export)
 		}
 		if r.unspecified {
 			// The declaration is not made at all: reporting the unanswered
@@ -8793,13 +8793,13 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 		// After the shadow, for the reason biDeclare gives: the scope has
 		// just saved the outer name's attribute and this is what may change
 		// it. See hideinscope.go.
-		r.setHideInScope(name, f)
+		r.setHideInScope(name, lineFlags)
 		// After the shadow, the same order `typeset -A` keeps: the caller's
 		// absence comes back when the function returns. Through the shared
 		// mark rather than an `if` of its own, because the copy that stood
 		// here had the table's half and not the array's — see
 		// markDeclaredCompound and #1535.
-		if !r.markDeclaredCompound(name, fresh, f, hasValue) {
+		if !r.markDeclaredCompound(name, fresh, lineFlags, hasValue) {
 			if r.unspecified || r.ctl == controlExit {
 				return r.status
 			}
@@ -8846,13 +8846,13 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 		// compound mark above, all sixty-four grid rows still agree. It sits
 		// behind the mark because that is the order the other four words ask
 		// in, not because anything measured requires it.
-		if hasValue && r.inconsistentTypeRefused(name, fresh, f) {
+		if hasValue && r.inconsistentTypeRefused(name, fresh, lineFlags) {
 			return r.status
 		}
 		if r.unspecified {
 			return r.status
 		}
-		if f.readonly && f.readonlyOff {
+		if lineFlags.readonly && lineFlags.readonlyOff {
 			// `local +r y` after this same call's `local -r y=1`, which is
 			// the one shape that reaches this with a freeze still standing:
 			// the shadow above clears an attribute it *displaced*, and a
@@ -8868,7 +8868,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 				return r.status
 			}
 		}
-		if f.nameref {
+		if lineFlags.nameref {
 			// `local -n out=$1` — the common spelling of a name reference,
 			// and the reason the letter is on this word at all. Behind the
 			// shadow, which is the whole of what `local` adds to it: the
@@ -8882,8 +8882,8 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 			// See the declaration loop in interp/declarebuiltin.go, where
 			// the rows are.
 			adopts := !fresh || r.prefixEntryIsInThisCell(name)
-			if code := r.declareNameref(word, name, value, f, hasValue,
-				appends, r.attrHas(name, attrReadonly) && !f.readonlyOff, adopts, held,
+			if code := r.declareNameref(word, name, value, lineFlags, hasValue,
+				appends, r.attrHas(name, attrReadonly) && !lineFlags.readonlyOff, adopts, held,
 				fresh); code != 0 {
 				status = code
 				if r.ctl == controlExit {
@@ -8897,7 +8897,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 			// line biDeclare's reference branch was missing. `local -rn`
 			// freezes the call's own reference and the caller gets its own
 			// back on return, which is what the shadow is for.
-			if f.readonly && !f.readonlyOff {
+			if lineFlags.readonly && !lineFlags.readonlyOff {
 				r.markReadonly(name)
 			}
 			continue
@@ -8984,17 +8984,17 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 			// business, and nothing could exercise it either way.
 			if !r.declarationCarriesAnArrayLiteral(name) {
 				born := r.nothingStandsUnder(name, fresh)
-				r.declareEmpty(name, fresh, f.export || f.readonly,
+				r.declareEmpty(name, fresh, lineFlags.export || lineFlags.readonly,
 					asked.any,
-					f.leavesAnAttribute(),
-					f.inherit || r.LocalInheritsTheOuterValue(), false)
+					lineFlags.leavesAnAttribute(),
+					lineFlags.inherit || r.LocalInheritsTheOuterValue(), false)
 				r.markADeclaredNameForAllexport(name, born, fresh)
 				if r.unspecified {
 					return r.status
 				}
 			}
 		}
-		if f.readonly && !f.readonlyOff {
+		if lineFlags.readonly && !lineFlags.readonlyOff {
 			r.markReadonly(name)
 		}
 	}

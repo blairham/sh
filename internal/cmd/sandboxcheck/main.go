@@ -109,8 +109,8 @@ func run() int {
 	// Nothing in this shell carves out TMPDIR today, and the instrument that
 	// would prove it must not be the one that breaks quietly if something
 	// starts to.
-	if err := os.RemoveAll(dir); err != nil {
-		fmt.Fprintln(os.Stderr, "sandboxcheck:", err)
+	if rmErr := os.RemoveAll(dir); rmErr != nil {
+		fmt.Fprintln(os.Stderr, "sandboxcheck:", rmErr)
 		return 2
 	}
 	defer func() { _ = os.RemoveAll(dir) }()

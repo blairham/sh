@@ -122,8 +122,8 @@ func runWithRendezvous(t *testing.T, src string, tweak func(*Semantics)) string 
 		Semantics: &sem, Diagnostics: &Diagnostics{}, Name: "sh", Dir: dir,
 		Stdout: out, Stderr: &strings.Builder{},
 	})
-	if _, err := r.Run(context.Background(), f); err != nil {
-		t.Fatal(err)
+	if _, runErr := r.Run(context.Background(), f); runErr != nil {
+		t.Fatal(runErr)
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "stdout"))
 	if err != nil {

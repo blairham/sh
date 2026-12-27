@@ -33,12 +33,12 @@ func TestWhereTheHistoryLives(t *testing.T) {
 	}
 	// An empty HISTFILE is how a session says to keep nothing, and is not the
 	// same as an unset one.
-	if h := historyFrom(vars(map[string]string{"HISTFILE": ""}), "/home/someone", ".sh_history"); h.path != "" {
-		t.Errorf("empty HISTFILE gave %q, want no history", h.path)
+	if unset := historyFrom(vars(map[string]string{"HISTFILE": ""}), "/home/someone", ".sh_history"); unset.path != "" {
+		t.Errorf("empty HISTFILE gave %q, want no history", unset.path)
 	}
 	// With no home and no HISTFILE there is nowhere to put it.
-	if h := historyFrom(vars(nil), "", ".sh_history"); h.path != "" {
-		t.Errorf("no home gave %q, want no history", h.path)
+	if noHome := historyFrom(vars(nil), "", ".sh_history"); noHome.path != "" {
+		t.Errorf("no home gave %q, want no history", noHome.path)
 	}
 	// The two sizes are two questions. HISTSIZE bounds what the session can
 	// recall; HISTFILESIZE bounds what the file keeps, and defaults to
@@ -305,8 +305,8 @@ func TestAFileUnderItsBoundIsNotRewritten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := h.save(t.Context(), nil, []string{"c"}, nil, false); err != nil {
-		t.Fatal(err)
+	if saveErr := h.save(t.Context(), nil, []string{"c"}, nil, false); saveErr != nil {
+		t.Fatal(saveErr)
 	}
 	after, err := os.Stat(path)
 	if err != nil {

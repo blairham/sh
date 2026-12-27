@@ -61,12 +61,12 @@ func TestWithinOpensBesideAHoldWhoseNameHasGone(t *testing.T) {
 		t.Fatalf("Hold: %v", err)
 	}
 	defer func() { _ = held.Close() }()
-	if err := os.Rename(was, filepath.Join(base, "e")); err != nil {
-		t.Fatal(err)
+	if renameErr := os.Rename(was, filepath.Join(base, "e")); renameErr != nil {
+		t.Fatal(renameErr)
 	}
 	// The control, and it is the positive this test needs: the name really is
 	// gone, so an open through it really would fail.
-	if _, err := os.Stat(filepath.Join(was, "s")); err == nil {
+	if _, statErr := os.Stat(filepath.Join(was, "s")); statErr == nil {
 		t.Fatal("the old name still reaches the subdirectory; the case is not set up")
 	}
 	sub, err := opened.Within(held, "s")
@@ -96,8 +96,8 @@ func TestWithinReachesTheParentOfAHold(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = held.Close() }()
-	if err := os.Rename(was, filepath.Join(base, "e")); err != nil {
-		t.Fatal(err)
+	if renameErr := os.Rename(was, filepath.Join(base, "e")); renameErr != nil {
+		t.Fatal(renameErr)
 	}
 	up, err := opened.Within(held, "..")
 	if err != nil {
@@ -127,10 +127,10 @@ func TestWithinStillOpensADirectoryThatHasBeenRemoved(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = held.Close() }()
-	if err := os.Remove(gone); err != nil {
-		t.Fatal(err)
+	if rmErr := os.Remove(gone); rmErr != nil {
+		t.Fatal(rmErr)
 	}
-	if _, err := os.Stat(gone); err == nil {
+	if _, statErr := os.Stat(gone); statErr == nil {
 		t.Fatal("the removed directory still stats; the case is not set up")
 	}
 	self, err := opened.Within(held, ".")

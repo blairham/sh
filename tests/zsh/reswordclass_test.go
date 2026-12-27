@@ -95,8 +95,8 @@ func TestTheDeclarationCommandsAreReservedWordsInEveryForm(t *testing.T) {
 			t.Errorf("type %s = %q (status %d), want %q at 0", name, out, st, want)
 		}
 		// `whence -v` is the same sentence by another road.
-		if out, _ := runZsh(t, dir, "whence -v "+name); out != name+" is a reserved word\n" {
-			t.Errorf("whence -v %s = %q, want the reserved word", name, out)
+		if whence, _ := runZsh(t, dir, "whence -v "+name); whence != name+" is a reserved word\n" {
+			t.Errorf("whence -v %s = %q, want the reserved word", name, whence)
 		}
 		// The listing has both, the word first and the builtin after it.
 		out, _ = runZsh(t, dir, "type -a "+name)

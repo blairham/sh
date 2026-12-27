@@ -109,8 +109,9 @@ func TestAGrantTheModeBitsDoNotCarryIsHonored(t *testing.T) {
 		t.Skip("no id(1) to name this user with")
 	}
 	who := string(me[:len(me)-1])
-	if out, err := exec.Command("chmod", "+a", "user:"+who+" allow write,append", path).CombinedOutput(); err != nil {
-		t.Skipf("no ACL support here: %v: %s", err, out)
+	grant := exec.Command("chmod", "+a", "user:"+who+" allow write,append", path)
+	if out, grantErr := grant.CombinedOutput(); grantErr != nil {
+		t.Skipf("no ACL support here: %v: %s", grantErr, out)
 	}
 	// **Prove the grant is real before grading it.** An ACL that did not
 	// take leaves a plain 0400 file, and a test that then asserted "writable"

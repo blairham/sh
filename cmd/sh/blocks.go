@@ -90,8 +90,8 @@ func showBlock(sh driver.Shell, w io.Writer, name string) error {
 		{"output", describeOutput(r)},
 	}
 	for _, f := range fields {
-		if _, err := fmt.Fprintf(w, "%-9s %s\n", f[0]+":", f[1]); err != nil {
-			return err
+		if _, werr := fmt.Fprintf(w, "%-9s %s\n", f[0]+":", f[1]); werr != nil {
+			return werr
 		}
 	}
 	body, ok := store.Body(ctx, r)

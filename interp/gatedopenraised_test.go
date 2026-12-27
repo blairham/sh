@@ -96,8 +96,8 @@ func TestAGatedWalkIsMadeOutOfAParksWay(t *testing.T) {
 					return
 				}
 				held++
-				if _, err := g.WriteString("go\n"); err != nil {
-					t.Errorf("letting the body go: %v", err)
+				if _, writeErr := g.WriteString("go\n"); writeErr != nil {
+					t.Errorf("letting the body go: %v", writeErr)
 					return
 				}
 				deadline := time.After(500 * time.Millisecond)

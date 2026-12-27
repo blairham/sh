@@ -401,18 +401,18 @@ f1; f2; f3; f4; f5; f6`)
 	// A table refuses the same line outright and ends the shell, which is the
 	// other container and the other answer.
 	for _, src := range []string{`m=plain`, `m+=plain`} {
-		out, st := answersRun(t, `zmodload zsh/param/private
+		got, gotSt := answersRun(t, `zmodload zsh/param/private
 f() { private -A m; `+src+`; print "reached" }
 f
 print after`)
-		if !strings.Contains(out, "m: attempt to set slice of associative array") {
-			t.Errorf("%s over a table private = %q, want the refusal", src, out)
+		if !strings.Contains(got, "m: attempt to set slice of associative array") {
+			t.Errorf("%s over a table private = %q, want the refusal", src, got)
 		}
-		if strings.Contains(out, "reached") || strings.Contains(out, "after") {
-			t.Errorf("%s over a table private = %q, want the script to end there", src, out)
+		if strings.Contains(got, "reached") || strings.Contains(got, "after") {
+			t.Errorf("%s over a table private = %q, want the script to end there", src, got)
 		}
-		if st != 1 {
-			t.Errorf("%s over a table private status = %d, want 1", src, st)
+		if gotSt != 1 {
+			t.Errorf("%s over a table private status = %d, want 1", src, gotSt)
 		}
 	}
 	// And the control for that half, which is the one that says it belongs to

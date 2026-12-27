@@ -213,9 +213,9 @@ func walkOpenRaised(path string, flags int, perm fs.FileMode, ask func(string) e
 			// that is ELOOP and it is the right answer to pass on.
 			return fail(openErr)
 		}
-		target, isLink, err := w.readlink(comp, openErr)
-		if err != nil {
-			return fail(err)
+		target, isLink, linkErr := w.readlink(comp, openErr)
+		if linkErr != nil {
+			return fail(linkErr)
 		}
 		if !isLink {
 			// Not a symbolic link, so the open failed for its own reason and
@@ -232,9 +232,9 @@ func walkOpenRaised(path string, flags int, perm fs.FileMode, ask func(string) e
 			// bug this condition replaces.
 			wantDir = true
 		}
-		spliced, err := w.follow(target, pending)
-		if err != nil {
-			return fail(err)
+		spliced, linkErr := w.follow(target, pending)
+		if linkErr != nil {
+			return fail(linkErr)
 		}
 		pending = spliced
 		if len(pending) == 0 {

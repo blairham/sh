@@ -867,7 +867,7 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 	// `(f)` and `(s)` compose with it rather than racing it, measured the
 	// same day: `${(fZ+n+)v}` on `a:b\nc` is `a:b` and `c`, each line then
 	// read as a command line of its own.
-	if opts, ok := shellSplitOpts(e); ok {
+	if opts, hasOpts := shellSplitOpts(e); hasOpts {
 		words, isList = r.splitShellWordsAll(words, opts), true
 	}
 	// The shell split is the one step below rule 10 that can hand a scalar

@@ -23,8 +23,8 @@ func TestCdrAnswersWhatZshAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, sub := range []string{"a", "b", "c", "sp ace", "x/y"} {
-		if err := os.MkdirAll(filepath.Join(d, sub), 0o755); err != nil {
-			t.Fatal(err)
+		if mkErr := os.MkdirAll(filepath.Join(d, sub), 0o755); mkErr != nil {
+			t.Fatal(mkErr)
 		}
 	}
 	b, err := os.ReadFile(filepath.Join("testdata", "cdr.tsv"))

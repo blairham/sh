@@ -125,7 +125,7 @@ func main() {
 		os.Exit(2)
 	}
 	if *presets {
-		if cov, err := axissweep.Coverage(); err == nil {
+		if cov, covErr := axissweep.Coverage(); covErr == nil {
 			fmt.Print(cov.Report())
 		}
 		fmt.Print(axissweep.PresetReport(uses))

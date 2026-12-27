@@ -176,11 +176,11 @@ func TestZshAbsolutePathModifier(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolving the temp directory: %v", err)
 	}
-	if err := os.MkdirAll(filepath.Join(resolved, "real", "dir"), 0o755); err != nil {
-		t.Fatal(err)
+	if mkErr := os.MkdirAll(filepath.Join(resolved, "real", "dir"), 0o755); mkErr != nil {
+		t.Fatal(mkErr)
 	}
-	if err := os.Symlink("real", filepath.Join(resolved, "link")); err != nil {
-		t.Fatal(err)
+	if linkErr := os.Symlink("real", filepath.Join(resolved, "link")); linkErr != nil {
+		t.Fatal(linkErr)
 	}
 	sem, diag, d := zsh.Semantics(), zsh.Diagnostics(), zsh.Dialect()
 	r := &interp.Runner{

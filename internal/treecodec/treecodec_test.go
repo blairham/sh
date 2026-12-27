@@ -437,8 +437,8 @@ func TestADamagedCountAllocatesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	enc := treecodec.NewEncoder(src)
-	if err := enc.File(f); err != nil {
-		t.Fatal(err)
+	if encErr := enc.File(f); encErr != nil {
+		t.Fatal(encErr)
 	}
 	good := enc.Bytes()
 	// The head is a count of types and then each type's id and count.

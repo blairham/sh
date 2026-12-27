@@ -267,7 +267,7 @@ func parseTerminalDescription(data []byte) ([]TerminalCapability, error) {
 	}
 	// The terminal's own names and aliases, which are not a capability: the
 	// description was found by name, so nothing here needs them.
-	if _, ok := rd.next(nameLen); !ok {
+	if _, named := rd.next(nameLen); !named {
 		return nil, errNoDescription
 	}
 	bools, ok := rd.next(boolCount)

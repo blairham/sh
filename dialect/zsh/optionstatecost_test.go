@@ -33,8 +33,8 @@ func optionCostRunner(tb testing.TB, name string) (*interp.Runner, func()) {
 	if err != nil {
 		tb.Fatal(err)
 	}
-	if _, err := r.Run(context.Background(), rc); err != nil {
-		tb.Fatal(err)
+	if _, runErr := r.Run(context.Background(), rc); runErr != nil {
+		tb.Fatal(runErr)
 	}
 	call, err := syntax.Parse(name, Dialect())
 	if err != nil {

@@ -47,8 +47,8 @@ func TestADescriptorsOffsetIsWhereReadingLeftIt(t *testing.T) {
 	if off, ok := r.DescriptorOffset(3); ok {
 		t.Fatalf("offset of an unopened descriptor = %d, %v; want not one at all", off, ok)
 	}
-	if _, err := r.Run(context.Background(), f); err != nil {
-		t.Fatal(err)
+	if _, runErr := r.Run(context.Background(), f); runErr != nil {
+		t.Fatal(runErr)
 	}
 	off, ok := r.DescriptorOffset(3)
 	if !ok || off != 5 {

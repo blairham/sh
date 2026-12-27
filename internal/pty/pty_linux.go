@@ -23,14 +23,14 @@ func open() (*os.File, *os.File, error) {
 	}
 	fd := c.Fd()
 	var unlock int32 // zero means unlocked
-	if err := ioctlInt32(fd, syscall.TIOCSPTLCK, &unlock); err != nil {
+	if unlockErr := ioctlInt32(fd, syscall.TIOCSPTLCK, &unlock); unlockErr != nil {
 		_ = c.Close()
-		return nil, nil, err
+		return nil, nil, unlockErr
 	}
 	var n uint32
-	if err := ioctlUint32(fd, syscall.TIOCGPTN, &n); err != nil {
+	if ptnErr := ioctlUint32(fd, syscall.TIOCGPTN, &n); ptnErr != nil {
 		_ = c.Close()
-		return nil, nil, err
+		return nil, nil, ptnErr
 	}
 	t, err := os.OpenFile("/dev/pts/"+strconv.FormatUint(uint64(n), 10), os.O_RDWR|syscall.O_NOCTTY, 0)
 	if err != nil {

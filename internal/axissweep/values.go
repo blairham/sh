@@ -100,9 +100,9 @@ func PresetUse() ([]ValueUse, error) {
 	anywhere := map[string]map[string]bool{}
 	for _, f := range fields {
 		for _, name := range names {
-			cur, err := At(reflect.ValueOf(presets[name]), f.Path)
-			if err != nil {
-				return nil, err
+			cur, atErr := At(reflect.ValueOf(presets[name]), f.Path)
+			if atErr != nil {
+				return nil, atErr
 			}
 			if anywhere[f.Type] == nil {
 				anywhere[f.Type] = map[string]bool{}

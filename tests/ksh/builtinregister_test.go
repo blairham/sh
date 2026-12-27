@@ -87,9 +87,9 @@ func TestTheRegisteringBuiltinListsWhatThisShellHas(t *testing.T) {
 		t.Fatalf("builtin = %q at %d, want the listing at 0", all, st)
 	}
 	for _, src := range []string{"builtin -l\n", "builtin --\n"} {
-		out, st := answersRun(t, src)
-		if out != all || st != 0 {
-			t.Errorf("%s = %q at %d, want the bare listing", src, out, st)
+		out, gotSt := answersRun(t, src)
+		if out != all || gotSt != 0 {
+			t.Errorf("%s = %q at %d, want the bare listing", src, out, gotSt)
 		}
 	}
 	special, st := answersRun(t, "builtin -s\n")

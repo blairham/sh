@@ -96,8 +96,8 @@ func TestASubstitutionBodyKilledBySignalLeavesTheShellRunning(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := rd.Close(); err != nil {
-				t.Fatal(err)
+			if closeErr := rd.Close(); closeErr != nil {
+				t.Fatal(closeErr)
 			}
 			defer func() { _ = wr.Close() }()
 

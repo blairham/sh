@@ -59,8 +59,8 @@ func TestATimedReadOfAFileReadsItInBlocks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Run(context.Background(), prog); err != nil {
-		t.Fatal(err)
+	if _, runErr := r.Run(context.Background(), prog); runErr != nil {
+		t.Fatal(runErr)
 	}
 	if want := "a|b|1000\n"; out.String() != want {
 		t.Errorf("said %q, want %q", out.String(), want)

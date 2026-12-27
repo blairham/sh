@@ -73,8 +73,8 @@ func TestARenameInTheCheckWindowDoesNotCarryADeniedObjectPastTheGate(t *testing.
 		// The attacker's move, landing exactly where it has to land: after
 		// the open, before the question. No privilege the opener does not
 		// have, and the descriptor is not touched.
-		if err := os.Rename(denied, parked); err != nil {
-			return err
+		if parkErr := os.Rename(denied, parked); parkErr != nil {
+			return parkErr
 		}
 		asked, elsewhere = Elsewhere(r, link)
 		return nil
@@ -84,8 +84,8 @@ func TestARenameInTheCheckWindowDoesNotCarryADeniedObjectPastTheGate(t *testing.
 	}
 	defer func() { _ = f.Close() }()
 	// Put it back before any assertion can fail and leave the fixture crooked.
-	if err := os.Rename(parked, denied); err != nil {
-		t.Fatal(err)
+	if unparkErr := os.Rename(parked, denied); unparkErr != nil {
+		t.Fatal(unparkErr)
 	}
 
 	if !elsewhere {

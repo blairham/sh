@@ -67,8 +67,8 @@ func roundTrip(t *testing.T, src string, d syntax.Dialect) (parsed, got *syntax.
 		t.Fatal(err)
 	}
 	enc := treecodec.NewEncoder(src)
-	if err := enc.File(parsed); err != nil {
-		t.Fatal(err)
+	if encErr := enc.File(parsed); encErr != nil {
+		t.Fatal(encErr)
 	}
 	got, err = treecodec.NewDecoder(enc.Bytes(), src).File()
 	if err != nil {
@@ -161,8 +161,8 @@ func TestABodyTheSideListsReachIsReadWithTheTree(t *testing.T) {
 	}
 	parsed.Substitutions = append(parsed.Substitutions, syntax.Span{Param: pe})
 	enc := treecodec.NewEncoder(src)
-	if err := enc.File(parsed); err != nil {
-		t.Fatal(err)
+	if encErr := enc.File(parsed); encErr != nil {
+		t.Fatal(encErr)
 	}
 	got, err := treecodec.NewDecoder(enc.Bytes(), src).File()
 	if err != nil {

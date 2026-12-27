@@ -264,12 +264,12 @@ func (r *Runner) prefixStore(ctx context.Context, a *syntax.Assign, landsOn stri
 		if inTurn && !r.placePrefixSubscript(a, true) {
 			return
 		}
-		// Over a numeric name the subscript is ignored and the value lands
+		// Over a numeric name the subscript is ignored and the folded lands
 		// whole, folded once by the walk's hold. See
 		// interp/prefixheldfold.go.
-		value, taken := r.prefixFoldTaken(a, value)
+		folded, taken := r.prefixFoldTaken(a, value)
 		defer taken()
-		e := &expandedAssign{assign: a, value: value}
+		e := &expandedAssign{assign: a, value: folded}
 		r.takePrefixSubscriptRead(e)
 		r.withPreparedValue(ctx, e)
 		return

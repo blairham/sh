@@ -162,9 +162,9 @@ func (t *harness) dial(args []string, answer func(Ask) string) (*Client, string,
 	if err != nil {
 		return nil, "", err
 	}
-	if _, err := c.Initialize(t.ctx); err != nil {
+	if _, initErr := c.Initialize(t.ctx); initErr != nil {
 		_ = c.Close()
-		return nil, "", err
+		return nil, "", initErr
 	}
 	s, err := c.NewSession(t.ctx, t.dir)
 	if err != nil {
@@ -698,8 +698,8 @@ func checks() []check {
 				return false, err.Error()
 			}
 			defer func() { _ = c.Close() }()
-			if _, err := c.Prompt(t.ctx, s, "exit 3"); err != nil {
-				return false, "the exiting turn itself failed: " + err.Error()
+			if _, promptErr := c.Prompt(t.ctx, s, "exit 3"); promptErr != nil {
+				return false, "the exiting turn itself failed: " + promptErr.Error()
 			}
 			stop, err := c.Prompt(t.ctx, s, "echo after-exit")
 			if err != nil {

@@ -74,8 +74,8 @@ func runToAFile(t *testing.T, p dialecttest.Preset, src string) string {
 	}
 	defer f.Close()
 	r := p.Runner(dialecttest.Base{Dir: dir, Env: []string{"PATH=/usr/bin:/bin"}, Stdout: f, Stderr: f})
-	if _, err := r.Run(context.Background(), p.ParseThrough(t, r, src)); err != nil {
-		t.Fatal(err)
+	if _, runErr := r.Run(context.Background(), p.ParseThrough(t, r, src)); runErr != nil {
+		t.Fatal(runErr)
 	}
 	b, err := os.ReadFile(f.Name())
 	if err != nil {

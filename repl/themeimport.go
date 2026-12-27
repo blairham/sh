@@ -187,8 +187,8 @@ func (t *Theme) harvest(r *interp.Runner, ctx context.Context, path, prefix stri
 		r.DiagnoseAsf(promptName, "%s: import: %s: no such file\n", promptName, path)
 		return promptimport.Params{}, 1
 	}
-	if _, err := os.Stat(abs); err != nil {
-		r.DiagnoseAsf(promptName, "%s: import: %v\n", promptName, err)
+	if _, statErr := os.Stat(abs); statErr != nil {
+		r.DiagnoseAsf(promptName, "%s: import: %v\n", promptName, statErr)
 		return promptimport.Params{}, 1
 	}
 

@@ -444,8 +444,8 @@ func askOne(ctx context.Context, dir string, b Binary, mode, snippet string) (re
 
 	script := filepath.Join(run, "case.zsh")
 	body := fmt.Sprintf("emulate %s\nset -n\n%s\n", mode, snippet)
-	if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
-		return false, false, err
+	if writeErr := os.WriteFile(script, []byte(body), 0o600); writeErr != nil {
+		return false, false, writeErr
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, b.timeout())

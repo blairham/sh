@@ -158,7 +158,7 @@ func one(path string) error {
 			// The original mode, because a formatter must not quietly make a
 			// script unexecutable.
 			mode := os.FileMode(0o644)
-			if fi, err := os.Stat(path); err == nil {
+			if fi, statErr := os.Stat(path); statErr == nil {
 				mode = fi.Mode().Perm()
 			}
 			return os.WriteFile(path, []byte(out), mode)

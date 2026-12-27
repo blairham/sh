@@ -209,8 +209,8 @@ func Exec(ctx context.Context, sh Found, c Case) Result {
 	// on it usefully.
 	defer func() { _ = os.RemoveAll(dir) }()
 
-	if err := writeFiles(dir, c); err != nil {
-		return harnessError(err)
+	if writeErr := writeFiles(dir, c); writeErr != nil {
+		return harnessError(writeErr)
 	}
 
 	cmd := command(ctx, sh, c, dir)

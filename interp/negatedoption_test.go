@@ -126,9 +126,9 @@ func TestAnImmovableNameIsListedAndRefused(t *testing.T) {
 		t.Errorf("listing = %q, want a `held off` row", out)
 	}
 	for _, src := range []string{"set -o held\n", "set +o held\n"} {
-		out, st := negatedRunner(t, src, false)
-		if st == 0 || out == "" {
-			t.Errorf("%q: got %q at %d, want a refusal", src, out, st)
+		got, st := negatedRunner(t, src, false)
+		if st == 0 || got == "" {
+			t.Errorf("%q: got %q at %d, want a refusal", src, got, st)
 		}
 	}
 	out, st := negatedRunner(t, "set +o\n", true)

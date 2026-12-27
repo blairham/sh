@@ -222,10 +222,10 @@ linters:
         - atomicalign
         - nilness
         - reflectvaluecompare
+        - shadow
         - timeformat
         - unusedwrite
         # fieldalignment: pending (staged adoption) here — overrides/sh.yml
-        # shadow: pending (staged adoption) here — overrides/sh.yml
 
     goconst:
       min-len: 3

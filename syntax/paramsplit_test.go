@@ -125,8 +125,8 @@ func TestParamSplitFlagFollowsTheFlagGroup(t *testing.T) {
 	}
 	// A group after the run leaves no name, which is the bad substitution
 	// the shell reports for it.
-	if e := firstParam(t, `echo ${=(U)x}`, d); !e.Bad {
-		t.Errorf(`${=(U)x}: read as %+v, want a bad substitution`, e)
+	if late := firstParam(t, `echo ${=(U)x}`, d); !late.Bad {
+		t.Errorf(`${=(U)x}: read as %+v, want a bad substitution`, late)
 	}
 	// And an `=` behind the `#` is not the flag: `${#=word}` is the
 	// assignment on `$#`, in all six shells, so the run is read in front of

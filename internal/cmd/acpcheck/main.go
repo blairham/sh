@@ -78,15 +78,15 @@ func run() int {
 	}
 	dir := *root
 	if dir == "" {
-		d, err := os.MkdirTemp("", "acpcheck")
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "acpcheck:", err)
+		d, tmpErr := os.MkdirTemp("", "acpcheck")
+		if tmpErr != nil {
+			fmt.Fprintln(os.Stderr, "acpcheck:", tmpErr)
 			return 2
 		}
 		defer func() { _ = os.RemoveAll(d) }()
 		dir = d
-	} else if err := os.MkdirAll(dir, 0o755); err != nil {
-		fmt.Fprintln(os.Stderr, "acpcheck:", err)
+	} else if mkErr := os.MkdirAll(dir, 0o755); mkErr != nil {
+		fmt.Fprintln(os.Stderr, "acpcheck:", mkErr)
 		return 2
 	}
 
@@ -94,9 +94,9 @@ func run() int {
 	defer cancel()
 
 	if *wire {
-		t, err := acpcheck.Transcript(ctx, shell, filepath.Join(dir, "transcript"), *dialect)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "acpcheck:", err)
+		t, trErr := acpcheck.Transcript(ctx, shell, filepath.Join(dir, "transcript"), *dialect)
+		if trErr != nil {
+			fmt.Fprintln(os.Stderr, "acpcheck:", trErr)
 			return 1
 		}
 		fmt.Print(t)

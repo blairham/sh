@@ -131,8 +131,8 @@ func TestParseFileNamesTheFile(t *testing.T) {
 		t.Errorf("got %q, want it to name %s and line 2", err, name)
 	}
 	good := filepath.Join(dir, "good.policy")
-	if err := os.WriteFile(good, []byte("version 1\nallow read /srv/**\n"), 0o600); err != nil {
-		t.Fatal(err)
+	if writeErr := os.WriteFile(good, []byte("version 1\nallow read /srv/**\n"), 0o600); writeErr != nil {
+		t.Fatal(writeErr)
 	}
 	p, err := policy.ParseFile(good)
 	if err != nil {

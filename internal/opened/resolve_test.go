@@ -440,13 +440,13 @@ func TestAMagicLinkOpensAndHasNoName(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = read.Close(); _ = write.Close() }()
-	if _, err := write.WriteString("through the pipe\n"); err != nil {
-		t.Fatal(err)
+	if _, writeErr := write.WriteString("through the pipe\n"); writeErr != nil {
+		t.Fatal(writeErr)
 	}
 
 	path := fmt.Sprintf("/dev/fd/%d", read.Fd())
-	if _, err := os.Lstat(path); err != nil {
-		t.Skipf("no /dev/fd on this machine: %v", err)
+	if _, lstatErr := os.Lstat(path); lstatErr != nil {
+		t.Skipf("no /dev/fd on this machine: %v", lstatErr)
 	}
 	r, err := Open(path, os.O_RDONLY, 0)
 	if err != nil {
@@ -567,8 +567,8 @@ func TestTheFallbackFailsClosedOnADescriptorThePlatformCanName(t *testing.T) {
 	// disagree about a path that has a name, and that is refused.
 	dir := t.TempDir()
 	path := filepath.Join(dir, "file")
-	if err := os.WriteFile(path, []byte("contents\n"), 0o600); err != nil {
-		t.Fatal(err)
+	if writeErr := os.WriteFile(path, []byte("contents\n"), 0o600); writeErr != nil {
+		t.Fatal(writeErr)
 	}
 	f, err := os.Open(path)
 	if err != nil {

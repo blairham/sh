@@ -42,9 +42,9 @@ func TestNoParallelTestRaisesASignalAtThisProcess(t *testing.T) {
 	}
 	srcs := map[string][]byte{}
 	for _, file := range files {
-		src, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
+		src, readErr := os.ReadFile(file)
+		if readErr != nil {
+			t.Fatal(readErr)
 		}
 		srcs[file] = src
 	}

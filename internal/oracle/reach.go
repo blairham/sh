@@ -207,8 +207,8 @@ func (c *ContainerReach) start(ctx context.Context, s Shell) (Found, error) {
 	if err != nil {
 		return Found{}, err
 	}
-	if err := c.have(ctx, cli); err != nil {
-		return Found{}, err
+	if haveErr := c.have(ctx, cli); haveErr != nil {
+		return Found{}, haveErr
 	}
 	runner, err := buildRunner(ctx)
 	if err != nil {
@@ -400,12 +400,12 @@ func (c *containerConn) dial(ctx context.Context) error {
 
 	cp, cancelCp := context.WithTimeout(ctx, time.Minute)
 	defer cancelCp()
-	if msg, err := exec.CommandContext(cp, c.cli, "cp", c.runner, c.id+":"+runnerPath).CombinedOutput(); err != nil {
+	if msg, cpErr := exec.CommandContext(cp, c.cli, "cp", c.runner, c.id+":"+runnerPath).CombinedOutput(); cpErr != nil {
 		c.remove()
 		return fmt.Errorf("copying the runner into the container: %s", firstLine(string(msg)))
 	}
 	for _, put := range c.carried {
-		if msg, err := exec.CommandContext(cp, c.cli, "cp", put[0], c.id+":"+put[1]).CombinedOutput(); err != nil {
+		if msg, putErr := exec.CommandContext(cp, c.cli, "cp", put[0], c.id+":"+put[1]).CombinedOutput(); putErr != nil {
 			c.remove()
 			return fmt.Errorf("copying %s into the container: %s", put[1], firstLine(string(msg)))
 		}
@@ -426,9 +426,9 @@ func (c *containerConn) dial(ctx context.Context) error {
 	}
 	c.logs.Reset()
 	c.cmd.Stderr = &c.logs
-	if err := c.cmd.Start(); err != nil {
+	if startErr := c.cmd.Start(); startErr != nil {
 		c.remove()
-		return err
+		return startErr
 	}
 	c.in, c.out = in, bufio.NewReaderSize(stdout, 1<<20)
 
@@ -486,8 +486,8 @@ func (c *containerConn) roundTrip(ctx context.Context, sh Found, cs Case) (Resul
 	if err != nil {
 		return Result{}, err
 	}
-	if _, err := c.in.Write(append(line, '\n')); err != nil {
-		return Result{}, err
+	if _, writeErr := c.in.Write(append(line, '\n')); writeErr != nil {
+		return Result{}, writeErr
 	}
 	reply, err := c.read(ctx)
 	if err != nil {

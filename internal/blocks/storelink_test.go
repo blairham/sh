@@ -64,8 +64,8 @@ func TestABlockIndexThatIsALinkIsCheckedOnWhatItReached(t *testing.T) {
 	// A refused store is silent — a policy that hid it meant for it not to be
 	// written, and there is nobody at the prompt to tell — so the assertion is
 	// on the file rather than on an error.
-	if err := s.Append(t.Context(), Record{Command: "echo hi", Start: at(1000)}); err != nil {
-		t.Fatalf("Append reported %v; a refused store is silent", err)
+	if appendErr := s.Append(t.Context(), Record{Command: "echo hi", Start: at(1000)}); appendErr != nil {
+		t.Fatalf("Append reported %v; a refused store is silent", appendErr)
 	}
 	body, err := os.ReadFile(target)
 	if err != nil {

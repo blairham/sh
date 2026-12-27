@@ -133,12 +133,12 @@ func TestEachDialectReadsEvalsOptionsItsOwnWay(t *testing.T) {
 				{"a quoted command is the text", "eval 'echo quoted'\n", "quoted\n"},
 				{"an eval with nothing runs nothing", "eval\n", ""},
 			} {
-				out, st, err := p.Combined(t, dialecttest.Base{}, c.src)
-				if err != nil {
-					t.Fatalf("%s: err %v: %s", c.name, err, out)
+				got, gotSt, gotErr := p.Combined(t, dialecttest.Base{}, c.src)
+				if gotErr != nil {
+					t.Fatalf("%s: err %v: %s", c.name, gotErr, got)
 				}
-				if out != c.want || st != 0 {
-					t.Errorf("%s: = %q (status %d), want %q at 0", c.name, out, st, c.want)
+				if got != c.want || gotSt != 0 {
+					t.Errorf("%s: = %q (status %d), want %q at 0", c.name, got, gotSt, c.want)
 				}
 			}
 

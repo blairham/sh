@@ -328,8 +328,8 @@ func biUlimit(r *Runner, _ context.Context, args []string) int {
 				// `ulimit -N 08` reads eight rather than being refused.
 				n := 0
 				if text != "" {
-					var ok bool
-					if n, ok = atoi(text); !ok {
+					var parsed bool
+					if n, parsed = atoi(text); !parsed {
 						return r.ulimitNumberedRefusal(Wording(numbered.BadNumber,
 							"ulimit: invalid number: %[1]s", text))
 					}
@@ -385,7 +385,7 @@ func biUlimit(r *Runner, _ context.Context, args []string) int {
 	if all {
 		return r.ulimitListing(hard)
 	}
-	if text, ok := r.ulimitSentence(row); ok {
+	if text, said := r.ulimitSentence(row); said {
 		// A row that is a sentence rather than a limit, either always or on
 		// this kernel. Reading it prints the sentence; setting it is
 		// refused, and one shell's wording for that refusal is its own —

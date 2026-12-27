@@ -388,7 +388,7 @@ func TestThePlainBuiltinRoadIsTheOneItWasCheckedAgainst(t *testing.T) {
 	if functionCalls != 1 {
 		t.Fatalf("found %d function-call routes ahead of the builtin route in simpleCommand, want one", functionCalls)
 	}
-	var got []string
+	got := make([]string, 0, len(calls))
 	for name := range calls {
 		got = append(got, name)
 	}

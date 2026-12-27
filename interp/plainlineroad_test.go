@@ -108,7 +108,7 @@ func TestThePlainLineSkipsOnlyWhatItWasCheckedAgainst(t *testing.T) {
 				return true
 			})
 		}
-		var got []string
+		got := make([]string, 0, len(calls))
 		for c := range calls {
 			got = append(got, c)
 		}

@@ -15,7 +15,7 @@ import "testing"
 func TestALocalOfAProducedParameterIsAnOrdinaryLocal(t *testing.T) {
 	dir := t.TempDir()
 	type row struct{ src, want string }
-	var rows []row
+	rows := make([]row, 0, 17)
 	for _, name := range []string{
 		"RANDOM", "SECONDS", "LINENO", "BASHPID", "SRANDOM", "HISTCMD",
 		"EPOCHSECONDS", "EPOCHREALTIME", "BASH_COMMAND",

@@ -558,8 +558,9 @@ func TestSubstitutionAnswersTheSameCompiledAsWalked(t *testing.T) {
 		anchor byte
 		all    bool
 	}
-	var rows []row
-	for _, p := range programPairs() {
+	pairs := programPairs()
+	rows := make([]row, 0, len(pairs)*3*2)
+	for _, p := range pairs {
 		for _, anchor := range []byte{0, '#', '%'} {
 			for _, all := range []bool{false, true} {
 				rows = append(rows, row{p, anchor, all})

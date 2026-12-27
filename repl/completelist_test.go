@@ -320,7 +320,9 @@ func TestAFillerKeepsItsCellInAPackedGrid(t *testing.T) {
 // they are wider than its uniform grid, capped two short of the screen.
 // Measured on zsh 5.9.2, 2026-10-05; see listingRows.
 func TestAPackedBlockLendsItsSpan(t *testing.T) {
-	long := []Candidate{{Word: strings.Repeat("a", 49)}}
+	// The wide one, the 33 below and room for the two of the next block.
+	long := make([]Candidate, 0, 36)
+	long = append(long, Candidate{Word: strings.Repeat("a", 49)})
 	for _, w := range []string{"b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z1", "z2", "z3", "z4", "z5", "z6", "z7", "z8", "z9"} {
 		long = append(long, Candidate{Word: w})
 	}
@@ -364,7 +366,7 @@ func TestAPackedBlockIsSpreadAcrossTheSharedGrid(t *testing.T) {
 	if want := "aaaaaaaaaaaa  c  e  g  i"; got[0] != want {
 		t.Errorf("at 40 columns the packed row is %q, want %q", got[0], want)
 	}
-	var two []Candidate
+	two := make([]Candidate, 0, 32)
 	for _, w := range append([]string{"aaaaaaaaaaaa"}, strings.Split("b c d e f g h i j k l m n o p q r s t u v w x y z A B C D E", " ")...) {
 		two = append(two, Candidate{Word: w, Group: Group{Name: "a"}})
 	}
@@ -391,7 +393,8 @@ func TestABlockWiderThanTheScreenLendsNoSpan(t *testing.T) {
 		{39, true, "y1  y2"},
 		{38, true, "y1" + strings.Repeat(" ", 18) + "y2"},
 	} {
-		in := []Candidate{{Word: strings.Repeat("w", c.widest)}}
+		in := make([]Candidate, 0, 4)
+		in = append(in, Candidate{Word: strings.Repeat("w", c.widest)})
 		for _, w := range []string{"a", "b", "c"} {
 			in = append(in, Candidate{Word: w})
 		}
@@ -423,7 +426,7 @@ func TestAListingBlockSortsByByte(t *testing.T) {
 // the nineteenth column's cell on that row — although the twentieth column,
 // which ends on row 21, holds higher numbers above it.
 func TestAListingRowCarriesItsOwnLastMatch(t *testing.T) {
-	var names []string
+	names := make([]string, 0, 1000)
 	for _, c := range "abcdefghij" {
 		for i := range 100 {
 			names = append(names, fmt.Sprintf("%c%03d", c, i))

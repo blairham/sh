@@ -325,8 +325,10 @@ func (r *Runner) directoryStackTilde(name string) (dir string, ok, isIndex bool)
 	if pushed {
 		// The pushed directories hold every entry but the current one,
 		// which is slot zero. See Semantics.NumberedTildeReadsThePushedDirectories.
-		entries = []string{r.currentDirectoryForTheStack()}
+		current := r.currentDirectoryForTheStack()
 		more, _ := r.arrayElems(r.sem().PushedDirectoriesParameter)
+		entries = make([]string, 0, 1+len(more))
+		entries = append(entries, current)
 		entries = append(entries, more...)
 	} else {
 		entries, _ = r.arrayElems(param)

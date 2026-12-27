@@ -156,8 +156,9 @@ func runDeferring(t *testing.T, src string) (string, int) {
 // maskLocation replaces the location a diagnostic carries, which is the front
 // end's and is not what these cases are about.
 func maskLocation(s string) string {
-	var kept []string
-	for _, line := range strings.Split(s, "\n") {
+	lines := strings.Split(s, "\n")
+	kept := make([]string, 0, len(lines))
+	for _, line := range lines {
 		if strings.HasPrefix(line, "sh: ") {
 			line = "<location>" + line[len("sh"):]
 		}

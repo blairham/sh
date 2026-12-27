@@ -144,7 +144,7 @@ func TestTheSessionsOwnFilesCarryTheRunsIdentity(t *testing.T) {
 	if len(got) == 0 {
 		t.Fatal("the session opened nothing, so the assertion is vacuous")
 	}
-	var paths []string
+	paths := make([]string, 0, len(got))
 	for _, e := range got {
 		paths = append(paths, e.Action.Path)
 		if e.Session != "SESSIONUNDERTEST" {

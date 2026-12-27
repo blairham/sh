@@ -19,7 +19,7 @@ import (
 // cellsDrawn writes each candidate as `word@row` with the block it is in, so
 // that a filler in the wrong block and a block that lost `packed` both show.
 func cellsDrawn(candidates []repl.Candidate) string {
-	var out []string
+	out := make([]string, 0, len(candidates))
 	for _, c := range candidates {
 		row := c.Word + "@" + c.Display + "[" + strings.ReplaceAll(c.Group.Name, "\x00", "~")
 		if c.Filler {

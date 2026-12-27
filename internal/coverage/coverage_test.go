@@ -186,7 +186,7 @@ func TestUnaskedNamesWhatWasNotMentioned(t *testing.T) {
 		t.Fatalf("Parsed = %d, want 1", col.Parsed)
 	}
 	unasked := col.Unasked()
-	var names []string
+	names := make([]string, 0, len(unasked))
 	for _, e := range unasked {
 		names = append(names, e.Kind+" "+e.Name)
 	}

@@ -40,7 +40,6 @@ linters:
     #   sqlclosecheck
     #   errorlint
     #   forcetypeassert
-    #   prealloc
     #   sloglint
     #   nestif
     #   funlen
@@ -69,6 +68,7 @@ linters:
     - predeclared # Find code that shadows predeclared identifiers
 
     # Performance
+    - prealloc # Finds slice declarations that could be preallocated
 
     # Security
     - gosec # Inspects source code for security problems

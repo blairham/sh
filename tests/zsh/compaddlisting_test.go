@@ -29,7 +29,7 @@ import (
 // drawn is one completion's candidates written out so that a row and a block
 // that went missing are both visible in the failure.
 func drawn(candidates []repl.Candidate) string {
-	var out []string
+	out := make([]string, 0, len(candidates))
 	for _, c := range candidates {
 		row := c.Word + "@" + c.Display
 		if c.Group.Heading != "" {
@@ -218,8 +218,9 @@ func TestAMatchThatIsNotAFileIsDrawnWhole(t *testing.T) {
 		{"-P's prefix held back", "compadd -P sub/ aa ab", "aa ab"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			var rows []string
-			for _, m := range completionCandidatesFor(t, widgetOf(c.call), "x sub/a") {
+			found := completionCandidatesFor(t, widgetOf(c.call), "x sub/a")
+			rows := make([]string, 0, len(found))
+			for _, m := range found {
 				rows = append(rows, m.Display)
 			}
 			if got := strings.Join(rows, " "); got != c.want {

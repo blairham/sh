@@ -141,7 +141,7 @@ func TestTheFullRoadOfAnAssignmentIsTheOneThePlainStoreWasCheckedAgainst(t *test
 			}
 			return true
 		})
-		var got []string
+		got := make([]string, 0, len(calls))
 		for name := range calls {
 			got = append(got, name)
 		}

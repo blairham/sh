@@ -259,7 +259,7 @@ func (t *tagsState) named(args []string) []string {
 // patterns rather than names. The order is the `-i` list's, so that a set is
 // always written in the order the caller offered its tags.
 func (t *tagsState) matching(r *interp.Runner, args []string) []string {
-	var patterns []string
+	patterns := make([]string, 0, len(args))
 	for _, arg := range args {
 		patterns = append(patterns, splitCompletionWords(arg)...)
 	}

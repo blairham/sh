@@ -2803,8 +2803,10 @@ func (sh *Shell) scriptOnPath(operand string, optionSaysSearch bool) (read, zero
 // same refusal here, words it.
 func (sh *Shell) firstScriptFile(operand string) (read, zero string, body []byte, found bool) {
 	list, _ := lookupEnv(sh.env(), "PATH")
-	candidates := []string{operand}
-	for _, dir := range filepath.SplitList(list) {
+	dirs := filepath.SplitList(list)
+	candidates := make([]string, 0, 1+len(dirs))
+	candidates = append(candidates, operand)
+	for _, dir := range dirs {
 		if dir == "" {
 			dir = "."
 		}

@@ -210,7 +210,7 @@ func inducedBy(values map[string]string, s Split) bool {
 
 // splitOf turns groups keyed by whatever they had in common into a Split.
 func splitOf(by map[string][]string) Split {
-	var groups [][]string
+	groups := make([][]string, 0, len(by))
 	for _, g := range by {
 		sort.Strings(g)
 		groups = append(groups, g)

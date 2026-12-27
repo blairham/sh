@@ -67,7 +67,7 @@ func heredocFailRun(t *testing.T, src string, c heredocFailSemantics, tweak ...f
 // heredocFailAnswers is every combination of the three axes a row is graded
 // under, for the assertions that must hold whatever any of them says.
 func heredocFailAnswers() []heredocFailSemantics {
-	var all []heredocFailSemantics
+	all := make([]heredocFailSemantics, 0, 8)
 	for _, isRedirs := range []Answer{Yes, No} {
 		for _, specialFatal := range []Answer{Yes, No} {
 			for _, abandons := range []Answer{Yes, No} {

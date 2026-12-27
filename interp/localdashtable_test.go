@@ -75,7 +75,7 @@ func primeSomeOptions(r *Runner, roster []string) {
 
 // optionRoster is every name this runner has a state for.
 func optionRoster(r *Runner) []string {
-	var names []string
+	names := make([]string, 0, len(commonSetOptions)+len(r.extraOptions))
 	for name := range commonSetOptions {
 		names = append(names, name)
 	}

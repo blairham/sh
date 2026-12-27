@@ -337,7 +337,7 @@ func TestWhichWithNoOperandIsASilentFailure(t *testing.T) {
 func TestWhencePathTakesAllWithIt(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	var paths []string
+	paths := make([]string, 0, 2)
 	for _, sub := range []string{"d1", "d2"} {
 		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
 			t.Fatal(err)

@@ -48,7 +48,8 @@ func noTerminalScript(
 	sh.Stdin = openFile(t, os.DevNull)
 	var o, e bytes.Buffer
 	sh.Stdout, sh.Stderr = &o, &e
-	args := []string{"testsh"}
+	args := make([]string, 0, 1+len(argv))
+	args = append(args, "testsh")
 	for _, a := range argv {
 		args = append(args, strings.ReplaceAll(a, "@SCRIPT@", path))
 	}

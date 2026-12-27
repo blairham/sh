@@ -72,7 +72,8 @@ func interactiveJobs(
 	// `@SCRIPT@` is the probe's path and `@SOURCE@` its text, so a case can
 	// hand the same program to `-i script` and to `-i -c` and compare the
 	// two routes rather than two programs.
-	args := []string{"testsh"}
+	args := make([]string, 0, 1+len(argv))
+	args = append(args, "testsh")
 	for _, a := range argv {
 		a = strings.ReplaceAll(a, "@SCRIPT@", path)
 		args = append(args, strings.ReplaceAll(a, "@SOURCE@", src))

@@ -70,7 +70,7 @@ func parseFailRun(t *testing.T, src string, c parseFailSemantics, tweak ...func(
 // parseFailAnswers is every combination of the four axes, for the assertions
 // that must hold whatever any of them says.
 func parseFailAnswers() []parseFailSemantics {
-	var all []parseFailSemantics
+	all := make([]parseFailSemantics, 0, 16)
 	for _, isRedirs := range []Answer{Yes, No} {
 		for _, ends := range []Answer{Yes, No} {
 			for _, special := range []Answer{Yes, No} {

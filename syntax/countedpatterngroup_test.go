@@ -102,7 +102,7 @@ func TestACountedGroupIsOneWord(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
-	var lits []string
+	lits := make([]string, 0, len(cmd.Args))
 	for _, w := range cmd.Args {
 		var b []byte
 		for _, s := range w.Spans {

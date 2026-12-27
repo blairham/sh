@@ -72,7 +72,7 @@ func TestOperateAndGetNextWalksTheListAsItGrows(t *testing.T) {
 		history: []string{"echo 0", "echo 1", "echo 2", "echo 3"},
 		width:   func() int { return 80 },
 	}
-	var ran []string
+	ran := make([]string, 0, 3)
 	for _, keys := range []string{"", "\x0f", "\r"} {
 		if keys != "" {
 			e.in = typing(keys)

@@ -353,8 +353,8 @@ func TestAnIDIsFixedWidthAndFilenameSafe(t *testing.T) {
 // the encoding were not order-preserving.
 func TestIDsSortIntoTimeOrder(t *testing.T) {
 	base := time.Unix(1_757_000_000, 0)
-	var ids []string
-	var want []string
+	ids := make([]string, 0, 20)
+	want := make([]string, 0, 20)
 	for i := range 20 {
 		id := NewID(base.Add(time.Duration(i) * time.Millisecond))
 		ids = append(ids, id)

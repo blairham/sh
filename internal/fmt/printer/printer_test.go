@@ -214,8 +214,9 @@ func commentTexts(t *testing.T, src string, d syntax.Dialect) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var texts []string
-	for _, c := range comments.Recover(src, f) {
+	recovered := comments.Recover(src, f)
+	texts := make([]string, 0, len(recovered))
+	for _, c := range recovered {
 		texts = append(texts, c.Text)
 	}
 	sort.Strings(texts)

@@ -669,7 +669,7 @@ func (p *Parser) spliceAlias(name, value string) {
 	p.pendingTouches = append(touches[1:], p.pendingTouches...)
 	p.pendingTails = append(tails[1:], p.pendingTails...)
 	p.pendingCarries = append(carries[1:], p.pendingCarries...)
-	chains := make([]map[string]bool, len(toks)-1)
+	chains := make([]map[string]bool, len(toks)-1, len(toks)-1+len(p.pendingChains))
 	for i := range chains {
 		chains[i] = chain
 	}

@@ -29,7 +29,7 @@ func TestAProcessSubstitutionIsGatheredWithItsLine(t *testing.T) {
 		if err := p.Err(); err != nil {
 			t.Fatalf("%q: %v", src, err)
 		}
-		var out []SpanKind
+		out := make([]SpanKind, 0, len(f.Substitutions))
 		for _, s := range f.Substitutions {
 			out = append(out, s.Kind)
 		}

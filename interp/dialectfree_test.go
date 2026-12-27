@@ -210,8 +210,9 @@ func f() {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, d := range shellNamedDeclarations(f) {
+	decls := shellNamedDeclarations(f)
+	lines := make([]int, 0, len(decls))
+	for _, d := range decls {
 		lines = append(lines, fset.Position(d.pos).Line)
 	}
 	want := []int{3, 3, 5, 5, 8, 9, 10}

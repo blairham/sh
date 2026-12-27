@@ -473,8 +473,9 @@ func TestTheAuditStreamCarriesAnIdentity(t *testing.T) {
 		Action   string `json:"action"`
 		Path     string `json:"path"`
 	}
-	var records []record
-	for _, line := range strings.Split(strings.TrimSpace(string(body)), "\n") {
+	lines := strings.Split(strings.TrimSpace(string(body)), "\n")
+	records := make([]record, 0, len(lines))
+	for _, line := range lines {
 		var r record
 		if err := json.Unmarshal([]byte(line), &r); err != nil {
 			t.Fatalf("record %q did not decode: %v", line, err)

@@ -34,7 +34,7 @@ func TestZcalcAtATerminal(t *testing.T) {
 		}
 	}
 	g := grid(screen)
-	var rows []string
+	rows := make([]string, 0, g.Rows())
 	for r := range g.Rows() {
 		rows = append(rows, g.Text(r))
 	}

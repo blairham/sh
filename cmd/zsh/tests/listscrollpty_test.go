@@ -39,7 +39,7 @@ func TestALongListingIsPagedUnderListPrompt(t *testing.T) {
 				return g
 			}
 			if time.Now().After(deadline) {
-				var rows []string
+				rows := make([]string, 0, g.Rows())
 				for r := range g.Rows() {
 					rows = append(rows, g.Text(r))
 				}
@@ -123,7 +123,7 @@ func TestALongListingIsPagedUnderListPrompt(t *testing.T) {
 				break
 			}
 			if time.Now().After(deadline) {
-				var rows []string
+				rows := make([]string, 0, g.Rows())
 				for r := range g.Rows() {
 					rows = append(rows, g.Text(r))
 				}

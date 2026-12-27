@@ -460,11 +460,12 @@ func whencePattern(r *interp.Runner, pattern string, m whenceMode) bool {
 		return out
 	}
 	if !m.path {
-		var aliases []string
-		for name := range r.AliasTable() {
+		plain, global := r.AliasTable(), r.GlobalAliasTable()
+		aliases := make([]string, 0, len(plain)+len(global))
+		for name := range plain {
 			aliases = append(aliases, name)
 		}
-		for name := range r.GlobalAliasTable() {
+		for name := range global {
 			aliases = append(aliases, name)
 		}
 		for _, name := range matching(aliases) {

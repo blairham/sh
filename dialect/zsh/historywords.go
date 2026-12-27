@@ -70,7 +70,7 @@ import "github.com/blairham/sh/interp"
 // the answer, one entry ahead of `${#history}`. See zshHistoryEvents.
 func zshHistoryWordsView(r *interp.Runner) []string {
 	entries := zshHistoryEvents(r)
-	var words []string
+	words := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		words = append(words, r.ShellWords(entry)...)
 	}

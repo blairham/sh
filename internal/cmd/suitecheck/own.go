@@ -23,7 +23,7 @@ import (
 type binSet map[string]string
 
 func (b binSet) String() string {
-	var pairs []string
+	pairs := make([]string, 0, len(b))
 	for d, p := range b {
 		pairs = append(pairs, d+"="+p)
 	}

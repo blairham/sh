@@ -48,7 +48,8 @@ func TestOperatorScanAgreesWithTheTable(t *testing.T) {
 	all.ReversedAmpersandRedirect = true
 	dialects := map[string]Dialect{"core": Core(), "posix": POSIX(), "every family": all}
 
-	var inputs []string
+	// Each operator alone and with each of the 13 followers twice, then 15 more.
+	inputs := make([]string, 0, 27*len(operators)+15)
 	for _, k := range operators {
 		s := text[k]
 		inputs = append(inputs, s)

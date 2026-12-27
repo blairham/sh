@@ -406,7 +406,6 @@ func (h *Host) Handle(_ context.Context, method string, params json.RawMessage) 
 		// argument and never as a format.
 		c.r.Diagnosef("%s", p.Text)
 		return struct{}{}, nil
-
 	}
 	return nil, jsonrpc.Errorf(jsonrpc.CodeMethodNotFound, "this shell does not serve %s", method)
 }

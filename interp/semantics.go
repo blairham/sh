@@ -32029,6 +32029,24 @@ type Semantics struct {
 	// substrings at all, and takes the standard's reading, which is the start.
 	SubstringOffsetBeforeTheStart SubstringOffsetBeforeStartPolicy
 
+	// NegativePositionalOffsetStopsAtTheFirst makes a negative offset on
+	// `${@:off}` or `${*:off}` that reaches back past `$1` stop there rather
+	// than at `$0`. The sign decides: an offset written as 0 still names `$0`.
+	// Measured 2026-12-27, `-c` with `X` as `$0` after `set -- p q r`, three
+	// runs a row, identical every run (#7862):
+	//
+	//	                zsh 5.9.3   bash 5.3.20   ksh93u+
+	//	${@: -3}        p q r       p q r         p q r
+	//	${@: -4}        p q r       X p q r       X p q r
+	//	${@: -4:1}      p           X             X
+	//	${@: -9:2}      p q         (empty)       X p
+	//	${@: -5:-4}     -1 < 0      refused       (empty)
+	//	${@:0:1}        X           X             X
+	//
+	// The same under `emulate sh` and `emulate ksh`. Past `$0` bash answers
+	// empty rather than at either end, which is SubstringOffsetBeforeTheStart.
+	NegativePositionalOffsetStopsAtTheFirst Answer
+
 	// SubstringCountsBytes takes `${x:offset:length}`'s numbers in bytes
 	// where the value has a character wider than one, though `${#x}` counts
 	// it in characters: BusyBox ash 1.37.0. Measured 2026-10-03 in the
@@ -42108,6 +42126,7 @@ func PosixSemantics() Semantics {
 		UnsetNameWithAWholeArraySubscriptIsRefused: No,
 		SubstringNegativeLengthIsEmpty:             No,
 		SubstringOffsetBeforeTheStart:              SubstringOffsetBeforeStartIsTheStart,
+		NegativePositionalOffsetStopsAtTheFirst:    No,
 		// The count of a whole array is the same story a fourth time:
 		// ksh93u+ counts whatever the name holds and never refuses, the two
 		// bash columns refuse a name holding no array and zsh 5.9.2 refuses

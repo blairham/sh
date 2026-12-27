@@ -5900,6 +5900,14 @@ func sliceElems(elems []string, off int, e *syntax.ParamExpr, r *Runner) []strin
 	lenWord := e.Arg2
 	if off < 0 {
 		off += len(elems)
+		if off < 1 && (e.Name == "@" || e.Name == "*") &&
+			r.sem().NegativePositionalOffsetStopsAtTheFirst == Yes {
+			// Counted back from the end, the positional list starts at `$1`:
+			// the `$0` positionalSliceElems put on the front is reached by an
+			// offset written as 0 and by nothing else. See
+			// Semantics.NegativePositionalOffsetStopsAtTheFirst.
+			off = 1
+		}
 	}
 	if off < 0 && r.offsetBeforeTheStartIsEmpty(e) {
 		return nil

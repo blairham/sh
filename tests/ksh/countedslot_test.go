@@ -94,6 +94,30 @@ func TestAnAssignOrErrorOperatorLeavesACountedSlot(t *testing.T) {
 		},
 		{"a slot made it something", `typeset -a a; : ${a[1]=x}; echo "<${a[0]?m}>" ${#a[@]}`, "<> 2\n"},
 
+		// A scalar becomes the array of its value with the slot past it
+		// (#7843), measured 2026-12-27 the same way.
+		{"scalar =", `x=s; echo "<${x[1]=y}>"; typeset -p x; echo ${#x[@]}`, "<>\ntypeset -a x=(s )\n2\n"},
+		{"scalar ?", `x=s; : ${x[1]?m}; typeset -p x; echo ${#x[@]}`, "typeset -a x=(s )\n2\n"},
+		{"scalar, a hole", `x=s; : ${x[2]=y}; typeset -p x; echo ${#x[@]}`, "typeset -a x=([0]=s)\n2\n"},
+		{"empty scalar", `x=; : ${x[1]=y}; typeset -p x`, "typeset -a x=('' )\n"},
+		{
+			"scalar slot reads", `x=s; : ${x[1]=y}; echo "${x[@]}|${!x[@]}|<${x[1]-d}><${x[1]:-d}>"; [[ -v x[1] ]] || echo nv`,
+			"s |0 1|<><d>\nnv\n",
+		},
+		{"scalar slot holds its place", `x=s; : ${x[1]=y}; x+=(t); typeset -p x`, "typeset -a x=(s  t)\n"},
+		{"scalar letters stay", `typeset -u x=s; : ${x[1]=y}; typeset -p x`, "typeset -a -u x=(S )\n"},
+		{"scalar's own place", `x=s; : ${x[0]=y}; typeset -p x`, "x=s\n"},
+		{"scalar :=", `x=s; : ${x[1]:=y}; typeset -p x`, "typeset -a x=(s y)\n"},
+
+		// And a compound, which `a=()` is, becomes an array holding the slot
+		// alone, its members staying (#7844).
+		{"after a=()", `a=(); echo "<${a[1]=x}>"; typeset -p a; echo ${#a[@]}`, "<>\ntypeset -a a=([0]=)\n1\n"},
+		{"after a=(), ?", `a=(); : ${a[3]?m}; typeset -p a; echo ${#a[@]}`, "typeset -a a=([0]=)\n1\n"},
+		{"after a=(), two", `a=(); : ${a[2]=x} ${a[1]=y}; typeset -p a; echo ${#a[@]}`, "typeset -a a=([0]=)\n2\n"},
+		{"a compound's members", `c=(m=1); : ${c[1]=x}; typeset -p c; echo ${#c[@]} "${c.m}" "${!c.@}"`, "typeset -a c=([0]=)\n1 1 c.m\n"},
+		{"a=() at 0", `a=(); : ${a[0]=x}; typeset -p a`, "typeset -C a=()\n"},
+		{"a=() then a store", `a=(); a[1]=x; typeset -p a`, "typeset -a a=([1]=x)\n"},
+
 		// The controls: the other operators make nothing.
 		{"-, +, :- and a read", `a=(p q); : ${a[3]-x} ${a[4]+x} ${a[5]:-x} "${a[6]}"; echo ${#a[@]}`, "2\n"},
 		{":= stores", `a=(p q); : ${a[3]:=x}; typeset -p a`, "typeset -a a=([0]=p [1]=q [3]=x)\n"},

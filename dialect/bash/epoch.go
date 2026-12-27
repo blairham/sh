@@ -80,7 +80,7 @@ func registerEpochClock(r *interp.Runner) {
 		// The row in the table above was unreachable until a produced
 		// parameter could say how it lists (#2451).
 		// And a `local` of either is an ordinary local — see apply.go (#7838).
-		r.SetDynamicDeclaration(name, interp.ProducedDeclaration{LocalIsPlain: true})
+		r.SetDynamicDeclaration(name, interp.ProducedDeclaration{LocalIsPlain: true, PrefixIsPlain: true})
 	}
 }
 

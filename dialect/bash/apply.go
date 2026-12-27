@@ -281,7 +281,15 @@ func Apply(r *interp.Runner) {
 	// per parameter. The value does not seed: the shell's own RANDOM is
 	// producing again at the return, four draws further on — see
 	// interp.ProducedDeclaration.LocalDraws.
-	r.SetDynamicDeclaration("RANDOM", interp.ProducedDeclaration{Integer: true, LocalIsPlain: true, LocalDraws: 4})
+	//
+	// An assignment prefix is a plain cell too, for every one of the nine:
+	// `f(){ declare -p RANDOM; }; RANDOM=5 f` is `declare -x RANDOM="5"` and
+	// `RANDOM=6 env` hands the child `RANDOM=6`, the same in 5.3.20 and
+	// 3.2.57 (#7851). It seeds nothing, and the generator gives up one draw
+	// to it — see interp.ProducedDeclaration.PrefixIsPlain.
+	r.SetDynamicDeclaration("RANDOM", interp.ProducedDeclaration{
+		Integer: true, LocalIsPlain: true, LocalDraws: 4, PrefixIsPlain: true, PrefixDraws: 1,
+	})
 	r.SetDynamic("SECONDS", func(rr *interp.Runner) string {
 		return strconv.Itoa(int(rr.SecondsFrom()))
 	})
@@ -291,7 +299,7 @@ func Apply(r *interp.Runner) {
 	// is the one name of the seven that moves, and the *named*
 	// `typeset -p SECONDS` writes the letter in both states (#2722).
 	r.SetDynamicDeclaration("SECONDS", interp.ProducedDeclaration{
-		Integer: true, IntegerOnceRead: true, LocalIsPlain: true,
+		Integer: true, IntegerOnceRead: true, LocalIsPlain: true, PrefixIsPlain: true,
 	})
 	// And the line, which this shell lists with *no* attribute where bash
 	// 3.2 writes `-i` — `declare -- LINENO="1"`, measured on 5.3.15. It is
@@ -299,7 +307,7 @@ func Apply(r *interp.Runner) {
 	// a producer the dialect did not install, which the seam allows for
 	// exactly this: the letters are the dialect's fact and the producer is
 	// not (#2451).
-	r.SetDynamicDeclaration("LINENO", interp.ProducedDeclaration{LocalIsPlain: true})
+	r.SetDynamicDeclaration("LINENO", interp.ProducedDeclaration{LocalIsPlain: true, PrefixIsPlain: true})
 	// The four parameters of this shell's own that were simply absent, and
 	// which are not the core's to supply — see shellparameters.go (#3098).
 	registerShellParameters(r)

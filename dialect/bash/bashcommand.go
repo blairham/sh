@@ -76,7 +76,7 @@ func registerRunningCommand(r *interp.Runner) {
 	// measured, `declare -p BASH_COMMAND` is
 	// `declare -- BASH_COMMAND="declare -p BASH_COMMAND"`.
 	// And its `local` is an ordinary local — see apply.go (#7838).
-	r.SetDynamicDeclaration("BASH_COMMAND", interp.ProducedDeclaration{LocalIsPlain: true})
+	r.SetDynamicDeclaration("BASH_COMMAND", interp.ProducedDeclaration{LocalIsPlain: true, PrefixIsPlain: true})
 }
 
 // runningCommandText renders the command this shell is running the way this

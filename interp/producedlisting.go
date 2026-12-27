@@ -138,6 +138,25 @@ type ProducedDeclaration struct {
 	// So four per local made, whatever it is given, and a second declaration
 	// in the same call makes none. Zero asks for nothing.
 	LocalDraws int
+	// PrefixIsPlain makes an assignment prefix to the parameter, on a command
+	// that takes it back, a plain exported cell for the length of the
+	// command: the producer stands aside, the command sees exactly the value
+	// it was given, and the shell's parameter is producing again afterwards,
+	// unseeded. Measured 2026-12-27 on bash 5.3.20 and 3.2.57, `-c`, three
+	// runs a row (#7851):
+	//
+	//	f(){ declare -p RANDOM; }; RANDOM=3 f                declare -x RANDOM="3"
+	//	f(){ echo $RANDOM $RANDOM; }; RANDOM=3 f             3 3
+	//	f(){ sleep 1; echo $SECONDS; }; SECONDS=100 f         100
+	//	RANDOM=3 env | grep ^RANDOM                           RANDOM=3
+	//	RANDOM=7; …; RANDOM=7; RANDOM=3 true; echo $RANDOM    the 2nd seed-7 draw
+	PrefixIsPlain bool
+	// PrefixDraws is how many values the producer is asked for when a
+	// PrefixIsPlain prefix takes it aside — one, for bash's RANDOM, whatever
+	// the command: `RANDOM=7; RANDOM=3 true; echo $RANDOM` is the second draw
+	// of seed 7, and two such commands make it the third. Zero asks for
+	// nothing.
+	PrefixDraws int
 
 	// LocalToScope, where it is not zero, is the depth of variable scopes at
 	// which the parameter is the innermost scope's own: `typeset -p` there
@@ -204,6 +223,57 @@ func (r *Runner) drawForAPlainLocal(name string) {
 	for range d.LocalDraws {
 		p(r)
 	}
+}
+
+// prefixIsPlain reports whether an assignment prefix to name is a plain cell
+// — see ProducedDeclaration.PrefixIsPlain.
+func (r *Runner) prefixIsPlain(name string) bool {
+	d, ok := r.producedDeclaration(name)
+	return ok && d.PrefixIsPlain && r.DynamicParameter(name)
+}
+
+// drawForAPlainPrefix asks the producer of name for the draws a plain prefix
+// to it costs, and reports whether name is one — see
+// ProducedDeclaration.PrefixDraws. For the route that makes no store of its
+// own, where the child is handed the value and the shell's generator still
+// moves.
+func (r *Runner) drawForAPlainPrefix(name string) bool {
+	if !r.prefixIsPlain(name) {
+		return false
+	}
+	d, _ := r.producedDeclaration(name)
+	if p := r.producersAt(name); p != nil {
+		for range d.PrefixDraws {
+			p(r)
+		}
+	}
+	return true
+}
+
+// prefixOverAProducedNameIsPlain makes the prefix entry u was just saved for
+// a plain cell where the dialect says a prefix to that produced parameter is
+// one — see ProducedDeclaration.PrefixIsPlain. The producer goes aside into
+// u, for the take-back to put back.
+//
+// draw says whether this is the store that consumes the prefix's draws. The
+// hold an entry's value is kept in while the entries behind it expand is not:
+// `RANDOM=3 x=$RANDOM true` hands x the 3 and still costs the generator one
+// draw in all, the same as `RANDOM=3 true`.
+func (r *Runner) prefixOverAProducedNameIsPlain(u *savedVar, draw bool) {
+	if !r.prefixIsPlain(u.name) {
+		return
+	}
+	if d, _ := r.producedDeclaration(u.name); draw {
+		if p := r.producersAt(u.name); p != nil {
+			for range d.PrefixDraws {
+				p(r)
+			}
+		}
+	}
+	p := r.takeProducerAside(u.name)
+	u.producer = &p
+	r.hideVar(u.name)
+	r.emptyPrefixEntry(u.name)
 }
 
 // ScopeDepth is how many variable scopes are open: zero at the top level,

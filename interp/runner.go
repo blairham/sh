@@ -12072,6 +12072,9 @@ func (r *Runner) runAPrefixedProgram(
 		return nil
 	}
 	var prefixEnv []string
+	// The produced names whose plain prefix has had its draw. See
+	// Runner.drawForAPlainPrefix.
+	var drewFor []string
 	// What the prefix has assigned so far, visible to the entries behind it.
 	// An external command is run by a child, so this route makes no store of
 	// its own and there was nothing for the next entry to read — see
@@ -12268,6 +12271,13 @@ func (r *Runner) runAPrefixedProgram(
 		// ksh93u+, where bash 5.3.20 makes `u` a fresh plain cell and hands
 		// the child `u=Z` (#7650). It is held for the entries behind it all
 		// the same.
+		if !slices.Contains(drewFor, landsOn) && r.drawForAPlainPrefix(landsOn) {
+			// The draw a plain prefix costs the shell's generator, once a
+			// command however many entries name it, as on every other
+			// route: `RANDOM=3 /usr/bin/true` moves it one place in bash
+			// 5.3.20. See ProducedDeclaration.PrefixDraws.
+			drewFor = append(drewFor, landsOn)
+		}
 		if !r.prefixWritesAnElementThroughItsReference(landsOn) {
 			if landsOn == "PATH" {
 				// The last one wins, the same way the child's environment
@@ -14760,6 +14770,13 @@ func (r *Runner) producedValueToPutBack(name string) *string {
 	if _, hasWriter := r.dynamicWriters[name]; !hasWriter {
 		return nil
 	}
+	if r.prefixIsPlain(name) {
+		// A prefix to it takes the producer aside rather than writing to
+		// it, so there is nothing to tell it afterwards — and asking would
+		// be a draw of its own, sent back at the take-back as a seed. See
+		// Runner.prefixOverAProducedNameIsPlain.
+		return nil
+	}
 	produce, ok := r.producersLookup(name)
 	if !ok {
 		return nil
@@ -14927,6 +14944,12 @@ func (r *Runner) applyTheFunctionPrefix(
 		}
 		if takenBack && !ownedAlready {
 			undo = append(undo, r.saveVar(held))
+			if !scoped {
+				// A produced parameter the dialect shows the call as a
+				// plain cell; the scoped branch below has its own. See
+				// ProducedDeclaration.PrefixIsPlain.
+				r.prefixOverAProducedNameIsPlain(&undo[len(undo)-1], true)
+			}
 			// The prefix's own cell, asked once the binding it displaces
 			// is safely saved — and only where there is a take-back to
 			// put that binding back. See interp/prefixfreshcell.go.
@@ -15135,6 +15158,9 @@ func (r *Runner) applyTheBuiltinPrefix(
 			// question above, for `:` and `shift` included. See
 			// Semantics.BuiltinsKeepingAnAssignmentPrefix.
 			undo = append(undo, r.saveVar(landsOn))
+			// A produced parameter the dialect shows the command as a
+			// plain cell. See ProducedDeclaration.PrefixIsPlain.
+			r.prefixOverAProducedNameIsPlain(&undo[len(undo)-1], true)
 			// And the prefix's own cell, asked only where the binding it
 			// displaces has just been saved: a prefix this shell *keeps*
 			// has nothing to give back and is an ordinary assignment to

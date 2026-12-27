@@ -46,7 +46,7 @@ func registerShellParameters(r *interp.Runner) {
 	r.SetDynamicWriter("BASHPID", func(*interp.Runner, string) {})
 	// Its `local` is an ordinary local, as RANDOM's is — see apply.go (#7838);
 	// so are SRANDOM's and HISTCMD's below.
-	r.SetDynamicDeclaration("BASHPID", interp.ProducedDeclaration{Integer: true, LocalIsPlain: true})
+	r.SetDynamicDeclaration("BASHPID", interp.ProducedDeclaration{Integer: true, LocalIsPlain: true, PrefixIsPlain: true})
 	// A 32-bit value from the system entropy source, and **not** `RANDOM`
 	// under another name: it is a different width, a different source, and
 	// an assignment to it seeds nothing. Measured, two reads on one line are
@@ -64,7 +64,7 @@ func registerShellParameters(r *interp.Runner) {
 		return strconv.FormatUint(uint64(binary.BigEndian.Uint32(b[:])), 10)
 	})
 	r.SetDynamicWriter("SRANDOM", func(*interp.Runner, string) {})
-	r.SetDynamicDeclaration("SRANDOM", interp.ProducedDeclaration{Integer: true, LocalIsPlain: true})
+	r.SetDynamicDeclaration("SRANDOM", interp.ProducedDeclaration{Integer: true, LocalIsPlain: true, PrefixIsPlain: true})
 	// The history number the command being read would get. Zero where
 	// nothing is recording, which is the measured row: a script has history
 	// off, and `echo $HISTCMD` three times over is `0` three times.
@@ -75,7 +75,7 @@ func registerShellParameters(r *interp.Runner) {
 		return strconv.Itoa(rr.HistoryFirst() + len(rr.HistoryEntries()))
 	})
 	r.SetDynamicWriter("HISTCMD", func(*interp.Runner, string) {})
-	r.SetDynamicDeclaration("HISTCMD", interp.ProducedDeclaration{Integer: true, LocalIsPlain: true})
+	r.SetDynamicDeclaration("HISTCMD", interp.ProducedDeclaration{Integer: true, LocalIsPlain: true, PrefixIsPlain: true})
 	// The user's group ids, in the order the system reports them. A read of
 	// the process for the reason `$UID` is one: nothing a script does
 	// changes it, and two Runners in one program genuinely have the same

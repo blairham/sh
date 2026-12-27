@@ -126,6 +126,18 @@ type ProducedDeclaration struct {
 	// So RANDOM's local holds its value while SECONDS and LINENO go on
 	// producing from the value the local gave them.
 	LocalIsPlain bool
+	// LocalDraws is how many values the producer is asked for when a
+	// LocalIsPlain local takes it aside, which is invisible for a clock and
+	// is the next number of a seeded sequence for a generator. Measured
+	// 2026-12-27 on bash 5.3.20, `-c`, five runs a row (#7838):
+	//
+	//	RANDOM=7; f() { local RANDOM; }; f; echo $RANDOM      the 5th draw
+	//	RANDOM=7; f() { local RANDOM=1; local RANDOM=2; }; f  the 5th draw
+	//	RANDOM=7; f() { local RANDOM; }; f; f; echo $RANDOM   the 9th draw
+	//
+	// So four per local made, whatever it is given, and a second declaration
+	// in the same call makes none. Zero asks for nothing.
+	LocalDraws int
 
 	// LocalToScope, where it is not zero, is the depth of variable scopes at
 	// which the parameter is the innermost scope's own: `typeset -p` there
@@ -175,6 +187,23 @@ func (r *Runner) SetDynamicDeclaration(name string, d ProducedDeclaration) {
 func (r *Runner) localOfTheProducerIsPlain(name string) bool {
 	d, ok := r.producedDeclaration(name)
 	return ok && d.LocalIsPlain && r.DynamicParameter(name)
+}
+
+// drawForAPlainLocal asks the producer for the values a plain local of name
+// consumes as it takes the producer aside — see
+// ProducedDeclaration.LocalDraws. Called before the producer is suspended.
+func (r *Runner) drawForAPlainLocal(name string) {
+	d, _ := r.producedDeclaration(name)
+	if d.LocalDraws == 0 {
+		return
+	}
+	p := r.producersAt(name)
+	if p == nil {
+		return
+	}
+	for range d.LocalDraws {
+		p(r)
+	}
 }
 
 // ScopeDepth is how many variable scopes are open: zero at the top level,

@@ -79,7 +79,8 @@ func registerEpochClock(r *interp.Runner) {
 		// pair of the same name list as `typeset -ir` with no value at all.
 		// The row in the table above was unreachable until a produced
 		// parameter could say how it lists (#2451).
-		r.SetDynamicDeclaration(name, interp.ProducedDeclaration{})
+		// And a `local` of either is an ordinary local — see apply.go (#7838).
+		r.SetDynamicDeclaration(name, interp.ProducedDeclaration{LocalIsPlain: true})
 	}
 }
 

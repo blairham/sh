@@ -265,7 +265,23 @@ func Apply(r *interp.Runner) {
 	// told rather than carry: `declare -p RANDOM` is
 	// `declare -i RANDOM="16735"` in bash 5.3 and was `RANDOM: not found`
 	// here, from the name this shell had just expanded a number for (#2451).
-	r.SetDynamicDeclaration("RANDOM", interp.ProducedDeclaration{Integer: true})
+	//
+	// And a function's own `local RANDOM` is an ordinary local, as `local`
+	// of every produced scalar in this shell is: the local holds what it is
+	// given and lists without the producer's letters. Measured 2026-12-27 on
+	// bash 5.3.20 and bash 3.2.57 under `-c`, five runs a row, the same for
+	// RANDOM, SECONDS, LINENO, BASHPID, SRANDOM, HISTCMD, EPOCHSECONDS,
+	// EPOCHREALTIME and BASH_COMMAND (#7838):
+	//
+	//	f() { local RANDOM=100; echo $RANDOM $RANDOM; }; f     100 100
+	//	f() { local RANDOM=100; declare -p RANDOM; }; f        declare -- RANDOM="100"
+	//	f() { local SECONDS=100; sleep 1; echo $SECONDS; }; f  100
+	//
+	// So every one of them carries LocalIsPlain, where ksh93 draws the line
+	// per parameter. The value does not seed: the shell's own RANDOM is
+	// producing again at the return, four draws further on — see
+	// interp.ProducedDeclaration.LocalDraws.
+	r.SetDynamicDeclaration("RANDOM", interp.ProducedDeclaration{Integer: true, LocalIsPlain: true, LocalDraws: 4})
 	r.SetDynamic("SECONDS", func(rr *interp.Runner) string {
 		return strconv.Itoa(int(rr.SecondsFrom()))
 	})
@@ -275,7 +291,7 @@ func Apply(r *interp.Runner) {
 	// is the one name of the seven that moves, and the *named*
 	// `typeset -p SECONDS` writes the letter in both states (#2722).
 	r.SetDynamicDeclaration("SECONDS", interp.ProducedDeclaration{
-		Integer: true, IntegerOnceRead: true,
+		Integer: true, IntegerOnceRead: true, LocalIsPlain: true,
 	})
 	// And the line, which this shell lists with *no* attribute where bash
 	// 3.2 writes `-i` — `declare -- LINENO="1"`, measured on 5.3.15. It is
@@ -283,7 +299,7 @@ func Apply(r *interp.Runner) {
 	// a producer the dialect did not install, which the seam allows for
 	// exactly this: the letters are the dialect's fact and the producer is
 	// not (#2451).
-	r.SetDynamicDeclaration("LINENO", interp.ProducedDeclaration{})
+	r.SetDynamicDeclaration("LINENO", interp.ProducedDeclaration{LocalIsPlain: true})
 	// The four parameters of this shell's own that were simply absent, and
 	// which are not the core's to supply — see shellparameters.go (#3098).
 	registerShellParameters(r)

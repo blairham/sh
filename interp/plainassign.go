@@ -24,7 +24,9 @@ import (
 //     tilde pass, no `=` for the equals pass, and no quote, escape, glob or
 //     brace character for the span loop to remove or keep;
 //   - a bare `$name` or `${name}` that plainParamSpan reads, which is an
-//     ordinary scalar's text and nothing else;
+//     ordinary scalar's text and nothing else — of any characters, where the
+//     dialect does not take an expansion's result as a pattern, because an
+//     assignment does not split;
 //   - `${#name}` of the same kind of name, set, which is stringLength — the
 //     full road's own count, so a multibyte value is counted exactly as there.
 //
@@ -79,6 +81,18 @@ func (r *Runner) plainAssignSpan(s *syntax.Span) (string, bool) {
 		}
 		if s.Param != nil && s.Param.Index != nil && r.sem().GlobExpansionResults == No {
 			v, ok := r.plainElementRead(s.Param, false)
+			if !ok || holdsAnOwnByte(v) {
+				return "", false
+			}
+			return v, true
+		}
+		if bareParamOnly(s.Param) && r.sem().GlobExpansionResults == No {
+			// Not split and not matched, so the read is the quoted one's
+			// whatever its characters: `x=$s` with `s='a b*'` stores `a b*`
+			// in every column. plainParamSpan's alphabet is a field's, for a
+			// word that may be split; held to it here, a value with a space
+			// took the full road at 2.8x zsh (#6423).
+			v, ok := r.plainScalarRead(s.Param.Name)
 			if !ok || holdsAnOwnByte(v) {
 				return "", false
 			}

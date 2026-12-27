@@ -140,7 +140,54 @@ func (r *Runner) plainDeclarationOperands(words []*syntax.Word) (ok, valued bool
 // paramValuedOperand), or `name=text` with text that is plain
 // (literalValuedOperand).
 func valuedOperand(w *syntax.Word) bool {
-	return paramValuedOperand(w) || literalValuedOperand(w)
+	return paramValuedOperand(w) || literalValuedOperand(w) || dollarQuotedValuedOperand(w)
+}
+
+// dollarQuotedValuedOperand reports whether a declaration's operand is
+// written `name=$'text'`: a plain name and its `=` as one unquoted literal,
+// then one `$'...'` literal whose text is spaces, the bytes plainField admits,
+// and the `\t` and `\n` escapes. What that decodes to is blanks and plain
+// bytes, which an assignment's value keeps as they are in every column: the
+// quotes leave nothing for a tilde pass, splitting or a pattern to read, and
+// the two escapes mean a tab and a newline wherever `$'...'` is spoken at
+// all. Nothing empty is admitted.
+//
+// `local ... __hspaces=$'\t ' __nl=$'\n' ...` is the first line of every
+// chroma a highlighter runs, and each sent the whole line to simpleCommand
+// (#6423).
+func dollarQuotedValuedOperand(w *syntax.Word) bool {
+	if len(w.Spans) != 2 {
+		return false
+	}
+	s, q := &w.Spans[0], &w.Spans[1]
+	if s.Kind != syntax.Literal || s.Quoting != syntax.Unquoted ||
+		q.Kind != syntax.Literal || q.Quoting != syntax.DollarSingleQuoted {
+		return false
+	}
+	name, rest, eq := strings.Cut(s.Value, "=")
+	return eq && rest == "" && isPlainName(name) && plainDollarQuoted(q.Value)
+}
+
+// plainDollarQuoted reports whether the text written inside `$'...'` is
+// made only of spaces, the bytes plainField admits, and the `\t` and `\n`
+// escapes, and is not empty.
+func plainDollarQuoted(v string) bool {
+	if v == "" {
+		return false
+	}
+	for i := 0; i < len(v); i++ {
+		switch c := v[i]; {
+		case c == '\\':
+			if i+1 >= len(v) || (v[i+1] != 't' && v[i+1] != 'n') {
+				return false
+			}
+			i++
+		case c == ' ':
+		case !plainField(v[i : i+1]):
+			return false
+		}
+	}
+	return true
 }
 
 // literalValuedOperand reports whether a declaration's operand is written
@@ -207,6 +254,11 @@ func (r *Runner) valuedOperandText(w *syntax.Word) (string, bool) {
 	}
 	if !r.readsAreOnlyReads() {
 		return "", false
+	}
+	if q := &w.Spans[1]; q.Kind == syntax.Literal {
+		// dollarQuotedValuedOperand's text, decoded as expandSpan decodes
+		// it. globEscape there has nothing to mark in what it admits.
+		return w.Spans[0].Value + r.expandDollarSingle(q.Value), true
 	}
 	// plainParamValue's read of the one span, with any quotes set aside.
 	p := w.Spans[1]

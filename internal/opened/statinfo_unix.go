@@ -33,7 +33,7 @@ func (s *statInfo) Sys() any           { return &s.sys }
 // Mode is the os package's own mapping from st_mode, bit for bit: the
 // permission bits, one type bit from S_IFMT, and the three special bits.
 func (s *statInfo) Mode() fs.FileMode {
-	raw := uint32(s.sys.Mode)
+	raw := uint32(s.sys.Mode) //nolint:unconvert // Stat_t.Mode is uint16 on darwin and uint32 on linux.
 	mode := fs.FileMode(raw & 0o777)
 	switch raw & syscall.S_IFMT {
 	case syscall.S_IFBLK:

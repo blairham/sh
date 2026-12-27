@@ -63,18 +63,18 @@ func statFd(fd int) (statFields, error) {
 func statFill(st *syscall.Stat_t) statFields {
 	atime, mtime, ctime := statTimes(st)
 	return statFields{
-		device:  uint64(st.Dev),
+		device:  uint64(st.Dev), //nolint:unconvert // Stat_t field types differ by GOOS and GOARCH.
 		inode:   st.Ino,
 		mode:    uint64(st.Mode),
-		nlink:   uint64(st.Nlink),
+		nlink:   uint64(st.Nlink), //nolint:unconvert // Stat_t field types differ by GOOS and GOARCH.
 		uid:     uint64(st.Uid),
 		gid:     uint64(st.Gid),
-		rdev:    uint64(st.Rdev),
+		rdev:    uint64(st.Rdev), //nolint:unconvert // Stat_t field types differ by GOOS and GOARCH.
 		size:    st.Size,
 		atime:   atime,
 		mtime:   mtime,
 		ctime:   ctime,
-		blksize: int64(st.Blksize),
+		blksize: int64(st.Blksize), //nolint:unconvert // Stat_t field types differ by GOOS and GOARCH.
 		blocks:  st.Blocks,
 	}
 }

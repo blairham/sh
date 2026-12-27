@@ -169,7 +169,7 @@ func TestTheMarkerIsARedirectKind(t *testing.T) {
 			t.Errorf("%v is not classified as a redirection", k)
 		}
 		if k.String() == "unknown token" {
-			t.Errorf("%v has no spelling in the operator table", Kind(k))
+			t.Errorf("%v has no spelling in the operator table", k)
 		}
 	}
 }

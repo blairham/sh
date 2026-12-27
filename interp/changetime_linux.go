@@ -30,5 +30,5 @@ func fileBlocks(info fs.FileInfo) (int64, bool) {
 	if !ok {
 		return 0, false
 	}
-	return int64(st.Blocks), true
+	return int64(st.Blocks), true //nolint:unconvert // Stat_t.Blocks is not int64 on every linux arch.
 }

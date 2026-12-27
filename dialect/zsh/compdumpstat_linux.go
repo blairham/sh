@@ -15,5 +15,5 @@ func compdumpIdentity(fi fs.FileInfo) (ctime int64, ino, dev uint64) {
 	if !ok {
 		return 0, 0, 0
 	}
-	return st.Ctim.Nano(), st.Ino, uint64(st.Dev)
+	return st.Ctim.Nano(), st.Ino, uint64(st.Dev) //nolint:unconvert // Stat_t.Dev is not uint64 on every arch.
 }

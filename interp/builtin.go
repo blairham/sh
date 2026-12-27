@@ -4053,6 +4053,17 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 		// reference itself where it is not "", because setVarAs already
 		// resolves one to the element and storing the target's text would make
 		// a parameter literally called `a[1]`.
+		if r.declarationOverACycle(name, declareFlags{}, !strings.ContainsRune(opts, 'n')) {
+			// Nothing to export, and a value is a failed write. See
+			// Runner.declarationOverACycle.
+			if hasValue {
+				r.setVarAs(name, value, assignedByDeclaration)
+				if r.ctl == controlExit {
+					return r.status
+				}
+			}
+			continue
+		}
 		valueTarget, letters := r.nameOperandThroughAReference(
 			"export",
 			name,
@@ -8703,6 +8714,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 		// shadow does nothing when there is no scope to save into, which is
 		// the dialect that took this as a global: there is nothing to put
 		// back, and it becomes a plain assignment.
+		r.localOverACycle(name)
 		fresh, redeclared := r.shadow(name)
 		if r.kindLetterUntiesAScriptTie(name, f) {
 			// The same untie `typeset` makes, on the one declaration route
@@ -9300,6 +9312,17 @@ func biReadonly(r *Runner, ctx context.Context, args []string) int {
 		// reason. This is the row of #3881 that costs a script something: the
 		// freeze landed on the whole array in a dialect that freezes nothing
 		// here, so the next ordinary write to any element was refused.
+		if r.declarationOverACycle(name, f, freezes) {
+			// Nothing to freeze, and a value is a failed write. See
+			// Runner.declarationOverACycle.
+			if hasValue {
+				r.setVarAs(name, value, assignedByDeclaration)
+				if r.ctl == controlExit {
+					return r.status
+				}
+			}
+			continue
+		}
 		valueTarget, letters := r.nameOperandThroughAReference("readonly", name, f, freezes)
 		if r.unspecified {
 			return r.status

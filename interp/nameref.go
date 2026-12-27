@@ -1594,8 +1594,10 @@ func (r *Runner) warnAboutACycle(name string) {
 // declaration fails at 1: the sentence there is not the readonly one and
 // neither is the cost.
 //
-// Every other form keeps the one warning it had; what `export`, `readonly`,
-// `read`, `printf -v` and the prefix spelling say over a cycle is #7891.
+// `export a=1` and `readonly a=1` are a declaration too, one warning more and
+// failing at 1 (see declarationOverACycle, which says the operand's own).
+// Every other form keeps the one warning it had; what `read`, `printf -v`,
+// arithmetic and the prefix spelling say over a cycle is #7891.
 func (r *Runner) cycleWriteRefused(name string, form assignForm) {
 	switch {
 	case r.cycleIsAFunctions(name):
@@ -1606,6 +1608,12 @@ func (r *Runner) cycleWriteRefused(name string, form assignForm) {
 	case form == assignedAlone && r.inBuiltin == "" && r.arithCommand == 0:
 		r.refuseWithASentence(name, form, r.sem().ReadonlyReassignmentFatal,
 			Wording(r.diag().NamerefCircularWarning, "warning: %[1]s: circular name reference", name))
+	case form == assignedByDeclaration && (r.inBuiltin == "export" || r.inBuiltin == "readonly"):
+		// One more after the operand's own (see declarationOverACycle), and
+		// the builtin fails: `export a=1` is three warnings at 1, `export -n
+		// a=1` two at 1 (#7891).
+		r.warnAboutACycle(name)
+		r.assignFailed = true
 	case form == assignedByDeclaration && (r.inBuiltin == "declare" || r.inBuiltin == "typeset"):
 		r.warnAboutACycle(name)
 		r.warnAboutACycle(name)

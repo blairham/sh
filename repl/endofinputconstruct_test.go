@@ -85,6 +85,41 @@ func TestTheEndOfInputInAConstructEndsABashSession(t *testing.T) {
 	})
 }
 
+// The same three bash rows with the line editor reading the pipe, which is the
+// other loop Run has: bash measured through a pseudo-terminal answers as it
+// does on a pipe (#6263), and the word it leaves with is decided in the same
+// place on both routes.
+func TestTheEndOfInputInAConstructEndsABashSessionUnderTheEditor(t *testing.T) {
+	for _, c := range []struct {
+		name, text string
+		word       bool
+	}{
+		{"a here-document goes round", "cat <<EOF\nhi\n", true},
+		{"a line continued leaves without the word", "echo one \\\n", false},
+		{"a construct refused leaves with the word", "if true; then\n", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var out, errs strings.Builder
+			in := strings.NewReader(c.text)
+			r := newTestRunner(map[string]string{"PS1": "$ ", "PS2": "> "})
+			r.Stdout = &out
+			r.Stdin = in
+			s := Shell{
+				Runner: r, In: in, Out: &out, Err: &errs,
+				Leaving:                              "exit",
+				EditorWithoutATerminal:               true,
+				EndOfInputInAConstructEndsTheSession: true,
+			}
+			if _, err := s.Run(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Contains(errs.String(), "exit"); got != c.word {
+				t.Errorf("diagnostics %q: the word written is %v, want %v", errs.String(), got, c.word)
+			}
+		})
+	}
+}
+
 // In bash the end of input on a here-document body line a backslash-newline
 // continued ends that line only: one more continuation prompt is drawn, and
 // the next end of input ends the body. Measured 2026-10-06, bash 5.3.20 on a

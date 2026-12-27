@@ -651,13 +651,10 @@ func (s Shell) inFile() *os.File {
 	return f
 }
 
-// Run reads, evaluates and prints until the input ends.
-//
-// It returns the status of the last command, which is what the shell exits
-// with — the same thing a script's last command decides.
-//
-//nolint:funlen // complexity outlier: refactor in #7907
-func (s Shell) Run(ctx context.Context) (int, error) {
+// startHistory loads what earlier sessions typed, for Run, and returns the
+// editor's list of it. It sets the session's counts and list bookkeeping on
+// the way, which is why it takes the Shell Run is running on by pointer.
+func (s *Shell) startHistory(ctx context.Context) []string {
 	// What earlier sessions typed. Loaded before the two loops part company,
 	// because both of them number their prompts from where it left off:
 	// measured, bash given `-i` on a pipe with three lines in HISTFILE draws
@@ -711,7 +708,15 @@ func (s Shell) Run(ctx context.Context) (int, error) {
 	// ahead of the ones just seeded, and the editor walks that list rather
 	// than the file alone (#5903).
 	s.listSeen = &listSeen{}
-	earlier = s.startFollowing(earlier)
+	return s.startFollowing(earlier)
+}
+
+// Run reads, evaluates and prints until the input ends.
+//
+// It returns the status of the last command, which is what the shell exits
+// with — the same thing a script's last command decides.
+func (s Shell) Run(ctx context.Context) (int, error) {
+	earlier := s.startHistory(ctx)
 	s.hooks = &hookState{reported: map[string]bool{}, themeReported: map[string]bool{}}
 	// The mail check's baseline is the session's start, not the epoch:
 	// measured, mail already sitting unread in the box when the shell starts
@@ -853,21 +858,7 @@ func (s Shell) Run(ctx context.Context) (int, error) {
 	}
 
 	ed := s.newEditor(ctx, state)
-	if signal != nil {
-		ed.wake, ed.woke = signal.fd, signal.drain
-	}
-	if resizeSignal != nil {
-		ed.resizeWake, ed.resizeWoke = resizeSignal.fd, resizeSignal.drain
-		ed.resized = func() {
-			// `$COLUMNS` and `$LINES` follow the window, as they do at a
-			// prompt, before the prompt that may read them is rendered.
-			s.trackWindowSize()
-		}
-	}
-	if jobSignal != nil {
-		ed.jobWake, ed.jobWoke = jobSignal.fd, jobSignal.drain
-		ed.jobNotices = s.reportingFinishedJobs()
-	}
+	s.wireWakes(ed, signal, resizeSignal, jobSignal)
 	ed.history = earlier
 	// And the seam that runs from the shell *to* the editor, which is this
 	// one and no other: a command that hands a person a line to edit. Cleared
@@ -908,27 +899,7 @@ func (s Shell) Run(ctx context.Context) (int, error) {
 		// terminal's own where there is not. Before anything is written,
 		// because what the translation above owes depends on it.
 		s.holdTerminal(state, editing)
-		if pending.Len() == 0 {
-			// The last thing done about the previous command's output, and
-			// done before the prompt hooks rather than after them — measured;
-			// see markUnfinished. A continuation prompt marks nothing: the
-			// newline the terminal echoed already ended the row.
-			if editing || s.Editor.MarksUnfinishedOutputWithoutTheEditor {
-				// And with no editor too, in the shell that marks then. See
-				// EditorStyle.MarksUnfinishedOutputWithoutTheEditor.
-				ed.markUnfinished()
-			}
-			// And the word this session leaves with is this read's to write,
-			// because ^D here is the end of the session.
-			ed.leaving = s.Leaving
-		} else {
-			// At a continuation prompt it is not. Measured 2026-09-21,
-			// `PS1='P> '` and `PS2='> '`, `for i in 1` and then ^D: bash
-			// 5.3.20 writes the complaint about the construct the input ran
-			// out inside first and the word after it, so the word is not
-			// what ends this row.
-			ed.leaving = ""
-		}
+		s.beforeThePrompt(ed, editing, pending.Len() == 0)
 		drawn := s.beforeReading(ctx, state, &pending)
 		// After the prompt hooks, which may assign `$TERM`, and before the
 		// read, which is what asks whether to bracket a paste.
@@ -944,33 +915,8 @@ func (s Shell) Run(ctx context.Context) (int, error) {
 		// After the prompt hooks, because a hook is a place a list is read
 		// into as well — and before the read, which is what walks it.
 		s.followTheList(ed)
-		var line string
-		var err error
-		// A ^C during this read is the prompt's, and is answered for the
-		// length of the read only: the same editor serves a command that
-		// asks a person for a line, and that read is not a prompt.
-		ed.answerInterrupt = func() bool { return s.answerInterrupt(ctx, state, editing) }
-		// And a ^D on an empty line is the prompt's to refuse, for the same
-		// length and the same reason.
-		ed.endOfInputRefusals = s.endOfInputRefusals()
-		if editing {
-			line, err = ed.readLine(drawn)
-			// Whether that read wrote the word this session leaves with, which
-			// is the end-of-input key and nothing else. Taken per read rather
-			// than accumulated: a ^D a stopped job held the session through
-			// wrote it and left the session running, and the `exit` typed
-			// afterwards has its own word to write.
-			wroteLeaving = ed.wroteLeaving
-		} else {
-			line, err = s.readWithoutTheEditor(state, ed, drawn, sig)
-			// And a read with no editor in it wrote nothing on its way out,
-			// whatever the read before it did. Said rather than left over:
-			// a ^D held back for a stopped job sets the flag and leaves the
-			// session running, so the value does not belong to the session.
-			wroteLeaving = false
-		}
-		ed.answerInterrupt = nil
-		ed.endOfInputRefusals = nil
+		line, wrote, err := s.readOne(ctx, ed, state, editing, drawn, sig)
+		wroteLeaving = wrote
 		// A seed belongs to the read it was set for and to no later one: the
 		// next prompt after a verified line is an empty one whichever way
 		// this read ended, ^C included. Cleared here rather than on each way
@@ -1008,34 +954,11 @@ func (s Shell) Run(ctx context.Context) (int, error) {
 			s.abandon(&pending)
 			continue
 		case errors.Is(err, io.EOF):
-			if s.heldForJobsAtExit(state) {
-				// The end of input is a request to leave, and a shell with a
-				// stopped job answers it the way it answers `exit`: it says so
-				// and stays. The session goes on rather than returning, so a
-				// second ^D is what actually ends it.
+			again, withhold := s.atEndOfInput(ctx, state, store, capture, &pending)
+			if again {
 				continue
 			}
-			if s.endsOnlyTheLine(&pending) || s.endsOnlyTheDocument(&pending) {
-				continue
-			}
-			unfinished := strings.TrimSpace(pending.String()) != ""
-			stmts, text, heredoc, perr := s.endOfInputHow(&pending)
-			switch {
-			case perr != nil:
-				s.errf("%s", s.report(perr))
-				s.refused(perr)
-			case len(stmts) > 0:
-				b := s.beginBlock(text)
-				s.run(ctx, state, text, stmts)
-				s.closeBlock(ctx, store, capture, b)
-			}
-			if unfinished && !s.Runner.Exited() {
-				ends, word := s.afterTheEndOfInput(perr != nil, heredoc)
-				if !ends {
-					continue
-				}
-				withheld = !word
-			}
+			withheld = withhold
 			return s.status(), nil
 		case err != nil:
 			return s.status(), err
@@ -1111,6 +1034,123 @@ func (s Shell) Run(ctx context.Context) (int, error) {
 			return s.status(), nil
 		}
 	}
+}
+
+// wireWakes hands Run's editor the three wakes it waits on beside the
+// keyboard. Any of them may be nil, for a session that has no such wake.
+func (s *Shell) wireWakes(ed *editor, signal, resizeSignal *promptSignal, jobSignal *jobWake) {
+	if signal != nil {
+		ed.wake, ed.woke = signal.fd, signal.drain
+	}
+	if resizeSignal != nil {
+		ed.resizeWake, ed.resizeWoke = resizeSignal.fd, resizeSignal.drain
+		ed.resized = func() {
+			// `$COLUMNS` and `$LINES` follow the window, as they do at a
+			// prompt, before the prompt that may read them is rendered.
+			s.trackWindowSize()
+		}
+	}
+	if jobSignal != nil {
+		ed.jobWake, ed.jobWoke = jobSignal.fd, jobSignal.drain
+		ed.jobNotices = s.reportingFinishedJobs()
+	}
+}
+
+// beforeThePrompt is what Run does to the editor ahead of each prompt's
+// hooks: mark unfinished output and decide the word ^D leaves with. fresh
+// says the prompt is for a new command rather than a continuation.
+func (s Shell) beforeThePrompt(ed *editor, editing, fresh bool) {
+	if fresh {
+		// The last thing done about the previous command's output, and
+		// done before the prompt hooks rather than after them — measured;
+		// see markUnfinished. A continuation prompt marks nothing: the
+		// newline the terminal echoed already ended the row.
+		if editing || s.Editor.MarksUnfinishedOutputWithoutTheEditor {
+			// And with no editor too, in the shell that marks then. See
+			// EditorStyle.MarksUnfinishedOutputWithoutTheEditor.
+			ed.markUnfinished()
+		}
+		// And the word this session leaves with is this read's to write,
+		// because ^D here is the end of the session.
+		ed.leaving = s.Leaving
+	} else {
+		// At a continuation prompt it is not. Measured 2026-09-21,
+		// `PS1='P> '` and `PS2='> '`, `for i in 1` and then ^D: bash
+		// 5.3.20 writes the complaint about the construct the input ran
+		// out inside first and the word after it, so the word is not
+		// what ends this row.
+		ed.leaving = ""
+	}
+}
+
+// readOne is one read at Run's prompt, with or without the line editor, and
+// whether it wrote the word the session leaves with.
+func (s *Shell) readOne(
+	ctx context.Context, ed *editor, state *terminalState, editing bool, drawn drawnPrompt, sig *interrupts,
+) (line string, wroteLeaving bool, err error) {
+	// A ^C during this read is the prompt's, and is answered for the
+	// length of the read only: the same editor serves a command that
+	// asks a person for a line, and that read is not a prompt.
+	ed.answerInterrupt = func() bool { return s.answerInterrupt(ctx, state, editing) }
+	// And a ^D on an empty line is the prompt's to refuse, for the same
+	// length and the same reason.
+	ed.endOfInputRefusals = s.endOfInputRefusals()
+	if editing {
+		line, err = ed.readLine(drawn)
+		// Whether that read wrote the word this session leaves with, which
+		// is the end-of-input key and nothing else. Taken per read rather
+		// than accumulated: a ^D a stopped job held the session through
+		// wrote it and left the session running, and the `exit` typed
+		// afterwards has its own word to write.
+		wroteLeaving = ed.wroteLeaving
+	} else {
+		line, err = s.readWithoutTheEditor(state, ed, drawn, sig)
+		// And a read with no editor in it wrote nothing on its way out,
+		// whatever the read before it did. Said rather than left over:
+		// a ^D held back for a stopped job sets the flag and leaves the
+		// session running, so the value does not belong to the session.
+		wroteLeaving = false
+	}
+	ed.answerInterrupt = nil
+	ed.endOfInputRefusals = nil
+	return line, wroteLeaving, err
+}
+
+// atEndOfInput answers the end of input at Run's prompt. again means the
+// session goes on reading; otherwise it ends, and withhold says the word it
+// leaves with is not written.
+func (s *Shell) atEndOfInput(
+	ctx context.Context, state *terminalState, store *blocks.Store, capture *outputCapture, pending *strings.Builder,
+) (again, withhold bool) {
+	if s.heldForJobsAtExit(state) {
+		// The end of input is a request to leave, and a shell with a
+		// stopped job answers it the way it answers `exit`: it says so
+		// and stays. The session goes on rather than returning, so a
+		// second ^D is what actually ends it.
+		return true, false
+	}
+	if s.endsOnlyTheLine(pending) || s.endsOnlyTheDocument(pending) {
+		return true, false
+	}
+	unfinished := strings.TrimSpace(pending.String()) != ""
+	stmts, text, heredoc, perr := s.endOfInputHow(pending)
+	switch {
+	case perr != nil:
+		s.errf("%s", s.report(perr))
+		s.refused(perr)
+	case len(stmts) > 0:
+		b := s.beginBlock(text)
+		s.run(ctx, state, text, stmts)
+		s.closeBlock(ctx, store, capture, b)
+	}
+	if unfinished && !s.Runner.Exited() {
+		ends, word := s.afterTheEndOfInput(perr != nil, heredoc)
+		if !ends {
+			return true, false
+		}
+		return false, !word
+	}
+	return false, false
 }
 
 // run executes the statements of one accepted line, reporting whether the

@@ -839,8 +839,6 @@ func zparseoptsLongest(specs []zparseoptsSpec, text string) int {
 // default array whether or not any description names it** — `A=(pre);
 // zparseopts -a A a=q` with no arguments at all leaves `A` empty. With `-K` an
 // array whose descriptions never matched keeps what it held.
-//
-//nolint:nestif // complexity outlier: refactor in #7907
 func zparseoptsStore(
 	r *interp.Runner, opts zparseoptsOpts, specs []zparseoptsSpec,
 	res zparseoptsResolution, matches []zparseoptsMatch,
@@ -919,34 +917,12 @@ func zparseoptsStore(
 		r.SetArray(name, elems)
 	}
 	if opts.hasAssoc {
-		if st, _, stop := r.StoreAWholeArrayAtAPosition(opts.assoc, nil, true); stop {
-			// A position takes no table, `0` included: the kind sentence,
-			// as over the shell's own parameters (#6648).
+		st, stop, notIdentifier := zparseoptsStoreAssoc(r, opts, assoc)
+		if stop {
 			return st
-		} else if !isIdentifier(opts.assoc) {
-			if !refused {
-				bad, refused = opts.assoc, true
-			}
-		} else if opts.keep && len(assoc) == 0 { //nolint:revive // empty-block: the chain's documented no-op case
-			// `-K` with nothing matched leaves the association alone, so
-			// there is no store for a freeze to refuse: measured,
-			// `typeset -r v=1; zparseopts -K -A v a` says nothing.
-		} else if st, stop := r.RefusesAWholeArrayStore(opts.assoc, true); stop {
-			return st
-		} else {
-			table := map[string]string{}
-			if opts.keep {
-				// `-K` preserves the individual elements of an association,
-				// where for an array it preserves the whole thing or none of
-				// it. Measured both ways.
-				if existing, ok := r.GetAssoc(opts.assoc); ok {
-					table = existing
-				}
-			}
-			for k, v := range assoc {
-				table[k] = v
-			}
-			r.SetAssoc(opts.assoc, table)
+		}
+		if notIdentifier && !refused {
+			bad, refused = opts.assoc, true
 		}
 	}
 	if !refused {
@@ -958,6 +934,45 @@ func zparseoptsStore(
 	// and the fatality is not: see the pull request.
 	r.DiagnoseAsTheShellf("not an identifier: %s\n", bad)
 	return 1
+}
+
+// zparseoptsStoreAssoc writes the `-A` association for zparseoptsStore. stop
+// means the builtin ends now with st; notIdentifier means the name is one the
+// not-an-identifier refusal may pick.
+func zparseoptsStoreAssoc(
+	r *interp.Runner, opts zparseoptsOpts, assoc map[string]string,
+) (st int, stop, notIdentifier bool) {
+	if code, _, halt := r.StoreAWholeArrayAtAPosition(opts.assoc, nil, true); halt {
+		// A position takes no table, `0` included: the kind sentence,
+		// as over the shell's own parameters (#6648).
+		return code, true, false
+	}
+	if !isIdentifier(opts.assoc) {
+		return 0, false, true
+	}
+	if opts.keep && len(assoc) == 0 {
+		// `-K` with nothing matched leaves the association alone, so
+		// there is no store for a freeze to refuse: measured,
+		// `typeset -r v=1; zparseopts -K -A v a` says nothing.
+		return 0, false, false
+	}
+	if code, halt := r.RefusesAWholeArrayStore(opts.assoc, true); halt {
+		return code, true, false
+	}
+	table := map[string]string{}
+	if opts.keep {
+		// `-K` preserves the individual elements of an association,
+		// where for an array it preserves the whole thing or none of
+		// it. Measured both ways.
+		if existing, ok := r.GetAssoc(opts.assoc); ok {
+			table = existing
+		}
+	}
+	for k, v := range assoc {
+		table[k] = v
+	}
+	r.SetAssoc(opts.assoc, table)
+	return 0, false, false
 }
 
 // zparseoptsArrays is every array this call writes, in the order the

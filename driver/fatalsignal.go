@@ -399,8 +399,6 @@ func ignoredOnEntry(sig syscall.Signal) bool {
 // ReplaceProcess and DieBySignal, and for the same reason. A Runner embedded in
 // another program must not take that program's signal handling away from it on
 // the say-so of a shell it happens to be running.
-//
-//nolint:gocognit,nestif // complexity outlier: refactor in #7907
 func watchFatalSignals(r *interp.Runner) {
 	fatalWatch.mu.Lock()
 	defer fatalWatch.mu.Unlock()
@@ -442,108 +440,113 @@ func watchFatalSignals(r *interp.Runner) {
 		settled := make(chan struct{})
 		fatalWatch.settled = settled
 		hangup := !fatalWatch.bornIgnoring[syscall.SIGHUP]
-		go func() {
-			// Here rather than before the `go`, so the start does not wait
-			// a round trip per signal for them; see the file comment.
-			if holdTheRestOfTheWatch != nil {
-				holdTheRestOfTheWatch()
+		go runTheWatch(ch, hangup, settled)
+	}
+}
+
+// runTheWatch is the watch's goroutine: it takes the rest of the subscriptions,
+// closes settled, and then answers every arrival on ch. hangup says whether it
+// subscribes to HUP itself.
+func runTheWatch(ch chan os.Signal, hangup bool, settled chan struct{}) {
+	// Here rather than before the `go`, so the start does not wait
+	// a round trip per signal for them; see the file comment.
+	if holdTheRestOfTheWatch != nil {
+		holdTheRestOfTheWatch()
+	}
+	signal.Notify(ch, discardedSignals...)
+	if hangup {
+		// HUP is the runtime's to end the process with, and it
+		// does — by the signal. One shell in the panel ends on it
+		// the way `exit 1` ends it instead, from outside as from a
+		// `kill` the script sent itself, so the watch has to be
+		// the one to answer it. See
+		// interp.Semantics.HangupIsAnOrderlyExit.
+		signal.Notify(ch, syscall.SIGHUP)
+	}
+	// What the process was born with, for XFSZ; see
+	// fileSizeLimitInForce.
+	noteTheFileSizeLimit()
+	// And the two os/signal is never told about. Before the join,
+	// like every subscription here: a PROF sent once the shell has
+	// run anything must find the observer, or the default, in place.
+	fatalWatch.unobserve = observeTheUnforwarded(ch)
+	close(settled)
+	for s := range ch {
+		if done, ok := s.(answeredSoFar); ok {
+			close(done)
+			continue
+		}
+		sig, ok := s.(syscall.Signal)
+		if !ok {
+			continue
+		}
+		switch sig {
+		case syscall.SIGINT:
+			interruptsHeard.note()
+		case syscall.SIGTERM:
+			deathsHeard.note()
+		}
+		if traps := fatalWatch.traps.Load(); traps != nil && (*traps)(sig) {
+			// The script has claimed it, and interp's own
+			// registration has been handed the same arrival. Two
+			// channels are told; only one of them may act.
+			continue
+		}
+		if ignores := fatalWatch.ignores.Load(); ignores != nil && (*ignores)(sig) {
+			// Ignored by the shell itself, which is not the same as
+			// trapped: no handler runs, and nothing dies. See
+			// interp.Runner.IgnoresUntrapped.
+			continue
+		}
+		if sig == syscall.SIGXFSZ && fileSizeLimitInForce() {
+			// Possibly the kernel's copy of a write of the shell's
+			// own past the limit, which the write answered — a
+			// subshell's, say, which must not end the shell.
+			continue
+		}
+		if sig == syscall.SIGINT && beforeTheWatchAnswersAnInterrupt != nil {
+			beforeTheWatchAnswersAnInterrupt()
+		}
+		if held := fatalWatch.held.Load(); sig == syscall.SIGINT && held != nil && (*held)() {
+			// Held until the program the shell waits for is done,
+			// which decides whether the shell dies of it. See
+			// interp.Semantics.InterruptWaitsForTheProgram.
+			continue
+		}
+		if sig == syscall.SIGTERM && beforeTheWatchAnswersADeath != nil {
+			beforeTheWatchAnswersADeath()
+		}
+		if takes := fatalWatch.takes.Load(); takes != nil && handedOver(*takes, sig) {
+			// The shell has an EXIT trap to run first and has taken
+			// the death; it ends the process itself once the trap
+			// has run. See interp/outsidedeath.go.
+			continue
+		}
+		if alarm := fatalWatch.alarm.Load(); sig == syscall.SIGALRM && alarm != nil {
+			if say, status, timesOut := alarm.answer(); timesOut {
+				// Not a death in this dialect's interactive shell:
+				// measured 2026-10-30, zsh 5.9.2 at a prompt writes
+				// `zsh: timeout` and exits 14 for an ALRM from
+				// another process, where bash, dash and ash die of
+				// it and ksh93 carries on (#7058).
+				_, _ = io.WriteString(alarm.stderr, say)
+				os.Exit(status)
 			}
-			signal.Notify(ch, discardedSignals...)
-			if hangup {
-				// HUP is the runtime's to end the process with, and it
-				// does — by the signal. One shell in the panel ends on it
-				// the way `exit 1` ends it instead, from outside as from a
-				// `kill` the script sent itself, so the watch has to be
-				// the one to answer it. See
-				// interp.Semantics.HangupIsAnOrderlyExit.
-				signal.Notify(ch, syscall.SIGHUP)
+		}
+		if hangup := fatalWatch.hangup.Load(); sig == syscall.SIGHUP && hangup != nil {
+			if status, exits := (*hangup)(); exits {
+				// Not a death in this dialect: measured 2026-10-29,
+				// zsh 5.9.2 leaves 1 for a HUP from another process
+				// in a `read`, an external `sleep` and a busy loop,
+				// where bash 5.3, bash 3.2, ksh93 and dash die of it
+				// at 129 (#7046).
+				os.Exit(status)
 			}
-			// What the process was born with, for XFSZ; see
-			// fileSizeLimitInForce.
-			noteTheFileSizeLimit()
-			// And the two os/signal is never told about. Before the join,
-			// like every subscription here: a PROF sent once the shell has
-			// run anything must find the observer, or the default, in place.
-			fatalWatch.unobserve = observeTheUnforwarded(ch)
-			close(settled)
-			for s := range ch {
-				if done, ok := s.(answeredSoFar); ok {
-					close(done)
-					continue
-				}
-				sig, ok := s.(syscall.Signal)
-				if !ok {
-					continue
-				}
-				switch sig {
-				case syscall.SIGINT:
-					interruptsHeard.note()
-				case syscall.SIGTERM:
-					deathsHeard.note()
-				}
-				if traps := fatalWatch.traps.Load(); traps != nil && (*traps)(sig) {
-					// The script has claimed it, and interp's own
-					// registration has been handed the same arrival. Two
-					// channels are told; only one of them may act.
-					continue
-				}
-				if ignores := fatalWatch.ignores.Load(); ignores != nil && (*ignores)(sig) {
-					// Ignored by the shell itself, which is not the same as
-					// trapped: no handler runs, and nothing dies. See
-					// interp.Runner.IgnoresUntrapped.
-					continue
-				}
-				if sig == syscall.SIGXFSZ && fileSizeLimitInForce() {
-					// Possibly the kernel's copy of a write of the shell's
-					// own past the limit, which the write answered — a
-					// subshell's, say, which must not end the shell.
-					continue
-				}
-				if sig == syscall.SIGINT && beforeTheWatchAnswersAnInterrupt != nil {
-					beforeTheWatchAnswersAnInterrupt()
-				}
-				if held := fatalWatch.held.Load(); sig == syscall.SIGINT && held != nil && (*held)() {
-					// Held until the program the shell waits for is done,
-					// which decides whether the shell dies of it. See
-					// interp.Semantics.InterruptWaitsForTheProgram.
-					continue
-				}
-				if sig == syscall.SIGTERM && beforeTheWatchAnswersADeath != nil {
-					beforeTheWatchAnswersADeath()
-				}
-				if takes := fatalWatch.takes.Load(); takes != nil && handedOver(*takes, sig) {
-					// The shell has an EXIT trap to run first and has taken
-					// the death; it ends the process itself once the trap
-					// has run. See interp/outsidedeath.go.
-					continue
-				}
-				if alarm := fatalWatch.alarm.Load(); sig == syscall.SIGALRM && alarm != nil {
-					if say, status, timesOut := alarm.answer(); timesOut {
-						// Not a death in this dialect's interactive shell:
-						// measured 2026-10-30, zsh 5.9.2 at a prompt writes
-						// `zsh: timeout` and exits 14 for an ALRM from
-						// another process, where bash, dash and ash die of
-						// it and ksh93 carries on (#7058).
-						_, _ = io.WriteString(alarm.stderr, say)
-						os.Exit(status)
-					}
-				}
-				if hangup := fatalWatch.hangup.Load(); sig == syscall.SIGHUP && hangup != nil {
-					if status, exits := (*hangup)(); exits {
-						// Not a death in this dialect: measured 2026-10-29,
-						// zsh 5.9.2 leaves 1 for a HUP from another process
-						// in a `read`, an external `sleep` and a busy loop,
-						// where bash 5.3, bash 3.2, ksh93 and dash die of it
-						// at 129 (#7046).
-						os.Exit(status)
-					}
-				}
-				// Untrapped, so the shell dies of it — silently, with the
-				// status a shell killed by a signal leaves, which is what
-				// dieBySignal is already for. It does not return.
-				_ = dieBySignal(sig)
-			}
-		}()
+		}
+		// Untrapped, so the shell dies of it — silently, with the
+		// status a shell killed by a signal leaves, which is what
+		// dieBySignal is already for. It does not return.
+		_ = dieBySignal(sig)
 	}
 }
 

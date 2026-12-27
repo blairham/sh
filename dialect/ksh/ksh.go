@@ -6937,8 +6937,6 @@ const kshNamespaceMembers = "command dollar edchar edcol edmode edtext file fun 
 // `source` arrives because ksh93 has it as a synonym for `.` and dash does
 // not, which makes the name a dialect's answer. It is the same function under
 // a second name rather than a second implementation.
-//
-//nolint:nestif // complexity outlier: refactor in #7907
 func Apply(r *interp.Runner) {
 	// The prompt-escape table, so the escape language travels with the
 	// dialect rather than only with the front end. ksh93's is a language of
@@ -7137,75 +7135,7 @@ func Apply(r *interp.Runner) {
 	// predates the letter reaching it.
 	if alias, ok := r.Builtin("alias"); ok {
 		r.Register("alias", func(rr *interp.Runner, ctx context.Context, args []string) int {
-			call := readTrackedAliasCall(args)
-			if !call.tracked {
-				return alias(rr, ctx, args)
-			}
-			if foreignAliasLetters(call.letters) != "" {
-				// A letter this builtin has not got, beside the one that
-				// reroutes. The refusal is `alias`'s and it names the letter
-				// `alias` lacks rather than the one it has: measured,
-				// `alias -tq`, `alias -qt` and `alias -t -q` are all
-				// `alias: -q: unknown option` with `alias`'s usage line. So
-				// the call reaches the builtin with the tracked letter
-				// already gone, and the builtin does the refusing (#3036).
-				return alias(rr, ctx, call.untracked)
-			}
-			hash, ok := rr.Builtin("hash")
-			if !ok {
-				return alias(rr, ctx, args)
-			}
-			operands := call.operands
-			for i, w := range operands {
-				if w == "--" {
-					operands = operands[i+1:]
-					break
-				}
-				// `-r` is the one letter the cache has here — `hash -r` is
-				// `alias -t -- -r` — and it is the only word starting with a
-				// dash this reading accepts. Every other one is refused
-				// whole, including `-` alone and a `--name`: measured
-				// 2026-09-15 on ksh93u+ 2012-08-01 over
-				// `-t -p -x -r -d -a -q -tp -z - +t --help --r -rz -R`, where
-				// `-r` and `+t` pass and the rest are `bad option(s)`.
-				if w == "-r" {
-					continue
-				}
-				if !strings.HasPrefix(w, "-") {
-					break
-				}
-				// `bad option(s)` rather than `unknown option`, no usage
-				// line, and fatal at 1 — all three unlike the refusal two
-				// lines up, and all three `alias`'s, because `alias` is what
-				// the script wrote. `hash` is not a command in this dialect
-				// and naming it sent the reader to options that do not
-				// exist here (#3036).
-				rr.RefuseBuiltinUsagef("alias", "alias: %s: bad option(s)\n", w)
-				return 1
-			}
-			if len(operands) == 0 {
-				// Two of `alias`'s own letters still mean something beside
-				// the tracked one, and neither is a letter the cache builtin
-				// has. Measured with `ls` hashed: `alias -xt` writes nothing
-				// — a tracked alias is never an exported one — and
-				// `alias -pt` writes `alias ls=/bin/ls`, the bare listing
-				// with the word that would define it back in front. With an
-				// operand both are the plain `alias -t name`.
-				if strings.ContainsRune(call.letters, 'x') {
-					return 0
-				}
-				if strings.ContainsRune(call.letters, 'p') {
-					for _, name := range rr.HashedCommandNames() {
-						path, ok := rr.HashedCommandPath(name)
-						if !ok {
-							continue
-						}
-						_, _ = fmt.Fprintf(rr.Stdout, "alias %s=%s\n", name, path)
-					}
-					return 0
-				}
-			}
-			return hash(rr, ctx, operands)
+			return runTrackedAlias(ctx, args, alias, rr)
 		})
 	}
 	r.Register("builtin", func(rr *interp.Runner, _ context.Context, args []string) int {
@@ -7513,6 +7443,80 @@ func Apply(r *interp.Runner) {
 	// put functions there at all and a second arrangement would be a claim
 	// about nothing.
 	r.SetFunctionLayout(FunctionLayout(), FunctionLayout())
+}
+
+// runTrackedAlias is ksh93's `alias`, which reroutes `-t` to the command
+// cache: see the comment above its registration in Apply.
+func runTrackedAlias(ctx context.Context, args []string, alias interp.Builtin, rr *interp.Runner) int {
+	call := readTrackedAliasCall(args)
+	if !call.tracked {
+		return alias(rr, ctx, args)
+	}
+	if foreignAliasLetters(call.letters) != "" {
+		// A letter this builtin has not got, beside the one that
+		// reroutes. The refusal is `alias`'s and it names the letter
+		// `alias` lacks rather than the one it has: measured,
+		// `alias -tq`, `alias -qt` and `alias -t -q` are all
+		// `alias: -q: unknown option` with `alias`'s usage line. So
+		// the call reaches the builtin with the tracked letter
+		// already gone, and the builtin does the refusing (#3036).
+		return alias(rr, ctx, call.untracked)
+	}
+	hash, ok := rr.Builtin("hash")
+	if !ok {
+		return alias(rr, ctx, args)
+	}
+	operands := call.operands
+	for i, w := range operands {
+		if w == "--" {
+			operands = operands[i+1:]
+			break
+		}
+		// `-r` is the one letter the cache has here — `hash -r` is
+		// `alias -t -- -r` — and it is the only word starting with a
+		// dash this reading accepts. Every other one is refused
+		// whole, including `-` alone and a `--name`: measured
+		// 2026-09-15 on ksh93u+ 2012-08-01 over
+		// `-t -p -x -r -d -a -q -tp -z - +t --help --r -rz -R`, where
+		// `-r` and `+t` pass and the rest are `bad option(s)`.
+		if w == "-r" {
+			continue
+		}
+		if !strings.HasPrefix(w, "-") {
+			break
+		}
+		// `bad option(s)` rather than `unknown option`, no usage
+		// line, and fatal at 1 — all three unlike the refusal two
+		// lines up, and all three `alias`'s, because `alias` is what
+		// the script wrote. `hash` is not a command in this dialect
+		// and naming it sent the reader to options that do not
+		// exist here (#3036).
+		rr.RefuseBuiltinUsagef("alias", "alias: %s: bad option(s)\n", w)
+		return 1
+	}
+	if len(operands) == 0 {
+		// Two of `alias`'s own letters still mean something beside
+		// the tracked one, and neither is a letter the cache builtin
+		// has. Measured with `ls` hashed: `alias -xt` writes nothing
+		// — a tracked alias is never an exported one — and
+		// `alias -pt` writes `alias ls=/bin/ls`, the bare listing
+		// with the word that would define it back in front. With an
+		// operand both are the plain `alias -t name`.
+		if strings.ContainsRune(call.letters, 'x') {
+			return 0
+		}
+		if strings.ContainsRune(call.letters, 'p') {
+			for _, name := range rr.HashedCommandNames() {
+				path, ok := rr.HashedCommandPath(name)
+				if !ok {
+					continue
+				}
+				_, _ = fmt.Fprintf(rr.Stdout, "alias %s=%s\n", name, path)
+			}
+			return 0
+		}
+	}
+	return hash(rr, ctx, operands)
 }
 
 // aliasCall is a call to `alias` read the way this dialect has to route it.

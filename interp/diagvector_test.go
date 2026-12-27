@@ -21,8 +21,12 @@ func TestALocationReadingMovesNoPerCommandAxis(t *testing.T) {
 		name string
 		read func(*Diagnostics) bool
 	}{
-		{"CommandIsLocatedWhereItsFirstWordEnds", func(d *Diagnostics) bool { return d.CommandIsLocatedWhereItsFirstWordEnds }},
-		{"KilledNoticeIsLocatedAtTheEnclosingMark", func(d *Diagnostics) bool { return d.KilledNoticeIsLocatedAtTheEnclosingMark }},
+		{"CommandIsLocatedWhereItsFirstWordEnds", func(d *Diagnostics) bool {
+			return d.CommandIsLocatedWhereItsFirstWordEnds
+		}},
+		{"KilledNoticeIsLocatedAtTheEnclosingMark", func(d *Diagnostics) bool {
+			return d.KilledNoticeIsLocatedAtTheEnclosingMark
+		}},
 	}
 	for _, want := range []bool{true, false} {
 		d := &Diagnostics{

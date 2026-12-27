@@ -40,7 +40,7 @@ func TestTheFreshShellsVectorCanBePutBackBySetUp(t *testing.T) {
 	// `@(a)b` matches `ab` only where the extended patterns are on, so the
 	// script reports which vector it was given.
 	const body = "case ab in @(a)b) echo MATCHED;; esac\n"
-	writeImage(t, dir, "noshebang.scr", []byte(body), 0o755)
+	writeImage(t, dir, "noshebang.scr", []byte(body))
 
 	run := func(t *testing.T, callerHas bool, setUp func(*Runner)) string {
 		t.Helper()

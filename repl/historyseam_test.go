@@ -20,7 +20,7 @@ func (r *recordingHistory) Record(e HistoryEntry) { r.got = append(r.got, e) }
 
 // recorded drives one accepted line through the session's recording rules and
 // hands back what the file collected and what a recorder was told.
-func recorded(t *testing.T, s Shell, rec *recordingHistory, lines ...string) ([]string, *syncBuffer) {
+func recorded(t *testing.T, s Shell, rec *recordingHistory, lines ...string) []string {
 	t.Helper()
 	errs := &syncBuffer{}
 	s.Err, s.Name = errs, "sh"
@@ -31,7 +31,7 @@ func recorded(t *testing.T, s Shell, rec *recordingHistory, lines ...string) ([]
 	for _, line := range lines {
 		remember(line)
 	}
-	return added, errs
+	return added
 }
 
 // What a recorder is told, as one value: the line as typed, where the shell
@@ -49,7 +49,7 @@ func TestARecorderIsToldTheLineAndWhereItWasTyped(t *testing.T) {
 		Clock: func() time.Time { return at },
 	}
 
-	added, _ := recorded(t, s, rec, "echo hi")
+	added := recorded(t, s, rec, "echo hi")
 
 	want := []HistoryEntry{{
 		Command: "echo hi", Dir: "/where/it/was/typed", At: at, Session: "session-1",
@@ -103,7 +103,7 @@ func TestARecorderIsToldWhatTheFileIsToldAndNothingElse(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			rec := &recordingHistory{}
 			s := Shell{Runner: newTestRunner(c.vars), History: bashishHistory}
-			added, _ := recorded(t, s, rec, c.lines...)
+			added := recorded(t, s, rec, c.lines...)
 
 			told := make([]string, 0, len(rec.got))
 			for _, e := range rec.got {

@@ -252,7 +252,7 @@ func TestFuncsourcetraceNamesTheScriptWhenThereIsOne(t *testing.T) {
 // next door.
 func TestFuncsourcetraceNamesTheCommandStringAfterTheShellAndNotDollarZero(t *testing.T) {
 	dir := t.TempDir()
-	out, st := runZshNamed(t, dir, "./myzsh", "f(){ "+sourceTrace+" }\nf")
+	out, st := runZshNamed(t, dir, "f(){ "+sourceTrace+" }\nf")
 	want := "1 [zsh:1]\n"
 	if out != want || st != 0 {
 		t.Errorf("funcsourcetrace = %q (status %d), want %q", out, st, want)

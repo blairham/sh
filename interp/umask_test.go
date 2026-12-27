@@ -87,9 +87,9 @@ func umaskRun(t *testing.T, start int, tweak func(*Semantics), src string) (stri
 	return buf.String(), st, umaskHeld(t, r)
 }
 
-// umaskSymbolicRun is umaskRun with a Diagnostics of the caller's choosing,
-// for the complaints that differ between dialects.
-func umaskSymbolicRun(t *testing.T, start int, dg Diagnostics, src string) (string, int, int) {
+// umaskSymbolicRun is umaskRun from a mask of 022 with a Diagnostics of the
+// caller's choosing, for the complaints that differ between dialects.
+func umaskSymbolicRun(t *testing.T, dg Diagnostics, src string) (string, int, int) {
 	t.Helper()
 	f, err := syntax.Parse(src, syntax.Core())
 	if err != nil {
@@ -99,7 +99,7 @@ func umaskSymbolicRun(t *testing.T, start int, dg Diagnostics, src string) (stri
 	sem := permissive()
 	sem.UmaskPrintsFourDigits = Yes
 	sem.UmaskSetWithSPrints = No
-	held := start
+	held := 0o022
 	r := newTestRunner(t, &Runner{Stdout: &buf, Stderr: &buf, Semantics: &sem, Diagnostics: &dg, Name: "testsh"})
 	r.SetUmask = func(mask int) (int, error) { old := held; held = mask; return old, nil }
 	st, rerr := r.Run(context.Background(), f)

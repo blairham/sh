@@ -51,9 +51,9 @@ func (a *asyncTheme) PublishTo(publish func()) {
 
 // arrived is the segment's answer turning up on some other goroutine, which
 // is the only thing an asynchronous segment ever does.
-func (a *asyncTheme) arrived(upper string) {
+func (a *asyncTheme) arrived() {
 	a.mu.Lock()
-	a.upper = upper
+	a.upper = "ARRIVED"
 	publish := a.publish
 	a.mu.Unlock()
 	if publish != nil {
@@ -100,7 +100,7 @@ func TestASegmentThatArrivesRedrawsTheRowAboveTheLine(t *testing.T) {
 	if got := s.row(0); !strings.Contains(got, "upper waiting") {
 		t.Fatalf("the prompt did not start out waiting:\n%q", got)
 	}
-	theme.arrived("ARRIVED")
+	theme.arrived()
 	waitFor(t, s.screen, "ARRIVED", "the segment that arrived")
 
 	if got := s.row(0); !strings.Contains(got, "upper ARRIVED") {
@@ -125,7 +125,7 @@ func TestASegmentThatArrivesRedrawsTheRowAboveTheLine(t *testing.T) {
 func TestTypingContinuesAfterASegmentArrives(t *testing.T) {
 	s, theme := newAsyncSession(t)
 	s.typeLine("echo one")
-	theme.arrived("ARRIVED")
+	theme.arrived()
 	waitFor(t, s.screen, "ARRIVED", "the segment that arrived")
 
 	s.typeKeys(" two")
@@ -145,11 +145,11 @@ func TestPublishingWithNothingNewWritesNothing(t *testing.T) {
 	s.typeLine("echo hello")
 	// One publish first, so the wake is known to be live and the screen is
 	// known to be settled before the one under test.
-	theme.arrived("ARRIVED")
+	theme.arrived()
 	waitFor(t, s.screen, "ARRIVED", "the segment that arrived")
 
 	before, renders := s.screen.String(), theme.rendered()
-	theme.arrived("ARRIVED")
+	theme.arrived()
 	// Waiting on the *render* and not on the screen, because the claim is
 	// that the screen does not change: a wake that was raised and never
 	// served would make this test pass for the wrong reason.

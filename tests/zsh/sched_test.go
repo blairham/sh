@@ -223,7 +223,7 @@ func TestAnElapsedEntryRunsAndLeavesTheTable(t *testing.T) {
 	if got := out.String(); got != "" {
 		t.Errorf("before the time, the session wrote %q, want nothing", got)
 	}
-	if list, _ := runSchedList(t, r); list == "" {
+	if list := runSchedList(t, r); list == "" {
 		t.Error("table = empty before the time, want the entry still in it")
 	}
 	// And once the time has passed it runs, and is gone.
@@ -233,7 +233,7 @@ func TestAnElapsedEntryRunsAndLeavesTheTable(t *testing.T) {
 	if got, want := out.String(), "fired\n"; got != want {
 		t.Errorf("output = %q, want %q", got, want)
 	}
-	if list, _ := runSchedList(t, r); list != "" {
+	if list := runSchedList(t, r); list != "" {
 		t.Errorf("table after = %q, want the elapsed entry gone", list)
 	}
 	// And a second prompt runs nothing a second time, which is what taking it
@@ -270,13 +270,13 @@ func TestAnEntryThatSchedulesAnotherKeepsIt(t *testing.T) {
 	if got, want := out.String(), "tick\n"; got != want {
 		t.Errorf("output = %q, want %q — the new entry must not run in the same pass", got, want)
 	}
-	if list, _ := runSchedList(t, r); list == "" {
+	if list := runSchedList(t, r); list == "" {
 		t.Error("table after = empty, want the entry the run scheduled still in it")
 	}
 }
 
 // runSchedList asks a Runner for its table the way a script would.
-func runSchedList(t *testing.T, r *interp.Runner) (string, int) {
+func runSchedList(t *testing.T, r *interp.Runner) string {
 	t.Helper()
 	f, err := syntax.Parse("sched\n", zsh.Dialect())
 	if err != nil {
@@ -285,12 +285,12 @@ func runSchedList(t *testing.T, r *interp.Runner) (string, int) {
 	var out bytes.Buffer
 	saved := r.Stdout
 	r.Stdout = &out
-	st, rerr := r.Run(context.Background(), f)
+	_, rerr := r.Run(context.Background(), f)
 	r.Stdout = saved
 	if rerr != nil {
 		t.Fatal(rerr)
 	}
-	return out.String(), st
+	return out.String()
 }
 
 func contains(s, sub string) bool { return bytes.Contains([]byte(s), []byte(sub)) }

@@ -18,7 +18,7 @@ import (
 // readonly reassignment and carries on — the three that end the script never
 // run the line that would show the status.
 
-func refusedRun(t *testing.T, src string) (string, int) {
+func refusedRun(t *testing.T, src string) string {
 	t.Helper()
 	f, err := syntax.Parse(src, syntax.Core())
 	if err != nil {
@@ -35,18 +35,17 @@ func refusedRun(t *testing.T, src string) (string, int) {
 		Diagnostics: &Diagnostics{Location: LocationLineWord},
 		Dir:         dir, Name: "testsh",
 	}).SeedVars(map[string]string{"PATH": dir})
-	st, rerr := r.Run(context.Background(), f)
-	if rerr != nil {
+	if _, rerr := r.Run(context.Background(), f); rerr != nil {
 		t.Fatalf("run %q: %v", src, rerr)
 	}
-	return out.String() + errs.String(), st
+	return out.String() + errs.String()
 }
 
 // TestARefusedAssignmentLeavesAFailingStatus is the bug this fixes: the
 // refusal set 1 and the next line of the assignment path put 0 back, so a
 // script could not tell that anything had gone wrong.
 func TestARefusedAssignmentLeavesAFailingStatus(t *testing.T) {
-	got, _ := refusedRun(t, "readonly r=1\nr=2\necho st=$?")
+	got := refusedRun(t, "readonly r=1\nr=2\necho st=$?")
 	if !strings.Contains(got, "st=1\n") {
 		t.Errorf("output = %q, want the refusal's status to stand", got)
 	}
@@ -58,7 +57,7 @@ func TestARefusedAssignmentLeavesAFailingStatus(t *testing.T) {
 // TestAnAssignmentThatHappensStillReportsSuccess, which is the rule the fix
 // had to keep: only a *refused* assignment fails.
 func TestAnAssignmentThatHappensStillReportsSuccess(t *testing.T) {
-	got, _ := refusedRun(t, "false\nx=2\necho st=$?")
+	got := refusedRun(t, "false\nx=2\necho st=$?")
 	if !strings.Contains(got, "st=0\n") {
 		t.Errorf("output = %q, want an assignment that happened to report success", got)
 	}
@@ -67,7 +66,7 @@ func TestAnAssignmentThatHappensStillReportsSuccess(t *testing.T) {
 // TestTheMarkIsCarriedNoFurtherThanItsCommand, so the line after a refusal
 // reports its own status rather than inheriting one.
 func TestTheMarkIsCarriedNoFurtherThanItsCommand(t *testing.T) {
-	got, _ := refusedRun(t, "readonly r=1\nr=2\nx=3\necho st=$?")
+	got := refusedRun(t, "readonly r=1\nr=2\nx=3\necho st=$?")
 	if !strings.Contains(got, "st=0\n") {
 		t.Errorf("output = %q, want the assignment after it to report its own success", got)
 	}
@@ -84,14 +83,14 @@ func TestADeclarationReportsARefusedNameToo(t *testing.T) {
 		"readonly r=1\nexport r=2\necho st=$?",
 		"readonly r=1\nreadonly r=2\necho st=$?",
 	} {
-		got, _ := refusedRun(t, src)
+		got := refusedRun(t, src)
 		if !strings.Contains(got, "st=1\n") {
 			t.Errorf("%q: output = %q, want the refusal to fail the builtin", src, got)
 		}
 	}
 
 	// And a declaration that assigns nothing it was refused still succeeds.
-	got, _ := refusedRun(t, "export ok=2\necho st=$?")
+	got := refusedRun(t, "export ok=2\necho st=$?")
 	if !strings.Contains(got, "st=0\n") {
 		t.Errorf("output = %q, want a declaration that worked to report success", got)
 	}

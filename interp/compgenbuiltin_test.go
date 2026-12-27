@@ -283,7 +283,7 @@ func TestCompgenCompletesFilenames(t *testing.T) {
 
 // compgenRunEnv is compgenRun with an environment the shell was launched
 // with, for the one row that is about a name the script never assigned.
-func compgenRunEnv(t *testing.T, env []string, src string) (string, int) {
+func compgenRunEnv(t *testing.T, env []string, src string) string {
 	t.Helper()
 	var buf strings.Builder
 	sem := PosixSemantics()
@@ -295,9 +295,8 @@ func compgenRunEnv(t *testing.T, env []string, src string) (string, int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := r.Run(context.Background(), f)
-	if err != nil {
+	if _, err := r.Run(context.Background(), f); err != nil {
 		t.Fatal(err)
 	}
-	return buf.String(), st
+	return buf.String()
 }

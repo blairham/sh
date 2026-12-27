@@ -17,13 +17,12 @@ import (
 // A loop of builtins would be the same shape and a worse measurement: #2506
 // showed a coprocess row whose value was a five-hundred-iteration loop's race
 // going the other way 36% of the time on a busy machine.
-func fifoIn(t *testing.T, dir string) string {
+func fifoIn(t *testing.T, dir string) {
 	t.Helper()
 	p := filepath.Join(dir, "p")
 	if err := syscall.Mkfifo(p, 0o600); err != nil {
 		t.Fatalf("mkfifo %s: %v", p, err)
 	}
-	return p
 }
 
 // A write through the name the shell published is where it notices, so the

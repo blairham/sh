@@ -46,7 +46,7 @@ func TestUnsettingAPreludeFunctionLeavesTheShellItsName(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			// Two statements, so the status graded is the `unset`'s own.
-			out, errs, st := preludeListingRun(t, listingPrelude, "unset -f p\n", c.set)
+			out, errs, st := preludeListingRun(t, "unset -f p\n", c.set)
 			if out != "" {
 				t.Errorf("stdout = %q, want nothing written", out)
 			}
@@ -60,7 +60,7 @@ func TestUnsettingAPreludeFunctionLeavesTheShellItsName(t *testing.T) {
 			// And the name is still the shell's afterwards: `p` calls the
 			// prelude's `__helper`, so `helper` on stdout is the whole
 			// function still standing rather than only the name resolving.
-			out, _, st = preludeListingRun(t, listingPrelude, "unset -f p\np\n", c.set)
+			out, _, st = preludeListingRun(t, "unset -f p\np\n", c.set)
 			if out != "helper\n" {
 				t.Errorf("stdout = %q, want %q — the shell keeps its own function", out, "helper\n")
 			}
@@ -76,7 +76,7 @@ func TestUnsettingAPreludeFunctionLeavesTheShellItsName(t *testing.T) {
 // it still works.
 func TestUnsettingAPreludeHelperLeavesItToo(t *testing.T) {
 	t.Parallel()
-	out, errs, st := preludeListingRun(t, listingPrelude, "unset -f __helper\np\n", nil)
+	out, errs, st := preludeListingRun(t, "unset -f __helper\np\n", nil)
 	if out != "helper\n" || errs != "" || st != 0 {
 		t.Errorf("stdout %q stderr %q status %d, want %q silently at 0", out, errs, st, "helper\n")
 	}
@@ -90,7 +90,7 @@ func TestUnsettingAPreludeHelperLeavesItToo(t *testing.T) {
 // with the builtin, because removing the function uncovers it.
 func TestUnsettingARedefinitionGivesTheNameBackToTheShell(t *testing.T) {
 	t.Parallel()
-	out, errs, st := preludeListingRun(t, listingPrelude,
+	out, errs, st := preludeListingRun(t,
 		"p() { echo mine; }\nunset -f p\np\n", reportsMissing)
 	if out != "helper\n" {
 		t.Errorf("stdout = %q, want %q — the prelude's `p` stands again", out, "helper\n")
@@ -103,7 +103,7 @@ func TestUnsettingARedefinitionGivesTheNameBackToTheShell(t *testing.T) {
 
 	// Which the second `unset -f` proves from the other side: the name is
 	// the shell's again, so it is reported exactly as an undefined one is.
-	out, errs, st = preludeListingRun(t, listingPrelude,
+	out, errs, st = preludeListingRun(t,
 		"p() { echo mine; }\nunset -f p\nunset -f p\n", reportsMissing)
 	if out != "" {
 		t.Errorf("stdout = %q, want nothing written", out)
@@ -121,7 +121,7 @@ func TestUnsettingARedefinitionGivesTheNameBackToTheShell(t *testing.T) {
 // and the second `unset -f` says so.
 func TestUnsettingTheScriptsOwnFunctionStillRemovesIt(t *testing.T) {
 	t.Parallel()
-	out, errs, st := preludeListingRun(t, listingPrelude, "f() { echo f; }\nunset -f f\nunset -f f\n", reportsMissing)
+	out, errs, st := preludeListingRun(t, "f() { echo f; }\nunset -f f\nunset -f f\n", reportsMissing)
 	if out != "" {
 		t.Errorf("stdout = %q, want nothing written", out)
 	}
@@ -139,7 +139,7 @@ func TestUnsettingTheScriptsOwnFunctionStillRemovesIt(t *testing.T) {
 // both times.
 func TestUnsettingAPreludeFunctionChangesNoListing(t *testing.T) {
 	t.Parallel()
-	out, errs, st := preludeListingRun(t, listingPrelude, "f() { echo f; }\nunset -f p\ntypeset -F\n", nil)
+	out, errs, st := preludeListingRun(t, "f() { echo f; }\nunset -f p\ntypeset -F\n", nil)
 	if want := "declare -f f\n"; out != want {
 		t.Errorf("stdout = %q, want exactly %q", out, want)
 	}
@@ -157,7 +157,7 @@ func TestUnsettingAPreludeFunctionChangesNoListing(t *testing.T) {
 func TestAPreludeFunctionAnswersTheSameByNameAfterUnset(t *testing.T) {
 	t.Parallel()
 	for _, src := range []string{"typeset -f p\n", "unset -f p\ntypeset -f p\n"} {
-		out, errs, st := preludeListingRun(t, listingPrelude, src, nil)
+		out, errs, st := preludeListingRun(t, src, nil)
 		if out != "" || errs != "" {
 			t.Errorf("%q wrote %q / %q, want nothing", src, out, errs)
 		}

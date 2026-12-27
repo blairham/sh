@@ -18,7 +18,7 @@ import (
 // output where every refusal beside it goes to standard error, and a merged
 // buffer could not tell an implementation that got that backwards from one
 // that did not.
-func helpRun(t *testing.T, dg Diagnostics, src string) (out, errOut string, status int) {
+func helpRun(t *testing.T, dg Diagnostics, src string) (out, errOut string) {
 	t.Helper()
 	f, err := syntax.Parse(src, syntax.Core())
 	if err != nil {
@@ -34,11 +34,10 @@ func helpRun(t *testing.T, dg Diagnostics, src string) (out, errOut string, stat
 	r := newTestRunner(t, &Runner{
 		Stdout: &o, Stderr: &e, Semantics: &sem, Diagnostics: &dg, Name: "testsh",
 	})
-	st, rerr := r.Run(context.Background(), f)
-	if rerr != nil {
+	if _, rerr := r.Run(context.Background(), f); rerr != nil {
 		t.Fatalf("run %q: %v", src, rerr)
 	}
-	return o.String(), e.String(), st
+	return o.String(), e.String()
 }
 
 func helpDiagnostics() Diagnostics {
@@ -55,7 +54,7 @@ func helpDiagnostics() Diagnostics {
 // how a script tells them apart.
 func TestTheHelpOptionIsAnsweredOnStandardOutput(t *testing.T) {
 	t.Parallel()
-	out, errOut, _ := helpRun(t, helpDiagnostics(), `export --help; echo "st=$?"`)
+	out, errOut := helpRun(t, helpDiagnostics(), `export --help; echo "st=$?"`)
 	if !strings.Contains(out, "export: export [-fn] [name[=value] ...]") {
 		t.Errorf("stdout %q, want the help text", out)
 	}
@@ -66,7 +65,7 @@ func TestTheHelpOptionIsAnsweredOnStandardOutput(t *testing.T) {
 		t.Errorf("stdout %q, want the dialect's help status", out)
 	}
 	// And it did not go on to do the work: `export --help` exports nothing.
-	out, _, _ = helpRun(t, helpDiagnostics(), `export --help x=1; echo "[${x-unset}]"`)
+	out, _ = helpRun(t, helpDiagnostics(), `export --help x=1; echo "[${x-unset}]"`)
 	if !strings.Contains(out, "[unset]") {
 		t.Errorf("stdout %q, want the builtin not to have run", out)
 	}
@@ -76,7 +75,7 @@ func TestTheHelpOptionIsAnsweredOnStandardOutput(t *testing.T) {
 // nobody has — which is what three of the panel's five do for every builtin.
 func TestABuiltinWithNoHelpRefusesTheHelpOption(t *testing.T) {
 	t.Parallel()
-	out, errOut, _ := helpRun(t, helpDiagnostics(), `unset --help; echo "st=$?"`)
+	out, errOut := helpRun(t, helpDiagnostics(), `unset --help; echo "st=$?"`)
 	if !strings.Contains(errOut, "unset: --: invalid option") {
 		t.Errorf("stderr %q, want the ordinary bad-option refusal", errOut)
 	}
@@ -84,7 +83,7 @@ func TestABuiltinWithNoHelpRefusesTheHelpOption(t *testing.T) {
 		t.Errorf("stdout %q, want the bad-option status", out)
 	}
 	// And with no map at all, the same: nothing answers.
-	_, errOut, _ = helpRun(t, Diagnostics{BuiltinBadOption: "%[1]s: %[2]s: invalid option"},
+	_, errOut = helpRun(t, Diagnostics{BuiltinBadOption: "%[1]s: %[2]s: invalid option"},
 		`export --help`)
 	if !strings.Contains(errOut, "invalid option") {
 		t.Errorf("stderr %q, want the refusal", errOut)
@@ -98,7 +97,7 @@ func TestTheHelpStatusDefaultsToTheUsageStatus(t *testing.T) {
 	t.Parallel()
 	dg := helpDiagnostics()
 	dg.BuiltinHelpStatus = 0
-	out, _, _ := helpRun(t, dg, `export --help x=1; echo "st=$?"; echo "[${x-unset}]"`)
+	out, _ := helpRun(t, dg, `export --help x=1; echo "st=$?"; echo "[${x-unset}]"`)
 	if !strings.Contains(out, "st=2") {
 		t.Errorf("stdout %q, want the default status", out)
 	}
@@ -119,7 +118,7 @@ func TestTheHelpOptionIsTheWholeWordInTheOptionRegion(t *testing.T) {
 		// complaint about a name rather than about an option.
 		`export -- --help`,
 	} {
-		out, errOut, _ := helpRun(t, helpDiagnostics(), src)
+		out, errOut := helpRun(t, helpDiagnostics(), src)
 		if strings.Contains(out, "[name[=value] ...]") {
 			t.Errorf("%s: stdout %q, want no help answer", src, out)
 		}
@@ -130,7 +129,7 @@ func TestTheHelpOptionIsTheWholeWordInTheOptionRegion(t *testing.T) {
 	// But it is answered where an option stands, not only as the first word.
 	dg := helpDiagnostics()
 	dg.BuiltinHelp["read"] = "read: read [-r] [-d delim] [name ...]"
-	out, _, _ := helpRun(t, dg, `read -r --help`)
+	out, _ := helpRun(t, dg, `read -r --help`)
 	if !strings.Contains(out, "read: read [-r] [-d delim] [name ...]") {
 		t.Errorf("stdout %q, want the help answer after another option", out)
 	}
@@ -142,7 +141,7 @@ func TestALetterThatTakesAnArgumentClaimsTheHelpWord(t *testing.T) {
 	t.Parallel()
 	dg := helpDiagnostics()
 	dg.BuiltinHelp["read"] = "read: read [-r] [-d delim] [name ...]"
-	out, _, _ := helpRun(t, dg, `printf 'a-b\n' | { read -d --help v; echo "[$v]"; }`)
+	out, _ := helpRun(t, dg, `printf 'a-b\n' | { read -d --help v; echo "[$v]"; }`)
 	if strings.Contains(out, "read: read [-r]") {
 		t.Errorf("stdout %q, want --help taken as the delimiter argument", out)
 	}

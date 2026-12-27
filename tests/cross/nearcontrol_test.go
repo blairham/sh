@@ -50,7 +50,7 @@ func TestAControlCharacterInTheQuotedScriptText(t *testing.T) {
 			// A body that will not parse, so the second message quotes the
 			// line the byte is on.
 			src := "printf 'start\\n'\nv=$(echo" + string([]byte{tc.b}) + "a; for)\n"
-			_, errs, _ := splitRunWithText(t, presets["zsh"], src)
+			errs := splitRunWithText(t, presets["zsh"], src)
 			want := "`v=$(echo" + tc.want + "a; for)'"
 			if !strings.Contains(errs, want) {
 				t.Errorf("wrote %q, want it to hold %q", errs, want)
@@ -64,7 +64,7 @@ func TestAControlCharacterInTheQuotedScriptText(t *testing.T) {
 // wide does not push a character off the end.
 func TestTheCutCountsTheScriptsBytesAndNotTheRenderings(t *testing.T) {
 	src := "printf 'start\\n'\nv=$(echo\taaaaaaaaaaaaaaaaaaaaaa; for)\n"
-	_, errs, _ := splitRunWithText(t, presets["zsh"], src)
+	errs := splitRunWithText(t, presets["zsh"], src)
 	if !strings.Contains(errs, "`v=$(echo\\taaaaaaaaaaa...'") {
 		t.Errorf("wrote %q, want twenty bytes of the script and then the ellipsis", errs)
 	}
@@ -72,34 +72,31 @@ func TestTheCutCountsTheScriptsBytesAndNotTheRenderings(t *testing.T) {
 
 // splitRunWithText is splitRun with the program's text handed to the runner,
 // which is what a front end does before each line and what a message quoting a
-// script line reads from.
-func splitRunWithText(t *testing.T, p dialecttest.Preset, src string) (out, errs string, status int) {
+// script line reads from. It reports what the run wrote to standard error,
+// which is where every message these cases are about goes.
+func splitRunWithText(t *testing.T, p dialecttest.Preset, src string) (errs string) {
 	t.Helper()
 	f, perr := syntax.Parse(src, p.Dialect())
 	if perr != nil {
 		// The body refuses the line it is written on in this dialect, so
 		// there is nothing to run and the whole message comes from the front
-		// end's own route. The first line of the script is still written,
-		// because a script is read a line at a time — the point of the case
-		// is the *second* message either way, and it is the same message on
-		// both routes. See syntax.Lexer.bodyRefusalRefusesTheLine (#4859).
+		// end's own route — the point of the case is the *second* message
+		// either way, and it is the same message on both routes. See
+		// syntax.Lexer.bodyRefusalRefusesTheLine (#4859).
 		//
 		// Rendered by a runner as the front end's is, because what a byte
 		// past ASCII is depends on the locale and the table has none (#6786).
 		// The rows were measured under LC_ALL=C, so that is the runner's.
 		own := p.Diagnostics()
 		d := own.ForScript()
-		first, _, _ := strings.Cut(src, "\n")
-		out, _, _ = p.Combined(t, dialecttest.Base{}, first+"\n")
 		r := p.Runner(dialecttest.Base{Vars: map[string]string{"LC_ALL": "C"}})
-		return out, r.VisibleDiagnostic(d.ParseDiagnostic("./s.sh", "", perr, src)), 1
+		return r.VisibleDiagnostic(d.ParseDiagnostic("./s.sh", "", perr, src))
 	}
 	var o, e strings.Builder
 	r := p.Runner(dialecttest.Base{Stdout: &o, Stderr: &e, Vars: map[string]string{"LC_ALL": "C"}})
 	r.SetProgramText(src)
-	st, err := r.Run(context.Background(), f)
-	if err != nil {
+	if _, err := r.Run(context.Background(), f); err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	return o.String(), e.String(), st
+	return e.String()
 }

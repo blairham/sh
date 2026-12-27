@@ -318,7 +318,7 @@ func TestFunctraceNamesTheShellTwoWaysAtTheTopLevelOfMinusC(t *testing.T) {
 	}
 
 	t.Run("a function is located at $0", func(t *testing.T) {
-		out, st := runZshNamed(t, dir, "./myzsh", "f(){ "+trace+" }\nf")
+		out, st := runZshNamed(t, dir, "f(){ "+trace+" }\nf")
 		want := "1 [./myzsh:2]\n"
 		if out != want || st != 0 {
 			t.Errorf("functrace = %q (status %d), want %q", out, st, want)
@@ -326,7 +326,7 @@ func TestFunctraceNamesTheShellTwoWaysAtTheTopLevelOfMinusC(t *testing.T) {
 	})
 
 	t.Run("a sourced file is located at the shell's own name", func(t *testing.T) {
-		out, st := runZshNamed(t, dir, "./myzsh", "\n. ./src.zsh")
+		out, st := runZshNamed(t, dir, "\n. ./src.zsh")
 		want := "2 [./src.zsh:4][zsh:2]\n"
 		if out != want || st != 0 {
 			t.Errorf("functrace = %q (status %d), want %q", out, st, want)
@@ -335,11 +335,12 @@ func TestFunctraceNamesTheShellTwoWaysAtTheTopLevelOfMinusC(t *testing.T) {
 }
 
 // runZshNamed runs src with the shell's `$0` set to something other than its
-// own name, which is the only way to tell the two apart. See the test above.
-func runZshNamed(t *testing.T, dir, name, src string) (string, int) {
+// own name, ./myzsh, which is the only way to tell the two apart. See the test
+// above.
+func runZshNamed(t *testing.T, dir, src string) (string, int) {
 	t.Helper()
 	out, st, err := preset.Combined(t, dialecttest.Base{
-		Dir: dir, Name: name, Vars: map[string]string{"PATH": dir},
+		Dir: dir, Name: "./myzsh", Vars: map[string]string{"PATH": dir},
 	}, src)
 	if err != nil {
 		t.Fatalf("run %q: %v", src, err)

@@ -28,7 +28,7 @@ func execSemantics() Semantics {
 
 // execRun runs src and hands back both streams and the runner, so a test can
 // look at what the runner ended up believing as well as what it printed.
-func execRun(t *testing.T, dir, src string, setup func(*Runner)) (string, int, *Runner) {
+func execRun(t *testing.T, dir, src string, setup func(*Runner)) (string, int) {
 	t.Helper()
 	f, err := syntax.Parse(src, syntax.Core())
 	if err != nil {
@@ -46,9 +46,9 @@ func execRun(t *testing.T, dir, src string, setup func(*Runner)) (string, int, *
 	}
 	st, rerr := r.Run(context.Background(), f)
 	if rerr != nil {
-		return buf.String() + "unsupported: " + rerr.Error(), -1, r
+		return buf.String() + "unsupported: " + rerr.Error(), -1
 	}
-	return buf.String(), st, r
+	return buf.String(), st
 }
 
 // TestReplaceProcessIsOptIn is the most important test in this file, and it is
@@ -66,7 +66,7 @@ func TestReplaceProcessIsOptIn(t *testing.T) {
 	// Without the hook, `exec` still behaves: the command runs and the script
 	// stops. That is what makes the safe default usable rather than a
 	// degraded mode.
-	out, st, _ := execRun(t, t.TempDir(), `exec echo replaced; echo NOT-REACHED`, nil)
+	out, st := execRun(t, t.TempDir(), `exec echo replaced; echo NOT-REACHED`, nil)
 	if strings.Contains(out, "NOT-REACHED") {
 		t.Errorf("nothing after exec should run: %q", out)
 	}
@@ -103,7 +103,7 @@ func TestASubshellNeverReplacesTheProcess(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			called := false
-			out, _, _ := execRun(t, t.TempDir(), tc.src, func(r *Runner) {
+			out, _ := execRun(t, t.TempDir(), tc.src, func(r *Runner) {
 				r.ReplaceProcess = func(string, string, []string, []string, []*os.File) error {
 					called = true
 					return errors.New("must not be reached")
@@ -127,7 +127,7 @@ func TestASubshellNeverReplacesTheProcess(t *testing.T) {
 func TestReplaceProcessIsUsedWhenItIsSafe(t *testing.T) {
 	var gotPath string
 	var gotArgv []string
-	out, st, _ := execRun(t, t.TempDir(), `exec echo hi; echo NOT-REACHED`, func(r *Runner) {
+	out, st := execRun(t, t.TempDir(), `exec echo hi; echo NOT-REACHED`, func(r *Runner) {
 		r.ReplaceProcess = func(_, path string, argv, _ []string, _ []*os.File) error {
 			gotPath, gotArgv = path, argv
 			// A real replacement does not return. Returning an error is how a
@@ -156,7 +156,7 @@ func TestReplaceProcessIsUsedWhenItIsSafe(t *testing.T) {
 // replaced. An implementation standing in a child has to say so explicitly, or
 // it prints a handler nothing else prints.
 func TestASuccessfulExecRunsNoExitTrap(t *testing.T) {
-	out, _, _ := execRun(t, t.TempDir(), `trap "echo TRAP" EXIT; exec echo hi`, nil)
+	out, _ := execRun(t, t.TempDir(), `trap "echo TRAP" EXIT; exec echo hi`, nil)
 	if strings.Contains(out, "TRAP") {
 		t.Errorf("no shell in the panel runs an EXIT trap after a successful exec: %q", out)
 	}
@@ -268,7 +268,7 @@ func TestExecWithNoWordsKeepsItsRedirections(t *testing.T) {
 	dir := t.TempDir()
 	out := filepath.Join(dir, "out.txt")
 
-	_, st, _ := execRun(t, dir, `exec > `+out+`; echo one; echo two`, nil)
+	_, st := execRun(t, dir, `exec > `+out+`; echo one; echo two`, nil)
 	if st != 0 {
 		t.Fatalf("status %d", st)
 	}
@@ -285,7 +285,7 @@ func TestExecWithNoWordsKeepsItsRedirections(t *testing.T) {
 // reports success rather than preserving the status before it.
 func TestExecWithNoWordsClearsAFailure(t *testing.T) {
 	t.Parallel()
-	out, _, _ := execRun(t, t.TempDir(), `false; exec; echo st=$?`, nil)
+	out, _ := execRun(t, t.TempDir(), `false; exec; echo st=$?`, nil)
 	if got := strings.TrimSpace(out); got != "st=0" {
 		t.Errorf("output = %q, want st=0", got)
 	}
@@ -295,7 +295,7 @@ func TestExecWithNoWordsClearsAFailure(t *testing.T) {
 // one carries on, and a real EXIT trap still fires at the end.
 func TestARedirectionOnlyExecDoesNotEndTheScript(t *testing.T) {
 	dir := t.TempDir()
-	out, _, _ := execRun(t, dir,
+	out, _ := execRun(t, dir,
 		`trap "echo TRAP" EXIT; exec 2>`+filepath.Join(dir, "e.txt")+`; echo after`, nil)
 	if !strings.Contains(out, "after") {
 		t.Errorf("the script should carry on: %q", out)
@@ -327,7 +327,7 @@ func TestTheStatusSeparatesMissingFromUnrunnable(t *testing.T) {
 		{"a directory", `exec ` + dir, 126},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, st, _ := execRun(t, dir, tc.src, nil)
+			_, st := execRun(t, dir, tc.src, nil)
 			if st != tc.want {
 				t.Errorf("status = %d, want %d", st, tc.want)
 			}
@@ -360,7 +360,7 @@ func TestGoErrorTextDoesNotReachADiagnostic(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			out, _, _ := execRun(t, dir, tc.src, nil)
+			out, _ := execRun(t, dir, tc.src, nil)
 			for _, leak := range []string{"executable file not found in $PATH", `exec: "`} {
 				if strings.Contains(out, leak) {
 					t.Errorf("output %q leaks Go's own error text (%q)", out, leak)
@@ -434,7 +434,7 @@ func TestExecOptionsAreADialectQuestion(t *testing.T) {
 // that can end a script is a gate that can break one.
 func TestADeniedExecLeavesTheShellRunning(t *testing.T) {
 	t.Parallel()
-	out, _, _ := execRun(t, t.TempDir(), `exec echo hi; echo after`, func(r *Runner) {
+	out, _ := execRun(t, t.TempDir(), `exec echo hi; echo after`, func(r *Runner) {
 		r.Gate = GateFunc(func(context.Context, Action) Decision { return Deny })
 	})
 	if strings.Contains(out, "hi") {
@@ -493,7 +493,7 @@ func TestExecLoginAndClearedEnvironment(t *testing.T) {
 	dir := t.TempDir()
 	run := func(src string, tweak func(*Semantics)) (argv, env []string, out string, st int) {
 		t.Helper()
-		out, st, _ = execRun(t, dir, src, func(r *Runner) {
+		out, st = execRun(t, dir, src, func(r *Runner) {
 			if tweak != nil {
 				tweak(r.Semantics)
 			}
@@ -589,7 +589,7 @@ func TestExecBundlesItsOptionLetters(t *testing.T) {
 	dir := t.TempDir()
 	execArgv := func(t *testing.T, src string, prefixes Answer) (argv []string, out string, st int) {
 		t.Helper()
-		out, st, _ = execRun(t, dir, src, func(r *Runner) {
+		out, st = execRun(t, dir, src, func(r *Runner) {
 			r.Semantics.ExecTakesTheLoginLetter = Yes
 			r.Semantics.ExecTakesTheEmptyEnvironmentLetter = Yes
 			r.Semantics.ExecLoginPrefixesTheGivenName = prefixes

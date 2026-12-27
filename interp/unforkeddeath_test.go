@@ -29,14 +29,15 @@ func unforkedDeathSem(waits Answer) Semantics {
 }
 
 // handedOverWhileWaiting runs src, with every `P` in it a program that marks
-// itself running and then sleeps half a second, and hands sig over the way
+// itself running and then sleeps half a second, and hands SIGTERM over the way
 // the front end's watch does — from a goroutine of its own, the moment the
 // program is running — as many times as offers says. It reports how the shell
 // ended and whether each offer was taken.
 func handedOverWhileWaiting(
-	t *testing.T, src string, sem Semantics, sig syscall.Signal, offers int,
+	t *testing.T, src string, sem Semantics, offers int,
 ) (got leaving, taken []bool) {
 	t.Helper()
+	const sig = syscall.SIGTERM
 	ready := filepath.Join(t.TempDir(), "ready")
 	src = strings.ReplaceAll(src, "P", `/bin/sh -c ': >"$1"; exec /bin/sleep 0.5' sh `+ready)
 	f, err := syntax.Parse(src, syntax.Core())
@@ -143,7 +144,7 @@ func TestADeathFromOutsideWaitsForAnUnforkedSubshellInOneDialect(t *testing.T) {
 				if answer == Yes {
 					want = tc.yes
 				}
-				got, taken := handedOverWhileWaiting(t, trap+tc.src, unforkedDeathSem(answer), syscall.SIGTERM, 1)
+				got, taken := handedOverWhileWaiting(t, trap+tc.src, unforkedDeathSem(answer), 1)
 				if len(taken) != 1 || !taken[0] {
 					t.Errorf("taken %v, want the one offer taken", taken)
 				}
@@ -187,7 +188,7 @@ func TestWhatASubshellWaitingOutADeathDoesWithIt(t *testing.T) {
 			if !strings.HasPrefix(src, "trap") {
 				src = trap + src
 			}
-			got, taken := handedOverWhileWaiting(t, src, unforkedDeathSem(Yes), syscall.SIGTERM, 1)
+			got, taken := handedOverWhileWaiting(t, src, unforkedDeathSem(Yes), 1)
 			if len(taken) != 1 || !taken[0] {
 				t.Errorf("taken %v, want the one offer taken", taken)
 			}
@@ -219,7 +220,7 @@ func TestABuiltinInAnUnforkedSubshellEndsItAsKilled(t *testing.T) {
 func TestASecondDeathWhileASubshellHoldsTheFirstIsTheFirst(t *testing.T) {
 	t.Parallel()
 	src := `trap 'echo "bye $?"' EXIT; (exit 7); ( P; echo in ); echo after`
-	got, taken := handedOverWhileWaiting(t, src, unforkedDeathSem(Yes), syscall.SIGTERM, 2)
+	got, taken := handedOverWhileWaiting(t, src, unforkedDeathSem(Yes), 2)
 	if len(taken) != 2 || !taken[0] || !taken[1] {
 		t.Errorf("taken %v, want both offers taken", taken)
 	}

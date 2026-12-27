@@ -80,13 +80,13 @@ func TestCompgenVariableIsGeneratedAfterTheFunctions(t *testing.T) {
 // it all the same.
 func TestCompgenVariableListsAnInheritedName(t *testing.T) {
 	t.Parallel()
-	out, _ := compgenRunEnv(t, []string{"ZZENV=1"}, "compgen -v ZZ\n")
+	out := compgenRunEnv(t, []string{"ZZENV=1"}, "compgen -v ZZ\n")
 	if want := "ZZENV\n"; out != want {
 		t.Errorf("got %q, want %q", out, want)
 	}
 	// And one the script has taken away is gone from it, which is what says
 	// the row is the name being *held* rather than the launch string.
-	out, _ = compgenRunEnv(t, []string{"ZZENV=1"}, "unset ZZENV\ncompgen -v ZZ\n")
+	out = compgenRunEnv(t, []string{"ZZENV=1"}, "unset ZZENV\ncompgen -v ZZ\n")
 	if out != "" {
 		t.Errorf("after unset = %q, want no row", out)
 	}

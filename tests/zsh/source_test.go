@@ -430,7 +430,7 @@ func TestPrintfOptions(t *testing.T) {
 // TestUmask: this dialect's answers about `umask`, run through a hook that
 // keeps the mask in a variable — nothing here touches the machine's own.
 func TestUmask(t *testing.T) {
-	run := func(src string) (string, int) {
+	run := func(src string) string {
 		t.Helper()
 		f, err := syntax.Parse(src, zsh.Dialect())
 		if err != nil {
@@ -449,17 +449,16 @@ func TestUmask(t *testing.T) {
 		}
 		r.SetUmask = func(mask int) (int, error) { old := held; held = mask; return old, nil }
 		zsh.Apply(r)
-		st, rerr := r.Run(context.Background(), f)
-		if rerr != nil {
+		if _, rerr := r.Run(context.Background(), f); rerr != nil {
 			t.Fatal(rerr)
 		}
-		return buf.String(), st
+		return buf.String()
 	}
-	if out, _ := run("umask"); strings.TrimSpace(out) != "022" {
+	if out := run("umask"); strings.TrimSpace(out) != "022" {
 		t.Errorf("read: said %q, want %q", out, "022")
 	}
 	// Whether setting with -S echoes the new mask.
-	out, _ := run("umask -S 077")
+	out := run("umask -S 077")
 	if got := strings.TrimSpace(out); got != "" {
 		t.Errorf("-S with a mask: said %q, want %q", got, "")
 	}

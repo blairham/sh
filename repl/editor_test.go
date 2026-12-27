@@ -27,12 +27,13 @@ func typed(t *testing.T, keys string) (string, string, error) {
 }
 
 // typedMarking is typed with a dialect's mark for an abandoned line.
-func typedMarking(t *testing.T, mark, keys string) (string, string, error) {
+// It reports what was drawn, which is where the mark shows.
+func typedMarking(t *testing.T, mark, keys string) string {
 	t.Helper()
 	var out strings.Builder
 	e := &editor{in: typing(keys), out: &out, interrupt: mark}
-	line, err := e.readLine(drawPrompt("$ "))
-	return line, out.String(), err
+	_, _ = e.readLine(drawPrompt("$ "))
+	return out.String()
 }
 
 func TestTypingALine(t *testing.T) {
@@ -106,10 +107,10 @@ func TestInterruptAndEndOfInput(t *testing.T) {
 	if strings.Contains(out, "^C") {
 		t.Errorf("^C drew %q, want no mark from an editor told of none", out)
 	}
-	if _, out, _ := typedMarking(t, "^C", "half a line\x03"); !strings.Contains(out, "^C") {
+	if out := typedMarking(t, "^C", "half a line\x03"); !strings.Contains(out, "^C") {
 		t.Errorf("drew %q, want the mark the dialect asked for", out)
 	}
-	if _, out, _ := typedMarking(t, "<int>", "half a line\x03"); !strings.Contains(out, "<int>") {
+	if out := typedMarking(t, "<int>", "half a line\x03"); !strings.Contains(out, "<int>") {
 		t.Errorf("drew %q, want the mark the dialect asked for", out)
 	}
 	if _, _, err := typed(t, "\x04"); !errors.Is(err, io.EOF) {

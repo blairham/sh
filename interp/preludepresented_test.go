@@ -53,7 +53,7 @@ func TestEverySurfaceCallsAPresentedNameABuiltin(t *testing.T) {
 		{src: "compgen -A builtin __helper", status: 1},
 		{src: "type __helper", status: 1},
 	} {
-		out, _, st := preludeListingRun(t, listingPrelude, tc.src+"\n", presented)
+		out, _, st := preludeListingRun(t, tc.src+"\n", presented)
 		if out != tc.out || st != tc.status {
 			t.Errorf("%s = %q at %d, want %q at %d", tc.src, out, st, tc.out, tc.status)
 		}
@@ -68,7 +68,7 @@ func TestEverySurfaceCallsAPresentedNameABuiltin(t *testing.T) {
 func TestTheWordsThatAskForABuiltinReachAPresentedName(t *testing.T) {
 	t.Parallel()
 	for _, src := range []string{"builtin q", "command q"} {
-		out, errs, st := preludeListingRun(t, listingPrelude, src+"\n", presented)
+		out, errs, st := preludeListingRun(t, src+"\n", presented)
 		if out != "q\n" || errs != "" || st != 0 {
 			t.Errorf("%s = %q / %q at %d, want %q and a silent 0", src, out, errs, st, "q\n")
 		}
@@ -83,7 +83,7 @@ func TestTheWordsThatAskForABuiltinReachAPresentedName(t *testing.T) {
 func TestAWordAskingForABuiltinPassesOverAScriptsOwnFunction(t *testing.T) {
 	t.Parallel()
 	src := "q() { echo wrapped; builtin q; }\nq\n"
-	out, errs, st := preludeListingRun(t, listingPrelude, src, presented)
+	out, errs, st := preludeListingRun(t, src, presented)
 	if want := "wrapped\nq\n"; out != want || errs != "" || st != 0 {
 		t.Errorf("stdout %q stderr %q status %d, want %q and a silent 0", out, errs, st, want)
 	}
@@ -96,7 +96,7 @@ func TestAWordAskingForABuiltinPassesOverAScriptsOwnFunction(t *testing.T) {
 // the switch a silent no-op the moment `enable` started accepting the name.
 func TestSwitchingAPresentedNameOffStopsTheWordFinding(t *testing.T) {
 	t.Parallel()
-	out, _, st := preludeListingRun(t, listingPrelude, "enable -n q\nq\n", presented)
+	out, _, st := preludeListingRun(t, "enable -n q\nq\n", presented)
 	if out != "" {
 		t.Errorf("stdout = %q, want nothing — the name was switched off", out)
 	}
@@ -106,14 +106,14 @@ func TestSwitchingAPresentedNameOffStopsTheWordFinding(t *testing.T) {
 
 	// And the report agrees, which is the same table being read: a name
 	// switched off is not one this shell has.
-	out, _, st = preludeListingRun(t, listingPrelude, "enable -n q\ntype q\n", presented)
+	out, _, st = preludeListingRun(t, "enable -n q\ntype q\n", presented)
 	if out != "" || st != 1 {
 		t.Errorf("type after the switch = %q at %d, want nothing at 1", out, st)
 	}
 
 	// Switching it back on gets the command back, which is what separates a
 	// switch from a removal.
-	out, _, st = preludeListingRun(t, listingPrelude, "enable -n q\nenable q\nq\n", presented)
+	out, _, st = preludeListingRun(t, "enable -n q\nenable q\nq\n", presented)
 	if out != "q\n" || st != 0 {
 		t.Errorf("after switching back on = %q at %d, want %q at 0", out, st, "q\n")
 	}
@@ -124,14 +124,14 @@ func TestSwitchingAPresentedNameOffStopsTheWordFinding(t *testing.T) {
 // missing table `type` was reading.
 func TestSwitchingAPresentedNameIsNotRefused(t *testing.T) {
 	t.Parallel()
-	out, errs, st := preludeListingRun(t, listingPrelude, "enable p\n", presented)
+	out, errs, st := preludeListingRun(t, "enable p\n", presented)
 	if out != "" || errs != "" || st != 0 {
 		t.Errorf("stdout %q stderr %q status %d, want a silent 0", out, errs, st)
 	}
 
 	// The listing names it, and names a builtin proper beside it so the
 	// assertion is about the prelude rather than about an empty listing.
-	out, _, st = preludeListingRun(t, listingPrelude, "enable\n", presented)
+	out, _, st = preludeListingRun(t, "enable\n", presented)
 	for _, want := range []string{"enable p\n", "enable q\n", "enable pwd\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("listing = %q, want %q in it", out, want)
@@ -158,7 +158,7 @@ func TestAScriptsFunctionShadowsAPresentedNameRatherThanReplacingIt(t *testing.T
 		{"p() { echo mine; }\np\n", "mine\n"},
 		{"p() { echo mine; }\ntype -a p\n", "p is a function\np is a shell builtin\n"},
 	} {
-		out, errs, st := preludeListingRun(t, listingPrelude, tc.src, presented)
+		out, errs, st := preludeListingRun(t, tc.src, presented)
 		if out != tc.out || errs != "" || st != 0 {
 			t.Errorf("%q = %q / %q at %d, want %q and a silent 0", tc.src, out, errs, st, tc.out)
 		}

@@ -63,12 +63,12 @@ func TestARightPromptFromTheParametersIsDrawn(t *testing.T) {
 				}
 				return b.String()
 			}
-			await := func(what string, ok func(g *cellgrid.Grid) bool) *cellgrid.Grid {
+			await := func(what string, ok func(g *cellgrid.Grid) bool) {
 				t.Helper()
 				deadline := time.Now().Add(jobNoticeBudget)
 				for g := grid(); ; g = grid() {
 					if ok(g) {
-						return g
+						return
 					}
 					if time.Now().After(deadline) {
 						row, col := g.Cursor()

@@ -17,9 +17,9 @@ import (
 
 // runKshTailIn runs src in a directory of its own on route, as the whole of
 // the input when last is set, which is what the front end says of a `-c`
-// string. It answers what reached standard output, what the files o and o2
-// hold, and the status.
-func runKshTailIn(t *testing.T, route interp.Route, last bool, src string) (out, o, o2 string, st int) {
+// string. It answers what reached standard output and what the files o and o2
+// hold.
+func runKshTailIn(t *testing.T, route interp.Route, last bool, src string) (out, o, o2 string) {
 	t.Helper()
 	f, err := syntax.Parse(src, ksh.Dialect())
 	if err != nil {
@@ -35,15 +35,14 @@ func runKshTailIn(t *testing.T, route interp.Route, last bool, src string) (out,
 	}).SeedVars(map[string]string{"PATH": "/usr/bin:/bin"})
 	ksh.Apply(r)
 	r.LastPart = last
-	st, err = r.Run(context.Background(), f)
-	if err != nil {
+	if _, err := r.Run(context.Background(), f); err != nil {
 		t.Fatalf("run %q: %v", src, err)
 	}
 	read := func(name string) string {
 		data, _ := os.ReadFile(filepath.Join(dir, name))
 		return string(data)
 	}
-	return stdout.String(), read("o"), read("o2"), st
+	return stdout.String(), read("o"), read("o2")
 }
 
 // A `-c` string's EXIT trap runs under its last command's redirections,
@@ -94,7 +93,7 @@ func TestACommandStringRunsItsExitTrapUnderItsLastCommandsRedirections(t *testin
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			out, o, o2, _ := runKshTailIn(t, interp.RouteCommandString, true, trap+c.src)
+			out, o, o2 := runKshTailIn(t, interp.RouteCommandString, true, trap+c.src)
 			if out != c.out || o != c.o || o2 != c.o2 {
 				t.Errorf("%s: out %q, o %q, o2 %q; want %q, %q, %q", c.src, out, o, o2, c.out, c.o, c.o2)
 			}
@@ -107,7 +106,7 @@ func TestACommandStringRunsItsExitTrapUnderItsLastCommandsRedirections(t *testin
 func TestAScriptRunsItsExitTrapWithItsLastCommandsRedirectionsUndone(t *testing.T) {
 	t.Parallel()
 	for _, route := range []interp.Route{interp.RouteScriptFile, interp.RouteStandardInput} {
-		out, o, _, _ := runKshTailIn(t, route, true, "trap 'echo T' EXIT\n{ :; } >o\n")
+		out, o, _ := runKshTailIn(t, route, true, "trap 'echo T' EXIT\n{ :; } >o\n")
 		if out != "T\n" || o != "" {
 			t.Errorf("route %v: out %q, o %q; want %q and an empty o", route, out, o, "T\n")
 		}

@@ -26,7 +26,7 @@ func TestALocalOfAShellsOwnTieShadowsBothHalves(t *testing.T) {
 	out, errs, st := declRunTied(t, `S=one:two
 f() { local S=zzz; echo "in=[$S][${s[@]}]"; }
 f
-echo "after=[$S][${s[@]}]"`, withHidingAndTies, Diagnostics{}, [2]string{"S", "s"})
+echo "after=[$S][${s[@]}]"`, withHidingAndTies, [2]string{"S", "s"})
 	want := "in=[zzz][zzz]\nafter=[one:two][one two]\n"
 	if out != want || st != 0 || errs != "" {
 		t.Errorf("a local of a shell tie's scalar half = %q (stderr %q, status %d), want %q",
@@ -42,7 +42,7 @@ func TestALocalOfAShellsOwnTiesArrayHalfIsAFreshEmptyArray(t *testing.T) {
 	out, errs, st := declRunTied(t, `S=one:two
 f() { local -a s; echo "in=[${#s[@]}][${s[*]}][$S]"; }
 f
-echo "after=[${#s[@]}][$S]"`, withHidingAndTies, Diagnostics{}, [2]string{"S", "s"})
+echo "after=[${#s[@]}][$S]"`, withHidingAndTies, [2]string{"S", "s"})
 	want := "in=[0][][]\nafter=[2][one:two]\n"
 	if out != want || st != 0 || errs != "" {
 		t.Errorf("a local of a shell tie's array half = %q (stderr %q, status %d), want %q",
@@ -59,7 +59,7 @@ func TestALocalOfAShellsOwnTiesArrayHalfIsAnArrayWithoutTheLetter(t *testing.T) 
 	t.Parallel()
 	out, errs, st := declRunTied(t, `S=one:two
 f() { local s; echo "in=[${#s[@]}][${s[*]}][$S]"; }
-f`, withHidingAndTies, Diagnostics{}, [2]string{"S", "s"})
+f`, withHidingAndTies, [2]string{"S", "s"})
 	want := "in=[0][][]\n"
 	if out != want || st != 0 || errs != "" {
 		t.Errorf("a local of a shell tie's array half without -a = %q (stderr %q, status %d), want %q",
@@ -75,7 +75,7 @@ func TestALocalOfAShellsOwnTiesScalarHalfSplitsTheEmptyString(t *testing.T) {
 	t.Parallel()
 	out, errs, st := declRunTied(t, `S=one:two
 f() { local S; echo "in=[$S][${#s[@]}][${s[1]-NONE}]"; }
-f`, withHidingAndTies, Diagnostics{}, [2]string{"S", "s"})
+f`, withHidingAndTies, [2]string{"S", "s"})
 	want := "in=[][1][]\n"
 	if out != want || st != 0 || errs != "" {
 		t.Errorf("a valueless local of a shell tie's scalar half = %q (stderr %q, status %d), want %q",
@@ -93,7 +93,7 @@ func TestATieGoesOnMirroringInsideAndOutsideALocal(t *testing.T) {
 echo "top=[${s[@]}]"
 f() { local S=zzz; s=(p q); echo "in=[$S][${s[@]}]"; }
 f
-echo "after=[$S][${s[@]}]"`, withHidingAndTies, Diagnostics{}, [2]string{"S", "s"})
+echo "after=[$S][${s[@]}]"`, withHidingAndTies, [2]string{"S", "s"})
 	want := "top=[one two]\nin=[p:q][p q]\nafter=[one:two][one two]\n"
 	if out != want || st != 0 || errs != "" {
 		t.Errorf("a tie around a local = %q (stderr %q, status %d), want %q",
@@ -164,7 +164,7 @@ func TestAShellsOwnTieShadowedByALocalIsWhatACalleeSees(t *testing.T) {
 g() { echo "g=[$S][${s[@]}]"; }
 f() { local S=zzz; g; }
 f
-g`, withHidingAndTies, Diagnostics{}, [2]string{"S", "s"})
+g`, withHidingAndTies, [2]string{"S", "s"})
 	want := "g=[zzz][zzz]\ng=[one:two][one two]\n"
 	if out != want || st != 0 || errs != "" {
 		t.Errorf("a callee under a shadowed tie = %q (stderr %q, status %d), want %q",

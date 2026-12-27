@@ -13,7 +13,7 @@ import (
 // getoptsNameRun is optRun with this builtin's own fatality turned off, so a
 // row that is not about the fatality gets to see what happened after the
 // refusal.
-func getoptsNameRun(t *testing.T, tweak func(*Semantics), dg Diagnostics, src string) (string, int) {
+func getoptsNameRun(t *testing.T, tweak func(*Semantics), src string) (string, int) {
 	t.Helper()
 	return optRun(t, func(s *Semantics) {
 		s.BadNameToGetoptsFatal = No
@@ -26,7 +26,7 @@ func getoptsNameRun(t *testing.T, tweak func(*Semantics), dg Diagnostics, src st
 		if tweak != nil {
 			tweak(s)
 		}
-	}, dg, src)
+	}, Diagnostics{}, src)
 }
 
 // The bug: `getopts` took a word that is not an identifier as the name it
@@ -51,7 +51,7 @@ func TestAGetoptsNameOperandThatIsNotANameIsRefused(t *testing.T) {
 	t.Parallel()
 	for _, operand := range []string{"1bad", "a-b", "a b", "a.b", ""} {
 		src := `getopts x "` + operand + `" -x; echo "st=$?"`
-		out, _ := getoptsNameRun(t, nil, Diagnostics{}, src)
+		out, _ := getoptsNameRun(t, nil, src)
 		if !strings.Contains(out, "identifier") {
 			t.Errorf("getopts %q: said %q, want the operand refused as a name", operand, out)
 		}
@@ -87,7 +87,7 @@ func TestARefusedGetoptsNameStoresNothing(t *testing.T) {
 			src := `bad=PRE; getopts x "1bad" -x; echo "st=$? bad=$bad OPTIND=$OPTIND"`
 			out, _ := getoptsNameRun(t, func(s *Semantics) {
 				s.GetoptsRefusedNameStillScans = tc.scans
-			}, Diagnostics{}, src)
+			}, src)
 			if !strings.Contains(out, "bad=PRE") {
 				t.Errorf("out %q, want the parameter left standing", out)
 			}
@@ -109,7 +109,7 @@ func TestARefusedGetoptsNameMovesNothingWithNoOptionToRead(t *testing.T) {
 	src := `getopts x "1bad" foo; echo "st=$? OPTIND=$OPTIND"`
 	out, _ := getoptsNameRun(t, func(s *Semantics) {
 		s.GetoptsRefusedNameStillScans = Yes
-	}, Diagnostics{}, src)
+	}, src)
 	if !strings.Contains(out, "OPTIND=1") {
 		t.Errorf("out %q, want OPTIND unmoved — there was no option to consume", out)
 	}
@@ -137,13 +137,13 @@ func TestWhetherAGetoptsOperandTakesASubscriptIsItsOwnAxis(t *testing.T) {
 	const src = `getopts x 'o[1]' -x; echo "st=$? one=[${o[1]}]"`
 	out, _ := getoptsNameRun(t, func(s *Semantics) {
 		s.GetoptsOperandTakesASubscript = Yes
-	}, Diagnostics{}, src)
+	}, src)
 	if !strings.Contains(out, "st=0 one=[x]") {
 		t.Errorf("taken: said %q, want the element filled at 0", out)
 	}
 	out, _ = getoptsNameRun(t, func(s *Semantics) {
 		s.GetoptsOperandTakesASubscript = No
-	}, Diagnostics{}, src)
+	}, src)
 	if !strings.Contains(out, "identifier") {
 		t.Errorf("refused: said %q, want the brackets refused as a name", out)
 	}
@@ -156,7 +156,7 @@ func TestWhetherAGetoptsOperandTakesASubscriptIsItsOwnAxis(t *testing.T) {
 	// read it back.
 	out, _ = getoptsNameRun(t, func(s *Semantics) {
 		s.GetoptsOperandTakesASubscript = Yes
-	}, Diagnostics{}, `a=(p q r); getopts x 'a[1]' -x; echo "[${a[*]}]"`)
+	}, `a=(p q r); getopts x 'a[1]' -x; echo "[${a[*]}]"`)
 	if !strings.Contains(out, "[p x r]") {
 		t.Errorf("said %q, want the element replaced in place", out)
 	}

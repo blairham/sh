@@ -11,13 +11,13 @@ import (
 )
 
 // A run of two cases in one shell, so that "the other case was untouched" is
-// an assertion this file can make.
-func runOf(a, b string) *Run {
+// an assertion this file can make: the second always answers "same".
+func runOf(a string) *Run {
 	return &Run{
 		Shells: []ShellRecord{{Name: "ksh93", Version: "test"}},
 		Results: map[string]map[string]Result{
 			"pipe/one": {"ksh93": {Stdout: a}},
-			"pipe/two": {"ksh93": {Stdout: b}},
+			"pipe/two": {"ksh93": {Stdout: "same"}},
 		},
 	}
 }
@@ -44,11 +44,11 @@ func answering(r *Run, asked *[]string) Rerun {
 // TestAChangeThatRepeatsIsRecorded: real drift always reproduces, so it is
 // left in the run and reported.
 func TestAChangeThatRepeatsIsRecorded(t *testing.T) {
-	prev := runOf("was", "same")
-	got := runOf("now", "same")
+	prev := runOf("was")
+	got := runOf("now")
 
 	var asked []string
-	held, dropped, err := got.Confirm(context.Background(), prev, confirmCases(), answering(runOf("now", "same"), &asked))
+	held, dropped, err := got.Confirm(context.Background(), prev, confirmCases(), answering(runOf("now"), &asked))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,14 +74,14 @@ func TestAChangeThatRepeatsIsRecorded(t *testing.T) {
 // reaching golden.json, because there it is indistinguishable from a
 // measurement.
 func TestAChangeThatDoesNotRepeatKeepsTheCommittedValue(t *testing.T) {
-	prev := runOf("was", "same")
-	got := runOf("unable to create namespace", "same")
+	prev := runOf("was")
+	got := runOf("unable to create namespace")
 
 	held, dropped, err := got.Confirm(
 		context.Background(),
 		prev,
 		confirmCases(),
-		answering(runOf("was", "same"), new([]string)),
+		answering(runOf("was"), new([]string)),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -106,14 +106,14 @@ func TestAChangeThatDoesNotRepeatKeepsTheCommittedValue(t *testing.T) {
 // A third answer is not a confirmation either: what is asked is whether the
 // change repeats, not whether the cell moved at all.
 func TestAChangeThatMovesAgainIsNotConfirmed(t *testing.T) {
-	prev := runOf("was", "same")
-	got := runOf("now", "same")
+	prev := runOf("was")
+	got := runOf("now")
 
 	held, dropped, err := got.Confirm(
 		context.Background(),
 		prev,
 		confirmCases(),
-		answering(runOf("a third thing", "same"), new([]string)),
+		answering(runOf("a third thing"), new([]string)),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -129,8 +129,8 @@ func TestAChangeThatMovesAgainIsNotConfirmed(t *testing.T) {
 // A quiet regeneration asks for nothing, which is what keeps the cost where it
 // belongs: on the runs that would change something.
 func TestNothingChangedAsksForNoSecondRun(t *testing.T) {
-	prev := runOf("same", "same")
-	got := runOf("same", "same")
+	prev := runOf("same")
+	got := runOf("same")
 
 	var asked []string
 	held, dropped, err := got.Confirm(context.Background(), prev, confirmCases(), answering(nil, &asked))
@@ -149,8 +149,8 @@ func TestNothingChangedAsksForNoSecondRun(t *testing.T) {
 // alternative — treating "could not ask again" as "it held" — is the failure
 // this whole file is about, arriving through the door marked convenience.
 func TestASecondRunThatFailsIsNotAConfirmation(t *testing.T) {
-	prev := runOf("was", "same")
-	got := runOf("now", "same")
+	prev := runOf("was")
+	got := runOf("now")
 
 	_, _, err := got.Confirm(context.Background(), prev, confirmCases(), func(context.Context, []Case) (*Run, error) {
 		return nil, errors.New("no shells here")
@@ -184,8 +184,8 @@ func TestTheReportSaysHowManyCellsChanged(t *testing.T) {
 // Drift gets the same treatment, and nothing about the run is edited: a check
 // writes nothing down.
 func TestDriftThatDoesNotRepeatIsNotReported(t *testing.T) {
-	want := runOf("was", "same")
-	got := runOf("unable to create namespace", "same")
+	want := runOf("was")
+	got := runOf("unable to create namespace")
 	drifts := got.Compare(want)
 	if len(drifts) != 1 {
 		t.Fatalf("%d drift(s) before confirming, want 1", len(drifts))
@@ -195,7 +195,7 @@ func TestDriftThatDoesNotRepeatIsNotReported(t *testing.T) {
 		context.Background(),
 		drifts,
 		confirmCases(),
-		answering(runOf("was", "same"), new([]string)),
+		answering(runOf("was"), new([]string)),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -211,7 +211,7 @@ func TestDriftThatDoesNotRepeatIsNotReported(t *testing.T) {
 		context.Background(),
 		drifts,
 		confirmCases(),
-		answering(runOf("unable to create namespace", "same"), new([]string)),
+		answering(runOf("unable to create namespace"), new([]string)),
 	)
 	if err != nil {
 		t.Fatal(err)

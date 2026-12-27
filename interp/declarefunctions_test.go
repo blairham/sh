@@ -40,11 +40,10 @@ func declRunTied(
 	t *testing.T,
 	src string,
 	set func(*Semantics),
-	dg Diagnostics,
 	pairs ...[2]string,
 ) (string, string, int) {
 	t.Helper()
-	return declRunWith(t, src, set, dg, nil, func(r *Runner) {
+	return declRunWith(t, src, set, Diagnostics{}, nil, func(r *Runner) {
 		for _, pair := range pairs {
 			r.Tie(pair[0], pair[1], ":")
 		}

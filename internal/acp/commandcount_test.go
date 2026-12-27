@@ -29,15 +29,15 @@ func TestAnAgentThatRunsItsOwnCommandsIsCountedApartFromOneThatAsks(t *testing.T
 	// The agent announces two commands it ran in its own process. This is
 	// exactly the shape measured off the published adapters: a tool call of
 	// kind execute, and no client method behind it.
-	announceID(t, conn, "call-1", acp.KindExecute)
-	announceID(t, conn, "call-2", acp.KindExecute)
+	announceID(t, conn, "call-1")
+	announceID(t, conn, "call-2")
 	if asked, announced := client.Commands(); asked != 0 || announced != 2 {
 		t.Errorf("asked %d and announced %d, want 0 and 2", asked, announced)
 	}
 
 	// And one it asks for, which is a command *we* start.
 	create(t, conn, acp.CreateTerminalRequest{SessionID: "s1", Command: "/bin/echo"})
-	announceID(t, conn, "call-3", acp.KindExecute)
+	announceID(t, conn, "call-3")
 	if asked, announced := client.Commands(); asked != 1 || announced != 3 {
 		t.Errorf("asked %d and announced %d, want 1 and 3", asked, announced)
 	}
@@ -66,8 +66,8 @@ func TestOnlyTheAnnouncementOfAnExecutedCommandIsCounted(t *testing.T) {
 func TestACommandAnnouncedTwiceAndAskedForIsOneCommandThatAsked(t *testing.T) {
 	t.Parallel()
 	conn, client := withTerminals(t, nil)
-	announceID(t, conn, "toolu_1", acp.KindExecute)
-	announceID(t, conn, "toolu_1", acp.KindExecute)
+	announceID(t, conn, "toolu_1")
+	announceID(t, conn, "toolu_1")
 	create(t, conn, acp.CreateTerminalRequest{SessionID: "s1", Command: "/bin/echo"})
 	asked, announced := client.Commands()
 	if asked != 1 || announced != 1 {
@@ -82,10 +82,10 @@ func TestACommandAnnouncedTwiceAndAskedForIsOneCommandThatAsked(t *testing.T) {
 func TestACommandAnnouncedTwiceAndNeverAskedForIsStillReported(t *testing.T) {
 	t.Parallel()
 	conn, client := withTerminals(t, nil)
-	announceID(t, conn, "toolu_1", acp.KindExecute)
-	announceID(t, conn, "toolu_1", acp.KindExecute)
+	announceID(t, conn, "toolu_1")
+	announceID(t, conn, "toolu_1")
 	// A second, ungated command in the same turn is a second command.
-	announceID(t, conn, "toolu_2", acp.KindExecute)
+	announceID(t, conn, "toolu_2")
 	asked, announced := client.Commands()
 	if asked != 0 || announced != 2 {
 		t.Errorf("asked %d and announced %d, want 0 and 2: two commands ran ungated", asked, announced)
@@ -132,9 +132,9 @@ func announce(t *testing.T, conn *jsonrpc.Conn, kind string) {
 
 // announceID is announce for a tool call with an id of the caller's choosing:
 // the count is per tool call, so two commands need two ids.
-func announceID(t *testing.T, conn *jsonrpc.Conn, id, kind string) {
+func announceID(t *testing.T, conn *jsonrpc.Conn, id string) {
 	t.Helper()
-	notifyUpdate(t, conn, acp.UpdateToolCall, id, kind)
+	notifyUpdate(t, conn, acp.UpdateToolCall, id, acp.KindExecute)
 }
 
 // update sends a change to a tool call already announced.

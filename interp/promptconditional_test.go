@@ -34,14 +34,15 @@ func conditionalStyle() PromptStyle {
 	}
 }
 
-// answerAll is a reader with an answer for everything the style asks.
-func answerAll(width, jobs int) PromptQuantityResolver {
+// answerAll is a reader with an answer for everything the style asks, and no
+// jobs.
+func answerAll(width int) PromptQuantityResolver {
 	return func(c PromptCondition, _ int) (int, bool) {
 		switch c {
 		case ConditionLineWidth:
 			return width, true
 		case ConditionJobs:
-			return jobs, true
+			return 0, true
 		}
 		return 0, false
 	}
@@ -79,7 +80,7 @@ func TestTheWalkerReadsTheConditional(t *testing.T) {
 		// The closer written after the escape is itself.
 		{"a@]b", "a]b"},
 	} {
-		out, refused, ok := ExpandPromptStyle(st, tc.text, drawField, answerAll(80, 0))
+		out, refused, ok := ExpandPromptStyle(st, tc.text, drawField, answerAll(80))
 		if !ok || out != tc.want {
 			t.Errorf("%q = %q (refused %q, ok %v), want %q", tc.text, out, refused, ok, tc.want)
 		}
@@ -93,7 +94,7 @@ func TestTheWalkerReadsTheConditional(t *testing.T) {
 func TestATestTheReaderCannotAnswerIsRefusedAndNamed(t *testing.T) {
 	t.Parallel()
 	st := conditionalStyle()
-	out, refused, ok := ExpandPromptStyle(st, "ab@[z.yes.no]cd", drawField, answerAll(80, 0))
+	out, refused, ok := ExpandPromptStyle(st, "ab@[z.yes.no]cd", drawField, answerAll(80))
 	if ok || refused != "[z" {
 		t.Errorf("got %q (refused %q, ok %v), want a refusal naming %q", out, refused, ok, "[z")
 	}
@@ -151,7 +152,7 @@ func TestTheColumnCountsWhatReachesTheScreen(t *testing.T) {
 		// A conditional's own output is counted by the next one.
 		{"a@1[k.xy.no]@3[k.T.F]", "axyT"},
 	} {
-		out, refused, ok := ExpandPromptStyle(st, tc.text, drawField, answerAll(80, 0))
+		out, refused, ok := ExpandPromptStyle(st, tc.text, drawField, answerAll(80))
 		if !ok || out != tc.want {
 			t.Errorf("%q = %q (refused %q, ok %v), want %q", tc.text, out, refused, ok, tc.want)
 		}
@@ -189,7 +190,7 @@ func TestTheColumnWrapsBeforeAndAfter(t *testing.T) {
 		{10, "xxx@-7[k.T.F]", "xxxT"},
 		{10, "xxx@-8[k.T.F]", "xxxF"},
 	} {
-		out, _, ok := ExpandPromptStyle(st, tc.text, drawField, answerAll(tc.width, 0))
+		out, _, ok := ExpandPromptStyle(st, tc.text, drawField, answerAll(tc.width))
 		if !ok || out != tc.want {
 			t.Errorf("width %d, %q = %q (ok %v), want %q", tc.width, tc.text, out, ok, tc.want)
 		}

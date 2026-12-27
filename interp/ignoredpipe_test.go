@@ -37,7 +37,7 @@ type brokenPipe struct{}
 
 func (brokenPipe) Write(p []byte) (int, error) { return 0, syscall.EPIPE }
 
-func pipeRun(t *testing.T, src string) (errOut string, status int) {
+func pipeRun(t *testing.T, src string) (errOut string) {
 	t.Helper()
 	// A trap set at the top level is the *process's* disposition, because
 	// that is what a shell at the top level is — and one test process runs
@@ -52,23 +52,23 @@ func pipeRun(t *testing.T, src string) (errOut string, status int) {
 	sem, diag := failingWrites()
 	var e bytes.Buffer
 	r := newTestRunner(t, &Runner{Stdout: brokenPipe{}, Stderr: &e, Semantics: &sem, Diagnostics: &diag})
-	st, rerr := r.Run(context.Background(), f)
+	_, rerr := r.Run(context.Background(), f)
 	if rerr != nil {
 		t.Fatalf("run %q: %v", src, rerr)
 	}
-	return e.String(), st
+	return e.String()
 }
 
 func TestADefaultBrokenPipeEndsTheWriter(t *testing.T) {
 	t.Parallel()
-	errOut, _ := pipeRun(t, `echo hi; echo after >&2`)
+	errOut := pipeRun(t, `echo hi; echo after >&2`)
 	if errOut != "" {
 		t.Errorf("stderr = %q, want nothing — the writer is dead and says so to no one", errOut)
 	}
 }
 
 func TestAnIgnoredBrokenPipeLeavesTheWriterRunning(t *testing.T) {
-	errOut, _ := pipeRun(t, `trap '' PIPE; echo hi; echo after >&2`)
+	errOut := pipeRun(t, `trap '' PIPE; echo hi; echo after >&2`)
 	if !strings.Contains(errOut, "after") {
 		t.Errorf("stderr = %q, want the command after the failed write to run", errOut)
 	}
@@ -78,7 +78,7 @@ func TestAnIgnoredBrokenPipeLeavesTheWriterRunning(t *testing.T) {
 // reported in the wording every other failed write uses rather than in one of
 // its own, and it carries the same status.
 func TestAnIgnoredBrokenPipeIsWordedLikeAnyFailedWrite(t *testing.T) {
-	errOut, _ := pipeRun(t, `trap '' PIPE; echo hi; echo "st=$?" >&2`)
+	errOut := pipeRun(t, `trap '' PIPE; echo hi; echo "st=$?" >&2`)
 	if want := "echo: write error:"; !strings.Contains(errOut, want) {
 		t.Errorf("stderr = %q, want it to carry %q", errOut, want)
 	}
@@ -91,7 +91,7 @@ func TestAnIgnoredBrokenPipeIsWordedLikeAnyFailedWrite(t *testing.T) {
 // signal is delivered rather than fatal, so the body runs — between commands,
 // where every handler runs — and the failed write is still reported.
 func TestAHandledBrokenPipeRunsTheHandlerAndCarriesOn(t *testing.T) {
-	errOut, _ := pipeRun(t, `trap 'echo handled >&2' PIPE; echo hi; echo after >&2`)
+	errOut := pipeRun(t, `trap 'echo handled >&2' PIPE; echo hi; echo after >&2`)
 	for _, want := range []string{"echo: write error:", "handled", "after"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("stderr = %q, want it to carry %q", errOut, want)
@@ -114,7 +114,7 @@ func TestOnlyTheDefaultActionEndsTheWriter(t *testing.T) {
 		{"ignored", `trap '' PIPE; `, false},
 		{"handled", `trap ':' PIPE; `, false},
 	} {
-		errOut, _ := pipeRun(t, c.setup+`echo hi; echo after >&2`)
+		errOut := pipeRun(t, c.setup+`echo hi; echo after >&2`)
 		if got := !strings.Contains(errOut, "after"); got != c.dies {
 			t.Errorf("%s: stderr = %q, writer died = %v, want %v", c.name, errOut, got, c.dies)
 		}
@@ -129,7 +129,7 @@ func TestABrokenPipeInsideAnElementIsNotTheOuterShellsToHandle(t *testing.T) {
 	const src = `v=x; i=0; while [ $i -lt 17 ]; do v=$v$v; i=$((i+1)); done; ` +
 		`trap 'echo outer >&2' PIPE; ` +
 		`{ trap 'echo inner >&2' PIPE; echo "$v"; echo reached >&2; } | true; echo after >&2`
-	errOut, _ := pipeRun(t, src)
+	errOut := pipeRun(t, src)
 	if strings.Contains(errOut, "outer") {
 		t.Errorf("stderr = %q, want the outer handler left alone", errOut)
 	}
@@ -149,7 +149,7 @@ func TestABrokenPipeInsideAnElementIsNotTheOuterShellsToHandle(t *testing.T) {
 func TestAnElementRunsThePipeHandlerItSetForItself(t *testing.T) {
 	const src = `v=x; i=0; while [ $i -lt 17 ]; do v=$v$v; i=$((i+1)); done; ` +
 		`{ trap 'echo child >&2' PIPE; echo "$v"; echo reached >&2; } | true; echo after >&2`
-	errOut, _ := pipeRun(t, src)
+	errOut := pipeRun(t, src)
 	for _, want := range []string{"child", "reached", "after"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("stderr = %q, want it to carry %q", errOut, want)
@@ -164,7 +164,7 @@ func TestAnElementRunsThePipeHandlerItSetForItself(t *testing.T) {
 func TestAnElementsPipeHandlerRunsWhenTheFailedWriteWasItsLastCommand(t *testing.T) {
 	const src = `v=x; i=0; while [ $i -lt 17 ]; do v=$v$v; i=$((i+1)); done; ` +
 		`{ trap 'echo child >&2' PIPE; echo "$v"; } | true; echo after >&2`
-	errOut, _ := pipeRun(t, src)
+	errOut := pipeRun(t, src)
 	if !strings.Contains(errOut, "child") {
 		t.Errorf("stderr = %q, want the handler to run as the element ends", errOut)
 	}
@@ -179,7 +179,7 @@ func TestAnElementsPipeHandlerRunsInsideItsOwnRedirections(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "elem.err")
 	src := `v=x; i=0; while [ $i -lt 17 ]; do v=$v$v; i=$((i+1)); done; ` +
 		`{ trap 'echo child >&2' PIPE; echo "$v"; } 2>` + path + ` | true`
-	errOut, _ := pipeRun(t, src)
+	errOut := pipeRun(t, src)
 	if strings.Contains(errOut, "child") {
 		t.Errorf("stderr = %q, want the handler's output caught by the element's redirection", errOut)
 	}
@@ -198,7 +198,7 @@ func TestAnElementsPipeHandlerRunsInsideItsOwnRedirections(t *testing.T) {
 func TestASubshellRunsThePipeHandlerItSetForItself(t *testing.T) {
 	const src = `v=x; i=0; while [ $i -lt 17 ]; do v=$v$v; i=$((i+1)); done; ` +
 		`( trap 'echo child >&2' PIPE; echo "$v" ); echo after >&2`
-	errOut, _ := pipeRun(t, src)
+	errOut := pipeRun(t, src)
 	for _, want := range []string{"child", "after"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("stderr = %q, want it to carry %q", errOut, want)
@@ -212,7 +212,7 @@ func TestAnElementThatIgnoresPipeForItselfRunsNoHandler(t *testing.T) {
 	const src = `v=x; i=0; while [ $i -lt 17 ]; do v=$v$v; i=$((i+1)); done; ` +
 		`trap 'echo outer >&2' PIPE; ` +
 		`{ trap '' PIPE; echo "$v"; echo reached >&2; } | true; echo after >&2`
-	errOut, _ := pipeRun(t, src)
+	errOut := pipeRun(t, src)
 	if strings.Contains(errOut, "outer") {
 		t.Errorf("stderr = %q, want no handler at all for an ignored signal", errOut)
 	}
@@ -239,7 +239,7 @@ func TestAPipelineElementInheritsTheIgnoreAndNotTheHandler(t *testing.T) {
 		{"an inherited ignore", `trap '' PIPE; `, true},
 		{"an inherited handler", `trap ':' PIPE; `, false},
 	} {
-		errOut, _ := pipeRun(t, c.setup+src)
+		errOut := pipeRun(t, c.setup+src)
 		if got := strings.Contains(errOut, "reached"); got != c.carries {
 			t.Errorf("%s: stderr = %q, writer carried on = %v, want %v", c.name, errOut, got, c.carries)
 		}

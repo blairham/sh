@@ -87,7 +87,7 @@ func TestARefusedSubstitutionBodyNamesTheRouteItArrivedBy(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, errs, _ := locRun(t, tc.src)
+			errs := locRun(t, tc.src)
 			for _, line := range strings.Split(strings.TrimSuffix(errs, "\n"), "\n") {
 				if !strings.HasPrefix(line, tc.want) {
 					t.Errorf("wrote %q, want every line to start %q", errs, tc.want)
@@ -121,7 +121,7 @@ func TestAHereDocumentBodysRefusalQuotesTheTextItWasReading(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, errs, _ := locRun(t, tc.src)
+			errs := locRun(t, tc.src)
 			if !strings.HasSuffix(errs, tc.want) {
 				t.Errorf("wrote %q, want it to end %q", errs, tc.want)
 			}
@@ -145,7 +145,7 @@ func TestATokenRefusedInsideASubstitutionNamesTheCloserStillWanted(t *testing.T)
 		{"v=`echo hi; ;`\n", "syntax error near unexpected token `;'"},
 	} {
 		t.Run(strings.TrimSuffix(tc.src, "\n"), func(t *testing.T) {
-			_, errs, _ := locRun(t, tc.src)
+			errs := locRun(t, tc.src)
 			first, _, _ := strings.Cut(errs, "\n")
 			if _, msg, _ := strings.Cut(first, ": line 1: "); msg != tc.want {
 				t.Errorf("wrote %q, want the sentence to be %q", first, tc.want)
@@ -169,7 +169,7 @@ func TestATrapBodysOwnParseFailureNamesTheCondition(t *testing.T) {
 		{"a signal with no word of its own", "trap 'echo a\nif' USR1\nkill -USR1 $$\n", "bash: trap: line "},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, errs, _ := locRun(t, tc.src)
+			errs := locRun(t, tc.src)
 			if !strings.Contains(errs, tc.want) {
 				t.Errorf("wrote %q, want a line starting %q", errs, tc.want)
 			}
@@ -180,17 +180,16 @@ func TestATrapBodysOwnParseFailureNamesTheCondition(t *testing.T) {
 // locRun is splitRun with the program's text handed to the runner, which is
 // what a front end does before each line and what the second message quotes
 // from. Without it the quote is the body alone, which is a different
-// question's answer.
-func locRun(t *testing.T, src string) (out, errs string, status int) {
+// question's answer. It reports what the run wrote to standard error.
+func locRun(t *testing.T, src string) (errs string) {
 	t.Helper()
 	p := presets["bash"]
 	f := p.Parse(t, src)
 	var o, e strings.Builder
 	r := p.Runner(dialecttest.Base{Stdout: &o, Stderr: &e, Env: []string{"PATH=/usr/bin:/bin"}})
 	r.SetProgramText(src)
-	st, err := r.Run(context.Background(), f)
-	if err != nil {
+	if _, err := r.Run(context.Background(), f); err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	return o.String(), e.String(), st
+	return e.String()
 }

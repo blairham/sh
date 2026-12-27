@@ -27,11 +27,11 @@ import (
 // does to a name already holding a compound. The merging answer is the one
 // the rows with a value use, and using it is the point: if the fresh cell
 // were really that axis in disguise, those rows would merge.
-func withFreshCells(empty, replaces Answer) func(*Semantics) {
+func withFreshCells(empty Answer) func(*Semantics) {
 	letters := withArrayLetters(empty)
 	return func(s *Semantics) {
 		letters(s)
-		s.ScalarAssignedOverACompoundReplacesTheName = replaces
+		s.ScalarAssignedOverACompoundReplacesTheName = No
 	}
 }
 
@@ -44,7 +44,7 @@ func TestAValuelessArrayDeclarationDropsTheOuterElements(t *testing.T) {
 f() { local -a a; echo "in n=${#a[@]} [${a[*]}]"; typeset -p a; }
 f
 echo "after n=${#a[@]} [${a[*]}]"`
-	out, errs, st := declRun(t, src, withFreshCells(Yes, No), Diagnostics{})
+	out, errs, st := declRun(t, src, withFreshCells(Yes), Diagnostics{})
 	// The listing carries no `=()`: the local was declared an array and
 	// nothing has written to it. Measured 2026-09-12 on bash 5.3.15, which
 	// answers this shape — `a=(x y); f() { local -a a; declare -p a; }; f`
@@ -72,7 +72,7 @@ func TestAValuelessDeclarationWithoutTheArrayLetterDropsThemToo(t *testing.T) {
 f() { local a; echo "in [${a[*]}] [${a[1]-NONE}]"; typeset -p a; }
 f
 echo "after n=${#a[@]} [${a[*]}]"`
-	out, errs, st := declRun(t, src, withFreshCells(Yes, No), Diagnostics{})
+	out, errs, st := declRun(t, src, withFreshCells(Yes), Diagnostics{})
 	const want = "in [] [NONE]\ndeclare -- a=\"\"\nafter n=2 [x y]\n"
 	if out != want || errs != "" || st != 0 {
 		t.Errorf("= %q (stderr %q, status %d), want %q", out, errs, st, want)
@@ -108,7 +108,7 @@ func TestNeitherReadingOfAValuelessDeclarationKeepsTheOuterElements(t *testing.T
 f() { ` + decl + `; echo "in [${a[*]}] [${a[1]-NONE}]"; }
 f
 echo "after n=${#a[@]} [${a[*]}]"`
-					out, errs, st := declRun(t, src, withFreshCells(c.empty, No), Diagnostics{})
+					out, errs, st := declRun(t, src, withFreshCells(c.empty), Diagnostics{})
 					const want = "in [] [NONE]\nafter n=2 [x y]\n"
 					if out != want || errs != "" || st != 0 {
 						t.Errorf("%s = %q (stderr %q, status %d), want %q", decl, out, errs, st, want)
@@ -128,7 +128,7 @@ func TestAValuelessDeclarationDropsTheOuterTable(t *testing.T) {
 f() { local -A m; echo "in n=${#m[@]} [${m[k]-NONE}]"; typeset -p m; }
 f
 echo "after n=${#m[@]} [${m[k]}]"`
-	out, errs, st := declRun(t, src, withFreshCells(Yes, No), Diagnostics{})
+	out, errs, st := declRun(t, src, withFreshCells(Yes), Diagnostics{})
 	const want = "in n=0 [NONE]\ndeclare -A m\nafter n=2 [v]\n"
 	if out != want || errs != "" || st != 0 {
 		t.Errorf("= %q (stderr %q, status %d), want %q", out, errs, st, want)
@@ -146,7 +146,7 @@ func TestADeclarationWithAValueIntoAFreshCellIsNotMergedWithTheOuterArray(t *tes
 f() { local a=q; typeset -p a; }
 f
 echo "after [${a[*]}]"`
-	out, errs, st := declRun(t, src, withFreshCells(Yes, No), Diagnostics{})
+	out, errs, st := declRun(t, src, withFreshCells(Yes), Diagnostics{})
 	const want = "declare -- a=\"q\"\nafter [x y]\n"
 	if out != want || errs != "" || st != 0 {
 		t.Errorf("= %q (stderr %q, status %d), want %q", out, errs, st, want)
@@ -159,7 +159,7 @@ echo "after [${a[*]}]"`
 func TestADeclarationWithAValueAndNoScopeIsStillMergedWithTheArray(t *testing.T) {
 	t.Parallel()
 	src := `a=(x y); typeset a=q; typeset -p a`
-	out, errs, st := declRun(t, src, withFreshCells(Yes, No), Diagnostics{})
+	out, errs, st := declRun(t, src, withFreshCells(Yes), Diagnostics{})
 	const want = "declare -a a=([0]=\"q\" [1]=\"y\")\n"
 	if out != want || errs != "" || st != 0 {
 		t.Errorf("= %q (stderr %q, status %d), want %q", out, errs, st, want)
@@ -175,7 +175,7 @@ func TestAGlobalDeclarationInsideAFunctionKeepsTheOuterArray(t *testing.T) {
 f() { typeset -g a=q; typeset -p a; }
 f
 echo "after [${a[*]}]"`
-	out, errs, st := declRun(t, src, withFreshCells(Yes, No), Diagnostics{})
+	out, errs, st := declRun(t, src, withFreshCells(Yes), Diagnostics{})
 	const want = "declare -a a=([0]=\"q\" [1]=\"y\")\nafter [q y]\n"
 	if out != want || errs != "" || st != 0 {
 		t.Errorf("= %q (stderr %q, status %d), want %q", out, errs, st, want)
@@ -191,7 +191,7 @@ func TestASecondDeclarationInTheSameScopeKeepsWhatTheFirstDeclared(t *testing.T)
 	src := `a=(x y)
 f() { local -a a=(q w); local -a a; echo "in n=${#a[@]} [${a[*]}]"; }
 f`
-	out, errs, st := declRun(t, src, withFreshCells(Yes, No), Diagnostics{})
+	out, errs, st := declRun(t, src, withFreshCells(Yes), Diagnostics{})
 	const want = "in n=2 [q w]\n"
 	if out != want || errs != "" || st != 0 {
 		t.Errorf("= %q (stderr %q, status %d), want %q", out, errs, st, want)
@@ -209,7 +209,7 @@ f() { local a[1]=q; echo "in n=${#a[@]} [${a[*]}] [${a[0]-NONE}]"; }
 f
 echo "after [${a[*]}]"`
 	sparse := func(s *Semantics) {
-		withFreshCells(Yes, No)(s)
+		withFreshCells(Yes)(s)
 		// Sparse, so the element written is the only one there is. Under the
 		// answer that fills the gap the fresh cell holds two elements and one
 		// of them is empty, which is a true row about a different axis and
@@ -233,7 +233,7 @@ inner() { local -a a; echo "in n=${#a[@]} [${a[*]}]"; }
 outer() { a=(p q r); inner; echo "outer n=${#a[@]} [${a[*]}]"; }
 outer
 echo "after n=${#a[@]} [${a[*]}]"`
-	out, errs, st := declRun(t, src, withFreshCells(Yes, No), Diagnostics{})
+	out, errs, st := declRun(t, src, withFreshCells(Yes), Diagnostics{})
 	const want = "in n=0 []\nouter n=3 [p q r]\nafter n=3 [p q r]\n"
 	if out != want || errs != "" || st != 0 {
 		t.Errorf("= %q (stderr %q, status %d), want %q", out, errs, st, want)
@@ -250,7 +250,7 @@ func TestAFreshCellAppendedToHoldsOnlyWhatTheFunctionAdded(t *testing.T) {
 audit() { local -a files extra; files+=(real1); echo "in n=${#files[@]} [${files[*]}] extra=${#extra[@]}"; }
 audit
 echo "after n=${#files[@]} [${files[*]}]"`
-	out, errs, st := declRun(t, src, withFreshCells(Yes, No), Diagnostics{})
+	out, errs, st := declRun(t, src, withFreshCells(Yes), Diagnostics{})
 	const want = "in n=1 [real1] extra=0\nafter n=2 [stale1 stale2]\n"
 	if out != want || errs != "" || st != 0 {
 		t.Errorf("= %q (stderr %q, status %d), want %q", out, errs, st, want)

@@ -20,8 +20,9 @@ import (
 // run as a shell. Set, it means "you are the shell"; unset, "you are the test".
 const helperScript = "SH_TEST_INHERITED_FD_SCRIPT"
 
-// runAsShellWithADescriptor re-executes this test binary as a shell, with data
-// open on descriptor 3 exactly as `sh 3<data script` opens it, and returns
+// runAsShellWithADescriptor re-executes this test binary as a shell, with a
+// file holding "hello" open on descriptor 3 exactly as `sh 3<data script`
+// opens it, and returns
 // what the script produced.
 //
 // A second process is unavoidable and is the point. The question is what a
@@ -29,11 +30,11 @@ const helperScript = "SH_TEST_INHERITED_FD_SCRIPT"
 // own caller: a file opened inside one process is close-on-exec, which is the
 // property that marks it as this program's own rather than as one handed in.
 // So the situation has to be built the way a caller builds it.
-func runAsShellWithADescriptor(t *testing.T, name, data, src string) string {
+func runAsShellWithADescriptor(t *testing.T, name, src string) string {
 	t.Helper()
 	dir := t.TempDir()
 	dataPath := filepath.Join(dir, "data")
-	if err := os.WriteFile(dataPath, []byte(data), 0o600); err != nil {
+	if err := os.WriteFile(dataPath, []byte("hello\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	script := filepath.Join(dir, "case.sh")
@@ -72,7 +73,7 @@ func beTheShell() {
 func TestAScriptSeesTheDescriptorsItsCallerOpened(t *testing.T) {
 	beTheShell()
 	out := runAsShellWithADescriptor(t, "TestAScriptSeesTheDescriptorsItsCallerOpened",
-		"hello\n", "read x <&3\necho \"got:$x\"\n")
+		"read x <&3\necho \"got:$x\"\n")
 	if !strings.Contains(out, "got:hello") {
 		t.Errorf("the script did not read its caller's descriptor: %q", out)
 	}
@@ -94,7 +95,7 @@ func TestAScriptSeesTheDescriptorsItsCallerOpened(t *testing.T) {
 func TestAClosedInheritedDescriptorIsClosedForAChildToo(t *testing.T) {
 	beTheShell()
 	out := runAsShellWithADescriptor(t, "TestAClosedInheritedDescriptorIsClosedForAChildToo",
-		"hello\n", "exec 3<&-\n/bin/sh -c 'read y <&3; echo \"child:[$y]\"' 2>/dev/null\n")
+		"exec 3<&-\n/bin/sh -c 'read y <&3; echo \"child:[$y]\"' 2>/dev/null\n")
 	if strings.Contains(out, "hello") {
 		t.Errorf("a closed descriptor still reached the child: %q", out)
 	}

@@ -109,7 +109,7 @@ func TestAClosedStreamStaysClosedThroughABackgroundJobsInputGuard(t *testing.T) 
 		BackgroundJobInputEmptyUnlessClosed,
 		BackgroundJobInputIsTheShells,
 	} {
-		out, errOut, _ := runSplitWithBackgroundInput(t,
+		out, errOut := runSplitWithBackgroundInput(t,
 			`exec 0<&-; `+stdinIsOpenToTheChild+` & wait "$!"; echo "st=$?"`, answer)
 		if want := childFoundItClosed + "st=0\n"; out != want {
 			t.Errorf("%v: stdout = %q, want %q; stderr %q", answer, out, want, errOut)
@@ -123,7 +123,7 @@ func TestAClosedStreamStaysClosedThroughABackgroundJobsInputGuard(t *testing.T) 
 // `exec 0<&-; /bin/cat & wait` is silent at 0 there and
 // `cat: stdin: Bad file descriptor` in ksh93u+ and zsh 5.9.2.
 func TestABackgroundJobsEmptyInputReplacesEvenAClosedDescriptor(t *testing.T) {
-	out, errOut, _ := runSplitWithBackgroundInput(t,
+	out, errOut := runSplitWithBackgroundInput(t,
 		`exec 0<&-; `+stdinIsOpenToTheChild+` & wait "$!"; echo "st=$?"`, BackgroundJobInputEmpty)
 	if want := childFoundItOpen + "st=0\n"; out != want {
 		t.Errorf("stdout = %q, want %q: the job was handed an empty stream, not a closed one; stderr %q",
@@ -219,7 +219,7 @@ func runSplitWithBackgroundInput(
 	t *testing.T,
 	src string,
 	answer BackgroundJobInputPolicy,
-) (out, errOut string, status int) {
+) (out, errOut string) {
 	t.Helper()
 	f, err := syntax.Parse(src, syntax.Core())
 	if err != nil {
@@ -229,9 +229,8 @@ func runSplitWithBackgroundInput(
 	sem := testSemantics()
 	sem.BackgroundJobInput = answer
 	r := newTestRunner(t, &Runner{Stdout: &o, Stderr: &e, Semantics: &sem})
-	st, rerr := r.Run(context.Background(), f)
-	if rerr != nil {
+	if _, rerr := r.Run(context.Background(), f); rerr != nil {
 		t.Fatal(rerr)
 	}
-	return o.String(), e.String(), st
+	return o.String(), e.String()
 }

@@ -15,7 +15,7 @@ import (
 // runFdVarRefused runs src in a shell that picks the descriptor for a
 // `{name}` redirection and leaves it open past the command, which is the pair
 // of answers the cases below are written against.
-func runFdVarRefused(t *testing.T, dir, src string) (string, int) {
+func runFdVarRefused(t *testing.T, dir, src string) string {
 	t.Helper()
 	d := syntax.Core()
 	f, err := syntax.Parse(src, d)
@@ -34,11 +34,10 @@ func runFdVarRefused(t *testing.T, dir, src string) (string, int) {
 		Semantics: &sem, Diagnostics: &Diagnostics{}, Name: "testsh",
 		Dir: dir, Stdout: &out, Stderr: &out,
 	})
-	st, rerr := r.Run(context.Background(), f)
-	if rerr != nil {
+	if _, rerr := r.Run(context.Background(), f); rerr != nil {
 		t.Fatalf("run %q: %v", src, rerr)
 	}
-	return out.String(), st
+	return out.String()
 }
 
 // A `{name}` redirection whose name will not take the number must not leave
@@ -47,7 +46,7 @@ func runFdVarRefused(t *testing.T, dir, src string) (string, int) {
 // back, and every number a script picks afterwards moves.
 func TestARefusedFdVariableStoreGivesTheNumberBack(t *testing.T) {
 	dir := t.TempDir()
-	out, _ := runFdVarRefused(t, dir, `readonly v=42
+	out := runFdVarRefused(t, dir, `readonly v=42
 exec {v}> one
 exec {v}> two
 exec {q}> three
@@ -63,7 +62,7 @@ echo "q=$q"`)
 // function it is in.
 func TestARefusedFdVariableStoreDoesNotGiveUpTheFunction(t *testing.T) {
 	dir := t.TempDir()
-	out, _ := runFdVarRefused(t, dir, `readonly v=42
+	out := runFdVarRefused(t, dir, `readonly v=42
 f() { exec {v}> one; echo reached; }
 f
 echo after`)

@@ -35,7 +35,7 @@ import (
 // both streams.
 func TestAPreludeFunctionIsNotGeneratedAsACompletion(t *testing.T) {
 	t.Parallel()
-	out, errs, st := preludeListingRun(t, listingPrelude, "f() { echo f; }\ncompgen -A function\n", nil)
+	out, errs, st := preludeListingRun(t, "f() { echo f; }\ncompgen -A function\n", nil)
 	if want := "f\n"; out != want {
 		t.Errorf("stdout = %q, want exactly %q — the prelude's three are the shell's", out, want)
 	}
@@ -54,7 +54,7 @@ func TestAPreludeFunctionIsNotGeneratedAsACompletion(t *testing.T) {
 // rather than an empty 0 — a completer asks whether there is anything.
 func TestAPreludeOnlyShellGeneratesNoFunctionsAtAll(t *testing.T) {
 	t.Parallel()
-	out, errs, st := preludeListingRun(t, listingPrelude, "compgen -A function\n", nil)
+	out, errs, st := preludeListingRun(t, "compgen -A function\n", nil)
 	if out != "" || errs != "" {
 		t.Errorf("stdout %q stderr %q, want nothing written", out, errs)
 	}
@@ -69,7 +69,7 @@ func TestAPreludeFunctionIsNotAMatchForAPrefix(t *testing.T) {
 	t.Parallel()
 	for _, word := range []string{"p", "q", "__", "__helper"} {
 		t.Run(word, func(t *testing.T) {
-			out, errs, st := preludeListingRun(t, listingPrelude, "compgen -A function "+word+"\n", nil)
+			out, errs, st := preludeListingRun(t, "compgen -A function "+word+"\n", nil)
 			if out != "" || errs != "" {
 				t.Errorf("stdout %q stderr %q, want nothing written", out, errs)
 			}
@@ -86,7 +86,7 @@ func TestAPreludeFunctionIsNotAMatchForAPrefix(t *testing.T) {
 // the same reason the listing does.
 func TestARedefinedPreludeFunctionIsGeneratedAgain(t *testing.T) {
 	t.Parallel()
-	out, errs, st := preludeListingRun(t, listingPrelude, "p() { echo mine; }\ncompgen -A function p\n", nil)
+	out, errs, st := preludeListingRun(t, "p() { echo mine; }\ncompgen -A function p\n", nil)
 	if want := "p\n"; out != want {
 		t.Errorf("stdout = %q, want exactly %q — a redefinition is the script's own", out, want)
 	}
@@ -108,7 +108,7 @@ func TestARedefinedPreludeFunctionIsGeneratedAgain(t *testing.T) {
 // notion of prelude-ness and one answer.
 func TestThePresentedNamesAreInTheBuiltinListing(t *testing.T) {
 	t.Parallel()
-	out, errs, st := preludeListingRun(t, listingPrelude, "compgen -A builtin p\n", nil)
+	out, errs, st := preludeListingRun(t, "compgen -A builtin p\n", nil)
 	if !strings.HasPrefix(out, "p\n") {
 		t.Errorf("stdout = %q, want the prelude's `p` named as a builtin", out)
 	}
@@ -129,7 +129,7 @@ func TestThePresentedNamesAreInTheBuiltinListing(t *testing.T) {
 func TestAPrivatePreludeHelperIsInNoListingAtAll(t *testing.T) {
 	t.Parallel()
 	for _, src := range []string{"compgen -A builtin __\n", "compgen -A function __\n"} {
-		out, errs, st := preludeListingRun(t, listingPrelude, src, nil)
+		out, errs, st := preludeListingRun(t, src, nil)
 		if out != "" || errs != "" {
 			t.Errorf("%q wrote %q / %q, want nothing", src, out, errs)
 		}
@@ -148,7 +148,7 @@ func TestAPrivatePreludeHelperIsInNoListingAtAll(t *testing.T) {
 // builtin pushd` still answers `pushd`.
 func TestARedefinedPreludeNameStaysInTheBuiltinListing(t *testing.T) {
 	t.Parallel()
-	out, errs, st := preludeListingRun(t, listingPrelude, "p() { echo mine; }\ncompgen -A builtin p\n", nil)
+	out, errs, st := preludeListingRun(t, "p() { echo mine; }\ncompgen -A builtin p\n", nil)
 	if !strings.HasPrefix(out, "p\n") {
 		t.Errorf("stdout = %q, want `p` still named as a builtin", out)
 	}

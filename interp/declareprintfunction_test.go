@@ -20,11 +20,11 @@ import (
 
 // printsFunctions answers the neighbors a `-pf` needs to arrive at all: the
 // two letters on the word, and the variable spelling's own report, which is
-// the control here rather than this suite's subject.
-func printsFunctions(reports, variables Answer) func(*Semantics) {
+// the control here rather than this suite's subject, held at Yes.
+func printsFunctions(reports Answer) func(*Semantics) {
 	return func(s *Semantics) {
 		s.DeclarePrintReportsAMissingFunctionName = reports
-		s.DeclarePrintReportsAMissingName = variables
+		s.DeclarePrintReportsAMissingName = Yes
 		s.DeclareOptions = "fFgpx"
 	}
 }
@@ -32,7 +32,7 @@ func printsFunctions(reports, variables Answer) func(*Semantics) {
 func TestDeclarePrintCanReportAMissingFunctionName(t *testing.T) {
 	t.Parallel()
 	const src = "g() { :; }\ntypeset -pf nosuch\necho \"st=$?\""
-	out, errs, st := declRun(t, src, printsFunctions(Yes, Yes), Diagnostics{})
+	out, errs, st := declRun(t, src, printsFunctions(Yes), Diagnostics{})
 	if want := "st=1\n"; out != want || st != 0 {
 		t.Errorf("reporting: stdout %q status %d, want %q at 0", out, st, want)
 	}
@@ -40,7 +40,7 @@ func TestDeclarePrintCanReportAMissingFunctionName(t *testing.T) {
 		t.Errorf("reporting: stderr %q, want the missing-name sentence", errs)
 	}
 
-	out, errs, st = declRun(t, src, printsFunctions(No, Yes), Diagnostics{})
+	out, errs, st = declRun(t, src, printsFunctions(No), Diagnostics{})
 	if want := "st=1\n"; out != want || st != 0 || errs != "" {
 		t.Errorf("silent: stdout %q stderr %q status %d, want %q at 0 with nothing said", out, errs, st, want)
 	}
@@ -53,7 +53,7 @@ func TestTheFunctionLetterAloneNeverReportsAMissingName(t *testing.T) {
 	t.Parallel()
 	for _, answer := range []Answer{Yes, No} {
 		out, errs, st := declRun(t, "typeset -f nosuch\necho \"st=$?\"",
-			printsFunctions(answer, Yes), Diagnostics{})
+			printsFunctions(answer), Diagnostics{})
 		if want := "st=1\n"; out != want || errs != "" || st != 0 {
 			t.Errorf("answer %v: stdout %q stderr %q status %d, want %q with nothing said",
 				answer, out, errs, st, want)
@@ -67,7 +67,7 @@ func TestTheFunctionLetterAloneNeverReportsAMissingName(t *testing.T) {
 func TestAFoundFunctionListsBesideAMissingOne(t *testing.T) {
 	t.Parallel()
 	out, errs, st := declRun(t, "g() { :; }\ntypeset -pf g nosuch\necho \"st=$?\"",
-		printsFunctions(Yes, Yes), Diagnostics{})
+		printsFunctions(Yes), Diagnostics{})
 	if !strings.Contains(out, "g ()") {
 		t.Errorf("stdout %q, want the found function's body in it", out)
 	}
@@ -104,7 +104,7 @@ func TestAWholeTableFunctionListingAsksNothing(t *testing.T) {
 func TestThePrintWordMakesANamesOnlyListingADeclaration(t *testing.T) {
 	t.Parallel()
 	out, errs, st := declRun(t, "g() { :; }\ntypeset -F g\ntypeset -pF g",
-		printsFunctions(Yes, Yes), Diagnostics{})
+		printsFunctions(Yes), Diagnostics{})
 	if want := "g\ndeclare -f g\n"; out != want || errs != "" || st != 0 {
 		t.Errorf("got %q (stderr %q, status %d), want %q", out, errs, st, want)
 	}

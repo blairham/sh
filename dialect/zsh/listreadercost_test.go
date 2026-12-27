@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/blairham/sh/internal/testenv"
-	"github.com/blairham/sh/interp"
 	"github.com/blairham/sh/syntax"
 )
 
@@ -19,7 +18,7 @@ const listReaderElems = 4000
 
 // listReaderRunner is a zsh runner holding an array `y` of listReaderElems
 // short words and a table `h` of half as many pairs, and a parsed prog.
-func listReaderRunner(tb testing.TB, prog string) (*interp.Runner, func()) {
+func listReaderRunner(tb testing.TB, prog string) func() {
 	tb.Helper()
 	r := optionStateRunner(tb)
 	setup, err := syntax.Parse(`y=({1..4000}); typeset -A h; for i in {1..2000}; do h[k$i]=$i; done`, Dialect())
@@ -33,7 +32,7 @@ func listReaderRunner(tb testing.TB, prog string) (*interp.Runner, func()) {
 	if err != nil {
 		tb.Fatal(err)
 	}
-	return r, func() {
+	return func() {
 		if _, err := r.Run(context.Background(), f); err != nil {
 			tb.Fatal(err)
 		}
@@ -54,7 +53,7 @@ func bytesPerElement(t *testing.T, prog, base string) float64 {
 		t.Skip("allocation counts under -race include the detector's own")
 	}
 	measure := func(p string) float64 {
-		_, run := listReaderRunner(t, p)
+		run := listReaderRunner(t, p)
 		run()
 		const runs = 20
 		var before, after runtime.MemStats
@@ -138,7 +137,7 @@ func TestAListReaderPaysOnlyForItsElements(t *testing.T) {
 // the two dialects whose literals go through one; zsh's do not.
 
 func BenchmarkKeyValueLiteral(b *testing.B) {
-	_, run := listReaderRunner(b, `x=("${(@kv)h}")`)
+	run := listReaderRunner(b, `x=("${(@kv)h}")`)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {

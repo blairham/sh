@@ -43,7 +43,7 @@ func pseudoSem() Semantics {
 
 // pseudoRun runs src in a directory of its own, so a test that sources a
 // file can write one first.
-func pseudoRun(t *testing.T, dir, src string, sem Semantics) (string, int) {
+func pseudoRun(t *testing.T, dir, src string, sem Semantics) string {
 	t.Helper()
 	f, err := syntax.Parse(src, syntax.Core())
 	if err != nil {
@@ -54,11 +54,10 @@ func pseudoRun(t *testing.T, dir, src string, sem Semantics) (string, int) {
 		Stdout: &buf, Stderr: &buf, Semantics: &sem,
 		Dir: dir, Name: "testsh",
 	}).SeedVars(map[string]string{"PATH": dir})
-	st, rerr := r.Run(context.Background(), f)
-	if rerr != nil {
-		return buf.String() + "unsupported: " + rerr.Error(), -1
+	if _, rerr := r.Run(context.Background(), f); rerr != nil {
+		return buf.String() + "unsupported: " + rerr.Error()
 	}
-	return buf.String(), st
+	return buf.String()
 }
 
 // TestPseudoConditionsAreTheDialectsToHave: each name is taken where the
@@ -255,20 +254,20 @@ func TestReturnTrapFiresForSourcesAndForTheFrameThatSetIt(t *testing.T) {
 	sem := pseudoSem()
 	sem.DotPassesArguments = No
 
-	if got, _ := pseudoRun(t, dir, `trap 'echo R' RETURN; . ./lib.sh; echo after`, sem); got != "insource\nR\nafter\n" {
+	if got := pseudoRun(t, dir, `trap 'echo R' RETURN; . ./lib.sh; echo after`, sem); got != "insource\nR\nafter\n" {
 		t.Errorf("source: got %q, want R after the file", got)
 	}
-	if got, _ := pseudoRun(t, dir, `trap 'echo R' RETURN; f() { :; }; f; echo after`, sem); got != "after\n" {
+	if got := pseudoRun(t, dir, `trap 'echo R' RETURN; f() { :; }; f; echo after`, sem); got != "after\n" {
 		t.Errorf("function without its own setting: got %q, want no R", got)
 	}
 	src := `f() { trap 'echo R' RETURN; :; }; f; echo mid; g() { :; }; g; echo end`
-	if got, _ := pseudoRun(t, dir, src, sem); got != "R\nmid\nend\n" {
+	if got := pseudoRun(t, dir, src, sem); got != "R\nmid\nend\n" {
 		t.Errorf("set inside: got %q, want R for the setter only", got)
 	}
 	// An explicit return fires it too, and the action sees the status
 	// `return` began with rather than the argument the caller gets.
 	src = `f() { trap 'echo "R=$?"' RETURN; return 3; }; f; echo "st=$?"`
-	if got, _ := pseudoRun(t, dir, src, sem); got != "R=0\nst=3\n" {
+	if got := pseudoRun(t, dir, src, sem); got != "R=0\nst=3\n" {
 		t.Errorf("explicit return: got %q", got)
 	}
 }
@@ -365,7 +364,7 @@ func TestTheRefiringDoesNotReachASourcedFile(t *testing.T) {
 	sem.DebugTrapRunsInsideCalls = Yes
 	for _, a := range []Answer{No, Yes} {
 		sem.DebugTrapRefiresOnEnteringAFunction = a
-		if got, _ := pseudoRun(t, dir, `trap 'echo D' DEBUG; . ./lib.sh`, sem); got != "D\nD\none\n" {
+		if got := pseudoRun(t, dir, `trap 'echo D' DEBUG; . ./lib.sh`, sem); got != "D\nD\none\n" {
 			t.Errorf("refires=%v: got %q, want one D for the `.` and one for the line inside", a, got)
 		}
 	}

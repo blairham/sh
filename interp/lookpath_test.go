@@ -21,7 +21,7 @@ import (
 
 // script writes an executable that prints what it is, and returns its
 // directory.
-func script(t *testing.T, dir, name, says string, executable bool) string {
+func script(t *testing.T, dir, name, says string, executable bool) {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -35,7 +35,6 @@ func script(t *testing.T, dir, name, says string, executable bool) string {
 	if err := os.WriteFile(path, []byte(body), mode); err != nil {
 		t.Fatal(err)
 	}
-	return path
 }
 
 // lookRun runs src with an explicit PATH and working directory, and no

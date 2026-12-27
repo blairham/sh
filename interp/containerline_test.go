@@ -4,10 +4,12 @@
 package interp_test
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
 
+	. "github.com/blairham/sh/interp"
 	"github.com/blairham/sh/syntax"
 )
 
@@ -59,6 +61,61 @@ k() { local -a x; unset x; local -a x; show x; local -a y; unset y; y=2; show y;
 cnt() { local -a n; n+=(1); p "${#n[@]}"; }; cnt; cnt; show n
 echo container-script-end
 `
+
+// TestAContainerOperandLeavesTheCellTheFullRoadLeaves compares what a
+// valueless container operand leaves in the name's cell — slots, attributes
+// and the scalar view — with the route on and off, under every vector.
+//
+// The script-level comparison above cannot see it: in a dialect where a
+// valueless declaration sets the name, the route stores the container's empty
+// view and the declared-empty mark itself (Runner.declareAnEmptyContainerView),
+// and dropping both left every `typeset -p`, `${(t)…}`, `${+…}`, append,
+// export, retype and unset-then-declare reading the same, measured against the
+// zsh dialect. A cell that differs is still a difference a later change could
+// surface, so the state is compared directly (#6423).
+func TestAContainerOperandLeavesTheCellTheFullRoadLeaves(t *testing.T) {
+	src := `f() { local -a a b; local -A m; local -a c; cellstate a b m c; }
+f; cellstate a b m c
+`
+	prog, err := syntax.Parse(src, syntax.Core())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for vname, sem := range emptyShadowVectors() {
+		sem.DeclareOptions = "aAgilnprux"
+		t.Run(vname, func(t *testing.T) {
+			run := func(on bool) (string, int) {
+				was := SetEmptyShadowShortcutForTest(on)
+				defer SetEmptyShadowShortcutForTest(was)
+				var out strings.Builder
+				dg := PosixDiagnostics()
+				r := newTestRunner(t, &Runner{
+					Stdout: &out, Stderr: &out, Semantics: &sem, Diagnostics: &dg, Name: "testsh",
+					Dir: t.TempDir(),
+				})
+				r.SetLocalInheritsTheOuterValue(vname == "inherits outer")
+				r.Register("cellstate", func(r *Runner, _ context.Context, args []string) int {
+					for _, n := range args {
+						fmt.Fprintln(r.Stdout, CellStateForTest(r, n))
+					}
+					return 0
+				})
+				if _, err := r.Run(context.Background(), prog); err != nil {
+					t.Fatal(err)
+				}
+				return out.String(), EmptyShadowsForTest(r)
+			}
+			full, _ := run(false)
+			short, taken := run(true)
+			if short != full {
+				t.Errorf("with the route:\n%swithout it:\n%s", short, full)
+			}
+			if vname != "inherits outer" && taken < 4 {
+				t.Errorf("the route took %d operands; want 4", taken)
+			}
+		})
+	}
+}
 
 // TestAContainerLineAnswersAsTheFullRoadDoes runs emptyShadowContainerScript
 // spelled `local -a` and `local -A` with the route for an operand over

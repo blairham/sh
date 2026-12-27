@@ -12326,7 +12326,9 @@ func (r *Runner) runAPrefixedProgram(
 		}
 		name, ok := r.prefixHoldableName(a, heldExportRoute{})
 		if ok && !ex.holdPrefixThroughAnElementReference(&held, a, value) {
+			cycle := ex.outputParameterIsACycle(name)
 			held.hold(ex, name, value)
+			ex.holdPrefixEntryOverACycle(name, cycle)
 		}
 		if r.prefixWritesAnElementThroughItsReference(landsOn) {
 			// The element's array goes to the child as `b[1]=Z` sends it,

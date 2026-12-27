@@ -106,6 +106,58 @@ func (r *Runner) prefixEntryName(name string, route heldExportRoute) (landsOn st
 	return r.assignmentLandsOn(name), false
 }
 
+// # Where the prefix stands over a cycle
+//
+// A cycle points at no name either, so the entry is on the name as written,
+// as for the two shapes above — but bash says so first. Measured 2026-12-27
+// on bash 5.3.20, `-c`, five runs per row with every run identical, after
+// `declare -n a=b b=a`, W being `warning: a: circular name reference`:
+//
+//	a=1 true, a=1 /usr/bin/true, a=1 :     W once, status 0
+//	a=1 eval :, a=1 f, a=1 export z        W once, status 0
+//	a+=1 true, a=1 command true            W once, status 0
+//	a=$(echo s >&2) true                   W, then s
+//	set -x; a=1 true                       W, then `+ a=1`
+//	a=1 /usr/bin/env                       W, the child sees a=1
+//	a=1 b=2 /usr/bin/env                   W about a only, the child sees a=2
+//	b=2 a=1 /usr/bin/env                   W about b only, the child sees b=1
+//	a=1 c=$b /usr/bin/env                  W about a only, the child sees c=1
+//	f() { declare -p a; }; a=1 b=2 f       W about a only, declare -x a="2"
+//
+// So the warning is once per entry, ahead of its value, and never costs the
+// command. The rows after the trace say what the entry is, as well: `a` holds
+// a cell of the command's own with no reference in it, so `b` is no longer
+// in a cycle. A write to `b` follows its reference into that cell, and so
+// does a read of `$b`, and nothing warns about either. The order of the
+// entries decides, and the name written does not.
+
+// # Where it is said
+//
+// The warning is said in the ordered walk in interp/prefixredirorder.go,
+// the one pass that reads every value in the script's order before any
+// route makes a store. Bash is the one dialect that lets a cycle be built
+// (Semantics.NamerefCycleIsRefused), and it always takes that walk
+// (Semantics.PrefixExpandedBeforeTheRedirections), so the routes never
+// see an entry the walk has not already warned about. A dialect that let a
+// cycle be built and expanded its prefix late would need the warning on
+// its routes too.
+//
+// The walk takes back what it held before the route runs, so the program
+// route breaks the cycle again in the shell its entries are read in, by
+// the same hold. The builtin and function routes need nothing more: the
+// fresh cell they make is already a cell with no reference in it.
+
+// holdPrefixEntryOverACycle is Runner.holdPrefixEntry's half for an entry
+// that was over a nameref cycle before it was held (cycle). The held cell is
+// the command's own, with no reference in it, so the entries behind it read
+// through it and write into it. It was saved with the reference, so the
+// take-back puts the reference back.
+func (r *Runner) holdPrefixEntryOverACycle(name string, cycle bool) {
+	if cycle {
+		r.unsetNameref(name)
+	}
+}
+
 // prefixWritesAnElementThroughItsReference reports whether a prefix entry made
 // on name, a reference aimed at an element, writes that element rather than a
 // fresh cell of its own — the column where

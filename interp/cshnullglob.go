@@ -27,7 +27,10 @@ type globUnit struct {
 
 // SetCshNullGlob turns the reading on and off for what this runner expands
 // from here on.
-func (r *Runner) SetCshNullGlob(on bool) { r.cshNullGlob = on }
+func (r *Runner) SetCshNullGlob(on bool) {
+	r.cshNullGlob = on
+	r.MarkOptionsMoved()
+}
 
 // CshNullGlob reports it.
 func (r *Runner) CshNullGlob() bool { return r.cshNullGlob }
@@ -64,14 +67,20 @@ func (r *Runner) beginGlobUnit() func() {
 
 // SetHistSubstPattern turns one shell's `histsubstpattern` on and off: `:s`
 // reads its left half as a pattern. See Runner.substitutePattern.
-func (r *Runner) SetHistSubstPattern(on bool) { r.histSubstPattern = on }
+func (r *Runner) SetHistSubstPattern(on bool) {
+	r.histSubstPattern = on
+	r.MarkOptionsMoved()
+}
 
 // HistSubstPattern reports it.
 func (r *Runner) HistSubstPattern() bool { return r.histSubstPattern }
 
 // SetMarkDirs turns one shell's `markdirs` on and off: a directory a pattern
 // produces is written with a slash after it.
-func (r *Runner) SetMarkDirs(on bool) { r.markDirs = on }
+func (r *Runner) SetMarkDirs(on bool) {
+	r.markDirs = on
+	r.MarkOptionsMoved()
+}
 
 // MarkDirs reports it.
 func (r *Runner) MarkDirs() bool { return r.markDirs }
@@ -80,14 +89,20 @@ func (r *Runner) MarkDirs() bool { return r.markDirs }
 // slash in it, other than one written from the root, `./` or `../`, is
 // looked for down the path when it does not run from the working directory.
 // See Runner.searchesTheSlashedName.
-func (r *Runner) SetPathDirs(on bool) { r.pathDirs = on }
+func (r *Runner) SetPathDirs(on bool) {
+	r.pathDirs = on
+	r.MarkOptionsMoved()
+}
 
 // PathDirs reports it.
 func (r *Runner) PathDirs() bool { return r.pathDirs }
 
 // SetPromptBang turns one shell's `promptbang` on and off. See
 // promptBangText.
-func (r *Runner) SetPromptBang(on bool) { r.promptBang = on }
+func (r *Runner) SetPromptBang(on bool) {
+	r.promptBang = on
+	r.MarkOptionsMoved()
+}
 
 // PromptBang reports it.
 func (r *Runner) PromptBang() bool { return r.promptBang }
@@ -150,7 +165,10 @@ func promptBangText(text string) string {
 // `${(%%):-%/}` and a `%N` in PS4 stay as written, and `${(%):-%/}` — one
 // flag, the escapes alone — still draws the directory. `promptbang` goes on
 // working: `print -P '!'` is still the history number.
-func (r *Runner) SetPromptPercent(on bool) { r.promptPercentOff = !on }
+func (r *Runner) SetPromptPercent(on bool) {
+	r.promptPercentOff = !on
+	r.MarkOptionsMoved()
+}
 
 // PromptPercent reports it.
 func (r *Runner) PromptPercent() bool { return !r.promptPercentOff }
@@ -163,14 +181,20 @@ func (r *Runner) PromptPercent() bool { return !r.promptPercentOff }
 //	                         off            on
 //	print ={ls,}             /bin/ls =      =ls =
 //	foo='=ls'; print ${~foo} /bin/ls        =ls
-func (r *Runner) SetShFileExpansion(on bool) { r.shFileExpansion = on }
+func (r *Runner) SetShFileExpansion(on bool) {
+	r.shFileExpansion = on
+	r.MarkOptionsMoved()
+}
 
 // ShFileExpansion reports it.
 func (r *Runner) ShFileExpansion() bool { return r.shFileExpansion }
 
 // SetLocalLoops turns one shell's `localloops` on and off. See
 // Runner.endLocalLoops.
-func (r *Runner) SetLocalLoops(on bool) { r.localLoops = on }
+func (r *Runner) SetLocalLoops(on bool) {
+	r.localLoops = on
+	r.MarkOptionsMoved()
+}
 
 // LocalLoops reports it.
 func (r *Runner) LocalLoops() bool { return r.localLoops }
@@ -192,7 +216,12 @@ func (r *Runner) LocalLoops() bool { return r.localLoops }
 // So the option is local to every call as `localoptions` would make it, and
 // the value that decides is the caller's.
 func (r *Runner) endLocalLoops(caller bool) {
-	r.localLoops = caller
+	// Written only when it moves, since this runs at every return and a
+	// count moved on every one would leave the option save nothing to keep.
+	if r.localLoops != caller {
+		r.localLoops = caller
+		r.MarkOptionsMoved()
+	}
 	if !caller || (r.ctl != controlBreak && r.ctl != controlContinue) {
 		return
 	}
@@ -205,7 +234,10 @@ func (r *Runner) endLocalLoops(caller bool) {
 
 // SetPrintExitValue turns one shell's `printexitvalue` on and off. See
 // Runner.reportExitValue.
-func (r *Runner) SetPrintExitValue(on bool) { r.printExitValue = on }
+func (r *Runner) SetPrintExitValue(on bool) {
+	r.printExitValue = on
+	r.MarkOptionsMoved()
+}
 
 // PrintExitValue reports it.
 func (r *Runner) PrintExitValue() bool { return r.printExitValue }

@@ -36,6 +36,9 @@ package interp
 // copying it into one of the runner's own if the one it holds has been
 // handed to anybody else.
 func (r *Runner) EditSemantics() *Semantics {
+	// Every caller writes the vector it is handed, so the write is counted
+	// here rather than at each field. See optiongeneration.go.
+	r.MarkOptionsMoved()
 	if r.semOwned != nil && r.semOwned == r.Semantics {
 		return r.semOwned
 	}
@@ -67,4 +70,5 @@ func (r *Runner) RestoreSemantics(s *Semantics) {
 	}
 	r.semOwned = nil
 	r.Semantics = s
+	r.MarkOptionsMoved()
 }

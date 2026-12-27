@@ -94,6 +94,11 @@ type optionState struct {
 	// localOptions is where `localoptions` itself stood, which rule 3 needs
 	// separately: it goes back even on the return that restores nothing else.
 	localOptions bool
+	// gen is interp.Runner.OptionGeneration when the table was taken. A
+	// restore that finds the count unmoved has nothing to put back, because
+	// every write to anything an option reads moves it — see
+	// interp/optiongeneration.go and optionwriters_test.go (#6423).
+	gen uint64
 }
 
 // localOptionsIndex is where `localoptions` sits in the table, resolved once.
@@ -165,19 +170,41 @@ func init() {
 // vector rather than one at a time — see restore — but their bits are still
 // recorded, because the loop that reads them is the same loop and skipping
 // them would only buy a branch.
+//
+// The per-name reads are taken once per option write rather than once per
+// call: the runner keeps the bits this read last and the write count it read
+// them at, and a call that finds the count where it was takes the kept bits.
+// Nearly every function call in a plugin moves no option, so nearly every
+// save is a copy (#6423).
 func saveOptionState(r *interp.Runner) optionState {
-	s := optionState{sem: r.KeepSemantics(), dialect: r.Dialect, options: r.DialectOptions}
-	for _, i := range liveOptions {
-		if zshOptions[i].get(r) {
-			s.on.set(i)
+	s := optionState{
+		sem: r.KeepSemantics(), dialect: r.Dialect, options: r.DialectOptions,
+		gen: r.OptionGeneration(),
+	}
+	if bits, ok := r.CachedOptionBits(); ok {
+		s.on = optionBits(bits)
+	} else {
+		for _, i := range liveOptions {
+			if zshOptions[i].get(r) {
+				s.on.set(i)
+			}
 		}
+		r.CacheOptionBits(s.on)
 	}
 	s.localOptions = localOptionsOn(r)
 	return s
 }
 
 // restore puts the whole table back.
+//
+// Nothing at all when no option has been written since the save: every
+// part of the state below is written only by code that counts the write, so
+// an unmoved count is a table already where the save had it.
 func (s optionState) restore(r *interp.Runner) {
+	if r.OptionGeneration() == s.gen {
+		return
+	}
+	r.MarkOptionsMoved()
 	r.RestoreSemantics(s.sem)
 	r.Dialect = s.dialect
 	// The recorded names and the mode together, which the old code put

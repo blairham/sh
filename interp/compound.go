@@ -2508,19 +2508,26 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	}
 	if r.functionCallRestoresTheTrace() || mode != functionTraceUnmarked || boundOutside {
 		wasTracing := r.xtrace
-		defer func() { r.xtrace = wasTracing }()
+		defer func() {
+			if r.xtrace != wasTracing {
+				r.xtrace = wasTracing
+				r.MarkOptionsMoved()
+			}
+		}()
 	}
 	switch {
 	case inheritsTheMark:
 		// Neither on nor off: the trace is whatever the body around it had.
 	case mode != functionTraceUnmarked:
 		r.xtrace = true
+		r.MarkOptionsMoved()
 	case boundOutside:
 		// The caller's mark said its trace stops at its own body, and this
 		// is the body it stops before. A name holding a mark of its own
 		// never gets here, which is measured: `-T f` calling `g` calling a
 		// `-t h` traces h.
 		r.xtrace = false
+		r.MarkOptionsMoved()
 	}
 	r.xtraceBoundToTheBody = mode == functionTraceBodyAlone
 	defer func() { r.xtraceBoundToTheBody = boundOutside }()

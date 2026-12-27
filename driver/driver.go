@@ -3077,6 +3077,7 @@ func (sh *Shell) newRunnerAs(
 	// syntax.Dialect.NameTakesALetterPastASCII.
 	r.Dialect.NameTakesALetterPastASCII = r.NameTakesALetterPastASCII
 	r.Dialect.CharacterLength = r.CharacterLength
+	r.MarkOptionsMoved()
 	if !sh.KeepProcess {
 		// This is a shell, so `exec` may really replace it. interp will not
 		// reach for syscall.Exec itself — it is a library, and a Runner
@@ -3222,6 +3223,7 @@ func (sh *Shell) setUpFreshShell(r *interp.Runner) {
 	d := sh.Dialect
 	sem := sh.Semantics
 	r.Dialect, r.Semantics = &d, &sem
+	r.MarkOptionsMoved()
 	sh.setUpRunner(r)
 	if sh.Prelude != "" {
 		// A prelude that fails is the dialect being broken, which `source`
@@ -3286,6 +3288,7 @@ func (sh *Shell) runInput(in source) int {
 	// whether anyone is watching. `$-` reports it as `i`, which is measured
 	// unanimous for `-i` on every route.
 	r.Interactive = in.interactive
+	r.MarkOptionsMoved()
 	if !sh.KeepProcess {
 		// And the watch is told, because what an interactive shell ignores
 		// is more than what any other does. See watchWhatTheShellIgnores.

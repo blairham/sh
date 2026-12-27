@@ -78,6 +78,7 @@ func (r *Runner) SetBraceReservedWordReadings(open, closing, endsWord bool) {
 	d.CloseBraceAlwaysReserved = closing
 	d.CloseBraceEndsAWord = endsWord
 	r.Dialect = &d
+	r.MarkOptionsMoved()
 }
 
 // SetFdVariableRedirections moves whether `{name}` in front of a redirection
@@ -94,4 +95,5 @@ func (r *Runner) SetFdVariableRedirections(on bool) {
 	d := r.dialect()
 	d.FdVariableRedirections = on
 	r.Dialect = &d
+	r.MarkOptionsMoved()
 }

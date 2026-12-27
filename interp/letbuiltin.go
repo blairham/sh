@@ -71,7 +71,7 @@ func biLet(r *Runner, _ context.Context, args []string) int {
 		// the leading zero itself still meets ArithLeadingZeroIsOctal at the
 		// literal. Asking here would put a dialect question to every `let`
 		// in a run with no dialect, including the ones with no zero in them.
-		defer func(was *Semantics) { r.Semantics = was }(r.Semantics)
+		defer func(was *Semantics) { r.Semantics = was; r.MarkOptionsMoved() }(r.Semantics)
 		r.swapSemantics(func(s *Semantics) { s.ArithLeadingZeroIsOctal = No })
 	}
 	// The truth of the last expression rather than its integer value: a

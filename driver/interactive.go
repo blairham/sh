@@ -83,6 +83,7 @@ func (sh *Shell) session(argv []string, in source) int {
 	// answer different questions, and ksh93 is alone in turning the monitor
 	// on for `-i script.sh`.
 	r.Interactive = true
+	r.MarkOptionsMoved()
 	if !sh.KeepProcess {
 		// And the watch is told, as on the script routes. See
 		// watchWhatTheShellIgnores.

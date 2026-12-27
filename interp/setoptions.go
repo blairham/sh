@@ -94,12 +94,32 @@ type setOption struct {
 // name that turns out not to be belongs in extraSetOptions with each dialect
 // that has it declaring it.
 var commonSetOptions = map[string]setOption{
-	"errexit":   {apply: func(r *Runner, on bool) { r.errexit = on }, get: func(r *Runner) bool { return r.errexit }},
-	"nounset":   {apply: func(r *Runner, on bool) { r.nounset = on }, get: func(r *Runner) bool { return r.nounset }},
-	"xtrace":    {apply: func(r *Runner, on bool) { r.xtrace = on }, get: func(r *Runner) bool { return r.xtrace }},
-	"noclobber": {apply: func(r *Runner, on bool) { r.noclobber = on }, get: func(r *Runner) bool { return r.noclobber }},
-	"noglob":    {apply: func(r *Runner, on bool) { r.noglob = on }, get: func(r *Runner) bool { return r.noglob }},
-	"allexport": {apply: func(r *Runner, on bool) { r.allexport = on }, get: func(r *Runner) bool { return r.allexport }},
+	// Each write counts itself, as every write to option state does — see
+	// optiongeneration.go.
+	"errexit": {
+		apply: func(r *Runner, on bool) { r.errexit = on; r.MarkOptionsMoved() },
+		get:   func(r *Runner) bool { return r.errexit },
+	},
+	"nounset": {
+		apply: func(r *Runner, on bool) { r.nounset = on; r.MarkOptionsMoved() },
+		get:   func(r *Runner) bool { return r.nounset },
+	},
+	"xtrace": {
+		apply: func(r *Runner, on bool) { r.xtrace = on; r.MarkOptionsMoved() },
+		get:   func(r *Runner) bool { return r.xtrace },
+	},
+	"noclobber": {
+		apply: func(r *Runner, on bool) { r.noclobber = on; r.MarkOptionsMoved() },
+		get:   func(r *Runner) bool { return r.noclobber },
+	},
+	"noglob": {
+		apply: func(r *Runner, on bool) { r.noglob = on; r.MarkOptionsMoved() },
+		get:   func(r *Runner) bool { return r.noglob },
+	},
+	"allexport": {
+		apply: func(r *Runner, on bool) { r.allexport = on; r.MarkOptionsMoved() },
+		get:   func(r *Runner) bool { return r.allexport },
+	},
 
 	// noexec is one-way under both spellings: all four shells ignore turning
 	// it back off, and with it on the command that would do so never runs
@@ -108,13 +128,17 @@ var commonSetOptions = map[string]setOption{
 		apply: func(r *Runner, on bool) {
 			if on {
 				r.noexec = true
+				r.MarkOptionsMoved()
 			}
 		},
 		get: func(r *Runner) bool { return r.noexec },
 	},
 	// verbose writes input back as it is read; the echoing itself lives in
 	// the front end, which holds the raw text.
-	"verbose": {apply: func(r *Runner, on bool) { r.verbose = on }, get: func(r *Runner) bool { return r.verbose }},
+	"verbose": {
+		apply: func(r *Runner, on bool) { r.verbose = on; r.MarkOptionsMoved() },
+		get:   func(r *Runner) bool { return r.verbose },
+	},
 	// monitor is the one request in the table a dialect can refuse, which
 	// is why it is a try rather than an apply.
 	"monitor": {try: (*Runner).setMonitor, get: func(r *Runner) bool { return r.monitor }},
@@ -229,6 +253,7 @@ func (r *Runner) TurnEditingOffInsideEmacs() {
 	}
 	r.editingMode = EditingModeNone
 	r.emacsSwitch, r.viSwitch = false, false
+	r.MarkOptionsMoved()
 }
 
 // setEditingMode is the write half of the two option names.
@@ -269,6 +294,7 @@ func (r *Runner) editingSwitch(mode EditingMode) bool {
 }
 
 func (r *Runner) setEditingMode(mode EditingMode, on bool) {
+	r.MarkOptionsMoved()
 	switch {
 	case on:
 		r.editingMode = mode
@@ -312,7 +338,7 @@ var extraSetOptions = map[string]setOption{
 	// Semantics.BraceExpansion says whether it has braces at all; this is
 	// only the switch beside them (#1856).
 	"braceexpand": {
-		apply: func(r *Runner, on bool) { r.noBraceExpand = !on },
+		apply: func(r *Runner, on bool) { r.noBraceExpand = !on; r.MarkOptionsMoved() },
 		get:   func(r *Runner) bool { return !r.noBraceExpand },
 	},
 	// Comments are honored wherever they are written, which is what this
@@ -353,7 +379,7 @@ var extraSetOptions = map[string]setOption{
 	// history for it to govern; an interactive session does, and reads this
 	// through the dialect's option namespace before recording a line.
 	"histignoredups": {
-		apply: func(r *Runner, on bool) { r.histIgnoreDups = on },
+		apply: func(r *Runner, on bool) { r.histIgnoreDups = on; r.MarkOptionsMoved() },
 		get:   func(r *Runner) bool { return r.histIgnoreDups },
 	},
 
@@ -495,7 +521,7 @@ var extraSetOptions = map[string]setOption{
 	// prompt decision read — one fact with two spellings, which is the rule
 	// `hashall` and `set -h` already follow.
 	"interactive": {
-		apply: func(r *Runner, on bool) { r.Interactive = on },
+		apply: func(r *Runner, on bool) { r.Interactive = on; r.MarkOptionsMoved() },
 		get:   func(r *Runner) bool { return r.Interactive },
 	},
 	"stdin": {
@@ -1091,6 +1117,7 @@ func (r *Runner) SetPosixMode(on bool) {
 		d.AliasesExpandReservedWords = aliasReserved
 		d.QuoteProtectsTheClosingBrace = quoteProtects
 		r.Dialect = &d
+		r.MarkOptionsMoved()
 	}
 	r.SetReportsShiftPastTheEnd(shiftVerbose)
 	r.SetReportsLoopControlOutsideALoop(!loopQuiet)
@@ -1169,6 +1196,7 @@ func (r *Runner) SetInteractiveMonitor() {
 	// that a terminal is needed and the monitor stays off.
 	if r.Terminal || r.sem().InteractiveMonitorNeedsATerminal == No {
 		r.monitor = true
+		r.MarkOptionsMoved()
 		return
 	}
 	// And an interactive shell that wanted the monitor and has no terminal
@@ -1318,6 +1346,7 @@ func (r *Runner) SetInteractiveJobNotices() {
 // a plain `-c` string and put `m` in `$-`; the JobControl reading refused
 // every one of those, because no `-c` has a person to tell.
 func (r *Runner) setMonitor(on bool, spelling string) bool {
+	r.MarkOptionsMoved()
 	if !on {
 		r.monitor = false
 		r.monitorInherited = false
@@ -1627,6 +1656,7 @@ func (r *Runner) commandTracking() bool {
 // startup letters stop answering for it.
 func (r *Runner) setCommandTracking(on bool) {
 	r.tracksCommands, r.tracksCommandsMoved = on, true
+	r.MarkOptionsMoved()
 }
 
 // lookupSetOption finds a name this shell has, if it has it.

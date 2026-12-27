@@ -2391,6 +2391,7 @@ func (r *Runner) SetShellOptionNamespace(
 // Only one letter is in that state and the entry says which.
 func (r *Runner) SetOptionLetterNames(names map[rune]string) {
 	r.optionLetterNames = names
+	r.MarkOptionsMoved()
 }
 
 // SetRefusedOptionLetters declares the letters this shell has no meaning for,
@@ -2417,6 +2418,7 @@ func (r *Runner) SetOptionLetterNames(names map[rune]string) {
 // left behind from the other set is exactly the bug this pair is for.
 func (r *Runner) SetRefusedOptionLetters(letters string) {
 	r.refusedOptionLetters = letters
+	r.MarkOptionsMoved()
 }
 
 // DialectOption reads one option name through this shell's own option

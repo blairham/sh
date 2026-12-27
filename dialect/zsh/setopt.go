@@ -1273,6 +1273,7 @@ var zshOptions = []zshOption{
 		// saying so (#3154).
 		atInvocation: func(r *interp.Runner, on bool) int {
 			r.Interactive = on
+			r.MarkOptionsMoved()
 			return 0
 		},
 	},
@@ -2942,6 +2943,7 @@ func recorded(base string, def bool) zshOption {
 		get: func(r *interp.Runner) bool { return def != slot.deviates(r) },
 		set: func(r *interp.Runner, on bool) int {
 			r.DialectOptions.Set(slot.i, on != def)
+			r.MarkOptionsMoved()
 			return 0
 		},
 	}
@@ -2963,6 +2965,7 @@ func recordedOver(base string, def bool, state func(*interp.Runner) bool) zshOpt
 		get: func(r *interp.Runner) bool { return state(r) != slot.deviates(r) },
 		set: func(r *interp.Runner, on bool) int {
 			r.DialectOptions.Set(slot.i, on != state(r))
+			r.MarkOptionsMoved()
 			return 0
 		},
 	}
@@ -3111,6 +3114,7 @@ func recordedNames(r *interp.Runner) []string {
 func setRecordedDeviation(r *interp.Runner, base string, dev bool) {
 	if i, ok := bitOf[base]; ok {
 		r.DialectOptions.Set(i, dev)
+		r.MarkOptionsMoved()
 	}
 }
 
@@ -3119,6 +3123,7 @@ func setRecordedDeviation(r *interp.Runner, base string, dev bool) {
 func setRecordedOptions(r *interp.Runner, names []string) {
 	mode := r.DialectOptions.Mode
 	r.DialectOptions = interp.DialectOptions{Mode: mode}
+	r.MarkOptionsMoved()
 	for _, n := range names {
 		setRecordedDeviation(r, n, true)
 	}
@@ -4031,6 +4036,7 @@ func setAliasFuncDef(r *interp.Runner, on bool) {
 	d := *r.Dialect
 	d.AliasAtAFunctionName = want
 	r.Dialect = &d
+	r.MarkOptionsMoved()
 }
 
 // posixAliasesOn and setPosixAliases move the grammar flag the option names.
@@ -4058,4 +4064,5 @@ func setPosixAliases(r *interp.Runner, on bool) {
 	d := *r.Dialect
 	d.AliasesExpandReservedWords = !on
 	r.Dialect = &d
+	r.MarkOptionsMoved()
 }

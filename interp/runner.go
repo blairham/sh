@@ -151,6 +151,10 @@ type Runner struct {
 	// the dialect reads, held by value so that a copy of it is a snapshot.
 	// See DialectOptions.
 	DialectOptions DialectOptions
+	// optionGen counts option writes and optionCache holds what a dialect
+	// last read of its table at one count. See optiongeneration.go.
+	optionGen   uint64
+	optionCache optionCache
 
 	// Stdin, Stdout and Stderr are the shell's three streams, and nil means
 	// *empty* — a reader with nothing in it and a writer that discards —

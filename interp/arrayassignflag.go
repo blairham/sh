@@ -125,5 +125,8 @@ func (r *Runner) splittingTheOperatorWord(answer Answer, quoted bool) func() {
 	savedSem, savedLit := r.Semantics, r.splitWordLiterals
 	r.swapSemantics(func(s *Semantics) { s.SplitParamExpansion = answer })
 	r.splitWordLiterals = splitLiterals{on: true, answer: answer, evenQuoted: quoted && answer == Yes}
-	return func() { r.Semantics, r.splitWordLiterals = savedSem, savedLit }
+	return func() {
+		r.Semantics, r.splitWordLiterals = savedSem, savedLit
+		r.MarkOptionsMoved()
+	}
 }

@@ -23,7 +23,10 @@ package interp
 // The option reports itself **on** under `-c` — `[[ -o continueonerror ]]`
 // is true there — so this is not the option failing to take. It is a fact
 // about the invocation, and it is `Runner.Route` that carries it.
-func (r *Runner) SetContinuesPastAFatalError(on bool) { r.continuePastFatal = on }
+func (r *Runner) SetContinuesPastAFatalError(on bool) {
+	r.continuePastFatal = on
+	r.MarkOptionsMoved()
+}
 
 // ContinuesPastAFatalError reports that switch, for the option that sets it.
 func (r *Runner) ContinuesPastAFatalError() bool { return r.continuePastFatal }

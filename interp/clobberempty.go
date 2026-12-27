@@ -30,7 +30,10 @@ package interp
 //
 // `>|` and `>>` are untouched, being the override and a different operator,
 // and `&>` follows the same rule as `>`.
-func (r *Runner) SetClobbersAnEmptyFile(on bool) { r.clobberEmpty = on }
+func (r *Runner) SetClobbersAnEmptyFile(on bool) {
+	r.clobberEmpty = on
+	r.MarkOptionsMoved()
+}
 
 // ClobbersAnEmptyFile reports that switch, for the option that sets it.
 func (r *Runner) ClobbersAnEmptyFile() bool { return r.clobberEmpty }

@@ -87,6 +87,7 @@ func (s shellOptions) record(r *Runner, name string) {
 // spoken for, and the POSIX-mode one moves a whole vector — so re-applying a
 // state the shell is already in is not free and not always a no-op.
 func (s shellOptions) restore(r *Runner) {
+	r.MarkOptionsMoved()
 	for name, want := range s.was {
 		o, ok := r.lookupSetOption(name)
 		if !ok || o.get == nil || o.get(r) == want {

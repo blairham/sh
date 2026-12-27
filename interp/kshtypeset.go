@@ -44,7 +44,10 @@ import "github.com/blairham/sh/syntax"
 func (r *Runner) OperandsKeepTheirAssignments() bool { return r.operandsKeepTheirAssignments }
 
 // SetOperandsKeepTheirAssignments moves it.
-func (r *Runner) SetOperandsKeepTheirAssignments(on bool) { r.operandsKeepTheirAssignments = on }
+func (r *Runner) SetOperandsKeepTheirAssignments(on bool) {
+	r.operandsKeepTheirAssignments = on
+	r.MarkOptionsMoved()
+}
 
 // builtinDeclarationOperand expands the i-th word of a command whose argv so
 // far names a declaration builtin, where the option keeps the word whole. The

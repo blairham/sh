@@ -49,6 +49,7 @@ func (r *Runner) SetArithLeadingZeroNamesOctalDigits(on bool) {
 	d := r.dialect()
 	d.ArithLeadingZeroNamesOctalDigits = on
 	r.Dialect = &d
+	r.MarkOptionsMoved()
 }
 
 // ArithForcesFloat reports whether arithmetic reads every operand as a float.
@@ -57,4 +58,7 @@ func (r *Runner) ArithForcesFloat() bool { return r.arithForcesFloat }
 
 // SetArithForcesFloat moves it, for a dialect whose option namespace has a
 // name for it — zsh's `force_float`.
-func (r *Runner) SetArithForcesFloat(on bool) { r.arithForcesFloat = on }
+func (r *Runner) SetArithForcesFloat(on bool) {
+	r.arithForcesFloat = on
+	r.MarkOptionsMoved()
+}

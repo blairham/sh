@@ -125,6 +125,7 @@ func (p *emulationPlan) apply(r *interp.Runner) {
 		opts.Set(o.i, o.on != zshOptions[o.i].over(r))
 	}
 	r.DialectOptions = opts
+	r.MarkOptionsMoved()
 	for _, o := range p.set {
 		// Only a name that is not already where the plan puts it is set.
 		// Nearly every `emulate -L zsh` runs in a shell already at zsh's

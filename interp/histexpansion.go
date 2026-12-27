@@ -21,6 +21,7 @@ import (
 func (r *Runner) SetHistoryExpansion(on bool) {
 	r.histExpand = on
 	r.histExpandMoved = true
+	r.MarkOptionsMoved()
 }
 
 // StartInteractiveHistory applies the dialect's defaults for a session that
@@ -42,6 +43,7 @@ func (r *Runner) StartInteractiveHistory() {
 	}
 	s := r.sem()
 	r.histExpand = s.HistoryExpansion == Yes && s.HistoryExpansionAtAPrompt == Yes
+	r.MarkOptionsMoved()
 }
 
 // HistoryExpansion reports whether `!!` and its family are rewritten before a

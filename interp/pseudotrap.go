@@ -604,6 +604,7 @@ func (r *Runner) fireDebugTrap(ctx context.Context, entering bool) {
 		// action says "do not run this command" — and the option is spent
 		// saying it. See Runner.debugActionArmingErrExitSkips.
 		r.debugSkip, r.status, r.errexit = true, 0, false
+		r.MarkOptionsMoved()
 		return
 	}
 	if entering {

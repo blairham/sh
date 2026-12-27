@@ -233,7 +233,7 @@ func (e *editor) repaintAsTheScreenIs(m *terminalMotion, prompt drawnPrompt, col
 				del.WriteRune(newAt(at - 1))
 				c = pc + at
 			}
-			raw := ""
+			var raw string
 			before := del.Len()
 			if one := m.repeated(m.delete1, k); one != "" && (m.delete == "" || len(one) <= len(m.counted(m.delete, k))) {
 				// One step at a time where that is no longer: `\e[P` for

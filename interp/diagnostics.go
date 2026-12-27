@@ -12723,7 +12723,7 @@ func (d *Diagnostics) substitutionBodyReplacesTheQuote(err error) (*syntax.Error
 	if se.Kind != syntax.ErrUnmatched || se.BodyRefusal == nil {
 		return nil, "", false
 	}
-	closer := ""
+	var closer string
 	switch {
 	case se.Token == "${" || se.HoldsProgram && se.Token == "{":
 		closer = "}"

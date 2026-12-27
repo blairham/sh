@@ -72,7 +72,7 @@ func listPromptPositions(format string, v repl.ListScrollView) string {
 			continue
 		}
 		var value string
-		width := 0
+		var width int
 		switch format[i+1] {
 		case 'l', 'L':
 			value = strconv.Itoa(v.LastLine) + "/" + strconv.Itoa(v.Lines)

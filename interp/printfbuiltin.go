@@ -1192,7 +1192,7 @@ func printfWideFloat(spec string, verb byte, f float64) string {
 		verb = 'f'
 	}
 	alternate := strings.ContainsRune(flags, '#')
-	body := ""
+	var body string
 	if alternate && (verb == 'g' || verb == 'G') {
 		// strconv's `'g'` strips the trailing zeros, which is `%g` and is
 		// not `%#g`. The alternate form is the one place the two differ
@@ -2494,7 +2494,8 @@ func (r *Runner) TimeZone() *time.Location { return r.timeZone() }
 // is used all year. A name the system's database holds — `EST5EDT` is one —
 // never reaches here.
 func posixZone(tz string) (*time.Location, bool) {
-	i, name := 0, ""
+	i := 0
+	var name string
 	if strings.HasPrefix(tz, "<") {
 		j := strings.IndexByte(tz, '>')
 		if j < 0 {

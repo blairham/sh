@@ -321,7 +321,8 @@ func biAlias(r *Runner, _ context.Context, args []string) int {
 			return code
 		}
 		args = rest
-		minus, separated, code := "", false, 0
+		var minus string
+		var separated bool
 		args, minus, separated, code = r.builtinOptionsSeparated("alias", args, known)
 		if code != 0 {
 			return code
@@ -1121,7 +1122,7 @@ func (r *Runner) aliasLine(name string, form aliasForm) string {
 	case form.namesOnly:
 		return name
 	}
-	value := ""
+	var value string
 	if form.kind == AliasSuffixKind {
 		value = r.suffixAliases[name]
 	} else {

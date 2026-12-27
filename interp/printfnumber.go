@@ -342,7 +342,9 @@ func (r *Runner) printfPartialNumber(arg, text string, float bool) (float64, int
 			}
 			return v, 0, false
 		}
-		n, err, reading := arithNum{}, error(nil), false
+		var n arithNum
+		var err error
+		var reading bool
 		if radixRefused {
 			// A point where this locale's radix is something else, which this
 			// shell's arithmetic cannot read as a number at all. The complaint

@@ -31,3 +31,26 @@ func TestANegativeTableSliceOffsetIsItsMagnitude(t *testing.T) {
 		}
 	}
 }
+
+// TestASliceOfASparseArrayCountsSubscripts: over an indexed array with gaps,
+// the offset names a subscript and a negative one counts back from one past
+// the highest subscript; the length counts elements (#7842). Measured
+// 2026-12-27 on ksh93u+ 2012-08-01, `-c`, every row five times.
+func TestASliceOfASparseArrayCountsSubscripts(t *testing.T) {
+	for _, c := range []struct{ src, want string }{
+		{`a=(p q r); unset 'a[1]'; echo "<${a[@]: -2}><${a[@]:2}>"`, "<r><r>\n"},
+		{`a=(p q r s); unset 'a[0]'; echo "<${a[@]:1}><${a[@]: -4}><${a[@]:0:1}>"`, "<q r s><q r s><q>\n"},
+		{`a=(p q r); a[5]=s; echo "<${a[@]: -2}><${a[@]:4}><${a[@]:3:2}><${a[@]: -6}>"`, "<s><s><s><p q r s>\n"},
+		{`a=(p q r); a[5]=s; a[9]=t; echo "<${a[@]:1:3}><${a[@]: -6:2}><${a[@]: -8:2}>"`, "<q r s><s t><r s>\n"},
+		{`typeset -a a; a[3]=x; a[7]=y; echo "<${a[@]:4}><${a[@]: -5}><${a[@]:1:1}>"`, "<y><x y><x>\n"},
+		{`a=(p q r); a[5]=s; typeset -n n=a; echo "<${n[@]:4}>"`, "<s>\n"},
+		// The controls: a dense array, and a gap the slice never reaches.
+		{`a=(p q r); echo "<${a[@]:2}><${a[@]: -2}>"`, "<r><q r>\n"},
+		{`a=(p q r); unset 'a[2]'; echo "<${a[@]: -1}><${a[@]: -2}>"`, "<q><p q>\n"},
+	} {
+		out, _ := runKsh(t, t.TempDir(), c.src)
+		if out != c.want {
+			t.Errorf("%s\n got %q\nwant %q", c.src, out, c.want)
+		}
+	}
+}

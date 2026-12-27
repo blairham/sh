@@ -43,7 +43,6 @@ linters:
     #   errorlint
     #   forcetypeassert
     #   nilerr
-    #   nilnil
     #   noctx
     #   prealloc
     #   sloglint
@@ -68,6 +67,7 @@ linters:
     # Bug detection
     - bodyclose # Check whether HTTP response body is closed
     - rowserrcheck # Check whether Err of rows is checked
+    - nilnil # Checks for simultaneous return of nil error and nil value
     - predeclared # Find code that shadows predeclared identifiers
 
     # Performance

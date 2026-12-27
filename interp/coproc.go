@@ -306,7 +306,7 @@ func (r *Runner) startCoproc(ctx context.Context, name string, simpleBody bool, 
 	if err != nil {
 		r.diagf("%v\n", err)
 		r.status = 1
-		return nil, nil
+		return nil, nil //nolint:nilnil // Already reported and status 1; see the doc comment.
 	}
 	shellR, childOut, err := os.Pipe()
 	if err != nil {
@@ -314,7 +314,7 @@ func (r *Runner) startCoproc(ctx context.Context, name string, simpleBody bool, 
 		_ = shellW.Close()
 		r.diagf("%v\n", err)
 		r.status = 1
-		return nil, nil
+		return nil, nil //nolint:nilnil // Already reported and status 1; see the doc comment.
 	}
 
 	// Only the two named streams go through the pipes; complaints still reach

@@ -31,6 +31,7 @@ var theFullRoad = map[string][]string{
 		"assignPositional", "assignSpan", "assignSubscriptedCompound", "assignTableCompoundBase",
 		"assignValue", "assignWholeArraySubscript", "assocDeclared", "assocsAt", "tracedElementPosition",
 		"clearAttributesAReCreationDrops", "clearTypeAttributes", "compoundAssignedFromAName",
+		"containerWriteResolvesOutward",
 		"disciplineWrite", "elementValue", "endHiddenWatch", "endProducerUnsetEnded",
 		"fatal", "fatalQuiet", "fixedContainerKeepsItsKind", "fixedSlotRefusesABareArrayLiteral",
 		"flaggedAssignPlace", "frozenNameTakesACompoundBody", "frozenScalarRetyped",

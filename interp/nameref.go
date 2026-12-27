@@ -2071,29 +2071,41 @@ func (r *Runner) liftToTheShellsOwnCell(name string) func() {
 //
 // Here the letter went on the call's reference (`declare -nx`) and the
 // shell's own cell came back plain (#7911). The shadow stays off until the
-// builtin returns; see Runner.putOutwardOperandsBack.
-func (r *Runner) operandResolvesOutward(name string, hasValue bool) {
+// builtin returns, so what this hands back joins the builtin's list for
+// putBackNewestFirst; nil where the operand is no such reference.
+func (r *Runner) operandResolvesOutward(name string, hasValue bool) func() {
 	if !isPlainName(name) || !r.selfNameref(name) {
-		return
+		return nil
 	}
 	putBack := r.liftToTheShellsOwnCell(name)
 	if putBack == nil {
-		return
+		return nil
 	}
 	if hasValue {
 		r.warnAboutNamerefDepth(name)
 	}
 	r.warnAboutACycle(name)
-	r.outwardOperands = append(r.outwardOperands, putBack)
+	return putBack
 }
 
-// putOutwardOperandsBack puts back, newest first, every shadow
-// operandResolvesOutward took off since the mark.
-func (r *Runner) putOutwardOperandsBack(mark int) {
-	for i := len(r.outwardOperands) - 1; i >= mark; i-- {
-		r.outwardOperands[i]()
+// outwardOperands is the list of what puts back each shadow an `export` or
+// `readonly` operand took off. See Runner.operandResolvesOutward.
+type outwardOperands []func()
+
+// add keeps a put-back, if there is one.
+func (o *outwardOperands) add(putBack func()) {
+	if putBack != nil {
+		*o = append(*o, putBack)
 	}
-	r.outwardOperands = r.outwardOperands[:mark]
+}
+
+// putBackNewestFirst puts every shadow back in the reverse of the order it
+// was taken off.
+func (o *outwardOperands) putBackNewestFirst() {
+	for i := len(*o) - 1; i >= 0; i-- {
+		(*o)[i]()
+	}
+	*o = nil
 }
 
 // selfNamerefStore is the write, and it reports whether the value landed

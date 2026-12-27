@@ -4786,11 +4786,6 @@ type Runner struct {
 	// reply chose. See Runner.storeTheSelectName.
 	storingTheSelectName bool
 
-	// outwardOperands holds what puts back each shadow an `export` or
-	// `readonly` operand took off to reach the shell's own cell. See
-	// Runner.operandResolvesOutward.
-	outwardOperands []func()
-
 	// storeGiveUpReader says what the reader of the text being run makes of
 	// such a give-up ending a forked simple command. See
 	// Runner.readerSettlesAStoreGiveUp.

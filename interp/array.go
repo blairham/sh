@@ -3327,8 +3327,31 @@ func (r *Runner) subscriptNameIsAbsent(e *syntax.ParamExpr) bool {
 // A name that is absent or holds a list is outside it. An unset name is
 // nothing under either reading, and a real array is a list in every column, so
 // neither has two readings to choose between.
+//
+// The name is the one a **name reference** reads, as it is for every other
+// reading: with `b=(p q r s t u); declare -n k=b`, `"${k[@]:4}"` is the two
+// fields `t u` in bash 5.3.20, the same as `"${b[@]:4}"`, where this shell
+// asked whether `k` itself held a list, found it did not, and sliced the
+// characters of the joined value into `r s t u` (#7856). A reference to a
+// scalar still slices its characters: `m=xyz; declare -n j=m; ${j[@]:1}` is
+// `yz` there.
 func (r *Runner) wholeSubscriptOnAScalar(e *syntax.ParamExpr) bool {
-	return r.wholeArrayIndex(e) && !r.nameIsAList(e.Name) && !r.subscriptNameIsAbsent(e)
+	return r.wholeArrayIndex(e) && !r.nameIsAList(r.referencedListName(e.Name)) && !r.subscriptNameIsAbsent(e)
+}
+
+// referencedListName is the name a reference named name reads a whole list
+// from, and name itself where it is no reference, is aimed at an element, or
+// is in a cycle. It is Runner.throughNamerefName without the cycle warning,
+// for a question asked before the expansion that will warn has read anything.
+func (r *Runner) referencedListName(name string) string {
+	target, cycle, is := r.namerefWalk(name)
+	if cycle || !is {
+		return name
+	}
+	if _, _, element := r.indirectElement(target); element {
+		return name
+	}
+	return target
 }
 
 // wholeSubscriptSlicesAScalar reports whether `${s[@]:off:len}` on a name

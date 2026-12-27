@@ -3,6 +3,8 @@
 
 package interp
 
+import "time"
+
 // This file exports internals to the external test package, which is the
 // standard way to let tests reach them without widening the public API. The
 // tests are external because a dialect package imports this one, so an
@@ -100,4 +102,24 @@ func InTransientFdWindowForTest(f func()) {
 func SetAfterAChildIsWaitedFor(f func()) func() {
 	afterAChildIsWaitedFor.Store(&f)
 	return func() { afterAChildIsWaitedFor.Store(nil) }
+}
+
+// SetProcesslessJobForkCost moves the window a finished job with no process of
+// its own goes on answering `kill` in, and returns what puts it back, so that
+// a test can place a job on either side of it without a clock. See
+// processlessJobForkCost.
+func SetProcesslessJobForkCost(d time.Duration) func() {
+	old := processlessJobForkCost.Swap(int64(d))
+	return func() { processlessJobForkCost.Store(old) }
+}
+
+// AwaitJobsEndingForTest blocks until every job in the table has finished,
+// without collecting any of them: what a script sees after a long enough pause
+// and no `wait`.
+func (r *Runner) AwaitJobsEndingForTest() {
+	for _, j := range r.jobs {
+		if j != nil {
+			<-j.done
+		}
+	}
 }

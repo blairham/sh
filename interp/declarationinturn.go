@@ -817,7 +817,7 @@ func (r *Runner) settleALiteralOperand(
 	if !placed {
 		return true
 	}
-	did, ok := r.placeLiteralOperandInTurn(ctx, &turn.held, a, e, table || r.assocDeclared(a.Name), indexed)
+	did, ok := r.placeLiteralOperandInTurn(ctx, &turn.held, a, e, table, indexed, r.operandsAreLocalsOfTheCall(argv))
 	if !ok {
 		turn.stop(r, argv)
 		return false
@@ -850,11 +850,12 @@ func (r *Runner) placeLiteralOperandInTurn(
 	h *heldPrefix,
 	a *syntax.Assign,
 	e *expandedAssign,
-	table, indexed bool,
+	tableLetter, indexed, locals bool,
 ) (placed, ok bool) {
 	if a.Index != nil || len(a.Leading) > 0 {
 		return false, true
 	}
+	table := tableLetter || r.assocDeclared(a.Name)
 	// Through a reference the store lands on what it names, so that is the
 	// cell saved — `declare -n ref=tgt; declare -a ref=(1 2) z=(${tgt[1]})`
 	// gives `z` the 2 — and a reference aimed at nothing, round a loop or at
@@ -870,18 +871,29 @@ func (r *Runner) placeLiteralOperandInTurn(
 	if _, tied := r.tieOf(name); tied {
 		return false, true
 	}
-	if _, produced := r.producersLookup(name); produced {
-		return false, true
+	// A produced parameter is left to the store, since placing would write
+	// through the shell's own table — `f(){ local BASH_CMDS=(x); }; f` left
+	// the hash table holding `x` (#7881). Unless the utility is about to make
+	// the operand a plain local the producer stands aside for: then the
+	// producer goes aside for the walk as well, into the saved cell that the
+	// release puts back, and the operands behind see the literal. Measured
+	// 2026-12-27 on bash 5.3.20, `f(){ local DIRSTACK=(x)
+	// y=(${DIRSTACK[0]}); declare -p y; }; f` is `declare -a y=([0]="x")`,
+	// the same for PIPESTATUS, BASH_CMDS and BASH_ALIASES (#7884).
+	aside := false
+	if r.DynamicParameter(name) {
+		if !locals || !r.localOfTheProducerIsPlain(name) {
+			return false, true
+		}
+		aside = true
 	}
-	if _, produced := r.arrayProducersLookup(name); produced {
-		return false, true
-	}
-	if _, produced := r.assocProducersLookup(name); produced {
-		// The third table, for the reason the two above are here: placing
-		// would write through the shell's own table. `f(){ local
-		// BASH_CMDS=(x); }; f` left the hash table holding `x` where bash
-		// 5.3.20 leaves it empty (#7881).
-		return false, true
+	if aside {
+		h.undo = append(h.undo, r.saveVar(name))
+		p := r.takeProducerAside(name)
+		h.undo[len(h.undo)-1].producer = &p
+		r.hideVar(name)
+		// The kind is the letters' alone now: the shell's table is aside.
+		table = tableLetter || r.assocDeclared(name)
 	}
 	_, holds := r.getVar(name)
 	holds = holds || r.nameIsAnArray(name)
@@ -897,7 +909,9 @@ func (r *Runner) placeLiteralOperandInTurn(
 		// m=([i++]=x [i++]=y) w=$i` leaves `w` at 2 and `m` at 0 and 1.
 		r.placeLiteralSubscriptsOnce(e.elems)
 	}
-	h.undo = append(h.undo, r.saveVar(name))
+	if !aside {
+		h.undo = append(h.undo, r.saveVar(name))
+	}
 	if table && !r.assocDeclared(name) {
 		r.markAssoc(name)
 	}

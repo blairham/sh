@@ -763,6 +763,9 @@ func (r *Runner) takeProducerAside(name string) suspendedProducer {
 	if name != "" && r.pipeStatusName == name {
 		p.pipeStatus = true
 		r.pipeStatusName = ""
+		if p.declared && p.declaration.LocalArrayTakesTheRecord {
+			r.pipeStatusLocal = name
+		}
 	}
 	delete(r.shellOwn, name)
 	r.producersDel(name)
@@ -821,6 +824,7 @@ func (r *Runner) putProducerBack(name string, p suspendedProducer) {
 	}
 	if p.pipeStatus {
 		r.pipeStatusName = name
+		r.pipeStatusLocal = ""
 	}
 }
 

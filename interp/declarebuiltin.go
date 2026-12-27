@@ -3813,12 +3813,17 @@ func (r *Runner) applyAttributes(name string, f declareFlags) {
 // value went to the producer, in which case the name already holds what it
 // will hold and the value is not stored again. See
 // Runner.producedParameterRetyped.
-func (r *Runner) applyAttributesOver(name string, f declareFlags, value *string) (taken bool) {
+func (r *Runner) applyAttributesOver(name string, f declareFlags, value *string) bool {
 	// The letters a produced parameter carries before this line moves them,
 	// for the reading it gives up if the line ends it. See
 	// Runner.producedParameterRetyped.
 	before := r.producedLettersBefore(name, f)
-	defer func() { taken = r.producedParameterRetyped(name, f, before, value) }()
+	r.applyLetters(name, f)
+	return r.producedParameterRetyped(name, f, before, value)
+}
+
+// applyLetters is applyAttributes without the produced parameter's half.
+func (r *Runner) applyLetters(name string, f declareFlags) {
 	// What the name was before this line's numeric letters land, which the
 	// case letters below ask. See caseLettersKeptApart.
 	_, floatBefore := r.floatPrecision[name]
@@ -4175,7 +4180,6 @@ func (r *Runner) applyAttributesOver(name string, f declareFlags, value *string)
 			r.attrSet(name, attrHidden)
 		}
 	}
-	return taken
 }
 
 // producedLetters is the type letters a produced parameter carried before a

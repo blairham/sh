@@ -118,3 +118,54 @@ func TestAKeySearchOfTheParametersBuildsNoTable(t *testing.T) {
 		t.Error("`${(v)parameters[(I)…]}` did not reach the whole-table producer: the count above proves nothing")
 	}
 }
+
+// The names are kept sorted between reads (#6363), so every read here comes
+// after an earlier one has built that list, and each step changes what the
+// shell has in a way the list must follow: a name made, unset and made again,
+// a local pushed and popped and unset inside its call, a `-g` from a
+// function, an association and an array local to a call, the shell's own
+// produced parameters, a subshell's name that must not outlive it, a
+// function (not a parameter), and a name the environment brings in after the
+// list was built and `unset` then takes away. Each name is `+` where
+// `${(k)parameters}` lists it, with `!` where `${(t)name}` disagrees.
+//
+// Measured 2026-12-27 against zsh 5.9.3 with the same script as a file under
+// `-f`, `BORNX=1` in its environment; its output is byte for byte the want
+// below, the three `!` rows included.
+func TestTheParameterNamesFollowTheShellBetweenReads(t *testing.T) {
+	r, out, run := functionNamesRunner(t)
+	run(`chk() {
+  local x s= l t
+  for x; do
+    (( ${${(k)parameters}[(Ie)$x]} )) && l=+ || l=-
+    [[ -n ${(tP)x} ]] && t=+ || t=-
+    s+=" $l$x"; [[ $l == $t ]] || s+='!'
+  done
+  print -r -- ${s# }
+}
+chk pa pb
+pa=1; chk pa
+unset pa; chk pa
+pa=2; chk pa
+f() { local pl=1 pa=3; chk pl pa; unset pl; chk pl; }
+f; chk pl pa
+g() { typeset -g pg=1; local -a la=(x); typeset -A lt=(k v); chk pg la lt; }
+g; chk pg la lt
+chk RANDOM SECONDS parameters
+( pc=1; chk pc ); chk pc
+f2() { :; }; chk f2
+chk BORNX
+`)
+	// A new environment slice, after the list was built from the old one.
+	r.Env = append(slices.Clone(r.Env), "BORNX=1")
+	run("chk BORNX\nunset BORNX; chk BORNX\n")
+	want := "+pa! -pb\n+pa\n+pa!\n+pa\n" +
+		"+pl +pa\n-pl\n-pl +pa\n" +
+		"+pg +la +lt\n+pg -la +lt!\n" +
+		"+RANDOM +SECONDS +parameters\n" +
+		"+pc\n-pc\n-f2\n" +
+		"-BORNX\n+BORNX\n-BORNX\n"
+	if got := out.String(); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}

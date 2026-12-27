@@ -12,6 +12,9 @@ import "strings"
 // exist at all, so both want a value rather than a string comparison.
 type Kind uint8
 
+// The token kinds. A constant with no comment of its own is spelled as the
+// comment beside it says.
+//
 //go:generate stringer -type=Kind
 const (
 	// TokEOF is returned once the input is exhausted, repeatedly.
@@ -36,7 +39,7 @@ const (
 	// command list, so tokenizing it as commands would lose it.
 	TokArithCmd
 
-	// Control operators.
+	// TokAmp through TokRightParen are the control operators.
 	TokAmp        // &
 	TokAmpBang    // &!   background it and let go of it
 	TokAmpPipe    // &|   the same, spelled the other way
@@ -52,7 +55,7 @@ const (
 	TokLeftParen  // (
 	TokRightParen // )
 
-	// Redirection operators.
+	// TokLess and the kinds after it are the redirection operators.
 	TokLess      // <
 	TokGreat     // >
 	TokDGreat    // >>
@@ -60,7 +63,8 @@ const (
 	TokGreatAmp  // >&
 	TokLessGreat // <>
 	TokClobber   // >|
-	// The clobber-override marker in its other spellings. Core has `|` on
+	// TokClobberBang and the six after it are the clobber-override marker in
+	// its other spellings. Core has `|` on
 	// `>` alone; one dialect takes `|` or `!` after any of the four write
 	// operators, which is [Dialect.ClobberOverrideMarker] and these seven
 	// tokens. Each is its own kind because the printer writes a redirection
@@ -72,7 +76,8 @@ const (
 	TokAmpGreatBang     // &>!
 	TokAmpDGreatClobber // &>>|
 	TokAmpDGreatBang    // &>>!
-	// The same four operators written with the ampersand *after* the `>`
+	// TokDGreatAmp and the four after it are the same four operators
+	// written with the ampersand *after* the `>`
 	// rather than before it, plus the appending base they hang off. One
 	// dialect spells both-streams twice over and the two spellings are the
 	// same operator measured row for row; see
@@ -188,15 +193,16 @@ type Quoting uint8
 const (
 	// Unquoted text: expansions apply, and the result is split and globbed.
 	Unquoted Quoting = iota
-	// Single quotes protect everything, including backslash. No escape
-	// exists inside them.
+	// SingleQuoted is single quotes, which protect everything, including
+	// backslash. No escape exists inside them.
 	SingleQuoted
-	// Double quotes protect everything except $, `, \ and ". A backslash is
-	// an escape only before those four and newline; before anything else it
-	// is a literal backslash, so "a\nb" is backslash-then-n.
+	// DoubleQuoted is double quotes, which protect everything except $, `,
+	// \ and ". A backslash is an escape only before those four and newline;
+	// before anything else it is a literal backslash, so "a\nb" is
+	// backslash-then-n.
 	DoubleQuoted
-	// Dollar-single quotes, $'...', where backslash escapes are interpreted.
-	// Absent from dash.
+	// DollarSingleQuoted is dollar-single quotes, $'...', where backslash
+	// escapes are interpreted. Absent from dash.
 	DollarSingleQuoted
 	// BackslashQuoted is a single character protected by an unquoted
 	// backslash. It is its own value rather than folded into the literal
@@ -231,6 +237,7 @@ const (
 	// `>(cmd)` a path to write cmd's input to, and nothing that handles one
 	// handles the other by changing a flag.
 	ProcSubstIn
+	// ProcSubstOut is >(...); see ProcSubstIn.
 	ProcSubstOut
 	// ProcSubstFile is `=(...)`: the same construct with a *file* where the
 	// other two have a pipe. Value is the inner source, unparsed, as for the

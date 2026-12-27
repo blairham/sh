@@ -96,7 +96,9 @@ func patternAlternatives(s string) []string {
 		case '\\':
 			i++
 		case '\'':
-			for i++; i < len(s) && s[i] != '\''; i++ {
+			i++
+			for i < len(s) && s[i] != '\'' {
+				i++
 			}
 		case '"':
 			for i++; i < len(s) && s[i] != '"'; i++ {

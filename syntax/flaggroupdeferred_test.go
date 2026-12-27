@@ -14,10 +14,10 @@ import (
 // deferredDialect is a grammar with no expansion flag groups that refuses an
 // unreadable expansion while reading, and carries a *group's* refusal to the
 // run instead.
-func deferredDialect(defer_ bool) syntax.Dialect {
+func deferredDialect(deferred bool) syntax.Dialect {
 	d := syntax.Core()
 	d.BadSubstitutionAtParseTime = true
-	d.FlagGroupRefusedAtExpansion = defer_
+	d.FlagGroupRefusedAtExpansion = deferred
 	return d
 }
 

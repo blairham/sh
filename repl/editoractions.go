@@ -64,6 +64,8 @@ import (
 // Good for the length of one call and no longer. The editor takes the line
 // back when the call returns, so a handle stored past that would be writing
 // into a line nobody is editing.
+//
+//nolint:interfacebloat // Public API: one handle on the one line being edited, and every method acts on that same line; splitting it would only make a dialect hold several handles to one editor.
 type Actions interface {
 	// Perform applies one of this editor's own actions to the line and hands
 	// back what the action left.

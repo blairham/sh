@@ -53,7 +53,6 @@ linters:
     #   gocyclo
     #   thelper
     #   tparallel
-    #   interfacebloat
     #   wastedassign
     # Core linters (enabled by default)
     - errcheck # Check for unchecked errors
@@ -85,6 +84,7 @@ linters:
     - importas # Enforces consistent import aliases
 
     # Interfaces
+    - interfacebloat # Checks the number of methods in an interface
 
     # Memory
 

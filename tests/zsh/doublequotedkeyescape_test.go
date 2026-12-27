@@ -11,8 +11,10 @@ import "testing"
 // Measured 2026-12-26 on zsh 5.9.3 under `-f` and `LC_ALL=C`, from a script
 // file, listing every key in `(o)` order: the backslash before `"` stays and the one before `]` or `(`
 // goes. Here `"q\"X"` came out as `"q"X"`, and `"a]b"` as `"a\]b"` (#7803).
-// The control is a search operand, which keeps every escape it was given:
-// with `"a\"b"` and `"a"b"` both in the array, zsh finds the first.
+// A search operand is rendered the same way and keeps every escape it was
+// given: with `"a\"b"` and `"a"b"` both in the array, zsh finds the first, and
+// ours found the second. The control is a key read back by the spelling that
+// stored it, which agreed before this change and still does.
 func TestADoubleQuotedKeyKeepsTheEscapesItWasWrittenWith(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, src, want string }{
@@ -25,12 +27,12 @@ func TestADoubleQuotedKeyKeepsTheEscapesItWasWrittenWith(t *testing.T) {
 				`"a\\"b"` + "\n" + `"a\\b"` + "\n" + `"a]b"` + "\n" + `"a}b"` + "\n" + `"q\"X"` + "\n",
 		},
 		{
-			"read back by the same spelling",
+			"control: read back by the same spelling",
 			`typeset -A h; b=X; h["q\"$b"]=1; h["a\]b"]=2; print -r -- ${h["q\"$b"]} ${h["a\]b"]}`,
 			"1 2\n",
 		},
 		{
-			"control: a search operand keeps every escape",
+			"a search operand keeps the escaped quote",
 			`a=(x 'a"b' '"a\"b"' '"a"b"'); print ${a[(i)"a\"b"]}`,
 			"3\n",
 		},

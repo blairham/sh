@@ -6,6 +6,7 @@
 package interp
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"syscall"
@@ -27,7 +28,7 @@ import (
 //     no environment, so that a placeholder cannot print, cannot hold a
 //     terminal, and cannot inherit whatever the shell happened to have open.
 func startProcAnchor(argv []string) (*exec.Cmd, *os.File, error) {
-	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd := exec.CommandContext(context.Background(), argv[0], argv[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	// An empty slice rather than nil: nil is os/exec's spelling for "this
 	// process's environment", which is the one thing a placeholder must not

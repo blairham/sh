@@ -28,6 +28,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
@@ -84,7 +85,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	cmd := exec.Command(*bin)
+	cmd := exec.CommandContext(context.Background(), *bin)
 	cmd.Args = []string{*name}
 	cmd.Dir = home
 	cmd.Env = []string{

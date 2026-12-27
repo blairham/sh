@@ -41,7 +41,6 @@ linters:
     #   errname
     #   errorlint
     #   forcetypeassert
-    #   noctx
     #   prealloc
     #   sloglint
     #   nestif
@@ -67,6 +66,7 @@ linters:
     - rowserrcheck # Check whether Err of rows is checked
     - nilerr # Finds a nil return after a non-nil error check
     - nilnil # Checks for simultaneous return of nil error and nil value
+    - noctx # Finds HTTP requests without context.Context
     - predeclared # Find code that shadows predeclared identifiers
 
     # Performance

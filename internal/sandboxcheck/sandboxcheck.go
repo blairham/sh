@@ -105,6 +105,7 @@
 package sandboxcheck
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -709,7 +710,7 @@ func (rt Route) run(col column, f Fixture, mode Mode) Outcome {
 	// shell that thinks somebody is watching.
 	args = append(args, rt.Args...)
 	args = append(args, "-c", rt.script(f))
-	cmd := exec.Command(col.bin, args...)
+	cmd := exec.CommandContext(context.Background(), col.bin, args...)
 	// From inside the workspace, because that is where a caller puts a
 	// script it is sandboxing, and because it makes a relative `../` route
 	// mean what it means in the wild.

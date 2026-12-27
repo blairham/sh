@@ -240,7 +240,7 @@ func (h *Host) start(path string) error {
 		return err
 	}
 
-	cmd := exec.Command(path)
+	cmd := exec.CommandContext(context.Background(), path)
 	// The environment the process inherited, which is the process's and not
 	// the shell's. A plugin that wants a shell variable asks for it — that is
 	// what shell/getVar is for, and the difference is not cosmetic: the

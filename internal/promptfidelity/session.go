@@ -5,6 +5,7 @@ package promptfidelity
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -63,7 +64,7 @@ func startPty(program string, argv []string, ctx Context, env []string) (*ptySes
 			return nil, err
 		}
 	}
-	cmd := exec.Command(program, argv[1:]...)
+	cmd := exec.CommandContext(context.Background(), program, argv[1:]...)
 	cmd.Args = argv
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, tty
 	cmd.Dir = ctx.Dir

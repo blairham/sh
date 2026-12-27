@@ -67,6 +67,7 @@ package childguard
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -249,7 +250,7 @@ func waitForLeaks(root int, marker string, grace time.Duration) (left, dead []Pr
 // them has no /proc. The format is the portable spelling: empty headers, three
 // columns, the last one the whole command line.
 func census() ([]Process, error) {
-	out, err := exec.Command("ps", "-A", "-o", "pid=,ppid=,args=").Output()
+	out, err := exec.CommandContext(context.Background(), "ps", "-A", "-o", "pid=,ppid=,args=").Output()
 	if err != nil {
 		return nil, fmt.Errorf("reading the process table: %w", err)
 	}

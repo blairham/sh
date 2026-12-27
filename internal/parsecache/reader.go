@@ -824,7 +824,7 @@ func (c *Reader) appendDeps(b []byte, d *readDeps) []byte {
 // appendText writes s as an offset into the text where it is a slice of it,
 // and spelled out where it is not.
 func (c *Reader) appendText(b []byte, s string) []byte {
-	if len(s) > 0 && c.src != "" {
+	if s != "" && c.src != "" {
 		lo := uintptr(unsafe.Pointer(unsafe.StringData(c.src)))
 		at := uintptr(unsafe.Pointer(unsafe.StringData(s)))
 		if at >= lo && at+uintptr(len(s)) <= lo+uintptr(len(c.src)) {

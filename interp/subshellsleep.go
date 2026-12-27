@@ -68,8 +68,8 @@ func (r *Runner) awaitASleep(done, giveUp <-chan struct{}) (sig syscall.Signal, 
 	mark := r.arrivalMark()
 	var name string
 	arrived := func() (syscall.Signal, bool) {
-		if sig, ok := r.anArrivalEndsABodysWait(); ok {
-			return sig, true
+		if arrivedSig, ok := r.anArrivalEndsABodysWait(); ok {
+			return arrivedSig, true
 		}
 		if n, ok := s.trappedArrivalFrom(mark); ok {
 			name = n

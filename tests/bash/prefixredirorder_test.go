@@ -39,8 +39,8 @@ func TestARefusedPrefixWordIsRefusedWhereItStands(t *testing.T) {
 	if side < 0 || refusal < 0 || side > refusal {
 		t.Errorf("got %q, want S1 before the identifier complaint", out)
 	}
-	if out, _ := runBash(t, dir, `f() { :; }; a[1]=$(echo SIDE >&2) f`); strings.Contains(out, "SIDE") {
-		t.Errorf("got %q, want the refused word's own value left unexpanded", out)
+	if side, _ := runBash(t, dir, `f() { :; }; a[1]=$(echo SIDE >&2) f`); strings.Contains(side, "SIDE") {
+		t.Errorf("got %q, want the refused word's own value left unexpanded", side)
 	}
 	// And under a trace the complaint lands *between* the lines of the
 	// entries around it, which is the same order read a third way.

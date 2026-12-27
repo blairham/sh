@@ -79,8 +79,8 @@ func run() int {
 	if *zsh {
 		rcName = ".zshrc"
 	}
-	if err := os.WriteFile(home+"/"+rcName, []byte(rcText), 0o600); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+	if writeErr := os.WriteFile(home+"/"+rcName, []byte(rcText), 0o600); writeErr != nil {
+		fmt.Fprintln(os.Stderr, writeErr)
 		return 1
 	}
 

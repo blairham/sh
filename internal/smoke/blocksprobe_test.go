@@ -87,14 +87,14 @@ func TestBlocksEveryShell(t *testing.T) {
 				t.Fatalf("scratch home: %v", err)
 			}
 			s := &session{dialect: d, home: dir, bin: probeShell(t, d.Name), path: os.Getenv("PATH")}
-			if err := s.start(ctx); err != nil {
-				t.Fatalf("no session: %v\nstartup drew: %s", err, s.startupDrawn())
+			if startErr := s.start(ctx); startErr != nil {
+				t.Fatalf("no session: %v\nstartup drew: %s", startErr, s.startupDrawn())
 			}
 			defer s.stop()
 
 			// The line, the status it succeeded with, and the output it kept.
-			if err := s.runProbe(blockProbe); err != nil {
-				t.Fatalf("the line to record did not run: %v\nscreen: %s", err, s.drawn())
+			if probeErr := s.runProbe(blockProbe); probeErr != nil {
+				t.Fatalf("the line to record did not run: %v\nscreen: %s", probeErr, s.drawn())
 			}
 			r, body, err := s.blockFor(ctx, blockProbe.line)
 			if err != nil {
@@ -113,11 +113,11 @@ func TestBlocksEveryShell(t *testing.T) {
 			// And a failing line carries its own status rather than the
 			// session's. Asked in the same session as the succeeding one, so a
 			// shell recording a constant fails one of the two.
-			if err := s.recover(); err != nil {
-				t.Fatalf("back to a prompt: %v", err)
+			if recoverErr := s.recover(); recoverErr != nil {
+				t.Fatalf("back to a prompt: %v", recoverErr)
 			}
-			if err := s.runProbe(blockStatusProbe); err != nil {
-				t.Fatalf("the failing line did not run: %v\nscreen: %s", err, s.drawn())
+			if probeErr := s.runProbe(blockStatusProbe); probeErr != nil {
+				t.Fatalf("the failing line did not run: %v\nscreen: %s", probeErr, s.drawn())
 			}
 			r2, _, err := s.blockFor(ctx, blockStatusProbe.line)
 			if err != nil {
@@ -196,57 +196,57 @@ func TestALineToldToBeForgottenIsNotKeptAsABlock(t *testing.T) {
 			if err != nil {
 				t.Fatalf("rc file: %v", err)
 			}
-			if _, err := rc.WriteString(setting); err != nil {
-				t.Fatalf("rc file: %v", err)
+			if _, writeErr := rc.WriteString(setting); writeErr != nil {
+				t.Fatalf("rc file: %v", writeErr)
 			}
-			if err := rc.Close(); err != nil {
-				t.Fatalf("rc file: %v", err)
+			if closeErr := rc.Close(); closeErr != nil {
+				t.Fatalf("rc file: %v", closeErr)
 			}
 
 			s := &session{dialect: d, home: dir, bin: probeShell(t, d.Name), path: os.Getenv("PATH")}
-			if err := s.start(ctx); err != nil {
-				t.Fatalf("no session: %v\nstartup drew: %s", err, s.startupDrawn())
+			if startErr := s.start(ctx); startErr != nil {
+				t.Fatalf("no session: %v\nstartup drew: %s", startErr, s.startupDrawn())
 			}
 			defer s.stop()
 
 			// The control, so a session that records nothing cannot pass.
-			if err := s.runProbe(blockProbe); err != nil {
-				t.Fatalf("the control line did not run: %v\nscreen: %s", err, s.drawn())
+			if probeErr := s.runProbe(blockProbe); probeErr != nil {
+				t.Fatalf("the control line did not run: %v\nscreen: %s", probeErr, s.drawn())
 			}
-			if _, _, err := s.blockFor(ctx, blockProbe.line); err != nil {
-				t.Fatalf("the control line was not recorded, so this session cannot answer the question: %v", err)
+			if _, _, blockErr := s.blockFor(ctx, blockProbe.line); blockErr != nil {
+				t.Fatalf("the control line was not recorded, so this session cannot answer the question: %v", blockErr)
 			}
 
 			// The line the session was told to forget, and one after it.
-			if err := s.recover(); err != nil {
-				t.Fatalf("back to a prompt: %v", err)
+			if recoverErr := s.recover(); recoverErr != nil {
+				t.Fatalf("back to a prompt: %v", recoverErr)
 			}
-			if err := s.runProbe(hiddenProbe); err != nil {
-				t.Fatalf("the hidden line did not run: %v\nscreen: %s", err, s.drawn())
+			if probeErr := s.runProbe(hiddenProbe); probeErr != nil {
+				t.Fatalf("the hidden line did not run: %v\nscreen: %s", probeErr, s.drawn())
 			}
-			if err := s.recover(); err != nil {
-				t.Fatalf("back to a prompt: %v", err)
+			if recoverErr := s.recover(); recoverErr != nil {
+				t.Fatalf("back to a prompt: %v", recoverErr)
 			}
-			if err := s.runProbe(afterHiddenProbe); err != nil {
-				t.Fatalf("the line after it did not run: %v\nscreen: %s", err, s.drawn())
+			if probeErr := s.runProbe(afterHiddenProbe); probeErr != nil {
+				t.Fatalf("the line after it did not run: %v\nscreen: %s", probeErr, s.drawn())
 			}
-			if _, _, err := s.blockFor(ctx, afterHiddenProbe.line); err != nil {
-				t.Fatalf("the line after the hidden one was not recorded: %v", err)
+			if _, _, blockErr := s.blockFor(ctx, afterHiddenProbe.line); blockErr != nil {
+				t.Fatalf("the line after the hidden one was not recorded: %v", blockErr)
 			}
 
-			if err := s.noBlockFor(ctx, hiddenProbe.line); err != nil {
-				t.Errorf("%v", err)
+			if noBlockErr := s.noBlockFor(ctx, hiddenProbe.line); noBlockErr != nil {
+				t.Errorf("%v", noBlockErr)
 			}
 
 			// And the premise: the rule was on, so the file declined it too.
-			if err := s.recover(); err != nil {
-				t.Fatalf("back to a prompt: %v", err)
+			if recoverErr := s.recover(); recoverErr != nil {
+				t.Fatalf("back to a prompt: %v", recoverErr)
 			}
-			if err := s.typeLine("exit"); err != nil {
-				t.Fatalf("exit: %v", err)
+			if typeErr := s.typeLine("exit"); typeErr != nil {
+				t.Fatalf("exit: %v", typeErr)
 			}
-			if _, err := s.waitForExit(); err != nil {
-				t.Fatalf("the session did not end: %v", err)
+			if _, exitErr := s.waitForExit(); exitErr != nil {
+				t.Fatalf("the session did not end: %v", exitErr)
 			}
 			written, err := os.ReadFile(historyFileIn(dir))
 			if err != nil {

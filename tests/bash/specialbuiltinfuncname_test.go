@@ -70,18 +70,18 @@ func TestAFunctionNamedAfterASpecialBuiltinIsRefusedInPosixMode(t *testing.T) {
 		"break", ":", ".", "source", "continue", "eval", "exec", "exit",
 		"export", "readonly", "return", "set", "shift", "times", "trap", "unset",
 	} {
-		_, e, st := run("sh", "-c", name+"() { :; }\nprintf 'after'\n")
-		if want := "sh: line 1: `" + name + "': is a special builtin\n"; e != want {
-			t.Errorf("%s: err %q, want %q", name, e, want)
+		_, shE, shSt := run("sh", "-c", name+"() { :; }\nprintf 'after'\n")
+		if want := "sh: line 1: `" + name + "': is a special builtin\n"; shE != want {
+			t.Errorf("%s: err %q, want %q", name, shE, want)
 		}
-		if st != 2 {
-			t.Errorf("%s: status %d, want 2", name, st)
+		if shSt != 2 {
+			t.Errorf("%s: status %d, want 2", name, shSt)
 		}
 	}
 	for _, name := range []string{"local", "true", "read", "cd", "echo", "alias", "pwd", "typeset"} {
-		o, e, st := run("sh", "-c", name+"() { :; }\nprintf 'after'\n")
-		if o != "after" || e != "" || st != 0 {
-			t.Errorf("%s: out %q err %q status %d, want it defined", name, o, e, st)
+		shO, shE, shSt := run("sh", "-c", name+"() { :; }\nprintf 'after'\n")
+		if shO != "after" || shE != "" || shSt != 0 {
+			t.Errorf("%s: out %q err %q status %d, want it defined", name, shO, shE, shSt)
 		}
 	}
 

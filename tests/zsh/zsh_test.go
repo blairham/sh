@@ -916,8 +916,8 @@ func TestTheRefusalOfANonBuiltinNamesNoBuiltin(t *testing.T) {
 		Dialect:     presetDialect(),
 	}
 	zsh.Apply(r)
-	if _, err := r.Run(context.Background(), f); err != nil {
-		t.Fatal(err)
+	if _, runErr := r.Run(context.Background(), f); runErr != nil {
+		t.Fatal(runErr)
 	}
 	got := strings.TrimSpace(out.String())
 	if !strings.Contains(got, "no such builtin: ls") {

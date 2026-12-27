@@ -351,15 +351,15 @@ func TestTheEncodingComesOffTheStatedStyle(t *testing.T) {
 	if !slices.Equal(got, []string{"echo one"}) {
 		t.Errorf("HistoryEntries = %q, want [echo one]", got)
 	}
-	if got := HistoryEntries(none, lines); !slices.Equal(got, lines) {
-		t.Errorf("HistoryEntries with a silent style = %q, want %q", got, lines)
+	if plain := HistoryEntries(none, lines); !slices.Equal(plain, lines) {
+		t.Errorf("HistoryEntries with a silent style = %q, want %q", plain, lines)
 	}
 	// The empty-line answer reaches the exported decoder by the same route,
 	// which is what stops the session's reader and a script's `history -r`
 	// from parting over a blank in one file (#4024).
 	blanked := []string{"echo one", "", "echo two"}
-	if got := HistoryEntries(none, blanked); !slices.Equal(got, []string{"echo one", "echo two"}) {
-		t.Errorf("HistoryEntries = %q, want the blank dropped", got)
+	if plainBlanked := HistoryEntries(none, blanked); !slices.Equal(plainBlanked, []string{"echo one", "echo two"}) {
+		t.Errorf("HistoryEntries = %q, want the blank dropped", plainBlanked)
 	}
 	got = HistoryEntries(HistoryStyle{EmptyLinesAreEntries: true}, blanked)
 	if !slices.Equal(got, blanked) {

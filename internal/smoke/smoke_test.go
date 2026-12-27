@@ -102,8 +102,8 @@ func TestTheScratchHomeIsWrittenWhereTheDialectWouldLook(t *testing.T) {
 		}
 		// And the things the session needs on disk.
 		for _, name := range []string{completionTarget, tickerName} {
-			if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
-				t.Errorf("%s: %v", d.Name, err)
+			if _, statErr := os.Stat(filepath.Join(dir, name)); statErr != nil {
+				t.Errorf("%s: %v", d.Name, statErr)
 			}
 		}
 		// The prefix Tab is given must name exactly one file, or the row is

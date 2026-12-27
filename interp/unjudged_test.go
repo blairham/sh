@@ -91,8 +91,8 @@ func TestWhetherATimedCommandIsJudged(t *testing.T) {
 				got, _ := judgeRun(t, `set -e; `+src, func(s *Semantics) {
 					s.TimedCommandIsJudged = w.judged
 				})
-				if got := stripTiming(got); got != w.want {
-					t.Errorf("judged=%v under set -e: got %q, want %q", w.judged, got, w.want)
+				if stripped := stripTiming(got); stripped != w.want {
+					t.Errorf("judged=%v under set -e: got %q, want %q", w.judged, stripped, w.want)
 				}
 			}
 			for _, w := range []struct {
@@ -102,8 +102,8 @@ func TestWhetherATimedCommandIsJudged(t *testing.T) {
 				got, _ := judgeRun(t, `trap 'printf E' ERR; `+src, func(s *Semantics) {
 					s.TimedCommandIsJudged = w.judged
 				})
-				if got := stripTiming(got); got != w.want {
-					t.Errorf("judged=%v under an ERR trap: got %q, want %q", w.judged, got, w.want)
+				if stripped := stripTiming(got); stripped != w.want {
+					t.Errorf("judged=%v under an ERR trap: got %q, want %q", w.judged, stripped, w.want)
 				}
 			}
 		})
@@ -162,8 +162,8 @@ func TestWhetherACompoundsRedirectionFailureIsJudged(t *testing.T) {
 				got, _ := judgeRun(t, `set -e; `+c.src+`; printf survived`, func(s *Semantics) {
 					s.CompoundRedirectionFailureIsJudged = judged
 				})
-				if got := onlyProbe(got); got != want {
-					t.Errorf("judged=%v: got %q, want %q", judged, got, want)
+				if probed := onlyProbe(got); probed != want {
+					t.Errorf("judged=%v: got %q, want %q", judged, probed, want)
 				}
 			}
 			// And the status is 1 either way, so it is the judging alone

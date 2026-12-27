@@ -411,8 +411,8 @@ func TestPrintfOptions(t *testing.T) {
 		t.Errorf("-v: said %q, want %q", out, `[00042]`)
 	}
 	// `--` ends the options everywhere.
-	if out, _ := runZsh(t, dir, "printf -- \"x\n\"\n"); strings.TrimSpace(out) != "x" {
-		t.Errorf("--: said %q, want x", out)
+	if dashed, _ := runZsh(t, dir, "printf -- \"x\n\"\n"); strings.TrimSpace(dashed) != "x" {
+		t.Errorf("--: said %q, want x", dashed)
 	}
 	out, _ = runZsh(t, dir, "printf -q x\n")
 	// The whole output, not a substring of it: zsh takes the word as the

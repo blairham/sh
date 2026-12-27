@@ -211,9 +211,9 @@ func TestRecordRefusesToWriteAwayAMeasurement(t *testing.T) {
 	}
 
 	for _, f := range []string{doc, golden} {
-		b, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
+		b, readErr := os.ReadFile(f)
+		if readErr != nil {
+			t.Fatal(readErr)
 		}
 		if string(b) != sentinel {
 			t.Errorf("%s was rewritten; a refused regeneration must leave the record it refused to replace", filepath.Base(f))
@@ -221,8 +221,8 @@ func TestRecordRefusesToWriteAwayAMeasurement(t *testing.T) {
 	}
 
 	// And the way out actually gets out: the same run, allowed, writes.
-	if err := got.Record(prev, cases, doc, golden, true); err != nil {
-		t.Fatalf("Record with allowLoss = %v, want it to write", err)
+	if recErr := got.Record(prev, cases, doc, golden, true); recErr != nil {
+		t.Fatalf("Record with allowLoss = %v, want it to write", recErr)
 	}
 	b, err := os.ReadFile(golden)
 	if err != nil {

@@ -298,8 +298,8 @@ func TestShoptHistoryNamesAreOnAndTheRestStayRefused(t *testing.T) {
 		if st != 0 || out != want {
 			t.Errorf("shopt %s = %q status %d, want %q status 0", name, out, st, want)
 		}
-		if out, st := runBash(t, t.TempDir(), "shopt -p "+name); st != 0 || out != "shopt -s "+name+"\n" {
-			t.Errorf("shopt -p %s = %q status %d", name, out, st)
+		if printed, printedSt := runBash(t, t.TempDir(), "shopt -p "+name); printedSt != 0 || printed != "shopt -s "+name+"\n" {
+			t.Errorf("shopt -p %s = %q status %d", name, printed, printedSt)
 		}
 		// And it must be in the *on* half of the listing, which is the
 		// assertion a bit-bucket cannot satisfy.

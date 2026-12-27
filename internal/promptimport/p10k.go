@@ -250,8 +250,8 @@ func p10kValue(key, text, name string, out *Result) (string, bool) {
 		// strftime — one reader of a format language, which is why that
 		// function is exported at all.
 		if inner, ok := strings.CutPrefix(text, "%D{"); ok {
-			if inner, closed := strings.CutSuffix(inner, "}"); closed {
-				return inner, true
+			if spec, closed := strings.CutSuffix(inner, "}"); closed {
+				return spec, true
 			}
 		}
 		return text, true

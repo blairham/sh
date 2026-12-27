@@ -2103,8 +2103,8 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 		// this line's letter recorded on it and given back at the return. See
 		// Runner.compoundMemberThroughAReference.
 		name = r.compoundMemberThroughAReference(name)
-		f := r.exportContainerLetterForThisOperand(name, f, hasValue)
-		if r.kindLetterOverAShellParameterRefused(name, f) {
+		operandFlags := r.exportContainerLetterForThisOperand(name, f, hasValue)
+		if r.kindLetterOverAShellParameterRefused(name, operandFlags) {
 			// A kind letter aimed at one of the shell's own parameters, which
 			// is refused before anything this operand would do and ends the
 			// script. Ahead of the array-literal refusal below because the
@@ -2115,14 +2115,14 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 			// interp/parameterkindfixed.go.
 			return r.status
 		}
-		if r.fixedSlotRefusesThisOperand(name, f) {
+		if r.fixedSlotRefusesThisOperand(name, operandFlags) {
 			// The same rule over a name a call declared **private**, whose
 			// slot takes the one kind its declaration gave it — see
 			// interp/privatekindfixed.go, where the grid and the ordering
 			// against this line's value are.
 			return r.status
 		}
-		if r.typeLetterOverAnArrayLiteralRefused(name, f) {
+		if r.typeLetterOverAnArrayLiteralRefused(name, operandFlags) {
 			// Ahead of everything else this operand would do, because the
 			// shell that refuses declares nothing: the name is not brought
 			// into being, no attribute is recorded, and the script stops.
@@ -2137,7 +2137,7 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 		// scope rather than about the line. A copy per operand, because the
 		// answer differs between two names on one line — `typeset -x a b`
 		// where the function has already made `a` local.
-		df := f
+		df := operandFlags
 		if !df.global && r.exportLetterDeclaresAGlobal(name, df) {
 			df.global = true
 		}
@@ -2728,7 +2728,7 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 			continue
 		}
 		switch {
-		case hasValue && r.arrayLiteralHiddenByQuotingUnder(name, value, appends, f.global):
+		case hasValue && r.arrayLiteralHiddenByQuotingUnder(name, value, appends, operandFlags.global):
 			// The operand's value came out as `( … )`, and in one column a
 			// declaration reads that text again as a literal rather than
 			// storing it. Ahead of every store below because it is the same
@@ -2786,7 +2786,7 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 				return r.status
 			}
 		default:
-			noLetters := declarationCarriesNoLetters(f)
+			noLetters := declarationCarriesNoLetters(operandFlags)
 			if r.deferredNameListsAsAnOperand(name, noLetters, redeclared) {
 				// A parameter waiting on its first reference, named as the
 				// operand of a line that carries no letters: the bare name

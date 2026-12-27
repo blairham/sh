@@ -468,8 +468,8 @@ func TestPrintfOptions(t *testing.T) {
 		t.Errorf("-v: said %q, want %q", out, `[00042]`)
 	}
 	// `--` ends the options everywhere.
-	if out, _ := runBash(t, dir, "printf -- \"x\n\"\n"); strings.TrimSpace(out) != "x" {
-		t.Errorf("--: said %q, want x", out)
+	if dashed, _ := runBash(t, dir, "printf -- \"x\n\"\n"); strings.TrimSpace(dashed) != "x" {
+		t.Errorf("--: said %q, want x", dashed)
 	}
 	out, _ = runBash(t, dir, "printf -q x\n")
 	if !strings.Contains(out, `printf: -q: invalid option`) {

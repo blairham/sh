@@ -50,10 +50,10 @@ func TestThePlusSignOnTheFunctionLetterIsNotANameListing(t *testing.T) {
 	// Three spellings of it, because the letter and its sign must all arrive
 	// at the same place: `declare +f`, `declare +F` and the bare word.
 	for _, line := range []string{"declare +f", "declare +F", "declare"} {
-		out, st := runBash(t, t.TempDir(), "v=1\nf() { echo x; }\n"+line)
-		if st != 0 || !strings.Contains(out, "v=1\n") || !strings.Contains(out, "f () \n") {
+		got, gotSt := runBash(t, t.TempDir(), "v=1\nf() { echo x; }\n"+line)
+		if gotSt != 0 || !strings.Contains(got, "v=1\n") || !strings.Contains(got, "f () \n") {
 			t.Errorf("%s = %q (status %d), want the bare listing: variables and then functions",
-				line, out, st)
+				line, got, gotSt)
 		}
 	}
 	// And that listing is the `set` listing rather than one of its own,
@@ -69,9 +69,9 @@ func TestThePlusSignOnTheFunctionLetterIsNotANameListing(t *testing.T) {
 		{"declare -F", "declare -f f\n"},
 		{"declare -F f", "f\n"},
 	} {
-		out, st := runBash(t, t.TempDir(), "f() { echo x; }\n"+c.line)
-		if out != c.want || st != 0 {
-			t.Errorf("%s = %q (status %d), want %q", c.line, out, st, c.want)
+		got, gotSt := runBash(t, t.TempDir(), "f() { echo x; }\n"+c.line)
+		if got != c.want || gotSt != 0 {
+			t.Errorf("%s = %q (status %d), want %q", c.line, got, gotSt, c.want)
 		}
 	}
 	// And a lone sign is a name here rather than an option word, which is the

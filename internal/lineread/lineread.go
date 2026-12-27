@@ -97,7 +97,7 @@ func readLineSeeking(in io.Reader, s io.Seeker, buf []byte) string {
 		chunk := buf[:n]
 		if i := bytes.IndexByte(chunk, '\n'); i >= 0 {
 			if over := int64(n - i - 1); over > 0 {
-				if _, err := s.Seek(-over, io.SeekCurrent); err != nil {
+				if _, seekErr := s.Seek(-over, io.SeekCurrent); seekErr != nil {
 					// It could seek a moment ago and cannot now. Nothing can
 					// be handed back, so hand it *forward* instead:
 					// everything read becomes program text, which is what the

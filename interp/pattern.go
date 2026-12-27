@@ -590,12 +590,12 @@ func (r *Runner) patternSpan(s syntax.Span, head bool) (text string, live bool) 
 		// parameter followed by the brackets as text — here as much as in a
 		// word, since a `case` arm and a condition read the same spans. See
 		// baresubscript.go.
-		s, tail := r.unreadBareSubscript(r.indirectionReadAsTheSubscriptFlag(s))
+		pe, tail := r.unreadBareSubscript(r.indirectionReadAsTheSubscriptFlag(s))
 		// A `-` or `+` word that is what the expansion came to is part of
 		// the *pattern* being built, not a value pasted into it. See
 		// substitutedWordPattern.
 		if tail == nil {
-			if text, ok := r.substitutedWordPattern(s); ok {
+			if text, ok := r.substitutedWordPattern(pe); ok {
 				return text, true
 			}
 		}
@@ -605,8 +605,8 @@ func (r *Runner) patternSpan(s syntax.Span, head bool) (text string, live bool) 
 		// `${v#${~p}}` trims where `${v#${p}}` does not. It is the same
 		// question GlobExpansionResults answers, so it is the same override.
 		savedLive, savedHead, savedWritten := r.liveMarksFor, r.liveMarksAtHead, r.marksWrittenFor
-		r.liveMarksFor, r.liveMarksAtHead, r.marksWrittenFor = s.Param, true, nil
-		v := r.resolvePending(r.expandParam(s.Param))
+		r.liveMarksFor, r.liveMarksAtHead, r.marksWrittenFor = pe.Param, true, nil
+		v := r.resolvePending(r.expandParam(pe.Param))
 		r.liveMarksFor, r.liveMarksAtHead, r.marksWrittenFor = savedLive, savedHead, savedWritten
 		var text string
 		var live bool
@@ -614,10 +614,10 @@ func (r *Runner) patternSpan(s syntax.Span, head bool) (text string, live bool) 
 			// A replacement's pattern characters stay live in a pattern
 			// too: `s=xQy; [[ xay = ${s:s/Q/?/} ]]` matches. See liveMark.
 			text, live = r.liveMarkedPattern(v), true
-		} else if t, ok := r.tildeHeadPattern(s, head, v); ok {
+		} else if t, ok := r.tildeHeadPattern(pe, head, v); ok {
 			text, live = t, true
 		} else {
-			text, live = r.expansionPattern(v, s.Quoting, r.globSubstAnswer(s))
+			text, live = r.expansionPattern(v, pe.Quoting, r.globSubstAnswer(pe))
 		}
 		if tail == nil {
 			return text, live

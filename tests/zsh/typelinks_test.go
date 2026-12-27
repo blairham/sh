@@ -139,14 +139,14 @@ func TestTypeQuotesThePathAndNotTheArrow(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join(base, "w s")
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		t.Fatal(err)
+	if mkErr := os.Mkdir(dir, 0o700); mkErr != nil {
+		t.Fatal(mkErr)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "real"), []byte("#!/bin/sh\n"), 0o700); err != nil {
-		t.Fatal(err)
+	if writeErr := os.WriteFile(filepath.Join(dir, "real"), []byte("#!/bin/sh\n"), 0o700); writeErr != nil {
+		t.Fatal(writeErr)
 	}
-	if err := os.Symlink("real", filepath.Join(dir, "sp")); err != nil {
-		t.Fatal(err)
+	if linkErr := os.Symlink("real", filepath.Join(dir, "sp")); linkErr != nil {
+		t.Fatal(linkErr)
 	}
 	out, st, err := preset.Combined(t, dialecttest.Base{
 		Dir: dir, Vars: map[string]string{"PATH": dir},

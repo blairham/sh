@@ -1726,9 +1726,9 @@ func runWidgetCall(
 			returned = 1
 		}
 		r.SetExitStatus(returned)
-		out := widgetLine(r)
-		out.Broken, out.Status = true, returned
-		return out, true, true
+		broken := widgetLine(r)
+		broken.Broken, broken.Status = true, returned
+		return broken, true, true
 	}
 	// What the function left the line as is the editor's from here, and
 	// whatever it assigned moved no offset.

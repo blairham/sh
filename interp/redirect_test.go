@@ -125,8 +125,8 @@ func TestReadWriteRedirection(t *testing.T) {
 	if st != 0 {
 		t.Errorf("status = %d", st)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "made")); err != nil {
-		t.Errorf("the missing file was not created: %v", err)
+	if _, statErr := os.Stat(filepath.Join(dir, "made")); statErr != nil {
+		t.Errorf("the missing file was not created: %v", statErr)
 	}
 	out, _, err := redirRunAt(t, dir, `printf x > d; { head -c1; } <> d`)
 	if err != nil {

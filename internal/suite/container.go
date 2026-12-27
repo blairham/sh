@@ -154,8 +154,8 @@ func RunContained(ctx context.Context, s Suite, root, ourPkg string, opts Option
 	if err != nil {
 		return Report{}, err
 	}
-	if err := reach.Have(ctx, cli); err != nil {
-		return Report{}, err
+	if haveErr := reach.Have(ctx, cli); haveErr != nil {
+		return Report{}, haveErr
 	}
 
 	// Counted here so the bound on the whole run is derived from the work
@@ -173,8 +173,8 @@ func RunContained(ctx context.Context, s Suite, root, ourPkg string, opts Option
 	defer func() { _ = os.RemoveAll(stage) }()
 
 	inside := filepath.Join(stage, "suiteinside")
-	if err := oracle.BuildForContainer(ctx, "./internal/cmd/suiteinside", inside); err != nil {
-		return Report{}, err
+	if buildErr := oracle.BuildForContainer(ctx, "./internal/cmd/suiteinside", inside); buildErr != nil {
+		return Report{}, buildErr
 	}
 	// Staged under a directory of its own so that the copy below can put the
 	// *directory* inside: `docker cp dir ctr:/suiteours` creates the
@@ -188,11 +188,11 @@ func RunContained(ctx context.Context, s Suite, root, ourPkg string, opts Option
 	// never started`, which is at least loud, while the reverse is a column
 	// graded under a name nobody chose.
 	ours := filepath.Join(stage, "ours", path.Base(oursPath(s)))
-	if err := os.MkdirAll(filepath.Dir(ours), 0o755); err != nil {
-		return Report{}, err
+	if mkErr := os.MkdirAll(filepath.Dir(ours), 0o755); mkErr != nil {
+		return Report{}, mkErr
 	}
-	if err := oracle.BuildForContainer(ctx, ourPkg, ours); err != nil {
-		return Report{}, err
+	if buildErr := oracle.BuildForContainer(ctx, ourPkg, ours); buildErr != nil {
+		return Report{}, buildErr
 	}
 
 	id, err := createContained(ctx, cli, reach.Ref(), s, opts)

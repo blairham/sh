@@ -179,8 +179,8 @@ func plainTypesetCompare(t *testing.T, name, src, word string, keyword bool, row
 		sem.DeclareOptions = "aAgilnprux"
 		sem.TypesetLocalNeedsKeywordFunction = No
 		t.Run(name+"/"+word+"/"+form+"/"+vname, func(t *testing.T) {
-			atLeast, rows := plainLineBar(vname, rows)
-			plainLineCompare(t, prog, sem, vname == "inherits outer", atLeast, rows)
+			atLeast, barRows := plainLineBar(vname, rows)
+			plainLineCompare(t, prog, sem, vname == "inherits outer", atLeast, barRows)
 		})
 	}
 	for _, kw := range []struct {
@@ -197,11 +197,11 @@ func plainTypesetCompare(t *testing.T, name, src, word string, keyword bool, row
 			if keyword && kw.answer == Yes {
 				atLeast = 20
 			}
-			rows := rows[:1]
+			firstRow := rows[:1]
 			if !keyword && kw.answer == Unspecified {
-				rows = []string{"needing a keyword-defined function to declare a local"}
+				firstRow = []string{"needing a keyword-defined function to declare a local"}
 			}
-			plainLineCompare(t, prog, sem, false, atLeast, rows)
+			plainLineCompare(t, prog, sem, false, atLeast, firstRow)
 		})
 	}
 }

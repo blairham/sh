@@ -300,8 +300,8 @@ func TestASubstitutionIsRememberedAcrossParameters(t *testing.T) {
 	// `:&` with nothing before it is a silent no-op, where an empty pattern
 	// with nothing before it is refused by name. The two reach for the same
 	// memory and answer differently when it is empty.
-	if got, status := runZsh(t, t.TempDir(), `x=aXbXc; echo "[${x:&}]"`); got != "[aXbXc]\n" || status != 0 {
-		t.Errorf("`:&` with no previous substitution = %q (status %d), want a silent no-op", got, status)
+	if amp, ampStatus := runZsh(t, t.TempDir(), `x=aXbXc; echo "[${x:&}]"`); amp != "[aXbXc]\n" || ampStatus != 0 {
+		t.Errorf("`:&` with no previous substitution = %q (status %d), want a silent no-op", amp, ampStatus)
 	}
 	got, status = runZsh(t, t.TempDir(), `x=aXbXc; echo "[${x:s//+/}]"`)
 	if !strings.Contains(got, "no previous substitution") || status == 0 {

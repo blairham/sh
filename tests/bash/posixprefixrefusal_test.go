@@ -58,9 +58,9 @@ func TestPosixModeSharpensAPrefixRefusal(t *testing.T) {
 	}
 	// A special builtin is the other half, and it ends the script.
 	for _, src := range []string{"v=3 :; echo pre=$?\necho after\n", "v=3 export x=1; echo pre=$?\necho after\n"} {
-		out, st := runBash(t, t.TempDir(), head+src)
-		if strings.Contains(out, "after") || st != 1 {
-			t.Errorf("%q gave %q status %d, want the script to end at 1", src, out, st)
+		got, gotSt := runBash(t, t.TempDir(), head+src)
+		if strings.Contains(got, "after") || gotSt != 1 {
+			t.Errorf("%q gave %q status %d, want the script to end at 1", src, got, gotSt)
 		}
 	}
 	// And leaving the mode puts the dialect's own answer back, which is what

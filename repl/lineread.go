@@ -106,8 +106,8 @@ func (s Shell) lineReader(ed *editor) func(interp.LineEdit) (string, interp.Line
 			return "", interp.LineEditUnavailable
 		}
 		defer func() {
-			if err := state.restore(); err != nil {
-				s.errf("%v\n", err)
+			if restoreErr := state.restore(); restoreErr != nil {
+				s.errf("%v\n", restoreErr)
 			}
 		}()
 		// Whatever the command printed before asking is no longer what the

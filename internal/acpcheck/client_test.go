@@ -317,15 +317,15 @@ func TestTheScriptedAgentRecordsWhatAClientGaveIt(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if _, err := c.Initialize(ctx); err != nil {
-		t.Fatal(err)
+	if _, initErr := c.Initialize(ctx); initErr != nil {
+		t.Fatal(initErr)
 	}
 	s, err := c.NewSession(ctx, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Prompt(ctx, s, "go on then"); err != nil {
-		t.Fatal(err)
+	if _, promptErr := c.Prompt(ctx, s, "go on then"); promptErr != nil {
+		t.Fatal(promptErr)
 	}
 	_ = c.Close()
 

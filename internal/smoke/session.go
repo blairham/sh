@@ -94,10 +94,10 @@ func (s *session) start(ctx context.Context) error {
 	// A terminal nobody sized is zero columns wide, and a line editor asking
 	// how wide the terminal is would be told "do not know" — so the drawing
 	// this suite watches would not be the drawing a person sees.
-	if err := pty.SetSize(terminal, 24, 80); err != nil {
+	if sizeErr := pty.SetSize(terminal, 24, 80); sizeErr != nil {
 		_ = terminal.Close()
 		_ = control.Close()
-		return fmt.Errorf("sizing the terminal: %w", err)
+		return fmt.Errorf("sizing the terminal: %w", sizeErr)
 	}
 
 	cmd := exec.CommandContext(ctx, s.bin)
@@ -120,10 +120,10 @@ func (s *session) start(ctx context.Context) error {
 		Setsid:  true,
 		Setctty: true,
 	}
-	if err := cmd.Start(); err != nil {
+	if startErr := cmd.Start(); startErr != nil {
 		_ = terminal.Close()
 		_ = control.Close()
-		return fmt.Errorf("starting %s: %w", s.bin, err)
+		return fmt.Errorf("starting %s: %w", s.bin, startErr)
 	}
 	// The child holds the terminal end now. Held open here as well, the
 	// control end would never see the end of the session.

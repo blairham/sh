@@ -110,7 +110,7 @@ func procSubLossTally(t *testing.T, src, want string) (int64, map[string]int) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	preset := dialecttest.Preset{
+	lossPreset := dialecttest.Preset{
 		Name: "zsh", Dialect: zsh.Dialect, Semantics: zsh.Semantics,
 		Diagnostics: zsh.Diagnostics, Apply: zsh.Apply, Prelude: zsh.Prelude,
 	}
@@ -132,7 +132,7 @@ func procSubLossTally(t *testing.T, src, want string) (int64, map[string]int) {
 				done := make(chan string, 1)
 				go func() {
 					var out strings.Builder
-					r := preset.Runner(dialecttest.Base{
+					r := lossPreset.Runner(dialecttest.Base{
 						Dir: dir, Stdout: &out, Stderr: &out,
 						Vars: map[string]string{"PATH": dir},
 					})

@@ -298,15 +298,15 @@ func run(check bool, goldenPath, docPath string, allowLoss bool, only []string) 
 		// one sample of a coin flip, and rewriting them is the only way such
 		// a row can move, so they are carried forward. Run.Record owns the
 		// order the two artifacts have to be produced in.
-		prev, err := oracle.Load(goldenPath)
+		prev, loadErr := oracle.Load(goldenPath)
 		switch {
-		case err == nil:
-		case errors.Is(err, fs.ErrNotExist):
+		case loadErr == nil:
+		case errors.Is(loadErr, fs.ErrNotExist):
 			// The first run on a machine with no record, which is how the
 			// file is created. Nothing to carry forward.
 			prev = nil
 		default:
-			return fmt.Errorf("reading %s to carry racing rows forward: %w", goldenPath, err)
+			return fmt.Errorf("reading %s to carry racing rows forward: %w", goldenPath, loadErr)
 		}
 		// The partial run becomes a whole one before anything else looks at
 		// it, so everything below — the racing rows, the confirmation, the
@@ -315,9 +315,9 @@ func run(check bool, goldenPath, docPath string, allowLoss bool, only []string) 
 		// a column missing from it, and refuses a panel that is not the
 		// record's, both of which a whole run cannot get into.
 		if len(only) > 0 {
-			merged, err := got.Merge(prev, oracle.IDs(run))
-			if err != nil {
-				return err
+			merged, mergeErr := got.Merge(prev, oracle.IDs(run))
+			if mergeErr != nil {
+				return mergeErr
 			}
 			got = merged
 		}
@@ -325,17 +325,17 @@ func run(check bool, goldenPath, docPath string, allowLoss bool, only []string) 
 		// cells are carried forward here, so asking what changed before
 		// this would report every coin that landed the other way.
 		got.KeepRacingRows(prev, oracle.Corpus)
-		held, dropped, err := got.Confirm(context.Background(), prev, oracle.Corpus, oracle.Execute)
-		if err != nil {
-			return err
+		held, dropped, loadErr := got.Confirm(context.Background(), prev, oracle.Corpus, oracle.Execute)
+		if loadErr != nil {
+			return loadErr
 		}
 		// Record refuses, before it writes either artifact, if this run
 		// would give up a measurement the record already holds — see
 		// Run.LostMeasurements. The NOT MEASURED block above has already
 		// printed the cells; what that block could not do is stop the
 		// write, and printing alone was not enough twice in one day.
-		if err := got.Record(prev, oracle.Corpus, docPath, goldenPath, allowLoss); err != nil {
-			return err
+		if recordErr := got.Record(prev, oracle.Corpus, docPath, goldenPath, allowLoss); recordErr != nil {
+			return recordErr
 		}
 		fmt.Printf("wrote %s and %s\n\n%s", docPath, goldenPath, oracle.CellChangeReport(held, dropped))
 		return nil

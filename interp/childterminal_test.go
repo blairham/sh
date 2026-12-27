@@ -57,13 +57,13 @@ func TestAChildAfterABackgroundJobStillSeesATerminal(t *testing.T) {
 		defer close(done)
 		buf := make([]byte, 512)
 		for {
-			n, err := control.Read(buf)
+			n, readErr := control.Read(buf)
 			if n > 0 {
 				mu.Lock()
 				drawn.Write(buf[:n])
 				mu.Unlock()
 			}
-			if err != nil {
+			if readErr != nil {
 				return
 			}
 		}

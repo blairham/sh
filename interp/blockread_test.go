@@ -137,8 +137,8 @@ func TestALineReaderLeavesTheRestOfAPipe(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = pr.Close() })
-			if _, err := pw.WriteString("first\nsecond\nthird\n"); err != nil {
-				t.Fatal(err)
+			if _, writeErr := pw.WriteString("first\nsecond\nthird\n"); writeErr != nil {
+				t.Fatal(writeErr)
 			}
 			_ = pw.Close()
 			out, _ := mapfileRun(t, src, func(r *Runner) { r.Stdin = pr })

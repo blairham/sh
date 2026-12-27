@@ -130,17 +130,17 @@ func Compare(ctx context.Context, bin, dir, dialect, acpFlag string) (Comparison
 
 	// The protocol, on the same script.
 	acpDir := filepath.Join(dir, "acp")
-	if err := os.MkdirAll(acpDir, 0o755); err != nil {
-		return c, err
+	if mkErr := os.MkdirAll(acpDir, 0o755); mkErr != nil {
+		return c, mkErr
 	}
 	client, err := Dial(bin, Options{Args: shArgs(acpFlagOr(acpFlag)), Dir: acpDir, Answer: always(AllowOnce)})
 	if err != nil {
 		return c, err
 	}
 	start := time.Now()
-	if _, err := client.Initialize(ctx); err != nil {
+	if _, initErr := client.Initialize(ctx); initErr != nil {
 		_ = client.Close()
-		return c, err
+		return c, initErr
 	}
 	c.Handshake = time.Since(start)
 	start = time.Now()

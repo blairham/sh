@@ -320,8 +320,8 @@ func TestPrintfOptions(t *testing.T) {
 		t.Errorf("-v: said %q, want %q", out, `printf: -v: unknown option`)
 	}
 	// `--` ends the options everywhere.
-	if out, _ := runKsh(t, dir, "printf -- \"x\n\"\n"); strings.TrimSpace(out) != "x" {
-		t.Errorf("--: said %q, want x", out)
+	if dashed, _ := runKsh(t, dir, "printf -- \"x\n\"\n"); strings.TrimSpace(dashed) != "x" {
+		t.Errorf("--: said %q, want x", dashed)
 	}
 	out, _ = runKsh(t, dir, "printf -q x\n")
 	if !strings.Contains(out, `printf: -q: unknown option`) {

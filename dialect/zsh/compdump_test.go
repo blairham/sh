@@ -321,11 +321,11 @@ func TestCompinitKeepsTheDumpForAFileRewrittenTheSame(t *testing.T) {
 				t.Fatal(err)
 			}
 			fresh := filepath.Join(b, ".fresh")
-			if err := os.WriteFile(fresh, []byte(tc.body), 0o644); err != nil {
-				t.Fatal(err)
+			if writeErr := os.WriteFile(fresh, []byte(tc.body), 0o644); writeErr != nil {
+				t.Fatal(writeErr)
 			}
-			if err := os.Rename(fresh, target); err != nil {
-				t.Fatal(err)
+			if renameErr := os.Rename(fresh, target); renameErr != nil {
+				t.Fatal(renameErr)
 			}
 			after, err := os.Stat(target)
 			if err != nil {

@@ -7528,12 +7528,12 @@ func (p *Parser) atAJoiningOperator() bool {
 // trimmed fields, so a tree built by hand answers as it always did.
 func (c *ForArithClause) PartsAsWritten() (init, cond, post string) {
 	text, ok := strings.CutPrefix(c.Header, "for ((")
-	if text, ok2 := strings.CutSuffix(text, "))"); ok && ok2 {
+	if body, ok2 := strings.CutSuffix(text, "))"); ok && ok2 {
 		// The core grammar, because this is not a parse: the split needs a
 		// dialect only to find where a command substitution ends, and a
 		// header whose substitution this cannot follow falls back to the
 		// fields below rather than to a different answer.
-		parts := forArithSplit(text, Dialect{})
+		parts := forArithSplit(body, Dialect{})
 		if len(parts) == 3 {
 			return parts[0], parts[1], parts[2]
 		}

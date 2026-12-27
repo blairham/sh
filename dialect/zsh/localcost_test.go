@@ -27,8 +27,8 @@ func localCostRunner(tb testing.TB, defs, call string) func() {
 	if err != nil {
 		tb.Fatal(err)
 	}
-	if _, err := r.Run(context.Background(), prog); err != nil {
-		tb.Fatal(err)
+	if _, runErr := r.Run(context.Background(), prog); runErr != nil {
+		tb.Fatal(runErr)
 	}
 	c, err := syntax.Parse(call, Dialect())
 	if err != nil {

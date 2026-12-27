@@ -477,8 +477,8 @@ func talk(self, dash string, ctx context.Context, client *acp.Client, authMethod
 	fmt.Fprintf(os.Stderr, self+": connected to %s, protocol %d\n", name, info.ProtocolVersion)
 
 	if authMethod != "" {
-		if err := client.Authenticate(ctx, authMethod); err != nil {
-			fmt.Fprintf(os.Stderr, self+": %s did not authenticate: %v\n", name, err)
+		if authErr := client.Authenticate(ctx, authMethod); authErr != nil {
+			fmt.Fprintf(os.Stderr, self+": %s did not authenticate: %v\n", name, authErr)
 			listAuth(self, dash, os.Stderr, info.AuthMethods, authMethod)
 			return serveFailure
 		}

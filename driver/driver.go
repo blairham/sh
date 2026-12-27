@@ -2093,8 +2093,8 @@ func (sh *Shell) optionWord(a string, args []string, inv *invocation) (rest []st
 	// and `zsh -o xtrace --emulate sh` are both `--emulate: must precede
 	// other options` at 1, while `zsh --emulate ksh --emulate sh` is granted
 	// and the last one wins. See Semantics.EmulationOption.
-	if rest, matched, err := sh.emulationOption(a, args, inv); matched {
-		return rest, err
+	if rest, matched, emuErr := sh.emulationOption(a, args, inv); matched {
+		return rest, emuErr
 	}
 	inv.sawOption = true
 	if strings.HasPrefix(a, "--") {
@@ -2138,25 +2138,25 @@ func (sh *Shell) optionWord(a string, args []string, inv *invocation) (rest []st
 			inv.stringCatalog = true
 			return args, nil
 		}
-		rest, matched, err := sh.startupOption(a, args, inv)
+		rest, matched, optErr := sh.startupOption(a, args, inv)
 		if matched {
-			return rest, err
+			return rest, optErr
 		}
 		// The two this front end has that no shell does. Last, so that a
 		// dialect naming either spelling for something of its own would win
 		// it — none does — and before the refusal, because the whole point
 		// of them being here is that they reach every binary.
-		if rest, matched, err = sandboxOption(a, args, inv); matched {
-			return rest, err
+		if rest, matched, optErr = sandboxOption(a, args, inv); matched {
+			return rest, optErr
 		}
-		if rest, matched, err = acpOption(a, args, inv); matched {
-			return rest, err
+		if rest, matched, optErr = acpOption(a, args, inv); matched {
+			return rest, optErr
 		}
-		if rest, matched, err = mcpOption(a, args, inv); matched {
-			return rest, err
+		if rest, matched, optErr = mcpOption(a, args, inv); matched {
+			return rest, optErr
 		}
-		if rest, matched, err = connectOption(a, args, inv); matched {
-			return rest, err
+		if rest, matched, optErr = connectOption(a, args, inv); matched {
+			return rest, optErr
 		}
 		// A dialect where every `set -o` name is also a `--name` invocation
 		// word, which is a whole second spelling for the option namespace

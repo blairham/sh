@@ -199,13 +199,13 @@ func TestKeysComeFromTheTerminalAndNotTheStream(t *testing.T) {
 		t.Skipf("no pseudo-terminal: %v", err)
 	}
 	t.Cleanup(func() { _ = control.Close(); _ = terminal.Close() })
-	if _, err := control.WriteString("XY"); err != nil {
-		t.Fatal(err)
+	if _, writeErr := control.WriteString("XY"); writeErr != nil {
+		t.Fatal(writeErr)
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "in.txt")
-	if err := os.WriteFile(path, []byte("filed"), 0o644); err != nil {
-		t.Fatal(err)
+	if fileErr := os.WriteFile(path, []byte("filed"), 0o644); fileErr != nil {
+		t.Fatal(fileErr)
 	}
 	in, err := os.Open(path)
 	if err != nil {

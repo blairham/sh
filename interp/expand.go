@@ -1798,8 +1798,8 @@ func (r *Runner) readParamSource(e *syntax.ParamExpr) (value string, set, subscr
 	// it. Ahead of the subscript branch because the rewrite is what puts the
 	// subscript there. See Runner.namerefAimedAtTheWholeArray.
 	if aimed, ok := r.namerefAimedAtTheWholeArray(e); ok {
-		if value, set, is := r.bracedWholeArrayReference(e, aimed); is {
-			return value, set, true
+		if bracedValue, bracedSet, is := r.bracedWholeArrayReference(e, aimed); is {
+			return bracedValue, bracedSet, true
 		}
 		e = aimed
 	}
@@ -3406,18 +3406,18 @@ func (r *Runner) expandSpan(s syntax.Span, sp splitPolicy, head bool) (text stri
 		// An unbraced subscript the run does not read as one leaves the
 		// parameter behind and hands the brackets back as text. See
 		// baresubscript.go.
-		s, tail := r.unreadBareSubscript(r.indirectionReadAsTheSubscriptFlag(s))
+		pe, tail := r.unreadBareSubscript(r.indirectionReadAsTheSubscriptFlag(s))
 		savedLive, savedHead, savedWritten := r.liveMarksFor, r.liveMarksAtHead, r.marksWrittenFor
-		r.liveMarksFor, r.liveMarksAtHead, r.marksWrittenFor = s.Param, head, nil
-		v := r.expandParam(s.Param)
+		r.liveMarksFor, r.liveMarksAtHead, r.marksWrittenFor = pe.Param, head, nil
+		v := r.expandParam(pe.Param)
 		r.liveMarksFor, r.liveMarksAtHead, r.marksWrittenFor = savedLive, savedHead, savedWritten
-		text, split := r.expansionResult(v, unquoted, r.globSubstAnswer(s),
-			splitFlagAnswer(s, sp, r.sem().SplitParamExpansion),
+		text, split := r.expansionResult(v, unquoted, r.globSubstAnswer(pe),
+			splitFlagAnswer(pe, sp, r.sem().SplitParamExpansion),
 			"splitting an unquoted parameter expansion")
 		// Before the split, which is measured: `${~v}` on `~/zz ~/qq` is the
 		// head expanded and the second tilde left alone, so the value's head
 		// is what the flag reaches and not each field's.
-		text = r.tildeFlagHead(s, head, text)
+		text = r.tildeFlagHead(pe, head, text)
 		if tail != nil {
 			t, tailSplit := r.bareSubscriptText(tail, sp)
 			text += t
@@ -10455,11 +10455,11 @@ func (r *Runner) nestedWords(e *syntax.ParamExpr) (words []string, set, isList b
 			set: set, empty: strings.Join(words, "") == "",
 		}
 	}()
-	if words, set, isList, ok := r.takeNested(e); ok {
+	if nestedWords, nestedSet, nestedIsList, ok := r.takeNested(e); ok {
 		// Already expanded for this span. Every answer is handed over,
 		// list-ness included: the question is about the inner's shape, and
 		// asking it again would mean expanding the inner again.
-		return words, set, isList
+		return nestedWords, nestedSet, nestedIsList
 	}
 	if e.Inner == nil || len(e.Inner.Spans) == 0 {
 		return []string{""}, false, false

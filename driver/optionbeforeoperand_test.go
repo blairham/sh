@@ -28,7 +28,7 @@ import (
 // lazily and the error carried on the source. The dialect binaries have the
 // end-to-end rows.
 func TestAnOptionIsJudgedBeforeTheOperandIsOpened(t *testing.T) {
-	shell := func() driver.Shell {
+	newShell := func() driver.Shell {
 		sem := interp.PosixSemantics()
 		return driver.Shell{
 			Name: "testsh", Dialect: syntax.Core(), Semantics: sem,
@@ -70,7 +70,7 @@ func TestAnOptionIsJudgedBeforeTheOperandIsOpened(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var out, errs strings.Builder
-			sh := shell()
+			sh := newShell()
 			sh.Stdout, sh.Stderr = &out, &errs
 			if got := driver.MainArgs(sh, c.argv); got != c.status {
 				t.Errorf("status %d, want %d (out %q, err %q)", got, c.status, out.String(), errs.String())

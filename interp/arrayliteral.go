@@ -724,8 +724,8 @@ func (r *Runner) assignArrayLiteral(name string, elems []*syntax.ArrayElem, appe
 		// arrayForWrite rather than the store, so an append to a *produced*
 		// array goes after the elements the producer reports rather than
 		// after nothing: `set -- a b c; argv+=(d)` leaves four parameters.
-		switch old, ok := r.arrayToAppendTo(name); {
-		case ok:
+		switch old, haveOld := r.arrayToAppendTo(name); {
+		case haveOld:
 			a = old
 			if r.sem().RefusedPlacementKeepsWhatTheLiteralPlaced != Yes && placesBySubscript(parsed) {
 				// The placement goes into the stored array, so a refusal

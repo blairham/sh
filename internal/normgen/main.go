@@ -83,8 +83,8 @@ func main() {
 	for r := range decomp {
 		full[r] = expand(r, decomp, nil)
 	}
-	if err := writeTables(*out, *version, ccc, full); err != nil {
-		fmt.Fprintln(os.Stderr, "normgen:", err)
+	if writeErr := writeTables(*out, *version, ccc, full); writeErr != nil {
+		fmt.Fprintln(os.Stderr, "normgen:", writeErr)
 		os.Exit(1)
 	}
 	fmt.Printf("normgen: %d decompositions, %d combining classes -> %s\n", len(full), len(ccc), *out)

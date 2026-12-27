@@ -232,8 +232,8 @@ func TestAColumnGradedAgainstADifferentBuildSaysSoBesideItsReference(t *testing.
 	// The build it is written against is silent. A notice printed on every
 	// run is one nobody reads on the run that matters.
 	rep.ReferenceVersion = suite.Build{Version: "Version AJM 93u+ 2012-08-01", Known: true}
-	if out := render(rep); strings.Contains(out, "WRONG BUILD") {
-		t.Fatalf("the right build was reported as the wrong one:\n%s", out)
+	if rendered := render(rep); strings.Contains(rendered, "WRONG BUILD") {
+		t.Fatalf("the right build was reported as the wrong one:\n%s", rendered)
 	}
 
 	// A shell that would not say what it is is not the same finding and is

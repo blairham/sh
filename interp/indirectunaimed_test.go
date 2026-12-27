@@ -67,13 +67,13 @@ echo after`)
 		`typeset -n u; echo "C[${!u:?msg}]"`,
 		`typeset -n u; echo "D[${!u+SET}]"`,
 	} {
-		out, _ := run(src)
-		if !strings.Contains(out, "u: invalid indirect expansion") {
-			t.Errorf("%q: got %q, want the refusal in front of the operator", src, out)
+		got, _ := run(src)
+		if !strings.Contains(got, "u: invalid indirect expansion") {
+			t.Errorf("%q: got %q, want the refusal in front of the operator", src, got)
 		}
 		for _, word := range []string{"DEF", "SET", "B[", "C[", "D["} {
-			if strings.Contains(out, word) {
-				t.Errorf("%q: got %q, want no %q", src, out, word)
+			if strings.Contains(got, word) {
+				t.Errorf("%q: got %q, want no %q", src, got, word)
 			}
 		}
 	}
@@ -86,9 +86,9 @@ echo after`)
 		{"aimed at an element", `a=(x y); typeset -n n2=a[1]; echo "[${!n2}]"`, "[a[1]]"},
 		{"a plain name holding a name", `tgt=T; h=tgt; echo "[${!h}]"`, "[T]"},
 	} {
-		out, st := run(tc.src)
-		if !strings.Contains(out, tc.want) || st != 0 {
-			t.Errorf("%s: got %q at %d, want %q", tc.name, out, st, tc.want)
+		got, st := run(tc.src)
+		if !strings.Contains(got, tc.want) || st != 0 {
+			t.Errorf("%s: got %q at %d, want %q", tc.name, got, st, tc.want)
 		}
 	}
 

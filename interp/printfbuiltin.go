@@ -462,9 +462,9 @@ func (r *Runner) printfOnce(format string, operands []string) (int, int, printfP
 					return used, r.status, printfPassStopped
 				}
 				if !takes {
-					code := r.printfBadVerbAt(format, i-n, i, "b")
+					badCode := r.printfBadVerbAt(format, i-n, i, "b")
 					b.end(mark, false)
-					return used, code, printfPassStopped
+					return used, badCode, printfPassStopped
 				}
 			}
 			if verb == 0 {
@@ -472,9 +472,9 @@ func (r *Runner) printfOnce(format string, operands []string) (int, int, printfP
 					// The complaint before the close, because it is what
 					// tells the writer to let out the text in front of this
 					// conversion. See printfWriter.end.
-					code := r.printfBadVerbAt(format, i-n, i, badVerbName(format, i))
+					badCode := r.printfBadVerbAt(format, i-n, i, badVerbName(format, i))
 					b.end(mark, false)
-					return used, code, printfPassStopped
+					return used, badCode, printfPassStopped
 				}
 				// An empty prefix is a format that ran out before it
 				// reached a conversion character — `%`, `%5`, `%ll` at the
@@ -488,10 +488,10 @@ func (r *Runner) printfOnce(format string, operands []string) (int, int, printfP
 					// format is reused once per star's worth of operands
 					// where `%` and `%5` consume nothing and end the
 					// builtin after one pass (#2667).
-					code, stop := r.printfUnfinishedStars(unfinished, next)
+					starCode, stop := r.printfUnfinishedStars(unfinished, next)
 					if stop {
 						b.end(mark, false)
-						return used, code, printfPassStopped
+						return used, starCode, printfPassStopped
 					}
 					b.end(mark, false)
 					b.writeByte('%')
@@ -505,9 +505,9 @@ func (r *Runner) printfOnce(format string, operands []string) (int, int, printfP
 					b.end(mark, false)
 					return used, r.status, printfPassStopped
 				}
-				code := r.printfMissingVerb(format[:i])
+				missCode := r.printfMissingVerb(format[:i])
 				b.end(mark, false)
-				return used, code, printfPassStopped
+				return used, missCode, printfPassStopped
 			}
 			took := used
 			take := next

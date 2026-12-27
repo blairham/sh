@@ -44,8 +44,8 @@ func TestAReadonlyElementDeclarationFreezesFirst(t *testing.T) {
 	// A scalar is promoted into element 0 rather than discarded, and the
 	// container letter is honored where one is written.
 	out, _ = runBash(t, t.TempDir(), `a=scalar; typeset -r a[1]=v; typeset -p a`)
-	if want := "bash: line 1: a: readonly variable\n" + `declare -ar a=([0]="scalar")` + "\n"; out != want {
-		t.Errorf("over a scalar gave %q, want %q", out, want)
+	if wantScalar := "bash: line 1: a: readonly variable\n" + `declare -ar a=([0]="scalar")` + "\n"; out != wantScalar {
+		t.Errorf("over a scalar gave %q, want %q", out, wantScalar)
 	}
 
 	// Later operands on the same command are unaffected.

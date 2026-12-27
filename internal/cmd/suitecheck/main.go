@@ -178,9 +178,9 @@ func run(
 	// prints is inflated when the two shells' base names differ and nothing in
 	// the report says so. See suite.CheckBaseNames, which is normalize's
 	// precondition written down.
-	switch warning, err := suite.CheckBaseNames(s, bin, reference); {
-	case err != nil:
-		fmt.Fprintf(os.Stderr, "suitecheck: %v\n\n", err)
+	switch warning, baseErr := suite.CheckBaseNames(s, bin, reference); {
+	case baseErr != nil:
+		fmt.Fprintf(os.Stderr, "suitecheck: %v\n\n", baseErr)
 		fmt.Fprintln(os.Stderr, "  The comparison strips each shell's full path and never its base name, so a")
 		fmt.Fprintln(os.Stderr, "  line where a shell names itself by base name is compared as written. With")
 		fmt.Fprintln(os.Stderr, "  different base names every one of those lines differs, and nothing in the")
@@ -217,8 +217,8 @@ func run(
 	// matches nothing used to run nothing and print a whole healthy report over
 	// the empty set: 0/0 strict, 0 differing lines, `nothing was refused by the
 	// static read`. Every one of those is what a file at parity prints. #4671.
-	if err := suite.CheckOnly(names(only), suite.Selectable(dir, s)); err != nil {
-		fmt.Fprintf(os.Stderr, "suitecheck: %v\n\n", err)
+	if onlyErr := suite.CheckOnly(names(only), suite.Selectable(dir, s)); onlyErr != nil {
+		fmt.Fprintf(os.Stderr, "suitecheck: %v\n\n", onlyErr)
 		fmt.Fprintln(os.Stderr, "  A selector that matches nothing is an error here rather than an empty")
 		fmt.Fprintln(os.Stderr, "  run, for the reason -column already refuses a name it does not have: a")
 		fmt.Fprintln(os.Stderr, "  run over no files prints 0/0 and 0 differing lines, which is exactly")

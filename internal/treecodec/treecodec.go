@@ -1126,21 +1126,21 @@ func (d *Decoder) root(p *plan, at unsafe.Pointer) (err error) {
 	d.kept = d.kept[:0]
 	for n := d.uvarint(); n > 0; n-- {
 		id, k := d.uvarint(), d.uvarint()
-		p := d.c.byID[id]
-		if p.op != opPointer && p.op != opSlice {
+		alloc := d.c.byID[id]
+		if alloc.op != opPointer && alloc.op != opSlice {
 			panic("an allocation of a type that is not allocated")
 		}
 		if k > uint64(len(d.data)) {
 			panic("more nodes than bytes")
 		}
-		size := p.elem.size
+		size := alloc.elem.size
 		if s := &d.slab[id]; s.end-s.next < uintptr(k)*size {
 			// A block for this tree, or for every tree still to come from
 			// the same entry when the caller said how many that is: one
 			// allocation per type per file rather than per line.
 			n := max(int(k), d.reserve[id])
 			d.reserve[id] = max(0, d.reserve[id]-n)
-			block := reflect.MakeSlice(reflect.SliceOf(p.elem.t), n, n)
+			block := reflect.MakeSlice(reflect.SliceOf(alloc.elem.t), n, n)
 			*s = slab{base: block.UnsafePointer(), end: uintptr(n) * size}
 		}
 	}

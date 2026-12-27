@@ -363,8 +363,8 @@ func (w *readWatch) givesUpWithAByteThere() (syscall.Signal, bool) {
 	case ReadAbandonedOnlyDuringAWait:
 		return 0, false
 	case ReadAbandonedOnlyAtTheStartOfALine:
-		if sig, gives, handled := w.startOfALine(nil); handled {
-			return sig, gives
+		if lineSig, gives, handled := w.startOfALine(nil); handled {
+			return lineSig, gives
 		}
 	}
 	return sig, true

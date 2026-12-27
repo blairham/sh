@@ -148,8 +148,8 @@ func TestAnArrayLiteralRefusedByADeclarationSpeaksTwice(t *testing.T) {
 	// raise a second. The discriminator against "a declaration refuses
 	// twice".
 	out, _ = runBash(t, t.TempDir(), frozen+"f() { local qux=7; }\nf")
-	if want := "bash: line 2: local: qux: readonly variable\n"; out != want {
-		t.Errorf("a scalar operand gave %q, want %q", out, want)
+	if wantLocal := "bash: line 2: local: qux: readonly variable\n"; out != wantLocal {
+		t.Errorf("a scalar operand gave %q, want %q", out, wantLocal)
 	}
 
 	// An empty literal is still a literal.

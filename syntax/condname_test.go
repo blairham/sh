@@ -131,9 +131,9 @@ func TestAnUnterminatedConditionNamesTheConstruct(t *testing.T) {
 	// it displaces what the stack was holding — measured, `if true; then [[
 	// -n x` is `` `[[' unmatched `` in ksh93 and not `` `then' ``.
 	for _, src := range []string{"if true; then [[ -n x", "while [[ -n x", "{ [[ -n x"} {
-		se := condErr(t, src)
-		if se.Innermost != "[[" {
-			t.Errorf("%s: innermost = %q, want `[[`", src, se.Innermost)
+		got := condErr(t, src)
+		if got.Innermost != "[[" {
+			t.Errorf("%s: innermost = %q, want `[[`", src, got.Innermost)
 		}
 	}
 	// And a construct left open with no condition inside it keeps its own

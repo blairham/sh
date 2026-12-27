@@ -235,8 +235,8 @@ func Check(dir, prefer string, runs []string) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := agree(head, runs); err != nil {
-		return nil, err
+	if agreeErr := agree(head, runs); agreeErr != nil {
+		return nil, agreeErr
 	}
 	base, err := corpusguard.ResolveBase(dir, prefer)
 	if err != nil {

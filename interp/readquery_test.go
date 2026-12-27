@@ -153,13 +153,13 @@ func TestAQueryComesFromTheTerminalAndNotTheStream(t *testing.T) {
 	// A single byte and no newline. The letter reads a key rather than a
 	// line, so a read that waited for a terminator would hang here rather
 	// than answer wrongly — which is what makes this the row that says so.
-	if _, err := control.WriteString("y"); err != nil {
-		t.Fatal(err)
+	if _, writeErr := control.WriteString("y"); writeErr != nil {
+		t.Fatal(writeErr)
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "in.txt")
-	if err := os.WriteFile(path, []byte("nope\n"), 0o644); err != nil {
-		t.Fatal(err)
+	if fileErr := os.WriteFile(path, []byte("nope\n"), 0o644); fileErr != nil {
+		t.Fatal(fileErr)
 	}
 	in, err := os.Open(path)
 	if err != nil {

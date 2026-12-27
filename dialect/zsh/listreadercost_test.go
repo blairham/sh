@@ -25,8 +25,8 @@ func listReaderRunner(tb testing.TB, prog string) func() {
 	if err != nil {
 		tb.Fatal(err)
 	}
-	if _, err := r.Run(context.Background(), setup); err != nil {
-		tb.Fatal(err)
+	if _, runErr := r.Run(context.Background(), setup); runErr != nil {
+		tb.Fatal(runErr)
 	}
 	f, err := syntax.Parse(prog, Dialect())
 	if err != nil {

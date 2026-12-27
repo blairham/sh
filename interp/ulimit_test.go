@@ -284,8 +284,8 @@ func TestTheKernelsOwnOrderPicksTheRowsAndTheirSequence(t *testing.T) {
 	if st != 0 || out != "-t: cpu time 60\n-v: address space 2\n" {
 		t.Errorf("`ulimit -a` in the kernel's order: %q status %d", out, st)
 	}
-	if out, st := ulimitRunTable(t, held, dg, nil, shared, `ulimit -m`); st == 0 {
-		t.Errorf("-m where that kernel prints no such row: %q status %d, want it refused", out, st)
+	if memOut, memSt := ulimitRunTable(t, held, dg, nil, shared, `ulimit -m`); memSt == 0 {
+		t.Errorf("-m where that kernel prints no such row: %q status %d, want it refused", memOut, memSt)
 	}
 	// And a kernel that numbers them apart prints both, in its own sequence
 	// rather than in the one the table is written in.

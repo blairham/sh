@@ -77,7 +77,7 @@ func TestCoprocIsADialectQuestion(t *testing.T) {
 	if c.Name != "UP" {
 		t.Errorf("named form got %q, want UP", c.Name)
 	}
-	if _, ok := c.Cmd.(*Group); !ok {
+	if _, isGroup := c.Cmd.(*Group); !isGroup {
 		t.Errorf("named form read %T, want the group", c.Cmd)
 	}
 

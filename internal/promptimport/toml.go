@@ -107,11 +107,11 @@ func parseTOML(text string) (*tomlDoc, error) {
 			return nil, fmt.Errorf("line %d: an array of tables is outside what this reader takes", i+1)
 		}
 		if name, ok := strings.CutPrefix(line, "["); ok {
-			name, closed := strings.CutSuffix(name, "]")
+			header, closed := strings.CutSuffix(name, "]")
 			if !closed {
 				return nil, fmt.Errorf("line %d: a table header that does not close", i+1)
 			}
-			table = strings.TrimSpace(name)
+			table = strings.TrimSpace(header)
 			continue
 		}
 		key, rest, ok := strings.Cut(line, "=")

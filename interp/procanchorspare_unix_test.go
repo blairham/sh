@@ -70,8 +70,8 @@ func TestTheSecondBodyIsHandedAPlaceholderAlreadyRunning(t *testing.T) {
 	kept := keptSpare(t, s)
 	// Running before the body asks, by the kernel's account and not only by
 	// this file's bookkeeping.
-	if err := syscall.Kill(kept, 0); err != nil {
-		t.Fatalf("the kept placeholder %d is not running: %v", kept, err)
+	if killErr := syscall.Kill(kept, 0); killErr != nil {
+		t.Fatalf("the kept placeholder %d is not running: %v", kept, killErr)
 	}
 
 	second, err := s.take(argv)
@@ -133,8 +133,8 @@ func TestStoppingEndsTheKeptPlaceholder(t *testing.T) {
 	}
 	first.release()
 	kept := keptSpare(t, s)
-	if err := syscall.Kill(-kept, 0); err != nil {
-		t.Fatalf("the kept placeholder's group %d is not there before the stop: %v", kept, err)
+	if killErr := syscall.Kill(-kept, 0); killErr != nil {
+		t.Fatalf("the kept placeholder's group %d is not there before the stop: %v", kept, killErr)
 	}
 	s.stop()
 	deadline := time.Now().Add(5 * time.Second)

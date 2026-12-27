@@ -62,7 +62,7 @@ func handedOverWhileWaiting(
 		var answers []bool
 		defer func() { offered <- answers }()
 		for {
-			if _, err := os.Stat(ready); err == nil {
+			if _, statErr := os.Stat(ready); statErr == nil {
 				break
 			}
 			select {

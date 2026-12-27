@@ -32,7 +32,6 @@ linters:
   enable:
     # Not yet enabled here — overrides/sh.yml says why. Adopt one
     # per pull request and shrink that list:
-    #   gocritic
     #   goconst
     #   revive
     #   contextcheck
@@ -54,6 +53,7 @@ linters:
     - whitespace # Detection of leading and trailing whitespace
     - unconvert # Remove unnecessary type conversions
     - unparam # Reports unused function parameters
+    - gocritic # Diagnostic, performance and style checks
     - misspell # Commonly misspelled English words (US locale)
 
     # Bug detection

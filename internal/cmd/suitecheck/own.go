@@ -50,8 +50,6 @@ func (b binSet) Set(v string) error {
 // forbid an agent starting one of those on the maintainer's machine. A scoped
 // run is a handful of container starts instead, and it answers the question a
 // column change actually asks. #3480.
-//
-//nolint:funlen // complexity outlier: refactor in #7907
 func runOwn(
 	ctx context.Context,
 	root string,
@@ -61,17 +59,7 @@ func runOwn(
 	only string,
 	columns map[string]bool,
 ) int {
-	fmt.Printf("our own suite — %s, committed and readable\n", root)
-	fmt.Println("  The reference shell on this machine is the expectation; no expected output")
-	fmt.Println("  is checked in. A .right file of ours would let us record our own bug as")
-	fmt.Println("  correct, which is the one failure the oracle exists to prevent.")
-	fmt.Println()
-	fmt.Println("  That is also why a case the reference will not repeat is a failure here")
-	fmt.Println("  and an exclusion in the fetched columns. With no expected output, a file")
-	fmt.Println("  the reference answers two ways carries no expectation at all — and this")
-	fmt.Println("  file is ours to fix. Every native file is asked twice for that reason,")
-	fmt.Println("  not only the ones the two shells answered differently.")
-	fmt.Println()
+	printOwnPreamble(root)
 
 	// A name nothing matches runs nothing and says so, rather than reporting
 	// a scoped sweep of the empty set as a clean one. This tree has been
@@ -224,26 +212,7 @@ func runOwn(
 	// part of #3480 the cross-check can have.
 	refs = suite.IdentifyReferences(ctx, refs)
 
-	fmt.Println("  A tier is a claim, not filing. core/ is what a script may assume in any of")
-	fmt.Println("  these shells. A cross-check runs a tier through the references alone and")
-	fmt.Println("  asks whether they agree, which is the half no fetched suite can have:")
-	fmt.Println("  grading our binary against one reference proves that dialect right, while")
-	fmt.Println("  the references agreeing proves the construct common — the claim")
-	fmt.Println("  docs/spec/shell-matrix.md makes in prose and nothing until now measured.")
-	fmt.Println()
-	fmt.Println("  ext/ is the same claim one step out: the ksh-family constructs the")
-	fmt.Println("  substrate adopted when docs/spec/shell-matrix.md measured dash as the sole")
-	fmt.Println("  holdout on 13 of 21 rows and excluded it. dash and ash do not run ext/, and")
-	fmt.Println("  that absence is the measurement rather than an exemption — they are the")
-	fmt.Println("  shells the boundary was drawn around.")
-	fmt.Println()
-	fmt.Println("  A per-dialect tier carries the opposite claim, and it is measured the")
-	fmt.Println("  opposite way: core/ says every reference agrees, ksh/ says this is the")
-	fmt.Println("  answer only ksh93 has. So its files are run under every reference here and")
-	fmt.Println("  that column's own must be alone in what it wrote. A dialect file another")
-	fmt.Println("  shell answers byte for byte is a core or an ext case filed in the wrong")
-	fmt.Println("  directory, where it is graded against one shell instead of four.")
-	fmt.Println()
+	printTierClaims()
 
 	for _, name := range suite.Tiers {
 		if len(columns) > 0 {
@@ -306,17 +275,63 @@ func runOwn(
 		}
 	}
 
-	if len(skipped) > 0 {
-		fmt.Println("  columns not run")
-		for _, why := range skipped {
-			fmt.Printf("    %s\n", wrap(why, "      "))
-		}
-		fmt.Println()
-		fmt.Println("  A column that is not run is printed rather than dropped: a missing column")
-		fmt.Println("  that says nothing reads as a column that passed.")
-		fmt.Println()
-	}
+	printSkipped(skipped)
 	return code
+}
+
+// printOwnPreamble is the paragraph runOwn opens its report with.
+func printOwnPreamble(root string) {
+	fmt.Printf("our own suite — %s, committed and readable\n", root)
+	fmt.Println("  The reference shell on this machine is the expectation; no expected output")
+	fmt.Println("  is checked in. A .right file of ours would let us record our own bug as")
+	fmt.Println("  correct, which is the one failure the oracle exists to prevent.")
+	fmt.Println()
+	fmt.Println("  That is also why a case the reference will not repeat is a failure here")
+	fmt.Println("  and an exclusion in the fetched columns. With no expected output, a file")
+	fmt.Println("  the reference answers two ways carries no expectation at all — and this")
+	fmt.Println("  file is ours to fix. Every native file is asked twice for that reason,")
+	fmt.Println("  not only the ones the two shells answered differently.")
+	fmt.Println()
+}
+
+// printTierClaims says what each tier claims, ahead of the cross-checks and
+// the only-here checks that measure those claims.
+func printTierClaims() {
+	fmt.Println("  A tier is a claim, not filing. core/ is what a script may assume in any of")
+	fmt.Println("  these shells. A cross-check runs a tier through the references alone and")
+	fmt.Println("  asks whether they agree, which is the half no fetched suite can have:")
+	fmt.Println("  grading our binary against one reference proves that dialect right, while")
+	fmt.Println("  the references agreeing proves the construct common — the claim")
+	fmt.Println("  docs/spec/shell-matrix.md makes in prose and nothing until now measured.")
+	fmt.Println()
+	fmt.Println("  ext/ is the same claim one step out: the ksh-family constructs the")
+	fmt.Println("  substrate adopted when docs/spec/shell-matrix.md measured dash as the sole")
+	fmt.Println("  holdout on 13 of 21 rows and excluded it. dash and ash do not run ext/, and")
+	fmt.Println("  that absence is the measurement rather than an exemption — they are the")
+	fmt.Println("  shells the boundary was drawn around.")
+	fmt.Println()
+	fmt.Println("  A per-dialect tier carries the opposite claim, and it is measured the")
+	fmt.Println("  opposite way: core/ says every reference agrees, ksh/ says this is the")
+	fmt.Println("  answer only ksh93 has. So its files are run under every reference here and")
+	fmt.Println("  that column's own must be alone in what it wrote. A dialect file another")
+	fmt.Println("  shell answers byte for byte is a core or an ext case filed in the wrong")
+	fmt.Println("  directory, where it is graded against one shell instead of four.")
+	fmt.Println()
+}
+
+// printSkipped lists the columns runOwn did not run, and why.
+func printSkipped(skipped []string) {
+	if len(skipped) == 0 {
+		return
+	}
+	fmt.Println("  columns not run")
+	for _, why := range skipped {
+		fmt.Printf("    %s\n", wrap(why, "      "))
+	}
+	fmt.Println()
+	fmt.Println("  A column that is not run is printed rather than dropped: a missing column")
+	fmt.Println("  that says nothing reads as a column that passed.")
+	fmt.Println()
 }
 
 // columnNames is every native column's name, for a diagnostic that has to

@@ -2073,8 +2073,6 @@ func (sh *Shell) options(args []string, namedEmulation string) ([]string, invoca
 // across the panel. Every other letter is a `set` option and stays text here;
 // whether the shell has it is the dialect's question, answered by the same
 // machinery `set` uses once the runner exists.
-//
-//nolint:nestif // complexity outlier: refactor in #7907
 func (sh *Shell) optionWord(a string, args []string, inv *invocation) (rest []string, err error) {
 	on := a[0] == '-'
 	body := a[1:]
@@ -2100,103 +2098,7 @@ func (sh *Shell) optionWord(a string, args []string, inv *invocation) (rest []st
 	}
 	inv.sawOption = true
 	if strings.HasPrefix(a, "--") {
-		// The version option first, because it answers rather than records:
-		// nothing after it is read, so there is no interaction with the rest
-		// for an order to decide. A dialect that names no spelling — dash
-		// names none — falls through to the refusal below, which is what
-		// dash does with the word.
-		if spelt(sh.Semantics.VersionOption.Spellings, a) {
-			inv.version = true
-			return nil, nil
-		}
-		// And the option that asks the shell to describe itself, recorded
-		// and not answered: the reading goes on, so a refused word behind it
-		// still wins. Before the startup-file options for the reason the
-		// version is — a dialect naming the same spelling for something of
-		// its own would be a collision to notice rather than to arbitrate,
-		// and none does.
-		if spelt(sh.Semantics.HelpOption.Spellings, a) {
-			inv.help = true
-			return args, nil
-		}
-		// And the option that asks for the program written back, recorded
-		// the same way and for the same reason: the reading goes on, so a
-		// refused word behind it still wins, and which route was named is
-		// not known until the operands have been read.
-		if spelt(sh.Semantics.ScriptListingOption.Spellings, a) {
-			inv.scriptListing = true
-			return args, nil
-		}
-		// And the options that ask for the strings the program marked for
-		// translation. Both are recorded rather than answered, for help's
-		// reason: the reading goes on, so a refused word behind either still
-		// wins. The portable form is asked first because it wins where both
-		// were written, which is measured and is true in either order.
-		if spelt(sh.Semantics.StringCatalogOption.PortableObjectSpellings, a) {
-			inv.stringCatalogPortable = true
-			return args, nil
-		}
-		if spelt(sh.Semantics.StringCatalogOption.Spellings, a) {
-			inv.stringCatalog = true
-			return args, nil
-		}
-		rest, matched, optErr := sh.startupOption(a, args, inv)
-		if matched {
-			return rest, optErr
-		}
-		// The two this front end has that no shell does. Last, so that a
-		// dialect naming either spelling for something of its own would win
-		// it — none does — and before the refusal, because the whole point
-		// of them being here is that they reach every binary.
-		if rest, matched, optErr = sandboxOption(a, args, inv); matched {
-			return rest, optErr
-		}
-		if rest, matched, optErr = acpOption(a, args, inv); matched {
-			return rest, optErr
-		}
-		if rest, matched, optErr = mcpOption(a, args, inv); matched {
-			return rest, optErr
-		}
-		if rest, matched, optErr = connectOption(a, args, inv); matched {
-			return rest, optErr
-		}
-		// A dialect where every `set -o` name is also a `--name` invocation
-		// word, which is a whole second spelling for the option namespace
-		// rather than a table of long options to match against. Last of the
-		// long spellings, so that the ones above — `--version`, the startup
-		// files, ours — keep the words they already own: ksh93's own roster
-		// has no name any of them spell, so nothing is shadowed.
-		//
-		// Which option a word asks for is the runner's to read and not this
-		// front end's: the roster, the `no` fallback and the `=value` are
-		// all the dialect's, and this front end has no option table at all.
-		// So the word travels whole, the way a `-o` name does.
-		if name := a[2:]; on && slices.Contains(strings.Fields(sh.Semantics.LongOptionsNamingSetOptions), name) {
-			// One of the few `--name` words a dialect takes for a `set -o`
-			// name without taking the whole spelling — bash's `--posix`.
-			// See Semantics.LongOptionsNamingSetOptions.
-			inv.opts = append(inv.opts, optionSpec{spec: name, isName: true, on: true})
-			sh.noteNamedOption(inv, name, true)
-			return args, nil
-		}
-		if text := sh.Diagnostics.InvocationPosixWordWritesTheOptionString; text != "" &&
-			len(a) > 2 && strings.HasPrefix("posix", a[2:]) { //nolint:gocritic // an abbreviation of "posix"
-			// The one name that shell answers with its option string rather
-			// than with a refusal. See the field.
-			return nil, &verbatimRefusalError{text: text, status: usageStatus}
-		}
-		if sh.Semantics.LongOptionNamesASetOption == interp.Yes {
-			inv.opts = append(inv.opts,
-				optionSpec{spec: a[2:], isName: true, long: true, on: on})
-			sh.noteNamedOption(inv, a[2:], on)
-			return args, nil
-		}
-		// A word this front end could not place, and the last thing that can
-		// happen to one. Carried as its own type so that the one place which
-		// knows the invocation went wrong can still say the dialect's own
-		// sentence about it, the way a script operand that would not open
-		// already does. See optionError and Diagnostics.InvocationBadLongOption.
-		return nil, &optionError{word: a}
+		return sh.longOptionWord(a, inv, args, on)
 	}
 	letters := ""
 	flush := func() {
@@ -2362,6 +2264,107 @@ func (sh *Shell) optionWord(a string, args []string, inv *invocation) (rest []st
 	}
 	flush()
 	return args, nil
+}
+
+// longOptionWord reads one double-dash invocation word for optionWord.
+func (sh *Shell) longOptionWord(a string, inv *invocation, args []string, on bool) ([]string, error) {
+	// The version option first, because it answers rather than records:
+	// nothing after it is read, so there is no interaction with the rest
+	// for an order to decide. A dialect that names no spelling — dash
+	// names none — falls through to the refusal below, which is what
+	// dash does with the word.
+	if spelt(sh.Semantics.VersionOption.Spellings, a) {
+		inv.version = true
+		return nil, nil
+	}
+	// And the option that asks the shell to describe itself, recorded
+	// and not answered: the reading goes on, so a refused word behind it
+	// still wins. Before the startup-file options for the reason the
+	// version is — a dialect naming the same spelling for something of
+	// its own would be a collision to notice rather than to arbitrate,
+	// and none does.
+	if spelt(sh.Semantics.HelpOption.Spellings, a) {
+		inv.help = true
+		return args, nil
+	}
+	// And the option that asks for the program written back, recorded
+	// the same way and for the same reason: the reading goes on, so a
+	// refused word behind it still wins, and which route was named is
+	// not known until the operands have been read.
+	if spelt(sh.Semantics.ScriptListingOption.Spellings, a) {
+		inv.scriptListing = true
+		return args, nil
+	}
+	// And the options that ask for the strings the program marked for
+	// translation. Both are recorded rather than answered, for help's
+	// reason: the reading goes on, so a refused word behind either still
+	// wins. The portable form is asked first because it wins where both
+	// were written, which is measured and is true in either order.
+	if spelt(sh.Semantics.StringCatalogOption.PortableObjectSpellings, a) {
+		inv.stringCatalogPortable = true
+		return args, nil
+	}
+	if spelt(sh.Semantics.StringCatalogOption.Spellings, a) {
+		inv.stringCatalog = true
+		return args, nil
+	}
+	rest, matched, optErr := sh.startupOption(a, args, inv)
+	if matched {
+		return rest, optErr
+	}
+	// The two this front end has that no shell does. Last, so that a
+	// dialect naming either spelling for something of its own would win
+	// it — none does — and before the refusal, because the whole point
+	// of them being here is that they reach every binary.
+	if rest, matched, optErr = sandboxOption(a, args, inv); matched {
+		return rest, optErr
+	}
+	if rest, matched, optErr = acpOption(a, args, inv); matched {
+		return rest, optErr
+	}
+	if rest, matched, optErr = mcpOption(a, args, inv); matched {
+		return rest, optErr
+	}
+	if rest, matched, optErr = connectOption(a, args, inv); matched {
+		return rest, optErr
+	}
+	// A dialect where every `set -o` name is also a `--name` invocation
+	// word, which is a whole second spelling for the option namespace
+	// rather than a table of long options to match against. Last of the
+	// long spellings, so that the ones above — `--version`, the startup
+	// files, ours — keep the words they already own: ksh93's own roster
+	// has no name any of them spell, so nothing is shadowed.
+	//
+	// Which option a word asks for is the runner's to read and not this
+	// front end's: the roster, the `no` fallback and the `=value` are
+	// all the dialect's, and this front end has no option table at all.
+	// So the word travels whole, the way a `-o` name does.
+	if name := a[2:]; on && slices.Contains(strings.Fields(sh.Semantics.LongOptionsNamingSetOptions), name) {
+		// One of the few `--name` words a dialect takes for a `set -o`
+		// name without taking the whole spelling — bash's `--posix`.
+		// See Semantics.LongOptionsNamingSetOptions.
+		inv.opts = append(inv.opts, optionSpec{spec: name, isName: true, on: true})
+		sh.noteNamedOption(inv, name, true)
+		return args, nil
+	}
+	if text := sh.Diagnostics.InvocationPosixWordWritesTheOptionString; text != "" &&
+		len(a) > 2 && strings.HasPrefix("posix", a[2:]) { //nolint:gocritic // an abbreviation of "posix"
+		// The one name that shell answers with its option string rather
+		// than with a refusal. See the field.
+		return nil, &verbatimRefusalError{text: text, status: usageStatus}
+	}
+	if sh.Semantics.LongOptionNamesASetOption == interp.Yes {
+		inv.opts = append(inv.opts,
+			optionSpec{spec: a[2:], isName: true, long: true, on: on})
+		sh.noteNamedOption(inv, a[2:], on)
+		return args, nil
+	}
+	// A word this front end could not place, and the last thing that can
+	// happen to one. Carried as its own type so that the one place which
+	// knows the invocation went wrong can still say the dialect's own
+	// sentence about it, the way a script operand that would not open
+	// already does. See optionError and Diagnostics.InvocationBadLongOption.
+	return nil, &optionError{word: a}
 }
 
 // reportScriptError writes the diagnostic a script operand that would not run

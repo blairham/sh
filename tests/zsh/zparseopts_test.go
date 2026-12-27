@@ -525,6 +525,19 @@ func TestZparseoptsRefusesAnArrayNameWhereItWritesIt(t *testing.T) {
 			want:    "zsh:1: not an identifier: 1bad\nst=1 argv=[v]\n",
 		},
 		{
+			// The association's name is checked the same way, matched or
+			// not, and comes after every array in the order the refusal
+			// picks its name from. Measured on zsh 5.9.3.
+			name:    "an-association-name-is-refused-matched-or-not",
+			snippet: `zparseopts -A 1bad a 2>&1; echo "st=$?"; set -- -a; zparseopts -A 1bad a 2>&1; echo "wrote=$?"`,
+			want:    "zsh:1: not an identifier: 1bad\nst=1\nzsh:1: not an identifier: 1bad\nwrote=1\n",
+		},
+		{
+			name:    "an-association-name-loses-to-an-array-name",
+			snippet: `set -- -a; zparseopts -a 2bad -A 1bad a 2>&1; echo "st=$?"`,
+			want:    "zsh:1: not an identifier: 2bad\nst=1\n",
+		},
+		{
 			name:    "an-alias-may-name-a-description-that-is-no-identifier",
 			snippet: `set -- --b -a; zparseopts -M -a arr a=-b -b; echo "st=$? arr=[${(j:|:)arr}]"`,
 			want:    "st=0 arr=[--b]\n",

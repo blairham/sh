@@ -233,9 +233,46 @@ func (r *Runner) declareOverNothing(sc *scope, name, value string, hasValue bool
 		return
 	}
 	born := r.nothingStandsUnder(name, true)
+	// Read rather than asked: an axis left open is declareEmpty's to ask, once.
+	if (f.array || f.assoc) && r.sem().DeclaredNameWithoutValueIsEmpty == Yes {
+		r.declareAnEmptyContainerView(name)
+		r.markADeclaredNameForAllexport(name, born, true)
+		return
+	}
 	r.declareEmpty(name, true, f.export || f.readonly, asked.any, f.leavesAnAttribute(),
 		f.inherit || r.LocalInheritsTheOuterValue(), false)
 	r.markADeclaredNameForAllexport(name, born, true)
+}
+
+// declareAnEmptyContainerView is declareEmpty for a valueless container
+// operand declareOverNothing has just made, in a dialect where a declared name
+// without a value holds the empty string: the empty view stored, and the mark
+// that a declaration and not an assignment put it there.
+//
+// declareEmpty's own plain branch cannot take it, because storesPlainly
+// refuses a cell holding an array or a table — and that is the one thing about
+// this name that differs from a fresh scalar. So every container line took the
+// full store, setVarAs with assignedAsTheCompoundView, and paid about thirty
+// questions a name to learn what shadowsNothing had already settled before the
+// container was made: no reference, freeze, refusal, discipline, guard, action,
+// writer, producer, tie, fold, width, selected frame or member namespace, and
+// none of the names the store treats specially. What the container adds
+// changes none of those answers. The compound view form is the one
+// scalarOverCompound returns false for at once; attributeFolded passes the
+// empty string through unchanged when the name carries no integer, float,
+// case or width attribute, and the line's one letter is the container's; and
+// the declared-empty mark the store clears is the one set straight after.
+//
+// The branches of declareEmpty in front of the store answer no here as well:
+// the name is fresh, carries no export or readonly letter, keeps no outer
+// value (plainLocalLine and shadowsNothing refuse both), and is no half of a
+// tie. A container line in zsh declares about a dozen of these a call, and the
+// full store was about a fifth of what each cost (#6423).
+// TestAContainerLineAnswersAsTheFullRoadDoes runs both roads over it.
+func (r *Runner) declareAnEmptyContainerView(name string) {
+	r.releaseEnvCopy(name)
+	r.varsPut(name, "")
+	r.attrSet(name, attrDeclaredEmpty)
 }
 
 // emptyShadowReturnsPlainly reports whether a scope's return may put name back

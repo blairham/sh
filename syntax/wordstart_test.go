@@ -3,7 +3,10 @@
 
 package syntax
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // wordStart means *the word being read*, and both halves of that are load
 // bearing.
@@ -39,7 +42,7 @@ func TestAnUnmatchedConstructOutsideAWordQuotesItself(t *testing.T) {
 	l := NewLexer(src, Core())
 	l.line = 2
 	l.failUnmatched(Pos{Offset: 9, Line: 2, Col: 1}, "$(", ")", "unterminated command substitution")
-	se, ok := l.err.(*Error)
+	se, ok := errors.AsType[*Error](l.err)
 	if !ok {
 		t.Fatalf("err = %v, want an *Error", l.err)
 	}
@@ -69,7 +72,7 @@ func TestAnUnmatchedConstructTakesItsWholeWord(t *testing.T) {
 		{"echo pad\nv=$(echo hi", `v=$(echo hi`},
 	} {
 		_, err := Parse(c.src, d)
-		se, ok := err.(*Error)
+		se, ok := errors.AsType[*Error](err)
 		if !ok {
 			t.Errorf("%q: got %v, want an *Error", c.src, err)
 			continue

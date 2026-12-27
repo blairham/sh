@@ -1280,7 +1280,7 @@ func (r *Runner) readSubstBody(span syntax.Span) (*syntax.File, int, int, bool) 
 	// how the two came to be one wrong answer for both.
 	base := r.substRunBase(span, src, f, textBase)
 	err := p.Err()
-	if se, ok := err.(*syntax.Error); ok && se.Kind == syntax.ErrUnterminated &&
+	if se, ok := errors.AsType[*syntax.Error](err); ok && se.Kind == syntax.ErrUnterminated &&
 		syntax.BraceBodyClosesAtAToken(span, r.bodyDialect(span)) {
 		// The body ran out with something still open, and in the dialect
 		// whose closing brace is a token of the body that brace is what

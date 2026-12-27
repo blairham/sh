@@ -5,6 +5,7 @@ package zsh
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"sort"
@@ -1348,7 +1349,7 @@ func autoloadSpansSwallowTheCloser(spans []syntax.Span, d syntax.Dialect) bool {
 // autoloadBodyRunsPastItsCloser reads one body's refusal for the two shapes
 // the panel in autoloadSubstitutionSwallowsTheCloser measured.
 func autoloadBodyRunsPastItsCloser(err error) bool {
-	e, ok := err.(*syntax.Error)
+	e, ok := errors.AsType[*syntax.Error](err)
 	if !ok {
 		return false
 	}

@@ -4,6 +4,7 @@
 package zsh_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -55,7 +56,7 @@ func TestARefusedSubstitutionBodyIsTheLinesHere(t *testing.T) {
 			// And both complaints are there: the body's own, and the
 			// substitution's about never closing. One dialect writes the
 			// pair and it is the only thing that carries the first.
-			e, ok := err.(*syntax.Error)
+			e, ok := errors.AsType[*syntax.Error](err)
 			if !ok {
 				t.Fatalf("came back as %T, want an *Error", err)
 			}

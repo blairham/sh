@@ -3,7 +3,10 @@
 
 package syntax
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // A `!` after a bar is refused at the `!`, whatever the dialect's other
 // negation answers are (#5256). The negation is written in front of a whole
@@ -39,7 +42,7 @@ func TestABangAfterABarIsRefusedAtTheBang(t *testing.T) {
 	} {
 		for _, c := range cols {
 			_, err := Parse(tc.src, c.d)
-			e, ok := err.(*Error)
+			e, ok := errors.AsType[*Error](err)
 			if !ok {
 				t.Errorf("%s: %q: err = %v, want a refusal", c.name, tc.src, err)
 				continue

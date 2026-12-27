@@ -6,6 +6,7 @@ package printer_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -80,7 +81,7 @@ func runOnce(t *testing.T, shell, script string) (stdout, stderr string, status 
 	if ctx.Err() != nil {
 		t.Fatalf("timed out under %s:\n%s", shell, script)
 	}
-	if ee, ok := err.(*exec.ExitError); ok {
+	if ee, ok := errors.AsType[*exec.ExitError](err); ok {
 		status = ee.ExitCode()
 	} else if err != nil {
 		t.Fatal(err)

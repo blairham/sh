@@ -3,7 +3,10 @@
 
 package syntax
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func reach(r BareNegationReach) Dialect {
 	d := Core()
@@ -78,7 +81,7 @@ func TestABareNegationTheReachRefusesIsNamed(t *testing.T) {
 			t.Errorf("%q parsed under the core, want a refusal", tc.src)
 			continue
 		}
-		e, ok := err.(*Error)
+		e, ok := errors.AsType[*Error](err)
 		if !ok {
 			t.Errorf("%q: err = %T, want *Error", tc.src, err)
 			continue
@@ -131,7 +134,7 @@ func TestRepeatedNegationToggles(t *testing.T) {
 	if err == nil {
 		t.Fatal("`! ! true` parsed without the toggle")
 	}
-	e, ok := err.(*Error)
+	e, ok := errors.AsType[*Error](err)
 	if !ok {
 		t.Fatalf("err = %T, want *Error", err)
 	}

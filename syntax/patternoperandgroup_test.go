@@ -4,6 +4,7 @@
 package syntax_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/blairham/sh/syntax"
@@ -75,7 +76,7 @@ func TestAGroupOpeningAPatternOperandLeavesTheRestAlone(t *testing.T) {
 }
 
 func asSyntaxError(err error, out **syntax.Error) bool {
-	se, ok := err.(*syntax.Error)
+	se, ok := errors.AsType[*syntax.Error](err)
 	if ok {
 		*out = se
 	}

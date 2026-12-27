@@ -3,7 +3,10 @@
 
 package syntax
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // rcExpandFlagged parses src under a dialect with the rc-expand flag on and
 // returns the first parameter expansion.
@@ -159,7 +162,7 @@ func TestParamRcExpandFlagOffIsUnreadable(t *testing.T) {
 	if err == nil {
 		t.Fatal(`${^x} under a parse-time dialect: no error`)
 	}
-	pe, ok := err.(*Error)
+	pe, ok := errors.AsType[*Error](err)
 	if !ok || pe.Token != "^" {
 		t.Errorf("error = %v (token %q), want the token `^` named", err, tokenOf(err))
 	}

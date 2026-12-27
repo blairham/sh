@@ -10,6 +10,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -55,7 +56,7 @@ func explainOne(path string) {
 		fmt.Println("output does not parse:", err)
 		lines := strings.Split(out, "\n")
 		var at int
-		if e, ok := err.(*syntax.Error); ok {
+		if e, ok := errors.AsType[*syntax.Error](err); ok {
 			at = int(e.Pos.Line)
 		}
 		for i := max(0, at-4); i < min(len(lines), at+3); i++ {

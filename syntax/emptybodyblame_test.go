@@ -3,7 +3,10 @@
 
 package syntax
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // blamingTheTokenAfter is the pair one dialect needs: the style, and the set
 // of terminators it applies to.
@@ -85,7 +88,7 @@ func TestWhichTokenAnEmptyBodyIsBlamedOn(t *testing.T) {
 			if err == nil {
 				t.Fatalf("%q parsed, want a refusal naming %q", tc.src, tc.want)
 			}
-			se, ok := err.(*Error)
+			se, ok := errors.AsType[*Error](err)
 			if !ok {
 				t.Fatalf("%q: %v is not a parse error", tc.src, err)
 			}

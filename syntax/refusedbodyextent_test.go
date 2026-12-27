@@ -4,6 +4,7 @@
 package syntax_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/blairham/sh/syntax"
@@ -32,7 +33,7 @@ func mustBeSyntaxError(t *testing.T, src string, d syntax.Dialect, want string) 
 	// A *syntax.Error and not a bare formatted one: the position is the half
 	// of the promise a caller cannot reconstruct, and a plain error carries
 	// none.
-	if _, ok := err.(*syntax.Error); !ok {
+	if _, ok := errors.AsType[*syntax.Error](err); !ok {
 		t.Errorf("%q: error is %T, want *syntax.Error", src, err)
 	}
 	_ = f

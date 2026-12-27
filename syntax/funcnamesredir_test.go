@@ -3,7 +3,17 @@
 
 package syntax
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
+
+// asParseError is err as the parser's own error, or nil where it is not one, for
+// a test that reads a field straight off it.
+func asParseError(err error) *Error {
+	e, _ := errors.AsType[*Error](err)
+	return e
+}
 
 // A redirection standing between a definition's name list and its
 // parentheses, and the `()` named as one token from outside the definition.
@@ -140,7 +150,7 @@ func TestTheEmptyParensAreNamedFromOutsideTheDefinition(t *testing.T) {
 			t.Errorf("%s: parsed, want a refusal", src)
 			continue
 		}
-		if got := err.(*Error).Token; got != "()" {
+		if got := asParseError(err).Token; got != "()" {
 			t.Errorf("%s: named %q, want `()`", src, got)
 		}
 	}
@@ -156,7 +166,7 @@ func TestABlankInsideTheParensLeavesThemTwoTokens(t *testing.T) {
 	if err == nil {
 		t.Fatal("parsed, want a refusal")
 	}
-	if got := err.(*Error).Token; got == "()" {
+	if got := asParseError(err).Token; got == "()" {
 		t.Error("named `()` where the parentheses hold a blank")
 	}
 }
@@ -169,7 +179,7 @@ func TestWithoutTheJoinedPairTheOpenParenIsNamedAlone(t *testing.T) {
 	if err == nil {
 		t.Fatal("parsed, want a refusal")
 	}
-	if got := err.(*Error).Token; got != "(" {
+	if got := asParseError(err).Token; got != "(" {
 		t.Errorf("named %q, want `(`", got)
 	}
 }

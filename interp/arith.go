@@ -98,7 +98,7 @@ func (r *Runner) arithFailure(text string, err error) string {
 	// The expression as written is what dash and ksh93 quote back, and the
 	// caller still has it: the parser keeps the raw text beside the tree it
 	// built from it.
-	ae, _ := err.(arithError)
+	ae, _ := errors.AsType[arithError](err)
 	token := ae.token
 	expr := r.diag().arithBlamedText(text)
 	if ae.blameTail {
@@ -939,7 +939,7 @@ func (r *Runner) blamedOnTheSubscript(x *syntax.ArithIndex, n arithNum, err erro
 		// complaint (#7193). Handed on as it is, still marked a subscript's.
 		return n, err
 	}
-	if ae, ok := err.(arithError); ok && ae.complete {
+	if ae, ok := errors.AsType[arithError](err); ok && ae.complete {
 		// Already the whole diagnostic — a refusal worded by name further
 		// in, or a nested subscript that has been through here — so the
 		// extent has been decided and this must not decide it again.
@@ -2133,7 +2133,7 @@ func (r *Runner) evalBinary(x *syntax.ArithBinary) (arithNum, error) {
 		return rv, nil
 	}
 	v, err := r.apply(x.Op, l, rv)
-	if ae, ok := err.(arithError); ok && ae.token == "" {
+	if ae, ok := errors.AsType[arithError](err); ok && ae.token == "" {
 		// apply sees values, not the tree, so the operand that caused the
 		// failure is named here where the tree is still in hand. `5/y` with
 		// y unset is blamed on `y` rather than on the zero it became.
@@ -2156,7 +2156,7 @@ func (r *Runner) evalBinary(x *syntax.ArithBinary) (arithNum, error) {
 		}
 		err = ae
 	}
-	if ae, ok := err.(arithError); ok && ae.dividedByZero && r.arithValueSurvivesTheDivision &&
+	if ae, ok := errors.AsType[arithError](err); ok && ae.dividedByZero && r.arithValueSurvivesTheDivision &&
 		r.ask(r.sem().ArithDivisionByZeroYieldsAValue,
 			"arithmetic going on past a division by zero with a value") {
 		// The failure is held rather than returned, so the rest of the
@@ -4042,7 +4042,7 @@ func (r *Runner) shownArithText(text string) string {
 // extent and token are slices of the marked text the parser was handed, so
 // they are shown the way the expression beside them is.
 func (r *Runner) shownArithFailure(err error) error {
-	se, ok := err.(*syntax.Error)
+	se, ok := errors.AsType[*syntax.Error](err)
 	if !ok {
 		return err
 	}
@@ -4057,7 +4057,7 @@ func (r *Runner) shownArithFailure(err error) error {
 // rather than the marked one it was read from: the error's extent and token
 // are slices of what the parser was handed. See stripArithValueMarks.
 func unmarkArithFailure(err error) error {
-	se, ok := err.(*syntax.Error)
+	se, ok := errors.AsType[*syntax.Error](err)
 	if !ok {
 		return err
 	}

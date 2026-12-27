@@ -3,7 +3,10 @@
 
 package syntax
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // tildeFlagged parses src under a dialect with the tilde flag on and returns
 // the first parameter expansion.
@@ -114,7 +117,7 @@ func TestParamTildeFlagOffIsUnreadable(t *testing.T) {
 	if err == nil {
 		t.Fatal(`${~x} under a parse-time dialect: no error`)
 	}
-	pe, ok := err.(*Error)
+	pe, ok := errors.AsType[*Error](err)
 	if !ok || pe.Token != "~" {
 		t.Errorf("error = %v (token %q), want the token `~` named", err, tokenOf(err))
 	}
@@ -122,7 +125,7 @@ func TestParamTildeFlagOffIsUnreadable(t *testing.T) {
 
 // tokenOf is the token an *Error names, or "" for anything else.
 func tokenOf(err error) string {
-	if pe, ok := err.(*Error); ok {
+	if pe, ok := errors.AsType[*Error](err); ok {
 		return pe.Token
 	}
 	return ""

@@ -4,6 +4,7 @@
 package syntax_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -79,7 +80,7 @@ func TestAFlagGroupsRefusalIsCarriedWhereTheGrammarSaysSo(t *testing.T) {
 			t.Errorf("%s: nothing carried, want the refusal on the node", src)
 			continue
 		}
-		want, _ := err.(*syntax.Error)
+		want, _ := errors.AsType[*syntax.Error](err)
 		if want == nil {
 			t.Fatalf("%s: the raised failure is not a *syntax.Error", src)
 		}

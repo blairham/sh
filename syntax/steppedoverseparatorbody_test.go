@@ -3,7 +3,10 @@
 
 package syntax
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // withSeparatorBody is the pair a dialect needs to write a body as one
 // stepped-over `;`: the step-over itself, and the answer that says the
@@ -53,7 +56,7 @@ func TestOnlyAsManySeparatorsAsTheDialectStepsOverMayBeABody(t *testing.T) {
 	if err == nil {
 		t.Fatalf("`{ ; ; }` parsed under a dialect that steps over one, got %v", f)
 	}
-	e, ok := err.(*Error)
+	e, ok := errors.AsType[*Error](err)
 	if !ok {
 		t.Fatalf("err = %T, want *Error", err)
 	}

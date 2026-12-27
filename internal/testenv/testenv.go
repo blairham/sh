@@ -164,7 +164,7 @@ func assemble(home string) error {
 	// not the one this function built.
 	got, err := os.UserHomeDir()
 	if err != nil || got != home {
-		return fmt.Errorf("the suite is still running against a real home: %q (%v)", got, err)
+		return fmt.Errorf("the suite is still running against a real home: %q (%w)", got, err)
 	}
 	return nil
 }

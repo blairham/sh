@@ -4,6 +4,7 @@
 package syntax
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -70,7 +71,7 @@ func TestASettledSubstitutionRunsOutAtTheEndOfItsLine(t *testing.T) {
 	if err == nil {
 		t.Fatal("the line read, so there is no position to check")
 	}
-	e, ok := err.(*Error)
+	e, ok := errors.AsType[*Error](err)
 	if !ok {
 		t.Fatalf("came back as %T, want an *Error", err)
 	}

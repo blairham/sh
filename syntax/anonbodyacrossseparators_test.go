@@ -3,7 +3,10 @@
 
 package syntax
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // A nameless function's body may stand on a later line, and the words after
 // it are still the call's (#3778).
@@ -88,7 +91,7 @@ func TestWhatEndsTheKeywordsCommandStopsTheReach(t *testing.T) {
 			if err == nil {
 				t.Fatalf("%q parsed, want a refusal: the words have nowhere to go", tc.src)
 			}
-			e, ok := err.(*Error)
+			e, ok := errors.AsType[*Error](err)
 			if !ok {
 				t.Fatalf("%q came to %T, want a parse error", tc.src, err)
 			}

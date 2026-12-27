@@ -4,6 +4,7 @@
 package repl
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -465,14 +466,14 @@ func TestCommandModeAbandonsOnInterrupt(t *testing.T) {
 	var out strings.Builder
 	e := Shell{ViEditing: func() bool { return true }}.newEditor(t.Context(), nil)
 	e.in, e.out = typing(b1+"\x1b0\x03"), &out
-	if _, err := e.readLine(drawPrompt("$ ")); err != ErrInterrupted {
+	if _, err := e.readLine(drawPrompt("$ ")); !errors.Is(err, ErrInterrupted) {
 		t.Errorf("err = %v, want %v", err, ErrInterrupted)
 	}
 	// And part-way through a command, which is the wedge escape.go describes.
 	var out2 strings.Builder
 	e2 := Shell{ViEditing: func() bool { return true }}.newEditor(t.Context(), nil)
 	e2.in, e2.out = typing(b1+"\x1b0d\x03"), &out2
-	if _, err := e2.readLine(drawPrompt("$ ")); err != ErrInterrupted {
+	if _, err := e2.readLine(drawPrompt("$ ")); !errors.Is(err, ErrInterrupted) {
 		t.Errorf("mid-command: err = %v, want %v", err, ErrInterrupted)
 	}
 }

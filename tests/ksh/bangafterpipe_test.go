@@ -4,6 +4,7 @@
 package ksh_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/blairham/sh/dialect/ksh"
@@ -46,7 +47,7 @@ func TestABangAfterABarTogglesThePipeline(t *testing.T) {
 // is 1 in ksh93u+ and here.
 func TestABangAfterABarStillNeedsTheNextBarsCommand(t *testing.T) {
 	_, err := syntax.Parse("echo | ! | cat", ksh.Dialect())
-	if e, ok := err.(*syntax.Error); !ok || e.Kind != syntax.ErrUnexpected {
+	if e, ok := errors.AsType[*syntax.Error](err); !ok || e.Kind != syntax.ErrUnexpected {
 		t.Errorf("`echo | ! | cat`: err = %v, want an unexpected-token refusal", err)
 	}
 	if _, err := syntax.Parse("echo |& ! true", ksh.Dialect()); err != nil {

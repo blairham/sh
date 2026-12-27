@@ -6,6 +6,7 @@ package suite
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -158,7 +159,7 @@ func finish(err error, out string) Outcome {
 }
 
 func asExitError(err error, target **exec.ExitError) bool {
-	ee, ok := err.(*exec.ExitError)
+	ee, ok := errors.AsType[*exec.ExitError](err)
 	if ok {
 		*target = ee
 	}

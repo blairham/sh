@@ -4,6 +4,7 @@
 package wild
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -148,7 +149,7 @@ func arithName(kind syntax.ErrorKind) string {
 }
 
 func asParseError(err error, target **syntax.Error) bool {
-	perr, ok := err.(*syntax.Error)
+	perr, ok := errors.AsType[*syntax.Error](err)
 	if ok {
 		*target = perr
 	}

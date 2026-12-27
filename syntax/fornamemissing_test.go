@@ -4,6 +4,7 @@
 package syntax_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/blairham/sh/syntax"
@@ -30,7 +31,7 @@ func missingNameError(t *testing.T, src string, d syntax.Dialect) *syntax.Error 
 	if err == nil {
 		t.Fatalf("%q parsed; every shell in the panel refuses it", src)
 	}
-	e, ok := err.(*syntax.Error)
+	e, ok := errors.AsType[*syntax.Error](err)
 	if !ok {
 		t.Fatalf("%q: %T, want *syntax.Error", src, err)
 	}

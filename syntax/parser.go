@@ -1326,7 +1326,7 @@ func (p *Parser) noteRedirectionOnly(c *SimpleCmd) {
 // names the `<<` there too. See blameCondition, which leaves the
 // document named.
 func (p *Parser) heredocOutranksItsSubstitution() {
-	se, ok := p.err.(*Error)
+	se, ok := errors.AsType[*Error](p.err)
 	if !ok || se.Kind != ErrUnmatched || !p.dialect.UnterminatedHeredocOutranksItsConstruct ||
 		!p.lex.heredocRanOutAt.IsValid() {
 		return
@@ -1492,7 +1492,7 @@ func (p *Parser) failUnexpectedWordAt(tok Token) {
 		return
 	}
 	p.failUnexpectedAt(tok, "word", false)
-	if e, ok := p.err.(*Error); ok {
+	if e, ok := errors.AsType[*Error](p.err); ok {
 		e.ExpectedIsAClass = true
 	}
 }
@@ -1832,7 +1832,7 @@ func (p *Parser) NextLine() (*File, bool) {
 					// being looked for is the closer, as the read of the
 					// line says. See Lexer.parseToClose (#6319).
 					p.failUnexpected(")")
-					if se, ok := p.err.(*Error); ok {
+					if se, ok := errors.AsType[*Error](p.err); ok {
 						se.StoppedTheRead = true
 					}
 				} else {
@@ -1886,7 +1886,7 @@ func (p *Parser) NextLine() (*File, bool) {
 		// in a dialect where that settles the read. The line did not read, so
 		// what stopped it is text the shell would never have reached — the
 		// body is what it is reporting. See Lexer.settledBodyRefusal.
-		switch se, ok := p.err.(*Error); {
+		switch se, ok := errors.AsType[*Error](p.err); {
 		case p.err == nil && refusesTheLine && !p.substitutionBody:
 			// **The line read, and it still does not run.** The body was
 			// refused at the closing parenthesis, so the construct closed and
@@ -3550,7 +3550,7 @@ func (p *Parser) newWord(spans []Span, start, stop Pos) *Word {
 			return &Word{Spans: out, Start: start, Stop: stop}
 		}
 		tail := flagGroupTail(raw)
-		if pe, isErr := p.err.(*Error); isErr && pe.FlagGroupWordTail == "" {
+		if pe, isErr := errors.AsType[*Error](p.err); isErr && pe.FlagGroupWordTail == "" {
 			pe.FlagGroupWordTail = tail
 		}
 		// And where the dialect carries the refusal to the run instead, the
@@ -3595,7 +3595,7 @@ func (p *Parser) groupRefusalReadsTheRestAsText(out []Span, groupAt int32) {
 	if groupAt == 0 {
 		return
 	}
-	later, ok := p.err.(*Error)
+	later, ok := errors.AsType[*Error](p.err)
 	if !ok || later.Pos.Offset < groupAt {
 		return
 	}
@@ -5964,7 +5964,7 @@ func (p *Parser) parseFuncParensAndBody(fn *FuncDecl) Command {
 	if fn.BodyCommand = p.parseCommand(); fn.BodyCommand == nil {
 		hadError := p.err != nil
 		p.failUnexpectedAt(body, "", false)
-		if se, ok := p.err.(*Error); ok && !hadError {
+		if se, ok := errors.AsType[*Error](p.err); ok && !hadError {
 			p.noteMissingFuncBody(se, atParens)
 		}
 		return fn
@@ -6568,7 +6568,7 @@ func (p *Parser) parseAnonFunc(keyword bool) Command {
 		// which is where the `( ); echo ok` measurement this used to cite
 		// belongs. See Parser.peekIsRightParenAdjacent.
 		p.failUnexpectedAt(body, "", false)
-		if se, ok := p.err.(*Error); ok && !hadError {
+		if se, ok := errors.AsType[*Error](p.err); ok && !hadError {
 			p.noteMissingFuncBody(se, atParens)
 		}
 		return fn

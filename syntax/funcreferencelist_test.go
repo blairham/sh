@@ -82,7 +82,7 @@ func TestOnlyANameMayStandInTheList(t *testing.T) {
 			t.Errorf("%s: parsed, want a refusal", src)
 			continue
 		}
-		if got := err.(*Error).Msg; got != "invalid reference list" {
+		if got := asParseError(err).Msg; got != "invalid reference list" {
 			t.Errorf("%s: %q, want `invalid reference list`", src, got)
 		}
 	}
@@ -97,7 +97,7 @@ func TestAReservedWordEndsTheListRatherThanJoiningIt(t *testing.T) {
 	// reservation away, as it does everywhere.
 	if _, err := Parse("function a if { echo hi; }", d); err == nil {
 		t.Error("`if` was taken as a reference name")
-	} else if e := err.(*Error); e.Msg == "invalid reference list" {
+	} else if e := asParseError(err); e.Msg == "invalid reference list" {
 		t.Error("`if` was refused as a reference name rather than as a reserved word")
 	}
 	if fn := decl(t, `function a "if" { echo hi; }`, d); fn.Name != "a" {

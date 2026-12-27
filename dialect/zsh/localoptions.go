@@ -215,10 +215,16 @@ func (s optionState) restore(r *interp.Runner) {
 	// observable; the recorded names have to be back before the loop for
 	// the reason shoptionletters gives below.
 	r.DialectOptions = s.options
+	// Whether every name the loop wrote now reads what it was written to. A
+	// set can be refused -- `exec` and `restricted` keep their state in a
+	// shell that is already past the point of moving them -- and then the
+	// saved bits are not the table any more.
+	settled := true
 	for _, i := range restoredOptions {
 		o := &zshOptions[i]
 		if want := s.on.on(i); o.get(r) != want {
 			_ = o.set(r, want)
+			settled = settled && o.get(r) == want
 		}
 	}
 	// And the letter set, which is a *table* rather than a bit and so is not
@@ -232,6 +238,13 @@ func (s optionState) restore(r *interp.Runner) {
 	// again, and a function whose body ran `emulate -L sh` left sh's letters
 	// standing in its caller (#4518).
 	installOptionLetters(r, zshOptions[shOptionLettersIndex].get(r))
+	// The table now reads what the save read, so the bits the save took are
+	// kept as the table's, and the next save -- the next function call, in a
+	// plugin that opens every function with `emulate -L` -- copies them
+	// rather than reading every option again (#6423).
+	if settled {
+		r.CacheOptionBits(s.on)
+	}
 }
 
 // restoreIfLocal is what a function return does with the table its own entry

@@ -140,8 +140,8 @@ func (r *Runner) SymlinkArrow(path string, chain bool) string {
 	if len(steps) > 0 {
 		return " -> " + steps[len(steps)-1]
 	}
-	if real, err := r.physicalPath(path); err == nil && real != path {
-		return " -> " + real
+	if realPath, err := r.physicalPath(path); err == nil && realPath != path {
+		return " -> " + realPath
 	}
 	return ""
 }

@@ -114,15 +114,15 @@ func TestATierCheckOverZeroFilesSaysSoRatherThanPrintingAgreement(t *testing.T) 
 		t.Errorf("an empty tier is not distinguished from a narrowed one:\n%s", empty)
 	}
 
-	real := capture(t, func() {
+	realOut := capture(t, func() {
 		printCross(suite.Cross{
 			Tier: "core", Shells: shells, Files: 32, Held: 32, Agree: 31,
 			Split: []suite.CrossSplit{{Name: "aliases.tests", Groups: [][]string{{"bash"}, {"zsh", "dash"}}}},
 		})
 	})
 	for _, want := range []string{"core/ agreement  31/32", "aliases.tests", "bash ≠ zsh+dash"} {
-		if !strings.Contains(real, want) {
-			t.Errorf("a cross-check with files no longer says %q:\n%s", want, real)
+		if !strings.Contains(realOut, want) {
+			t.Errorf("a cross-check with files no longer says %q:\n%s", want, realOut)
 		}
 	}
 }
@@ -145,15 +145,15 @@ func TestAnOnlyHereCheckOverZeroFilesSaysSo(t *testing.T) {
 		t.Errorf("a tier that was never reached printed a selection message:\n%s", unreached)
 	}
 
-	real := capture(t, func() {
+	realOut := capture(t, func() {
 		printOwn(suite.Own{
 			Tier: "ksh", Shell: "ksh93", Others: []string{"bash", "zsh"}, Files: 12, Held: 12, Alone: 11,
 			Shared: []suite.OwnShare{{Name: "arith.tests", With: []string{"bash"}}},
 		})
 	})
 	for _, want := range []string{"ksh/ only-here  11/12", "arith.tests", "not only ksh93: bash wrote the same bytes"} {
-		if !strings.Contains(real, want) {
-			t.Errorf("an only-here check with files no longer says %q:\n%s", want, real)
+		if !strings.Contains(realOut, want) {
+			t.Errorf("an only-here check with files no longer says %q:\n%s", want, realOut)
 		}
 	}
 }

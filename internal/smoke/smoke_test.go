@@ -150,15 +150,15 @@ func TestTheSessionsEnvironmentCarriesNothingOfTheCallers(t *testing.T) {
 // gets noisier in one place and quieter in another and neither is obviously
 // wrong.
 func TestEveryKnownRowIsARealRow(t *testing.T) {
-	real := map[string]bool{}
+	realSeen := map[string]bool{}
 	for _, f := range Features() {
-		if real[f] {
+		if realSeen[f] {
 			t.Errorf("two rows are called %q, so the table cannot be read by name", f)
 		}
-		real[f] = true
+		realSeen[f] = true
 	}
 	for feature, issue := range known {
-		if !real[feature] {
+		if !realSeen[feature] {
 			t.Errorf("%s is recorded against %q, which is not a row this suite has", issue, feature)
 		}
 		if !strings.HasPrefix(issue, "#") {

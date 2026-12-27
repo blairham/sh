@@ -213,19 +213,19 @@ func TestASearchingTrimFindsAMatchWhereverOneExists(t *testing.T) {
 			o := spanOptsForTest()
 			o.where = &matchWhere{}
 			_, _, _, found := spanByLength(tc.subject, tc.pattern, op, o, true)
-			any := false
-			for i := 0; i <= len(tc.subject) && !any; i++ {
+			some := false
+			for i := 0; i <= len(tc.subject) && !some; i++ {
 				for j := i; j <= len(tc.subject); j++ {
 					o.where = &matchWhere{}
 					if ok, _ := matchPatternIn(tc.pattern, tc.subject[i:j], tc.subject, i, o); ok {
-						any = true
+						some = true
 						break
 					}
 				}
 			}
-			if found != any {
+			if found != some {
 				t.Errorf("pattern %q on %q op %v: the search found %v, an enumeration of every span found %v",
-					tc.pattern, tc.subject, op, found, any)
+					tc.pattern, tc.subject, op, found, some)
 			}
 		}
 	}

@@ -127,7 +127,7 @@ const CaptureTerminalValue = "terminal"
 // A max that is not a number leaves the default rather than zero, which would
 // turn the output half back off through a typo — the same rule HISTFILESIZE
 // follows.
-func CaptureFrom(get func(string) (string, bool)) (mode CaptureMode, max int) {
+func CaptureFrom(get func(string) (string, bool)) (mode CaptureMode, limit int) {
 	v, ok := get(OutputVar)
 	switch {
 	case !ok, v == "":
@@ -140,11 +140,11 @@ func CaptureFrom(get func(string) (string, bool)) (mode CaptureMode, max int) {
 	default:
 		mode = CaptureAlways
 	}
-	max = DefaultMaxOutput
+	limit = DefaultMaxOutput
 	if s, ok := get(MaxOutputVar); ok {
 		if n, err := strconv.Atoi(strings.TrimSpace(s)); err == nil && n > 0 {
-			max = n
+			limit = n
 		}
 	}
-	return mode, max
+	return mode, limit
 }

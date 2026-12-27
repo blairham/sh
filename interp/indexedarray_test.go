@@ -39,9 +39,9 @@ func checkAgainstModel(t *testing.T, step string, a Array, m arrayModel) {
 	if !slices.Equal(walked, want) {
 		t.Fatalf("%s: All walks %v, want %v in order", step, walked, want)
 	}
-	lo, hi, any := a.bounds()
-	if any != (len(want) > 0) || any && (lo != want[0] || hi != want[len(want)-1]) {
-		t.Fatalf("%s: bounds = %d %d %v, want the ends of %v", step, lo, hi, any, want)
+	lo, hi, some := a.bounds()
+	if some != (len(want) > 0) || some && (lo != want[0] || hi != want[len(want)-1]) {
+		t.Fatalf("%s: bounds = %d %d %v, want the ends of %v", step, lo, hi, some, want)
 	}
 	for _, k := range []int{-3, -1, 0, 1, 2, 5, 63, 64, 65, 200, 1 << 20} {
 		e, ok := a.Lookup(k)
@@ -142,7 +142,7 @@ func TestANilIndexedArrayReadsAsEmpty(t *testing.T) {
 	for range a.All() {
 		t.Fatal("a nil array walked an element")
 	}
-	if _, _, any := a.bounds(); any {
+	if _, _, some := a.bounds(); some {
 		t.Fatal("a nil array has bounds")
 	}
 	if a.clone() != nil || a.shallowClone() != nil {

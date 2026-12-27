@@ -37,7 +37,7 @@ func TestCdKeepsOrResolvesTheNameItWasGiven(t *testing.T) {
 		{"repeated", "cd -PP link/sub", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			dir, real := cdTree(t)
+			dir, realPath := cdTree(t)
 			sem := PosixSemantics()
 			sem.CdRefusesUnknownOption = Yes
 			sem.CdLastPathOptionWins = Yes
@@ -51,8 +51,8 @@ func TestCdKeepsOrResolvesTheNameItWasGiven(t *testing.T) {
 			if isResolved := !strings.Contains(got, "link"); isResolved != c.resolved {
 				t.Errorf("%s left %q; resolved = %v, want %v", c.cmd, got, isResolved, c.resolved)
 			}
-			if c.resolved && !strings.HasPrefix(got, real) {
-				t.Errorf("%s left %q, want it under %q", c.cmd, got, real)
+			if c.resolved && !strings.HasPrefix(got, realPath) {
+				t.Errorf("%s left %q, want it under %q", c.cmd, got, realPath)
 			}
 		})
 	}
@@ -143,7 +143,7 @@ func TestCdMayRefuseAnOptionItDoesNotHave(t *testing.T) {
 // recorded still has to run `cd -P`.
 func TestCdWithOnePathOptionAsksNothing(t *testing.T) {
 	t.Parallel()
-	dir, real := cdTree(t)
+	dir, realPath := cdTree(t)
 	sem := PosixSemantics()
 	sem.CdRefusesUnknownOption = Yes
 	// Deliberately left unspecified: were it asked here, this would refuse.
@@ -157,8 +157,8 @@ func TestCdWithOnePathOptionAsksNothing(t *testing.T) {
 	if errs.Len() != 0 {
 		t.Errorf("said %q, want nothing to be asked", errs.String())
 	}
-	if got := strings.TrimSpace(out.String()); !strings.HasPrefix(got, real) || strings.Contains(got, "link") {
-		t.Errorf("cd -P left %q, want it resolved under %q", got, real)
+	if got := strings.TrimSpace(out.String()); !strings.HasPrefix(got, realPath) || strings.Contains(got, "link") {
+		t.Errorf("cd -P left %q, want it resolved under %q", got, realPath)
 	}
 }
 
@@ -184,13 +184,13 @@ func TestCdDashIsStillThePreviousDirectory(t *testing.T) {
 
 // A directory reached through a symlink, which is the only way to tell the
 // two apart.
-func cdTree(t *testing.T) (dir, real string) {
+func cdTree(t *testing.T) (dir, realPath string) {
 	t.Helper()
 	dir = t.TempDir()
 	// The temp directory itself may be reached through a link — /var is one
 	// on this machine — so what `-P` should produce is measured rather than
 	// assumed.
-	real, err := filepath.EvalSymlinks(dir)
+	realPath, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func cdTree(t *testing.T) (dir, real string) {
 	if err := os.Symlink(filepath.Join(dir, "real"), filepath.Join(dir, "link")); err != nil {
 		t.Fatal(err)
 	}
-	return dir, real
+	return dir, realPath
 }
 
 func runCd(t *testing.T, r *Runner, src string) {

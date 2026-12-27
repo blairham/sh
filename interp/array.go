@@ -268,8 +268,8 @@ func (a Array) equal(b Array) bool {
 // extent is the range a dense reading walks: the base up to the highest
 // subscript assigned.
 func (a Array) extent(base int) (from, to int) {
-	_, hi, any := a.bounds()
-	if !any {
+	_, hi, some := a.bounds()
+	if !some {
 		return base, base - 1
 	}
 	return base, hi
@@ -302,8 +302,8 @@ func (r *Runner) denseElems(a Array) ([]string, bool) {
 		}
 		return out, true
 	}
-	lo, hi, any := a.bounds()
-	if any && (lo != 0 || hi != a.Len()-1) {
+	lo, hi, some := a.bounds()
+	if some && (lo != 0 || hi != a.Len()-1) {
 		return nil, false
 	}
 	out := make([]string, a.Len())
@@ -447,7 +447,7 @@ func (r *Runner) storeArray(name string, a Array) {
 	// is what *replaces* an array now — see scalarOverCompound. Without the
 	// form this write would ask that question of the array it is the view of,
 	// and the answer that keeps the array would send it back through here.
-	if lo, _, any := a.bounds(); any {
+	if lo, _, some := a.bounds(); some {
 		// Already folded, a few lines above, and folding it again would
 		// evaluate the same text twice — which shows as a duplicated
 		// complaint when the fold is an integer attribute that failed. See

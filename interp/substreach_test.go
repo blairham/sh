@@ -134,14 +134,14 @@ func TestTheReachSetHoldsEveryEndTheMatcherAccepts(t *testing.T) {
 			}
 			e := newReachEnds(r, tc.subject, stops)
 			for a, i := range stops {
-				any := e.from(i)
+				some := e.from(i)
 				for _, j := range stops[a:] {
 					o.where = &matchWhere{}
 					accepted, _ := matchPatternIn(tc.pattern, tc.subject[i:j], tc.subject, i, o)
 					switch {
 					case !e.sure:
 						continue
-					case accepted && (!any || !e.may(j)):
+					case accepted && (!some || !e.may(j)):
 						t.Errorf("%s: pattern %q on %q: %d..%d matches and the reach set leaves it out",
 							rd.name, tc.pattern, tc.subject, i, j)
 					case !accepted && e.may(j):

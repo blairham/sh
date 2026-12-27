@@ -335,12 +335,12 @@ func TestTheRichRCGateRefusesAWrongAnswer(t *testing.T) {
 	}
 }
 
-func replaceOnce(s, old, new string) string {
+func replaceOnce(s, old, replacement string) string {
 	i := strings.Index(s, old)
 	if i < 0 {
 		return s
 	}
-	return s[:i] + new + s[i+len(old):]
+	return s[:i] + replacement + s[i+len(old):]
 }
 
 // TestWriteRichRCRefusesASubjectWithNoPatternWork keeps the rich case from

@@ -142,7 +142,7 @@ func schedBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
 	if len(args) == 0 {
 		return listSchedule(r)
 	}
-	if item, delete := schedDeletion(args[0]); delete {
+	if item, isDelete := schedDeletion(args[0]); isDelete {
 		return deleteScheduled(r, args[0], item)
 	}
 	if strings.HasPrefix(args[0], "-") {

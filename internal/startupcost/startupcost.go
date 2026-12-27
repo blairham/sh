@@ -607,12 +607,12 @@ func expand(in []string, rcPath, rcDir string) []string {
 	return out
 }
 
-func replaceAll(s, old, new string) string {
+func replaceAll(s, old, replacement string) string {
 	for {
 		i := bytes.Index([]byte(s), []byte(old))
 		if i < 0 {
 			return s
 		}
-		s = s[:i] + new + s[i+len(old):]
+		s = s[:i] + replacement + s[i+len(old):]
 	}
 }

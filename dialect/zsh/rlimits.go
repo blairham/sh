@@ -274,12 +274,12 @@ func unlimitBuiltin(r *interp.Runner, _ context.Context, args []string) int {
 		}
 	}
 	for _, row := range rows {
-		soft, max, err := r.GetRlimit(row.res)
+		soft, maxLimit, err := r.GetRlimit(row.res)
 		if err != nil {
 			r.Diagnosef("can't read limit: invalid argument\n")
 			return 1
 		}
-		newSoft, newHard := max, max
+		newSoft, newHard := maxLimit, maxLimit
 		if hard {
 			newSoft, newHard = soft, interp.RlimitInfinity
 			if soft == interp.RlimitInfinity {
@@ -348,14 +348,14 @@ func limitLookup(r *interp.Runner, name, word string) (limitResource, bool) {
 
 // limitReport writes one row: the word, padded, and the value in its unit.
 func limitReport(r *interp.Runner, row limitResource, hard bool) int {
-	soft, max, err := r.GetRlimit(row.res)
+	soft, maxLimit, err := r.GetRlimit(row.res)
 	if err != nil {
 		r.Diagnosef("can't read limit: invalid argument\n")
 		return 1
 	}
 	v := soft
 	if hard {
-		v = max
+		v = maxLimit
 	}
 	_, _ = fmt.Fprintf(r.Out(), "%-16s%s\n", row.word, limitValue(row.unit, v))
 	return 0
@@ -388,12 +388,12 @@ func limitSet(r *interp.Runner, row limitResource, word string, hard bool) int {
 		r.Diagnosef("unknown scaling factor: %s\n", word)
 		return 1
 	}
-	soft, max, err := r.GetRlimit(row.res)
+	soft, maxLimit, err := r.GetRlimit(row.res)
 	if err != nil {
 		r.Diagnosef("can't read limit: invalid argument\n")
 		return 1
 	}
-	newSoft, newHard := v, max
+	newSoft, newHard := v, maxLimit
 	if hard {
 		// The hard limit comes down and takes the soft one with it where it
 		// would otherwise be left above the ceiling: measured, `limit -h
@@ -404,7 +404,7 @@ func limitSet(r *interp.Runner, row limitResource, word string, hard bool) int {
 		} else {
 			newSoft = soft
 		}
-	} else if aboveLimit(v, max) {
+	} else if aboveLimit(v, maxLimit) {
 		// This builtin's own sentence rather than the kernel's reason: the
 		// refusal is measured as `limit exceeds hard limit` at 1, with the
 		// resource named nowhere in it.

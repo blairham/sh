@@ -479,7 +479,7 @@ func (r *Runner) hashLetterD() Answer {
 // rather than inherited from the listing beside it: on zsh 5.9.2, `hash -dvL
 // a=/tmp` writes `a=/tmp` while `hash -dL` with no operand writes `hash -d
 // a=/tmp`. So `-L` shapes a *listing* and the per-operand report is not one.
-func (r *Runner) hashNamedDirs(args []string, asCommands, clear, patterns, verbose bool) int {
+func (r *Runner) hashNamedDirs(args []string, asCommands, clearAll, patterns, verbose bool) int {
 	if patterns {
 		// The operands are patterns and the command is a listing, whatever
 		// they look like: measured, `hash -dm foo=/tmp` adds nothing and
@@ -499,7 +499,7 @@ func (r *Runner) hashNamedDirs(args []string, asCommands, clear, patterns, verbo
 		}
 		return status
 	}
-	if clear {
+	if clearAll {
 		if len(args) > 0 {
 			r.builtinUsageLine("hash")
 			return orDefault(r.diag().BuiltinBadOptionStatus, 2)

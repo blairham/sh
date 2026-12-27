@@ -91,8 +91,8 @@ func TestWhatTheOutputBoundSays(t *testing.T) {
 	}
 	// And a session that is keeping nothing is told nothing about a bound,
 	// so a caller cannot build a capture out of a mode it was refused.
-	if mode, max := CaptureFrom(lookup(map[string]string{OutputVar: ""})); mode != CaptureOff || max != 0 {
-		t.Errorf("off gave mode %v max %d, want off and 0", mode, max)
+	if mode, limit := CaptureFrom(lookup(map[string]string{OutputVar: ""})); mode != CaptureOff || limit != 0 {
+		t.Errorf("off gave mode %v max %d, want off and 0", mode, limit)
 	}
 }
 

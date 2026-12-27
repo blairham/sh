@@ -533,12 +533,12 @@ func ExpandIn(line string, in Quote, hist List, c Chars) (Result, error) {
 				i++
 				continue
 			}
-			text, next, print, err := one(src, i, out.String(), hist, c, st, double)
+			text, next, doPrint, err := one(src, i, out.String(), hist, c, st, double)
 			if err != nil {
 				return Result{}, err
 			}
 			out.WriteString(text)
-			res.Print = res.Print || print
+			res.Print = res.Print || doPrint
 			res.Changed = true
 			i = next
 			continue
@@ -623,11 +623,11 @@ func one(src []rune, i int, sofar string, hist List, c Chars, st *state, double 
 			return "", 0, false, &NotFound{Ref: string(src[i:])}
 		}
 		inner := append([]rune{c.Event}, src[j+1:end]...)
-		text, _, print, err := one(inner, 0, sofar, hist, c, st, double)
+		text, _, doPrint, err := one(inner, 0, sofar, hist, c, st, double)
 		if err != nil {
 			return "", 0, false, err
 		}
-		return text, end + 1, print, nil
+		return text, end + 1, doPrint, nil
 	}
 	ref := func(end int) string { return string(src[i:end]) }
 
@@ -758,11 +758,11 @@ func one(src []rune, i int, sofar string, hist List, c Chars, st *state, double 
 	if ok {
 		text = strings.Join(chosen, " ")
 	}
-	text, j, print, err := modifiers(src, j, text, st, c, hist.AbsolutePath)
+	text, j, doPrint, err := modifiers(src, j, text, st, c, hist.AbsolutePath)
 	if err != nil {
 		return "", 0, false, err
 	}
-	return text, j, print, nil
+	return text, j, doPrint, nil
 }
 
 // eventEnd are the characters that end a `!string` event reference. Whitespace
@@ -1230,7 +1230,7 @@ func designate(src []rune, j int, words []string, c Chars, st *state) ([]string,
 // modifiers applies the `:h`, `:t`, `:r`, `:e`, `:p`, `:q`, `:x`, `:s` and
 // `:&` chain, and reports whether `:p` was among them.
 func modifiers(src []rune, j int, text string, st *state, c Chars, abs func(string) string) (string, int, bool, error) {
-	print := false
+	doPrint := false
 	// chain is where the whole chain began, which is what a failed modifier
 	// is named after. See chainRef.
 	chain := j
@@ -1293,7 +1293,7 @@ func modifiers(src []rune, j int, text string, st *state, c Chars, abs func(stri
 			}
 			j++
 		case 'p':
-			print = true
+			doPrint = true
 			j++
 		case 'q', 'x':
 			quote = src[j]
@@ -1311,7 +1311,7 @@ func modifiers(src []rune, j int, text string, st *state, c Chars, abs func(stri
 			return "", 0, false, &BadModifier{Mod: string(src[j])}
 		}
 	}
-	return quoteText(text, quote), j, print, nil
+	return quoteText(text, quote), j, doPrint, nil
 }
 
 // quoteText applies `:q` (the whole text as one quoted word) or `:x` (each
@@ -1528,12 +1528,12 @@ func quick(line string, hist List, c Chars, st *state) (Result, error) {
 	// Anything after the closing character is a modifier chain on the result.
 	if i < len(src) {
 		var err error
-		var print bool
-		out, _, print, err = modifiers(src, i, out, st, c, hist.AbsolutePath)
+		var doPrint bool
+		out, _, doPrint, err = modifiers(src, i, out, st, c, hist.AbsolutePath)
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{Line: out, Changed: true, Print: print}, nil
+		return Result{Line: out, Changed: true, Print: doPrint}, nil
 	}
 	return Result{Line: out, Changed: true}, nil
 }

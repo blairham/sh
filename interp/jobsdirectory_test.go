@@ -40,8 +40,8 @@ func jobsDirTree(t *testing.T) (setup func(*Runner), dirs func() (a, b, c string
 	// symlink and the shell's own answer is the path it was handed. A test
 	// comparing the two spellings would fail on the link rather than on the
 	// rule.
-	if real, err := filepath.EvalSymlinks(base); err == nil {
-		base = real
+	if realPath, err := filepath.EvalSymlinks(base); err == nil {
+		base = realPath
 	}
 	a, b, c := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "c")
 	for _, d := range []string{a, b, c} {

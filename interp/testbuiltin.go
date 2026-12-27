@@ -1265,8 +1265,8 @@ func (r *Runner) ownDescriptorPath(operand string) (string, bool) {
 // (#6900). One function for every operand the builtin stats, because the
 // binary comparisons and `-N` had neither mapping.
 func (r *Runner) testOperandPath(operand string) string {
-	if real := r.substOpenPath(operand); real != operand {
-		return real
+	if realPath := r.substOpenPath(operand); realPath != operand {
+		return realPath
 	}
 	if own, ok := r.ownDescriptorPath(operand); ok {
 		// A path naming one of **this shell's** descriptors is the file the

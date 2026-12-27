@@ -132,8 +132,8 @@ func TestFindDescendsAndFollowsLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if real, err := filepath.EvalSymlinks(got[0]); err != nil || real != want {
-		t.Errorf("found %s, which resolves to %s, want %s", got[0], real, want)
+	if realPath, err := filepath.EvalSymlinks(got[0]); err != nil || realPath != want {
+		t.Errorf("found %s, which resolves to %s, want %s", got[0], realPath, want)
 	}
 
 	// Not deep enough: the walk stops above it rather than reporting nothing

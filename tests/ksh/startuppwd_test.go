@@ -22,16 +22,16 @@ import (
 func TestThisShellKeepsTheNameItsParentUsed(t *testing.T) {
 	t.Run("a PWD that names the directory another way", func(t *testing.T) {
 		base := t.TempDir()
-		real := filepath.Join(base, "real")
+		realPath := filepath.Join(base, "real")
 		via := filepath.Join(base, "via")
-		if err := os.Mkdir(real, 0o755); err != nil {
+		if err := os.Mkdir(realPath, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink(real, via); err != nil {
+		if err := os.Symlink(realPath, via); err != nil {
 			t.Fatal(err)
 		}
 		out, _, err := preset.Combined(t,
-			dialecttest.Base{Dir: real, Env: []string{"PWD=" + via}}, `echo "[$PWD][$(pwd)]"`)
+			dialecttest.Base{Dir: realPath, Env: []string{"PWD=" + via}}, `echo "[$PWD][$(pwd)]"`)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -44,16 +44,16 @@ func TestThisShellKeepsTheNameItsParentUsed(t *testing.T) {
 	// disagree, and the row that tells this policy from the ash one.
 	t.Run("a PWD that names nowhere", func(t *testing.T) {
 		base := t.TempDir()
-		real := filepath.Join(base, "real")
-		if err := os.Mkdir(real, 0o755); err != nil {
+		realPath := filepath.Join(base, "real")
+		if err := os.Mkdir(realPath, 0o755); err != nil {
 			t.Fatal(err)
 		}
 		out, _, err := preset.Combined(t,
-			dialecttest.Base{Dir: real, Env: []string{"PWD=/nonexistent-zz"}}, `echo "[$PWD][$(pwd)]"`)
+			dialecttest.Base{Dir: realPath, Env: []string{"PWD=/nonexistent-zz"}}, `echo "[$PWD][$(pwd)]"`)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := "[/nonexistent-zz][" + real + "]"; strings.TrimSpace(out) != want {
+		if want := "[/nonexistent-zz][" + realPath + "]"; strings.TrimSpace(out) != want {
 			t.Errorf("got %q, want %q", strings.TrimSpace(out), want)
 		}
 	})
@@ -64,22 +64,22 @@ func TestThisShellKeepsTheNameItsParentUsed(t *testing.T) {
 // and it is why eight of its rows read `/private` before this was measured.
 func TestWithNoPwdTheDirectoryIsNamedUnderHome(t *testing.T) {
 	base := t.TempDir()
-	real := filepath.Join(base, "real")
+	realPath := filepath.Join(base, "real")
 	via := filepath.Join(base, "via")
-	if err := os.Mkdir(real, 0o755); err != nil {
+	if err := os.Mkdir(realPath, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(real, via); err != nil {
+	if err := os.Symlink(realPath, via); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ name, home, want string }{
 		{"HOME names it", via, via},
 		{"HOME is above it", base, base + "/real"},
-		{"HOME is somewhere else", "/usr", real},
+		{"HOME is somewhere else", "/usr", realPath},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out, _, err := preset.Combined(t,
-				dialecttest.Base{Dir: real, Env: []string{"HOME=" + c.home}}, `echo "[$PWD][$(pwd)]"`)
+				dialecttest.Base{Dir: realPath, Env: []string{"HOME=" + c.home}}, `echo "[$PWD][$(pwd)]"`)
 			if err != nil {
 				t.Fatal(err)
 			}

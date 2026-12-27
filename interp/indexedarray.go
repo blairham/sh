@@ -295,21 +295,21 @@ func (a *IndexedArray) subscripts() []int {
 //
 // O(1) in the slice, whose last position is always held and whose first
 // nearly always is; a scan in the map, as it always was.
-func (a *IndexedArray) bounds() (lo, hi int, any bool) {
+func (a *IndexedArray) bounds() (lo, hi int, some bool) {
 	switch {
 	case a == nil:
 		return 0, 0, false
 	case a.sparse != nil:
 		for k := range a.sparse {
-			if !any || k < lo {
+			if !some || k < lo {
 				lo = k
 			}
-			if !any || k > hi {
+			if !some || k > hi {
 				hi = k
 			}
-			any = true
+			some = true
 		}
-		return lo, hi, any
+		return lo, hi, some
 	case len(a.dense) == 0:
 		return 0, 0, false
 	case a.missing == nil:

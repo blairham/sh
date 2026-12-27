@@ -64,7 +64,7 @@ func TestCdIsACorePrimitive(t *testing.T) {
 	// It changes the runner's own directory — the definition of a primitive,
 	// and why it belongs here rather than in a dialect.
 	dir := t.TempDir()
-	real, err := filepath.EvalSymlinks(dir)
+	realPath, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,14 +72,14 @@ func TestCdIsACorePrimitive(t *testing.T) {
 	if st != 0 {
 		t.Fatalf("status %d: %s", st, got)
 	}
-	if strings.TrimSpace(got) != dir && strings.TrimSpace(got) != real {
+	if strings.TrimSpace(got) != dir && strings.TrimSpace(got) != realPath {
 		t.Errorf("pwd = %q, want %q", strings.TrimSpace(got), dir)
 	}
 	// It records where it came from, which is what `cd -` uses. Whether the
 	// move is *announced* is a dialect's answer, so this reads the last line
 	// rather than the whole output: three of the four print where they went.
 	if got, _ := run(t, `cd `+dir+`; cd /; cd -; pwd`, nil); lastLine(got) != dir &&
-		lastLine(got) != real {
+		lastLine(got) != realPath {
 		t.Errorf("cd - gave %q", got)
 	}
 	if _, st := run(t, `cd /definitely/not/a/directory`, nil); st == 0 {

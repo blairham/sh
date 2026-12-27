@@ -158,7 +158,7 @@ func (s Shell) captureOutput() *outputCapture {
 	if s.Runner == nil {
 		return nil
 	}
-	mode, max := blocks.CaptureFrom(s.Runner.GetVar)
+	mode, limit := blocks.CaptureFrom(s.Runner.GetVar)
 	if mode == blocks.CaptureOff {
 		return nil
 	}
@@ -170,7 +170,7 @@ func (s Shell) captureOutput() *outputCapture {
 		// byte, to fill a buffer nobody empties.
 		return nil
 	}
-	c := blocks.NewCapture(max)
+	c := blocks.NewCapture(limit)
 	if out := s.oneTerminalForBothStreams(); out != nil {
 		// The Runner's streams and not the session's. What the editor draws is
 		// not a command's output, and a block that held the prompt would be
@@ -280,12 +280,12 @@ func (s Shell) drained() {
 // cannot be written would complain after every command — which is a broken
 // prompt rather than a useful diagnostic. The store is an addition to a shell
 // that works without it.
-func (s Shell) closeBlock(ctx context.Context, store *blocks.Store, cap *outputCapture, b openBlock) {
+func (s Shell) closeBlock(ctx context.Context, store *blocks.Store, oc *outputCapture, b openBlock) {
 	if strings.TrimSpace(b.command) == "" {
 		// Taken anyway, so that whatever a background job printed while nobody
 		// was typing joins the next real block instead of being attributed to
 		// a newline.
-		s.takeOutput(cap)
+		s.takeOutput(oc)
 		return
 	}
 	end := s.now()
@@ -311,7 +311,7 @@ func (s Shell) closeBlock(ctx context.Context, store *blocks.Store, cap *outputC
 		// The capture is taken and dropped, for the reason the blank-line path
 		// above takes it: output left in the conduit does not stay unrecorded,
 		// it joins the next block and is attributed to whatever runs next.
-		s.takeOutput(cap)
+		s.takeOutput(oc)
 		return
 	}
 	_ = store.Record(ctx, blocks.Record{
@@ -325,7 +325,7 @@ func (s Shell) closeBlock(ctx context.Context, store *blocks.Store, cap *outputC
 		// than the thing being measured has is a unit that will be believed.
 		DurationMs: end.Sub(b.start).Milliseconds(),
 		Status:     s.status(),
-	}, s.takeOutput(cap))
+	}, s.takeOutput(oc))
 }
 
 // takeOutput is what this block printed, and nothing when the session is not
@@ -337,11 +337,11 @@ func (s Shell) closeBlock(ctx context.Context, store *blocks.Store, cap *outputC
 // block at the head of the next, and — worse, because it is what a person sees
 // — the next prompt would be drawn on top of output still in flight. The drain
 // waits for an in-band mark rather than for quiet; see ptyConduit.drain.
-func (s Shell) takeOutput(cap *outputCapture) blocks.Output {
-	if cap == nil {
+func (s Shell) takeOutput(oc *outputCapture) blocks.Output {
+	if oc == nil {
 		return blocks.Output{}
 	}
-	cap.conduit.drain()
-	text, total, truncated := cap.cap.Take()
+	oc.conduit.drain()
+	text, total, truncated := oc.cap.Take()
 	return blocks.Output{Text: text, Bytes: total, Truncated: truncated}
 }

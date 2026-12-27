@@ -104,8 +104,8 @@ func dateOf(s string, at time.Time) (time.Time, bool) {
 	if err != nil {
 		return at, false
 	}
-	h, min, sec := at.Clock()
-	return time.Date(d.Year(), d.Month(), d.Day(), h, min, sec, 0, at.Location()), true
+	h, minute, sec := at.Clock()
+	return time.Date(d.Year(), d.Month(), d.Day(), h, minute, sec, 0, at.Location()), true
 }
 
 // clockOf reads `HH:MM` or `HH:MM:SS` on the day it is handed.

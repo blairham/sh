@@ -146,18 +146,18 @@ func TestAnOrdinaryOpenResolvesNowhere(t *testing.T) {
 func TestAListingThroughALinkRecordsWhereItWent(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	real := filepath.Join(dir, "real")
-	if err := os.Mkdir(real, 0o755); err != nil {
+	realPath := filepath.Join(dir, "real")
+	if err := os.Mkdir(realPath, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(real, "entry"), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(realPath, "entry"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	link := filepath.Join(dir, "link")
-	if err := os.Symlink(real, link); err != nil {
+	if err := os.Symlink(realPath, link); err != nil {
 		t.Fatal(err)
 	}
-	physical, err := filepath.EvalSymlinks(real)
+	physical, err := filepath.EvalSymlinks(realPath)
 	if err != nil {
 		t.Fatal(err)
 	}

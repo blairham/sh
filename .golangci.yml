@@ -45,7 +45,6 @@ linters:
     #   nilerr
     #   nilnil
     #   noctx
-    #   predeclared
     #   prealloc
     #   sloglint
     #   nestif
@@ -70,6 +69,7 @@ linters:
     # Bug detection
     - bodyclose # Check whether HTTP response body is closed
     - rowserrcheck # Check whether Err of rows is checked
+    - predeclared # Find code that shadows predeclared identifiers
 
     # Performance
 

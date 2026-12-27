@@ -607,7 +607,7 @@ func (r *Runner) SetArray(name string, values []string) {
 func (r *Runner) ArrayHolds(name, value string) bool {
 	if n := r.throughNameref(name); n != r.pipeStatusName {
 		if a, ok := r.arraysLookup(n); ok {
-			if lo, hi, any := a.bounds(); !any || (lo == 0 && hi == a.Len()-1) {
+			if lo, hi, some := a.bounds(); !some || (lo == 0 && hi == a.Len()-1) {
 				for _, elem := range a.All() {
 					if r.elemText(elem) == value {
 						return true

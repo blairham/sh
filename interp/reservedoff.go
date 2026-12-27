@@ -66,6 +66,7 @@ func (r *Runner) SetReservedWordEnabled(name string, on bool) bool {
 		}
 		d.ReservedWordsOff = off
 		r.Dialect = &d
+		r.MarkOptionsMoved()
 	}
 	return true
 }

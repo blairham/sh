@@ -200,6 +200,7 @@ func (r *Runner) putOptionBack(name string, o setOption, want bool) {
 		// answered when the body moved the state, and putting it again here
 		// would ask a dialect about a word this call is not running.
 		r.pipefail = want
+		r.MarkOptionsMoved()
 		return
 	}
 	switch {

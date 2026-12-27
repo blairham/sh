@@ -277,6 +277,7 @@ func applyEmulation(r *interp.Runner, mode string, strict bool) {
 	// rather than as a grammar that intermittently did.
 	setEmulationGrammar(r, mode)
 	r.DialectOptions.Mode = mode
+	r.MarkOptionsMoved()
 }
 
 // registerEmulate installs the builtin.
@@ -374,6 +375,7 @@ func emulateBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
 // against sh's defaults.
 func listEmulation(r *interp.Runner, mode string, strict, local bool) {
 	r.DialectOptions.Mode = mode
+	r.MarkOptionsMoved()
 	setAxis(r, func(s *interp.Semantics) *interp.Answer {
 		return &s.LastPipelineElementInCurrentShell
 	}, answer(emulations[mode].lastPipeHere))

@@ -474,6 +474,7 @@ func (r *Runner) SetMatchOption(o MatchOption, on bool) {
 		}
 		return
 	}
+	r.MarkOptionsMoved()
 	if on {
 		r.matchOptions |= matchOptionSet(1) << uint(o)
 		return

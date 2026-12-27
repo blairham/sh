@@ -64,6 +64,7 @@ func (r *Runner) enterRestricted() {
 		return
 	}
 	r.restricted = true
+	r.MarkOptionsMoved()
 	for _, name := range r.restrictedFrozenVariables() {
 		if r.restrictedFrozen == nil {
 			r.restrictedFrozen = map[string]bool{}
@@ -111,6 +112,7 @@ func (r *Runner) leaveRestricted() {
 		return
 	}
 	r.restricted = false
+	r.MarkOptionsMoved()
 	for name := range r.restrictedFrozen {
 		// The mark directly rather than removeReadonly, which asks a dialect
 		// whether `typeset +r` may take the attribute off: this is not a

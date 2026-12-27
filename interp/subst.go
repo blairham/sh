@@ -235,6 +235,7 @@ func (r *Runner) runCommandSubst(ctx context.Context, span syntax.Span) string {
 	if sub.errexit && !r.ask(r.sem().ErrExitEntersACommandSubstitution,
 		"`set -e` reaching into a command substitution's own shell") {
 		sub.errexit = false
+		sub.MarkOptionsMoved()
 	}
 	// And the third level of indirection, beside `eval` and a sourced file:
 	// measured, `set -x; echo $(:)` traces the body at `++ ` in the one
@@ -437,7 +438,11 @@ func (r *Runner) currentShellSubst(ctx context.Context, f *syntax.File, base int
 	if r.errexit && !r.ask(r.sem().ErrExitEntersACommandSubstitution,
 		"`set -e` reaching into a `${ … ;}` body, which runs in this shell") {
 		r.errexit = false
-		defer func() { r.errexit = true }()
+		r.MarkOptionsMoved()
+		defer func() {
+			r.errexit = true
+			r.MarkOptionsMoved()
+		}()
 	}
 	// And an execution unit of its own, which is the shape #3184 filed: a
 	// bare `exit` in the body reports what the body has run and 0 where it
@@ -834,6 +839,7 @@ func (r *Runner) nativeArithPrecedence() syntax.ArithPrecedencePolicy {
 // arithPrecedenceOptionInCharge.
 func (r *Runner) SetArithPrecedence(p syntax.ArithPrecedencePolicy) {
 	r.arithPrecedence, r.arithPrecedenceMoved = p, true
+	r.MarkOptionsMoved()
 }
 
 // substParseErrorAtItsCloser re-reads a `$( … )` body with the parenthesis

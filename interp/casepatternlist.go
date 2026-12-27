@@ -79,4 +79,5 @@ func (r *Runner) SetCasePatternListReadAsOneWord(on bool) {
 	d.CasePatternListSpansNewlines = on
 	d.CasePatternListMayBeEmpty = on
 	r.Dialect = &d
+	r.MarkOptionsMoved()
 }

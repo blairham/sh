@@ -53,6 +53,7 @@ const dialectMovesKept = 64
 
 // moveDialect replaces r.Dialect with it moved by m to on.
 func (r *Runner) moveDialect(m dialectMove, on bool) {
+	r.MarkOptionsMoved()
 	k := dialectMoveKey{from: r.Dialect, move: m, on: on, prec: r.arithPrecedence, moved: r.arithPrecedenceMoved}
 	if d, ok := r.dialectMoves[k]; ok {
 		r.Dialect = d

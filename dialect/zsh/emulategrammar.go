@@ -177,6 +177,7 @@ func setEmulationGrammar(r *interp.Runner, mode string) {
 		return
 	}
 	r.Dialect = &d
+	r.MarkOptionsMoved()
 }
 
 // grammarMoves reports whether this mode's grammar differs from d's, asked

@@ -51,4 +51,5 @@ func (r *Runner) SetFunctionDefinitionTakesANameList(on bool) {
 	d := r.dialect()
 	d.FunctionMultipleNames = on
 	r.Dialect = &d
+	r.MarkOptionsMoved()
 }

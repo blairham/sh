@@ -1535,6 +1535,7 @@ var setLetterNames = map[rune]string{
 // errexit and nounset as well as pipefail, and dropping either half of that
 // would be worse than refusing the whole line.
 func (r *Runner) setLetters(letters string, on bool) bool {
+	r.MarkOptionsMoved()
 	for _, opt := range letters {
 		if strings.ContainsRune(r.refusedOptionLetters, opt) {
 			// A letter this shell has no meaning for *at all*, whatever the
@@ -2322,6 +2323,7 @@ func (r *Runner) applySetOption(name, spelled string, on bool) bool {
 		// the same question in a different shape.
 		if r.ask(r.sem().PipefailOption, "`set -o pipefail`") {
 			r.pipefail = on
+			r.MarkOptionsMoved()
 			return true
 		}
 		if r.unspecified {

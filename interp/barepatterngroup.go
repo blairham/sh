@@ -66,7 +66,10 @@ func (r *Runner) BarePatternGroupsOpenInsideAWord() bool {
 // still one word — `no matches found: a<1-10>` — and `[[ a9 = a<1-10> ]]`
 // no longer matches while `[[ 'a<1-10>' = $~p ]]` with that text does
 // (#5155).
-func (r *Runner) SetNumericRangesMatch(on bool) { r.numericRangesOff = !on }
+func (r *Runner) SetNumericRangesMatch(on bool) {
+	r.numericRangesOff = !on
+	r.MarkOptionsMoved()
+}
 
 // numericRanges reports whether `<n-m>` matches a number here and now.
 func (r *Runner) numericRanges() bool {
@@ -83,6 +86,7 @@ func (r *Runner) SetBarePatternGroups(anywhere, insideAWord bool) {
 	d.PatternAlternation = anywhere
 	d.BarePatternGroupInsideAWord = insideAWord
 	r.Dialect = &d
+	r.MarkOptionsMoved()
 }
 
 // RegexOperandParenthesisIsTheShellsOwn reports whether an unquoted `(` in a
@@ -111,6 +115,7 @@ func (r *Runner) SetRegexOperandParenthesisIsTheShellsOwn(on bool) {
 	d := r.dialect()
 	d.RegexParenthesisIsTheShellsOwn = on
 	r.Dialect = &d
+	r.MarkOptionsMoved()
 }
 
 // CommandWordSubscriptHasAFlagGroup reports whether a subscript written in a
@@ -138,4 +143,5 @@ func (r *Runner) SetCommandWordSubscriptHasAFlagGroup(on bool) {
 	d := r.dialect()
 	d.CommandWordSubscriptHasNoFlagGroup = !on
 	r.Dialect = &d
+	r.MarkOptionsMoved()
 }

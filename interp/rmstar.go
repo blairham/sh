@@ -28,7 +28,10 @@ import (
 // `n` and a newline, and nothing is asked of a shell that is not interactive.
 
 // SetRmStarSilent turns one shell's `rmstarsilent` on and off.
-func (r *Runner) SetRmStarSilent(on bool) { r.rmStarSilent = on }
+func (r *Runner) SetRmStarSilent(on bool) {
+	r.rmStarSilent = on
+	r.MarkOptionsMoved()
+}
 
 // RmStarSilent reports it.
 func (r *Runner) RmStarSilent() bool { return r.rmStarSilent }

@@ -42669,6 +42669,7 @@ func (r *Runner) swapSemantics(change func(*Semantics)) {
 	change(&s)
 	r.Semantics = &s
 	r.semOwned = nil
+	r.MarkOptionsMoved()
 }
 
 // BackgroundJobInputPolicy is what a job started with `&` reads for standard

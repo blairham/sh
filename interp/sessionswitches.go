@@ -43,7 +43,10 @@ func (r *Runner) SetTracksWindowSize(on bool) { r.tracksWindowSize = on }
 func (r *Runner) AutoCd() bool { return r.autoCd }
 
 // SetAutoCd moves it.
-func (r *Runner) SetAutoCd(on bool) { r.autoCd = on }
+func (r *Runner) SetAutoCd(on bool) {
+	r.autoCd = on
+	r.MarkOptionsMoved()
+}
 
 // ChecksHashedCommand reports whether the command hash is looked at before it
 // is believed.
@@ -244,7 +247,10 @@ func (r *Runner) SetExpandsCompletedDirectory(on bool) { r.completionExpandsDire
 func (r *Runner) ChecksRunningJobsAtExit() bool { return r.checksRunningJobsAtExit }
 
 // SetChecksRunningJobsAtExit moves it.
-func (r *Runner) SetChecksRunningJobsAtExit(on bool) { r.checksRunningJobsAtExit = on }
+func (r *Runner) SetChecksRunningJobsAtExit(on bool) {
+	r.checksRunningJobsAtExit = on
+	r.MarkOptionsMoved()
+}
 
 // ChecksStoppedJobsAtExit reports whether a *stopped* job holds the exit —
 // the older half of the same question, and the one Semantics answers by
@@ -264,7 +270,10 @@ func (r *Runner) ChecksStoppedJobsAtExit() bool { return !r.stoppedJobExitCheckO
 
 // SetChecksStoppedJobsAtExit moves it, in the positive direction the getter
 // reads.
-func (r *Runner) SetChecksStoppedJobsAtExit(on bool) { r.stoppedJobExitCheckOff = !on }
+func (r *Runner) SetChecksStoppedJobsAtExit(on bool) {
+	r.stoppedJobExitCheckOff = !on
+	r.MarkOptionsMoved()
+}
 
 // KeepsLastPipelineElement reports whether this session has asked for the last
 // element of a pipeline to run in the shell itself, so that `echo x | read v`
@@ -376,7 +385,10 @@ func (r *Runner) BareCdOperandCanNameAVariable() bool { return r.cdOperandCanNam
 
 // SetBareCdOperandCanNameAVariable moves it, for a dialect naming the
 // capability — `shopt -s cdable_vars` is the only name the panel has for it.
-func (r *Runner) SetBareCdOperandCanNameAVariable(on bool) { r.cdOperandCanNameAVariable = on }
+func (r *Runner) SetBareCdOperandCanNameAVariable(on bool) {
+	r.cdOperandCanNameAVariable = on
+	r.MarkOptionsMoved()
+}
 
 // CdResolvesSymlinks reports whether this shell follows symbolic links with
 // nobody asking it to: a `cd` given neither `-L` nor `-P` arrives at the
@@ -422,7 +434,10 @@ func (r *Runner) CdResolvesSymlinks() bool { return r.cdResolvesSymlinks }
 
 // SetCdResolvesSymlinks moves it, for a dialect naming the capability —
 // `setopt chaselinks` is the only name the panel has for it.
-func (r *Runner) SetCdResolvesSymlinks(on bool) { r.cdResolvesSymlinks = on }
+func (r *Runner) SetCdResolvesSymlinks(on bool) {
+	r.cdResolvesSymlinks = on
+	r.MarkOptionsMoved()
+}
 
 // CdResolvesDotDot reports whether a `..` in a `cd`'s destination is resolved
 // against the directory the shell is physically in, rather than canceling
@@ -472,7 +487,10 @@ func (r *Runner) CdResolvesDotDot() bool { return r.cdResolvesDotDot }
 
 // SetCdResolvesDotDot moves it, for a dialect naming the capability —
 // `setopt chasedots` is the only name the panel has for it.
-func (r *Runner) SetCdResolvesDotDot(on bool) { r.cdResolvesDotDot = on }
+func (r *Runner) SetCdResolvesDotDot(on bool) {
+	r.cdResolvesDotDot = on
+	r.MarkOptionsMoved()
+}
 
 // RefusesABadPatternWhenGlobbing reports whether a word this dialect will not
 // compile as a pattern is an error when the shell is generating filenames,
@@ -529,6 +547,7 @@ func (r *Runner) RefusesABadPatternWhenGlobbing() bool {
 // `badpattern`, which is on — passes the option's own sense straight through.
 func (r *Runner) SetRefusesABadPatternWhenGlobbing(on bool) {
 	r.badPatternGlobIsTheWordItself = !on
+	r.MarkOptionsMoved()
 }
 
 // SendsHangupToJobsAtExit reports whether this shell sends SIGHUP to the jobs
@@ -563,7 +582,10 @@ func (r *Runner) SendsHangupToJobsAtExit() bool { return r.hangUpJobsAtExit }
 
 // SetSendsHangupToJobsAtExit moves it, for a dialect naming the capability —
 // `shopt -s huponexit` is the only name the panel has for it.
-func (r *Runner) SetSendsHangupToJobsAtExit(on bool) { r.hangUpJobsAtExit = on }
+func (r *Runner) SetSendsHangupToJobsAtExit(on bool) {
+	r.hangUpJobsAtExit = on
+	r.MarkOptionsMoved()
+}
 
 // WarnsAboutAGlobalCreatedInAFunction reports whether this shell writes a
 // sentence when an assignment inside a function creates a parameter nothing
@@ -587,6 +609,7 @@ func (r *Runner) WarnsAboutAGlobalCreatedInAFunction() bool {
 // it.
 func (r *Runner) SetWarnsAboutAGlobalCreatedInAFunction(on bool) {
 	r.warnsGlobalCreatedInAFunction = on
+	r.MarkOptionsMoved()
 }
 
 // WarnsAboutAnEnclosingScopeSet reports whether this shell writes a sentence
@@ -601,7 +624,10 @@ func (r *Runner) WarnsAboutAnEnclosingScopeSet() bool { return r.warnsEnclosingS
 
 // SetWarnsAboutAnEnclosingScopeSet moves it, for a dialect naming the
 // capability — `setopt warnnestedvar` is the only name the panel has for it.
-func (r *Runner) SetWarnsAboutAnEnclosingScopeSet(on bool) { r.warnsEnclosingScopeSet = on }
+func (r *Runner) SetWarnsAboutAnEnclosingScopeSet(on bool) {
+	r.warnsEnclosingScopeSet = on
+	r.MarkOptionsMoved()
+}
 
 // SortsGlobMatchesNumerically reports whether a run of digits inside a
 // match's name is read as the number it spells when a pathname expansion's
@@ -632,7 +658,10 @@ func (r *Runner) SortsGlobMatchesNumerically() bool { return r.globSortsNumerica
 // SetSortsGlobMatchesNumerically moves it, for a dialect naming the
 // capability — `setopt numericglobsort` is the only name the panel has for
 // it.
-func (r *Runner) SetSortsGlobMatchesNumerically(on bool) { r.globSortsNumerically = on }
+func (r *Runner) SetSortsGlobMatchesNumerically(on bool) {
+	r.globSortsNumerically = on
+	r.MarkOptionsMoved()
+}
 
 // TracesEachSourcedFile reports whether this shell writes one trace line as
 // it enters a file it is sourcing.
@@ -665,7 +694,10 @@ func (r *Runner) TracesEachSourcedFile() bool { return r.tracesEachSourcedFile }
 
 // SetTracesEachSourcedFile moves it, for a dialect naming the capability —
 // `setopt sourcetrace` is the only name the panel has for it.
-func (r *Runner) SetTracesEachSourcedFile(on bool) { r.tracesEachSourcedFile = on }
+func (r *Runner) SetTracesEachSourcedFile(on bool) {
+	r.tracesEachSourcedFile = on
+	r.MarkOptionsMoved()
+}
 
 // EvalTextHasALocationOfItsOwn reports whether text handed to `eval` is a
 // place: its own line numbering, and its own name where the dialect writes
@@ -706,6 +738,7 @@ func (r *Runner) EvalTextHasALocationOfItsOwn() bool {
 // `evallineno`, which is on — passes the option's own sense straight through.
 func (r *Runner) SetEvalTextHasALocationOfItsOwn(on bool) {
 	r.evalTextKeepsTheCallersLocation = !on
+	r.MarkOptionsMoved()
 }
 
 // ErrExitEntersACommandSubstitution reports whether the shell a `$(…)` body

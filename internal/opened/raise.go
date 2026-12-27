@@ -85,6 +85,7 @@ func (w *walk) held(name string, file bool, open func(nonblock int) (int, error)
 	}
 	if file {
 		var st syscall.Stat_t
+		//nolint:unconvert // Stat_t.Mode is uint16 on darwin and uint32 on linux.
 		if serr := syscall.Fstat(fd, &st); serr != nil || !cannotWait(uint32(st.Mode)) {
 			waits = true
 		} else {

@@ -501,7 +501,7 @@ func linksOf(t *testing.T, path string) uint64 {
 	if !ok {
 		t.Skip("no stat structure on this platform")
 	}
-	return uint64(st.Nlink)
+	return uint64(st.Nlink) //nolint:unconvert // Stat_t.Nlink is uint16 on darwin and uint64 on linux.
 }
 
 // TestTheLinkCountQualifier is #1700.

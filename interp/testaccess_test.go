@@ -222,7 +222,7 @@ func gatedStatus(t *testing.T, dir, src string, gate Gate) int {
 	if _, err := r.Run(context.Background(), f); err != nil {
 		t.Fatalf("run %q: %v", src, err)
 	}
-	return int(r.ExitStatus())
+	return r.ExitStatus()
 }
 
 // writeModes lays down the owned files the controls above name, fresh each

@@ -76,7 +76,7 @@ func fdIdentity(fd int) (dev, ino uint64, ok bool) {
 	if err := syscall.Fstat(fd, &st); err != nil {
 		return 0, 0, false
 	}
-	return uint64(st.Dev), uint64(st.Ino), true
+	return uint64(st.Dev), uint64(st.Ino), true //nolint:unconvert // Stat_t field types differ by GOOS and GOARCH.
 }
 
 // claimFd records fd as owner's, or nobody's for a nil owner, and answers the

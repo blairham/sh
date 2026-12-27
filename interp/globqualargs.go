@@ -631,7 +631,7 @@ func fileLinks(info fs.FileInfo) (uint64, bool) {
 	if !ok {
 		return 0, false
 	}
-	return uint64(st.Nlink), true
+	return uint64(st.Nlink), true //nolint:unconvert // Stat_t.Nlink is uint16 on darwin and uint64 on linux.
 }
 
 // fileOwner is the uid or gid behind a stat.

@@ -1810,7 +1810,7 @@ func promptHexByte(st PromptStyle, runes []rune, i int) (byte, int, bool) {
 		if r > 0x7f || !isHexDigit(byte(r)) {
 			break
 		}
-		acc = acc*16 + int(hexValue(byte(r)))
+		acc = acc*16 + hexValue(byte(r))
 		digits++
 	}
 	return byte(acc), digits + 1, true

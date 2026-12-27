@@ -3632,7 +3632,7 @@ func (r *Runner) inconsistentTypeRefused(name string, fresh bool, f declareFlags
 	if (fresh && !f.array) || !r.compoundCell(name) {
 		return false
 	}
-	if f.namesANumericType(r) {
+	if f.namesANumericType() {
 		return false
 	}
 	if !r.ask(r.sem().ScalarOverACompoundIsAnInconsistentType,
@@ -4335,7 +4335,7 @@ func (r *Runner) producedLetterStands(name string, pd ProducedDeclaration) bool 
 // word over a compound cell, and numericTypeLetterRetypesFrozen, where it is
 // the first half of a retype. One function so the two cannot come apart, which
 // is the failure a second copy of `f.integer && !f.integerComesOff()` invites.
-func (f declareFlags) namesANumericType(r *Runner) bool {
+func (f declareFlags) namesANumericType() bool {
 	switch {
 	case f.integer:
 		return !f.integerComesOff()
@@ -4561,7 +4561,7 @@ func (r *Runner) numericTypeLetterRetypesFrozen(name string, f declareFlags) boo
 	if !r.attrHas(name, attrReadonly) {
 		return false
 	}
-	if !f.namesANumericType(r) {
+	if !f.namesANumericType() {
 		return false
 	}
 	switch {

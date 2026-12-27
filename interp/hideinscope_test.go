@@ -235,12 +235,12 @@ func withHidingInScope(s *Semantics) {
 	s.TypesetLocalNeedsKeywordFunction = No
 }
 
-// producedAndHidden registers a produced scalar, P, and gives it the attribute,
-// which is what a dialect's module registration does — the shell's own
-// parameters carry it from the moment the module is loaded rather than from
-// anything a script writes.
-func producedAndHidden(value string, hide, frozen bool) func(*Runner) {
-	const name = "P"
+// producedAndHidden registers a produced scalar, P, whose value is `produced`,
+// and gives it the attribute, which is what a dialect's module registration
+// does — the shell's own parameters carry it from the moment the module is
+// loaded rather than from anything a script writes.
+func producedAndHidden(hide, frozen bool) func(*Runner) {
+	const name, value = "P", "produced"
 	return func(r *Runner) {
 		r.SetDynamic(name, func(*Runner) string { return value })
 		if frozen {
@@ -259,7 +259,7 @@ func TestAHiddenShadowOfAProducedNameIsAnOrdinaryParameter(t *testing.T) {
 	t.Parallel()
 	out, errs, st := declRunWith(t, `f() { local P=5; echo "in=[$P]"; }
 f
-echo "after=[$P]"`, withHidingInScope, Diagnostics{}, nil, producedAndHidden("produced", true, false))
+echo "after=[$P]"`, withHidingInScope, Diagnostics{}, nil, producedAndHidden(true, false))
 	want := "in=[5]\nafter=[produced]\n"
 	if out != want || st != 0 || errs != "" {
 		t.Errorf("a hidden shadow of a produced name = %q (stderr %q, status %d), want %q",
@@ -274,7 +274,7 @@ echo "after=[$P]"`, withHidingInScope, Diagnostics{}, nil, producedAndHidden("pr
 func TestAShadowOfAProducedNameWithoutTheAttributeIsTheProducedView(t *testing.T) {
 	t.Parallel()
 	out, errs, st := declRunWith(t, `f() { local P=5; echo "in=[$P]"; }
-f`, withHidingInScope, Diagnostics{}, nil, producedAndHidden("produced", false, false))
+f`, withHidingInScope, Diagnostics{}, nil, producedAndHidden(false, false))
 	want := "in=[produced]\n"
 	if out != want || st != 0 || errs != "" {
 		t.Errorf("a plain shadow of a produced name = %q (stderr %q, status %d), want %q",
@@ -288,7 +288,7 @@ f`, withHidingInScope, Diagnostics{}, nil, producedAndHidden("produced", false, 
 func TestAValuelessHiddenShadowOfAProducedNameIsEmpty(t *testing.T) {
 	t.Parallel()
 	out, errs, st := declRunWith(t, `f() { local P; echo "in=[$P]"; }
-f`, withHidingInScope, Diagnostics{}, nil, producedAndHidden("produced", true, false))
+f`, withHidingInScope, Diagnostics{}, nil, producedAndHidden(true, false))
 	want := "in=[]\n"
 	if out != want || st != 0 || errs != "" {
 		t.Errorf("a valueless hidden shadow = %q (stderr %q, status %d), want %q",
@@ -302,7 +302,7 @@ func TestTheHideLetterOnADeclarationDetachesAProducer(t *testing.T) {
 	t.Parallel()
 	out, errs, st := declRunWith(t, `f() { local -h P=5; echo "in=[$P]"; }
 f
-echo "after=[$P]"`, withHidingInScope, Diagnostics{}, nil, producedAndHidden("produced", false, false))
+echo "after=[$P]"`, withHidingInScope, Diagnostics{}, nil, producedAndHidden(false, false))
 	want := "in=[5]\nafter=[produced]\n"
 	if out != want || st != 0 || errs != "" {
 		t.Errorf("`local -h` over a produced name = %q (stderr %q, status %d), want %q",
@@ -317,7 +317,7 @@ echo "after=[$P]"`, withHidingInScope, Diagnostics{}, nil, producedAndHidden("pr
 func TestThePlusHideLetterPutsTheProducerBack(t *testing.T) {
 	t.Parallel()
 	out, errs, st := declRunWith(t, `f() { local +h P=5; echo "in=[$P]"; }
-f`, withHidingInScope, Diagnostics{}, nil, producedAndHidden("produced", true, false))
+f`, withHidingInScope, Diagnostics{}, nil, producedAndHidden(true, false))
 	want := "in=[produced]\n"
 	if out != want || st != 0 || errs != "" {
 		t.Errorf("`local +h` over a hidden producer = %q (stderr %q, status %d), want %q",
@@ -331,7 +331,7 @@ f`, withHidingInScope, Diagnostics{}, nil, producedAndHidden("produced", true, f
 func TestTheHideAttributeSuspendsNoProducerWithoutALocal(t *testing.T) {
 	t.Parallel()
 	out, errs, st := declRunWith(t, `echo "top=[$P]"`, withHidingInScope, Diagnostics{}, nil,
-		producedAndHidden("produced", true, false))
+		producedAndHidden(true, false))
 	want := "top=[produced]\n"
 	if out != want || st != 0 || errs != "" {
 		t.Errorf("a hidden producer at the top level = %q (stderr %q, status %d), want %q",
@@ -351,7 +351,7 @@ func TestAHiddenShadowOfAFrozenProducerHoldsWhatItWasGiven(t *testing.T) {
 	}
 	out, errs, st := declRunWith(t, `f() { local -h P=5; echo "in=[$P]"; }
 f
-echo "after=[$P]"`, frozen, Diagnostics{}, nil, producedAndHidden("produced", false, true))
+echo "after=[$P]"`, frozen, Diagnostics{}, nil, producedAndHidden(false, true))
 	want := "in=[5]\nafter=[produced]\n"
 	if out != want || st != 0 || errs != "" {
 		t.Errorf("`local -h` over a frozen producer = %q (stderr %q, status %d), want %q",
@@ -367,7 +367,7 @@ func TestANestedCallInsideAHiddenShadowSeesTheOrdinaryParameter(t *testing.T) {
 	out, errs, st := declRunWith(t, `g() { echo "g=[$P]"; }
 f() { local P=5; g; }
 f
-g`, withHidingInScope, Diagnostics{}, nil, producedAndHidden("produced", true, false))
+g`, withHidingInScope, Diagnostics{}, nil, producedAndHidden(true, false))
 	want := "g=[5]\ng=[produced]\n"
 	if out != want || st != 0 || errs != "" {
 		t.Errorf("a nested call inside a hidden shadow = %q (stderr %q, status %d), want %q",

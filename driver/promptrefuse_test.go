@@ -26,7 +26,7 @@ func TestTheFrontEndCarriesWhetherAPromptAsksAgain(t *testing.T) {
 			Name:      "testsh",
 			Semantics: interp.Semantics{PromptAsksAgainAfterARefusedToken: answer},
 		}.withDefaults([]string{"testsh"})
-		r := sh.newRunner("testsh", &sh.Diagnostics, interp.RouteCommandString)
+		r := sh.newRunner("testsh", &sh.Diagnostics)
 		if got := sh.frontEnd(r, "testsh", &sh.Diagnostics).AskAgainAfterARefusedToken; got != answer {
 			t.Errorf("the prompt was told %v, want %v", got, answer)
 		}
@@ -44,7 +44,7 @@ func TestTheFrontEndCarriesWhichOptionAHashWaitsOn(t *testing.T) {
 			Name:      "testsh",
 			Semantics: interp.Semantics{PromptCommentsNeedTheOption: answer},
 		}.withDefaults([]string{"testsh"})
-		r := sh.newRunner("testsh", &sh.Diagnostics, interp.RouteCommandString)
+		r := sh.newRunner("testsh", &sh.Diagnostics)
 		if got := sh.frontEnd(r, "testsh", &sh.Diagnostics).CommentsNeedTheOption; got != answer {
 			t.Errorf("the prompt was told %q, want %q", got, answer)
 		}
@@ -66,7 +66,7 @@ func TestTheFrontEndWordsAParseFailureTheWayAPromptDoes(t *testing.T) {
 			SyntaxUnexpected: "wrong: %[1]s",
 		},
 	}.withDefaults([]string{"testsh"})
-	r := sh.newRunner("testsh", &sh.Diagnostics, interp.RouteCommandString)
+	r := sh.newRunner("testsh", &sh.Diagnostics)
 	front := sh.frontEnd(r, "testsh", &sh.Diagnostics)
 
 	err := &syntax.Error{Kind: syntax.ErrUnexpected, Token: ";", Pos: syntax.Pos{Line: 2}}
@@ -90,7 +90,7 @@ func TestTheFrontEndCarriesARemark(t *testing.T) {
 			HereDocumentAtEOF: "warning: here-document at line %[1]d (wanted `%[2]s')",
 		},
 	}.withDefaults([]string{"testsh"})
-	r := sh.newRunner("testsh", &sh.Diagnostics, interp.RouteCommandString)
+	r := sh.newRunner("testsh", &sh.Diagnostics)
 	front := sh.frontEnd(r, "testsh", &sh.Diagnostics)
 	if front.Remark == nil {
 		t.Fatal("the prompt was given no way to say what the parser remarked")
@@ -102,7 +102,7 @@ func TestTheFrontEndCarriesARemark(t *testing.T) {
 	// A dialect that remarks on nothing writes nothing, which is three of
 	// the four.
 	quiet := Shell{Name: "testsh"}.withDefaults([]string{"testsh"})
-	qr := quiet.newRunner("testsh", &quiet.Diagnostics, interp.RouteCommandString)
+	qr := quiet.newRunner("testsh", &quiet.Diagnostics)
 	if got := quiet.frontEnd(qr, "testsh", &quiet.Diagnostics).Remark(rk); got != "" {
 		t.Errorf("a dialect with no remark said %q", got)
 	}

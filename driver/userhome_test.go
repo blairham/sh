@@ -9,8 +9,6 @@ package driver
 import (
 	"path/filepath"
 	"testing"
-
-	"github.com/blairham/sh/interp"
 )
 
 // The binary answers `~user` and the library does not.
@@ -27,7 +25,7 @@ import (
 // pass on a laptop and fail on a runner.
 func TestTheBinaryAnswersForAUserDatabase(t *testing.T) {
 	sh := Shell{Name: "testsh"}.withDefaults([]string{"testsh"})
-	r := sh.newRunner("testsh", &sh.Diagnostics, interp.RouteCommandString)
+	r := sh.newRunner("testsh", &sh.Diagnostics)
 	if r.UserHomeDir == nil {
 		t.Fatal("the runner has no user-database hook, so `~user` is left as written")
 	}
@@ -53,7 +51,7 @@ func TestTheBinaryAnswersForAUserDatabase(t *testing.T) {
 // and a test that named one would pass on a laptop and fail on a runner.
 func TestTheBinaryAnswersForTheCurrentUser(t *testing.T) {
 	sh := Shell{Name: "testsh"}.withDefaults([]string{"testsh"})
-	r := sh.newRunner("testsh", &sh.Diagnostics, interp.RouteCommandString)
+	r := sh.newRunner("testsh", &sh.Diagnostics)
 	dir, ok := r.UserHomeDir("")
 	if !ok {
 		t.Fatal("the empty name answered nothing, so a bare `~` with no HOME stays written")

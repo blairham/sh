@@ -24,8 +24,8 @@ import (
 // concatenation, because a prelude prepended to the snippet arrives as the
 // script's own and the whole question here is whose a function is.
 func preludeListingRun(t *testing.T, src string, set func(*Semantics)) (string, string, int) {
-	const pre = listingPrelude
 	t.Helper()
+	const pre = listingPrelude
 	sem := permissive()
 	sem.DeclareOptions = "aAfFgiprx"
 	sem.DeclareListing = DeclareListingClustered

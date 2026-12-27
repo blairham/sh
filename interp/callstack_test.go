@@ -99,8 +99,9 @@ func runStack(t *testing.T, src, file string) string {
 			r.SetScriptFile(file)
 		}
 		r.Register("stack", func(rr *Runner, _ context.Context, _ []string) int {
-			var parts []string
-			for _, f := range rr.CallStack() {
+			stack := rr.CallStack()
+			parts := make([]string, 0, len(stack))
+			for _, f := range stack {
 				parts = append(parts, f.Name+":"+f.File)
 			}
 			lines = append(lines, strings.Join(parts, " "))

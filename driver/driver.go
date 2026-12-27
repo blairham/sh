@@ -2905,10 +2905,10 @@ func commandSource(sh *Shell, src string, operands []string) source {
 // Shared by the script path and the interactive one, which have to agree
 // about every hook: an interactive shell that could not `exec`, or whose
 // `umask` did nothing, would be a different shell from the one that runs the
-// same lines from a file. It sets no positional parameters; newRunnerAs is
-// the one that takes them.
-func (sh *Shell) newRunner(name string, dg *interp.Diagnostics, route interp.Route) *interp.Runner {
-	return sh.newRunnerAs(name, nil, dg, route, "")
+// same lines from a file. It sets no positional parameters and builds for the
+// command-string route; newRunnerAs is the one that takes both.
+func (sh *Shell) newRunner(name string, dg *interp.Diagnostics) *interp.Runner {
+	return sh.newRunnerAs(name, nil, dg, interp.RouteCommandString, "")
 }
 
 // newRunnerAs is newRunner for a shell started in an emulation — see

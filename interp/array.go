@@ -268,14 +268,14 @@ func (a Array) equal(b Array) bool {
 	return true
 }
 
-// extent is the range a dense reading walks: zero up to the highest
-// subscript assigned.
-func (a Array) extent() (from, to int) {
+// extent is where a dense reading stops: it walks from zero up to the
+// highest subscript assigned, which this returns, or -1 for an empty array.
+func (a Array) extent() (to int) {
 	_, hi, some := a.bounds()
 	if !some {
-		return 0, -1
+		return -1
 	}
-	return 0, hi
+	return hi
 }
 
 // denseElems is the elements of an array whose subscripts are 0 to n-1 with
@@ -319,7 +319,7 @@ func (r *Runner) denseElems(a Array) ([]string, bool) {
 // pastTheEnd is the position one past the highest subscript assigned — where
 // an append lands, and what a negative subscript counts back from.
 func (a Array) pastTheEnd() int {
-	_, hi := a.extent()
+	hi := a.extent()
 	return hi + 1
 }
 
@@ -2553,9 +2553,9 @@ func (r *Runner) readArray(a Array) []string {
 		}
 		return out
 	}
-	from, to := a.extent()
-	out := make([]string, 0, to-from+1)
-	for i := from; i <= to; i++ {
+	to := a.extent()
+	out := make([]string, 0, to+1)
+	for i := 0; i <= to; i++ {
 		out = append(out, r.elemText(a.Get(i)))
 	}
 	return out
@@ -2571,9 +2571,9 @@ func (r *Runner) arrayKeys(a Array) []int {
 	if !r.arrayHasGaps(a) || r.ask(r.sem().ArraysAreSparse, "an unassigned subscript being no element at all") {
 		return a.listedSubscripts()
 	}
-	from, to := a.extent()
-	out := make([]int, 0, to-from+1)
-	for i := from; i <= to; i++ {
+	to := a.extent()
+	out := make([]int, 0, to+1)
+	for i := 0; i <= to; i++ {
 		out = append(out, i)
 	}
 	return out
@@ -2582,10 +2582,10 @@ func (r *Runner) arrayKeys(a Array) []int {
 // arrayHasGaps reports whether anything between the base and the highest
 // subscript was never assigned — the only case the two readings differ in.
 func (r *Runner) arrayHasGaps(a Array) bool {
-	from, to := a.extent()
+	to := a.extent()
 	// A counted slot fills its position as an element would. See
 	// interp/countedslot.go.
-	return to-from+1 != a.Len()+a.slotCount()
+	return to+1 != a.Len()+a.slotCount()
 }
 
 // arraySubscript answers `${a[i]}`, `${a[@]}` and `${a[*]}`.

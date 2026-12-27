@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/blairham/sh/interp"
 	"github.com/blairham/sh/repl"
 )
 
@@ -39,7 +38,7 @@ func TestAHistoryToolReachesTheSession(t *testing.T) {
 		HistoryRecorders: []repl.HistoryRecorder{recorder},
 		HistorySources:   []repl.HistorySource{source},
 	}.withDefaults([]string{"testsh"})
-	r := sh.newRunner("testsh", &sh.Diagnostics, interp.RouteCommandString)
+	r := sh.newRunner("testsh", &sh.Diagnostics)
 
 	front := sh.frontEnd(r, "testsh", &sh.Diagnostics)
 	if len(front.HistoryRecorders) != 1 {
@@ -62,7 +61,7 @@ func TestAHistoryToolReachesTheSession(t *testing.T) {
 // And a binary that attaches none leaves the session's history to the file.
 func TestAShellWithoutAHistoryToolCarriesNoneToTheSession(t *testing.T) {
 	sh := Shell{Name: "testsh"}.withDefaults([]string{"testsh"})
-	r := sh.newRunner("testsh", &sh.Diagnostics, interp.RouteCommandString)
+	r := sh.newRunner("testsh", &sh.Diagnostics)
 	front := sh.frontEnd(r, "testsh", &sh.Diagnostics)
 	if n := len(front.HistoryRecorders); n != 0 {
 		t.Errorf("the session carries %d recorders, want none", n)

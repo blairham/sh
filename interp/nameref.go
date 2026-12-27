@@ -1563,6 +1563,16 @@ func (r *Runner) unsetNameref(name string) { delete(r.nameref, name) }
 // empty value, which is what a name resolving to itself already gives — so
 // this adds a sentence and changes no value.
 func (r *Runner) warnAboutACycle(name string) {
+	if !r.cycleWarningCounted(name) {
+		// Said as often as the expansion it belongs to says it, and no more.
+		// See cyclewarnings.go.
+		return
+	}
+	r.sayCycleWarning(name)
+}
+
+// sayCycleWarning writes the warning, uncounted.
+func (r *Runner) sayCycleWarning(name string) {
 	if w := r.diag().NamerefCircularWarning; w != "" {
 		r.DiagnoseAsTheShellf("%s\n", Wording(w, "warning: %[1]s: circular name reference", name))
 	}

@@ -92,6 +92,14 @@ type subscriptSubstVal struct {
 // line holds arms one, and the closure that captured the previous hold was an
 // allocation per expansion (#6353).
 func (r *Runner) armSubscriptSubsts(s syntax.Span) subscriptRelease {
+	rel := r.armSubscriptHold(s)
+	// And the count of cycle warnings, which is a fact about the same span:
+	// one expansion, however many readers it takes. See cyclewarnings.go.
+	rel.cycle = r.holdCycleWarnings(s)
+	return rel
+}
+
+func (r *Runner) armSubscriptHold(s syntax.Span) subscriptRelease {
 	if s.Kind != syntax.ParamExp || s.Param == nil {
 		// Not an expansion, so nothing here reads a subscript. The enclosing
 		// hold is left where it is: the spans of a subscript word are
@@ -158,14 +166,16 @@ func (r *Runner) armSubscriptSubstsAfresh(w *syntax.Word) subscriptRelease {
 // subscriptRelease puts back the hold armSubscriptSubsts replaced. The zero
 // value replaced nothing and puts nothing back.
 type subscriptRelease struct {
-	r    *Runner
-	prev subscriptSubstHold
+	r     *Runner
+	prev  subscriptSubstHold
+	cycle cycleWarnRelease
 }
 
 func (h subscriptRelease) undo() {
 	if h.r != nil {
 		h.r.subscriptSubsts = h.prev
 	}
+	h.cycle.undo()
 }
 
 // armedForSubscript reports whether the hold speaks for these brackets: the

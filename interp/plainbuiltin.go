@@ -118,50 +118,115 @@ func (r *Runner) plainDeclarationOperands(words []*syntax.Word) (ok, valued bool
 		return false, false
 	}
 	for _, w := range words {
-		if len(w.Spans) != 1 {
-			if !valued && !r.valuedDeclarationsMayBePlain() {
-				return false, false
-			}
-			if paramValuedOperand(w) {
-				valued = true
+		if len(w.Spans) == 1 {
+			if s := w.Spans[0]; s.Kind == syntax.Literal && s.Quoting == syntax.Unquoted && isPlainName(s.Value) {
 				continue
 			}
+		}
+		if !valued && !r.valuedDeclarationsMayBePlain() {
 			return false, false
 		}
-		if s := w.Spans[0]; s.Kind != syntax.Literal || s.Quoting != syntax.Unquoted || !isPlainName(s.Value) {
-			return false, false
+		if valuedOperand(w) {
+			valued = true
+			continue
 		}
+		return false, false
 	}
 	return true, valued
 }
 
+// valuedOperand reports whether a declaration's operand is written as one of
+// the valued shapes the route takes: `name=$param` or `name="$param"` (see
+// paramValuedOperand), or `name=text` with text that is plain
+// (literalValuedOperand).
+func valuedOperand(w *syntax.Word) bool {
+	return paramValuedOperand(w) || literalValuedOperand(w)
+}
+
+// literalValuedOperand reports whether a declaration's operand is written
+// `name=text`: one unquoted literal, a plain name, its `=`, and text made only
+// of the bytes plainField admits. An assignment's value expands such text to
+// itself in every column: it holds no tilde for the tilde and colon-tilde
+// passes, no `=` for `=cmd`, no quote, brace or expansion, and nothing a
+// pattern could read, which an assignment's value would not match anyway. An
+// empty value is not admitted, so the route never has to say what an operand
+// with nothing after its `=` stores.
+//
+// `integer a=0`, `local h=1` — about one valued operand in three on a
+// highlighter's lines, each of which sent the whole line to simpleCommand
+// (#6423).
+func literalValuedOperand(w *syntax.Word) bool {
+	if len(w.Spans) != 1 {
+		return false
+	}
+	s := &w.Spans[0]
+	if s.Kind != syntax.Literal || s.Quoting != syntax.Unquoted {
+		return false
+	}
+	name, value, eq := strings.Cut(s.Value, "=")
+	return eq && isPlainName(name) && plainField(value) && value != "["
+}
+
 // paramValuedOperand reports whether a declaration's operand is written
-// `name=$param`: a plain name and its `=` as one unquoted literal, then a bare
-// unquoted parameter. simpleCommand takes such a word as the assignment
-// operand it is, and expandAssignArg reads its value through plainParamValue
+// `name=$param` or `name="$param"`: a plain name and its `=` as one unquoted
+// literal, then a bare parameter, unquoted or alone inside double quotes.
+// simpleCommand takes such a word as the assignment operand it is, and
+// expandAssignArg reads an unquoted one's value through plainParamValue
 // whenever that answers, which is what the route does with it too.
+//
+// The quoted spelling is read the same way, with its quotes set aside, and
+// only where that read answers: it admits no empty value and no byte that a
+// tilde pass, splitting or a pattern could act on, so the quotes have nothing
+// to protect and the value an assignment gives the two spellings is the same
+// text. `local __wrd="$2"` is how a highlighter's helpers take their
+// arguments, and each such line went to simpleCommand (#6423).
 func paramValuedOperand(w *syntax.Word) bool {
 	if len(w.Spans) != 2 {
 		return false
 	}
 	s, p := &w.Spans[0], &w.Spans[1]
-	if s.Kind != syntax.Literal || s.Quoting != syntax.Unquoted ||
-		p.Kind != syntax.ParamExp || p.Quoting != syntax.Unquoted || !bareParamOnly(p.Param) {
+	if s.Kind != syntax.Literal || s.Quoting != syntax.Unquoted || p.Kind != syntax.ParamExp ||
+		(p.Quoting != syntax.Unquoted && p.Quoting != syntax.DoubleQuoted) || !bareParamOnly(p.Param) {
 		return false
 	}
 	name, rest, eq := strings.Cut(s.Value, "=")
 	return eq && rest == "" && isPlainName(name)
 }
 
-// paramValuedOperandsAt is where the operands paramValuedOperand accepts stand
-// in a declaration's argv, which is where they stand among its words: each
-// word of a line the route takes is one field. It is the record simpleCommand
-// keeps of a declaration's assignment operands — see Runner.declarationOperands
-// — and nil for a line with none.
+// valuedOperandText is the argv word of an operand valuedOperand accepted, as
+// simpleCommand's expandAssignArg would make it, or false where only the full
+// road can say.
+func (r *Runner) valuedOperandText(w *syntax.Word) (string, bool) {
+	if len(w.Spans) == 1 {
+		// literalValuedOperand's text is its own expansion, under the same
+		// conditions a plain literal word's is.
+		if !r.readsAreOnlyReads() {
+			return "", false
+		}
+		return w.Spans[0].Value, true
+	}
+	if !r.readsAreOnlyReads() {
+		return "", false
+	}
+	// plainParamValue's read of the one span, with any quotes set aside.
+	p := w.Spans[1]
+	p.Quoting = syntax.Unquoted
+	v, plain := r.plainParamSpan(&p, false)
+	if !plain {
+		return "", false
+	}
+	return w.Spans[0].Value + v, true
+}
+
+// paramValuedOperandsAt is where the operands valuedOperand accepts stand in a
+// declaration's argv, which is where they stand among its words: each word of
+// a line the route takes is one field. It is the record simpleCommand keeps of
+// a declaration's assignment operands — see Runner.declarationOperands — and
+// nil for a line with none.
 func paramValuedOperandsAt(words []*syntax.Word) []int {
 	var at []int
 	for i, w := range words {
-		if i > 0 && paramValuedOperand(w) {
+		if i > 0 && valuedOperand(w) {
 			at = append(at, i)
 		}
 	}
@@ -218,21 +283,21 @@ func (r *Runner) plainBuiltinArgv(c *syntax.SimpleCmd) (argv []string, fn Builti
 			argv = append(argv, lit)
 			continue
 		}
-		if declaring && len(argv) > 0 && paramValuedOperand(w) {
-			// A declaration's `name=$param`, which simpleCommand takes as an
-			// assignment operand only where it is a declaration's at all, and
-			// takes through `set -k` or the store in turn where those apply;
-			// the route takes neither. Its text is expandAssignArg's own, from
-			// the same read, or the word is simpleCommand's.
+		if declaring && len(argv) > 0 && valuedOperand(w) {
+			// A declaration's `name=$param` or `name=text`, which
+			// simpleCommand takes as an assignment operand only where it is a
+			// declaration's at all, and takes through `set -k` or the store
+			// in turn where those apply; the route takes neither. Its text is
+			// expandAssignArg's own, from the same read, or the word is
+			// simpleCommand's.
 			if !r.paramValuedOperandsPlain(c, argv) {
 				return nil, nil, false
 			}
-			one := syntax.Word{Spans: w.Spans[1:]}
-			v, plain := r.plainParamValue(&one)
+			text, plain := r.valuedOperandText(w)
 			if !plain {
 				return nil, nil, false
 			}
-			argv = append(argv, w.Spans[0].Value+v)
+			argv = append(argv, text)
 			continue
 		}
 		if v, plain := r.plainParamWord(w); plain {

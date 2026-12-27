@@ -2539,7 +2539,17 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 		// line's letters land — see interp/kindletterreplaces.go.
 		r.kindLetterReplacesWhatTheNameWas(name, df)
 		r.noteALetterMakingAFrozenScalarAContainer(name, df)
-		r.applyAttributes(name, df)
+		// A value a produced parameter this line ends hears before it ends,
+		// and is then not stored. Not on a fresh local, whose value is the
+		// call's own and no message to the shell's producer. See
+		// Runner.producedParameterRetyped.
+		var heard *string
+		if hasValue && !fresh && !appends && !df.global && !df.compoundVar && !df.nameref {
+			heard = &value
+		}
+		if r.applyAttributesOver(name, df, heard) {
+			hasValue = false
+		}
 		if r.optindCursorMadeHere && name == "OPTIND" {
 			r.optindDeclaredAsTheCursor(df, hasValue)
 		}
@@ -3795,11 +3805,20 @@ func (f declareFlags) integerComesOff(r *Runner) bool {
 
 // applyAttributes records what a name has been declared to be.
 func (r *Runner) applyAttributes(name string, f declareFlags) {
+	r.applyAttributesOver(name, f, nil)
+}
+
+// applyAttributesOver is applyAttributes for an operand that carries a value,
+// which a produced parameter the line ends hears first. It reports whether the
+// value went to the producer, in which case the name already holds what it
+// will hold and the value is not stored again. See
+// Runner.producedParameterRetyped.
+func (r *Runner) applyAttributesOver(name string, f declareFlags, value *string) (taken bool) {
 	// The letters a produced parameter carries before this line moves them,
 	// for the reading it gives up if the line ends it. See
 	// Runner.producedParameterRetyped.
 	before := r.producedLettersBefore(name, f)
-	defer r.producedParameterRetyped(name, f, before)
+	defer func() { taken = r.producedParameterRetyped(name, f, before, value) }()
 	// What the name was before this line's numeric letters land, which the
 	// case letters below ask. See caseLettersKeptApart.
 	_, floatBefore := r.floatPrecision[name]
@@ -4156,6 +4175,7 @@ func (r *Runner) applyAttributes(name string, f declareFlags) {
 			r.attrSet(name, attrHidden)
 		}
 	}
+	return taken
 }
 
 // producedLetters is the type letters a produced parameter carried before a
@@ -4203,26 +4223,45 @@ func (r *Runner) producedLettersBefore(name string, f declareFlags) producedLett
 // SECONDS` lists `typeset -E 2 SECONDS=0`, the stated three-place `0.000`
 // read as a number and written in the new format, and not the clock's raw
 // fraction in that format.
-func (r *Runner) producedParameterRetyped(name string, f declareFlags, before producedLetters) {
+//
+// A value on the same operand is heard by the producer first, as an
+// assignment would be, and the reading is taken after it — so the value
+// seeds or sets and is not what the name ends up holding. Measured
+// 2026-12-26 on ksh93u+ 2012-08-01 under `-c` (#7810):
+//
+//	typeset -F RANDOM=100; echo $RANDOM $RANDOM   13479.0000000000 twice
+//	typeset -E RANDOM=100; echo $RANDOM $RANDOM   13479 13479
+//	typeset -u RANDOM=100; echo $RANDOM $RANDOM   13479 13479
+//	typeset -F RANDOM; RANDOM=100; echo $RANDOM   100.0000000000
+//
+// 13479 being the first draw after `RANDOM=100`. The later assignment on
+// the last row reaches an ordinary float, since the declaration before it
+// had already ended the producer. It reports whether the value was taken.
+func (r *Runner) producedParameterRetyped(name string, f declareFlags, before producedLetters, value *string) bool {
 	if !before.watch || r.unspecified {
-		return
+		return false
 	}
 	pd, ok := r.producedDeclaration(name)
 	if !ok || !r.DynamicParameter(name) {
-		return
+		return false
 	}
 	if r.producedLetterStands(name, pd) {
-		return
+		return false
 	}
 	if !r.ask(r.sem().RetypingEndsAProducedParameter,
 		"a declaration of another type ending a produced parameter") {
-		return
+		return false
 	}
 	produce, ok := r.producersLookup(name)
 	if !ok {
-		return
+		return false
 	}
-	reading := r.withProducedLetters(name, before, func() string { return produce(r) })
+	reading := r.withProducedLetters(name, before, func() string {
+		if value != nil {
+			r.setVarAs(name, *value, assignedByDeclaration)
+		}
+		return produce(r)
+	})
 	r.producersDel(name)
 	delete(r.dynamicWriters, name)
 	delete(r.assigned, name)
@@ -4234,6 +4273,7 @@ func (r *Runner) producedParameterRetyped(name string, f declareFlags, before pr
 	if folded, ok := r.attributeFolded(name, reading); ok {
 		r.varsPut(name, folded)
 	}
+	return value != nil
 }
 
 // withProducedLetters runs read with the name's type letters put back the way

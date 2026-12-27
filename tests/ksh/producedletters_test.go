@@ -51,3 +51,38 @@ func TestAScriptsLettersReachAProducedParameter(t *testing.T) {
 		}
 	}
 }
+
+// A value on the declaration that ends RANDOM is heard by the producer first,
+// as an assignment would be, so it seeds the generator and the name ends up
+// holding the first draw after that seed, through the new letters — not the
+// value itself. An assignment after the declaration reaches the ordinary
+// variable the declaration left and is stored (#7810).
+//
+// Measured 2026-12-26 on ksh93u+ 2012-08-01 under `-c`, where each first row
+// reads `13479.0000000000` twice, `13479` being the draw `RANDOM=100` gives.
+// The rows compare against that draw in the same shell rather than against
+// the number.
+func TestADeclarationValueSeedsTheRandomItEnds(t *testing.T) {
+	const seed = `RANDOM=100; s=$RANDOM; `
+	for _, tc := range []struct{ src, want string }{
+		{seed + `typeset -F RANDOM=100; a=$RANDOM; b=$RANDOM; [ "$a" = "$s.0000000000" ] && [ "$a" = "$b" ] && echo seeded`, "seeded\n"},
+		{seed + `typeset -F 2 RANDOM=100; [ "$RANDOM" = "$s.00" ] && echo seeded`, "seeded\n"},
+		{seed + `typeset -E RANDOM=100; a=$RANDOM; b=$RANDOM; [ "$a" = "$s" ] && [ "$a" = "$b" ] && echo seeded`, "seeded\n"},
+		{seed + `typeset -u RANDOM=100; [ "$RANDOM" = "$s" ] && echo seeded`, "seeded\n"},
+		{seed + `typeset +i RANDOM=100; [ "$RANDOM" = "$s" ] && echo seeded`, "seeded\n"},
+		{seed + `typeset -F RANDOM=100.7; [ "$RANDOM" = "$s.0000000000" ] && echo seeded`, "seeded\n"},
+		{`RANDOM=100; s=$RANDOM; typeset -F RANDOM=100; [ "$(typeset -p RANDOM)" = "typeset -F RANDOM=$s.0000000000" ] && echo listed`, "listed\n"},
+		// The controls: an assignment after the declaration is stored, the
+		// stated letter keeps the producer and so keeps drawing, and a fresh
+		// local's value is the call's own.
+		{`typeset -F RANDOM; RANDOM=100; echo $RANDOM $RANDOM`, "100.0000000000 100.0000000000\n"},
+		{`typeset -F RANDOM=100; RANDOM=5; echo $RANDOM`, "5.0000000000\n"},
+		{seed + `t=$RANDOM; typeset -i RANDOM=100; a=$RANDOM; b=$RANDOM; [ "$a $b" = "$s $t" ] && echo drawing`, "drawing\n"},
+		{`function f { typeset -F RANDOM=100; echo $RANDOM; }; f`, "100.0000000000\n"},
+	} {
+		out, _ := runKsh(t, t.TempDir(), tc.src)
+		if out != tc.want {
+			t.Errorf("%s\n got %q\nwant %q", tc.src, out, tc.want)
+		}
+	}
+}

@@ -4030,6 +4030,11 @@ func Semantics() interp.Semantics {
 	// -3 < 1` where `${a[@]:1:-2}` is `q r s`. Measured 2026-09-27 against
 	// 5.9.2.
 	s.SubstringEndBehindTheStart = interp.SubstringEndBehindStartIsRefused
+	// A negative offset on the positional list stops at `$1`: after `set --
+	// p q r`, `${@: -4}` is `p q r` and `${@: -4:1}` is `p`, where only an
+	// offset written as 0 reaches `$0`. Measured 2026-12-27 against 5.9.3,
+	// under `emulate sh` and `emulate ksh` too (#7862).
+	s.NegativePositionalOffsetStopsAtTheFirst = interp.Yes
 	s.SubscriptBeforeTheFirstElementRead = interp.SubscriptBeforeStartIsNothing
 	s.SubscriptBeforeTheFirstElementNeedsAnElement = interp.No
 	// And the length is answered exactly as the read is — silently, at `0`.

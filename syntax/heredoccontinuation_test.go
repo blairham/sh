@@ -190,7 +190,7 @@ func onlyHeredocBody(t *testing.T, src string, d syntax.Dialect) string {
 	if len(f.Stmts) == 0 {
 		t.Fatalf("parse %q: no statements", src)
 	}
-	sc := f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd)
+	sc := firstCmdAs[*syntax.SimpleCmd](t, f)
 	if len(sc.Redirs) != 1 || sc.Redirs[0].Heredoc == nil {
 		t.Fatalf("no here-document in %q", src)
 	}

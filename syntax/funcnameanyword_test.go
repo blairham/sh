@@ -61,7 +61,7 @@ func TestAnyWordIsAPosixFunctionName(t *testing.T) {
 			}
 			fn, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*FuncDecl)
 			if !ok {
-				t.Fatalf("read as %T, want a function definition", f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+				t.Fatalf("read as %T, want a function definition", firstCmd(t, f))
 			}
 			if fn.Name != tc.name {
 				t.Errorf("name is %q, want %q", fn.Name, tc.name)
@@ -170,8 +170,8 @@ func TestBothSpellingsTakeTheSameName(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", tc.posix, err)
 		}
-		kn := kf.Stmts[0].Expr.(*Pipeline).Cmds[0].(*FuncDecl).Name
-		pn := pf.Stmts[0].Expr.(*Pipeline).Cmds[0].(*FuncDecl).Name
+		kn := firstCmdAs[*FuncDecl](t, kf).Name
+		pn := firstCmdAs[*FuncDecl](t, pf).Name
 		if kn != pn {
 			t.Errorf("%s names %q and %s names %q", tc.keyword, kn, tc.posix, pn)
 		}

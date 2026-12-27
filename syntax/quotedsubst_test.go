@@ -22,7 +22,7 @@ func innerOf(t *testing.T, src string) *ParamExpr {
 	if err != nil {
 		t.Fatalf("%s: %v", src, err)
 	}
-	cmd := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	cmd := firstCmdAs[*SimpleCmd](t, f)
 	for _, sp := range cmd.Args[1].Spans {
 		if sp.Kind == ParamExp {
 			return sp.Param

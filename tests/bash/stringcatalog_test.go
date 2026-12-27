@@ -40,7 +40,14 @@ func TestAListingDropsTheTranslationMark(t *testing.T) {
 	if err := p.Err(); err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	decl := f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.FuncDecl)
+	pl, ok := f.Stmts[0].Expr.(*syntax.Pipeline)
+	if !ok {
+		t.Fatalf("parsed to %T, want a pipeline", f.Stmts[0].Expr)
+	}
+	decl, ok := pl.Cmds[0].(*syntax.FuncDecl)
+	if !ok {
+		t.Fatalf("parsed to %T, want a function definition", pl.Cmds[0])
+	}
 	for _, c := range []struct {
 		name   string
 		layout syntax.Layout

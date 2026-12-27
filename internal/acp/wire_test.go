@@ -76,7 +76,7 @@ func TestAPermissionRequestCarriesNoSessionUpdateField(t *testing.T) {
 	if call["toolCallId"] != "call-3" {
 		t.Errorf("toolCallId = %v", call["toolCallId"])
 	}
-	if len(got["options"].([]any)) != 4 {
+	if opts, ok := got["options"].([]any); !ok || len(opts) != 4 {
 		t.Errorf("options = %v, want all four kinds", got["options"])
 	}
 }

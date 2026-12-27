@@ -252,7 +252,7 @@ func TestANestedExpansionTakesTheOuterQuoting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse %q: %v", src, err)
 	}
-	sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	sc := firstCmdAs[*SimpleCmd](t, f)
 	spans := sc.Args[1].Spans
 	if len(spans) == 0 || spans[0].Kind != ParamExp || spans[0].Param == nil {
 		t.Fatalf("%q: first span is not an expansion: %+v", src, spans)

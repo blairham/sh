@@ -38,9 +38,9 @@ func TestTheKeywordAloneIsAnAnonymousFunctionWithNoBody(t *testing.T) {
 	if len(f.Stmts) != 1 {
 		t.Fatalf("%d statements, want 1", len(f.Stmts))
 	}
-	fn, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*AnonFunc)
+	fn, ok := firstCmd(t, f).(*AnonFunc)
 	if !ok {
-		t.Fatalf("came to %T, want an AnonFunc", f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+		t.Fatalf("came to %T, want an AnonFunc", firstCmd(t, f))
 	}
 	if !fn.Bare {
 		t.Error("Bare is false, so nothing downstream can tell this from `function { }`")
@@ -62,9 +62,9 @@ func TestTheKeywordAloneIsAnAnonymousFunctionWithNoBody(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse braced: %v", err)
 	}
-	if b, ok := braced.Stmts[0].Expr.(*Pipeline).Cmds[0].(*AnonFunc); !ok || b.Bare {
+	if b, ok := firstCmd(t, braced).(*AnonFunc); !ok || b.Bare {
 		t.Errorf("`function { :; }` came to %T with Bare=%v, want an AnonFunc that is not bare",
-			braced.Stmts[0].Expr.(*Pipeline).Cmds[0], ok && b.Bare)
+			firstCmd(t, braced), ok && b.Bare)
 	}
 }
 
@@ -167,9 +167,9 @@ func TestTheBareKeywordPrintsBackAsItself(t *testing.T) {
 		if err != nil {
 			t.Fatalf("reparse %q: %v", out, err)
 		}
-		fn, ok := back.Stmts[0].Expr.(*Pipeline).Cmds[0].(*AnonFunc)
+		fn, ok := firstCmd(t, back).(*AnonFunc)
 		if !ok || !fn.Bare {
-			t.Errorf("%q printed %q, which reads back as %T", tc.src, out, back.Stmts[0].Expr.(*Pipeline).Cmds[0])
+			t.Errorf("%q printed %q, which reads back as %T", tc.src, out, firstCmd(t, back))
 			continue
 		}
 		if len(fn.Redirs) != tc.redirs {

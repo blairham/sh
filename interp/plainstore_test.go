@@ -175,7 +175,7 @@ func TestThePlainScalarStoreIsReached(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd).Assigns[0]
+		return firstSimpleCmd(t, f).Assigns[0]
 	}
 	run("plain=1; y=abc; readonly ro=1; typeset -i n; a=(1 2)")
 	// An arithmetic value is taken on its text and handed to the full road

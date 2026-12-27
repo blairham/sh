@@ -81,7 +81,7 @@ func TestAnExpandedFunctionNameKeepsItsWord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fn := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*FuncDecl); fn.NameWord != nil {
+	if fn := firstCmdAs[*FuncDecl](t, f); fn.NameWord != nil {
 		t.Errorf("a plain name carried a NameWord: %v", fn.NameWord)
 	}
 }

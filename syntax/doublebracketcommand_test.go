@@ -112,7 +112,7 @@ func TestTheOtherOperatorsKeepTheirMeaningAfterACommandBracket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd); len(c.Redirs) != 1 {
+	if c := firstCmdAs[*SimpleCmd](t, f); len(c.Redirs) != 1 {
 		t.Errorf("[[ a < b ]]: %d redirections, want 1", len(c.Redirs))
 	}
 	// And a parenthesis after a word is the refusal it always was.

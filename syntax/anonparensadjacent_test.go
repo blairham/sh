@@ -60,7 +60,7 @@ func TestAnAnonymousFunctionsParensMustBeAdjacent(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parse %q: %v", c.src, err)
 			}
-			cmd := f.Stmts[0].Expr.(*Pipeline).Cmds[0]
+			cmd := firstCmd(t, f)
 			if _, ok := cmd.(*AnonFunc); ok != c.anon {
 				t.Errorf("%q came to %T, want anonymous function = %v", c.src, cmd, c.anon)
 			}

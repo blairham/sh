@@ -99,7 +99,7 @@ func TestASubstitutionInsideAnOperandStartsItsQuotingOver(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parse %q with reset=%v: %v", src, reset, err)
 		}
-		sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+		sc := firstCmdAs[*SimpleCmd](t, f)
 		w := sc.Args[len(sc.Args)-1]
 		var operand *Word
 		for _, sp := range w.Spans {
@@ -131,7 +131,7 @@ func operandLiteralIn(t *testing.T, src string, d Dialect) string {
 	if err != nil {
 		t.Fatalf("parse %q: %v", src, err)
 	}
-	sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	sc := firstCmdAs[*SimpleCmd](t, f)
 	w := sc.Args[len(sc.Args)-1]
 	for _, s := range w.Spans {
 		if s.Kind == ParamExp && s.Param != nil && s.Param.Arg != nil {
@@ -183,7 +183,7 @@ func operandLiteral(t *testing.T, src string) string {
 	if err != nil {
 		t.Fatalf("parse %q: %v", src, err)
 	}
-	sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	sc := firstCmdAs[*SimpleCmd](t, f)
 	// The last argument, so the format string every row shares is not what
 	// gets read back — an assertion that matched the first literal it found
 	// answered `%s` for every row and passed none of them.
@@ -203,7 +203,7 @@ func substitutionOf(t *testing.T, src string) *ParamExpr {
 	if err != nil {
 		t.Fatalf("parse %q: %v", src, err)
 	}
-	sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	sc := firstCmdAs[*SimpleCmd](t, f)
 	for _, s := range sc.Args[len(sc.Args)-1].Spans {
 		if s.Kind == ParamExp && s.Param != nil && s.Param.Op == ParamReplace {
 			return s.Param

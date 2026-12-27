@@ -164,7 +164,7 @@ func TestThePlainElementRouteIsReached(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.word, err)
 		}
-		a := g.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd).Assigns[0]
+		a := firstSimpleCmd(t, g).Assigns[0]
 		got, taken := PlainElementReadForTest(r, a.Value)
 		if taken != c.taken || got != c.want {
 			t.Errorf("%s: answered %q, %v; want %q, %v", c.word, got, taken, c.want, c.taken)

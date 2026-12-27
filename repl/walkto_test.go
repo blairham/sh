@@ -27,8 +27,12 @@ func TestWalkToMovesTheWalkByNumber(t *testing.T) {
 			e.historyCount = func() int { return 2 }
 		}, history, func(in Line, ed Actions) (Line, bool) {
 			in.Buffer, in.Cursor = "ab", 1
+			ha, ok := ed.(HistoryActions)
+			if !ok {
+				t.Fatalf("the editor's actions are %T, which cannot walk the history", ed)
+			}
 			for _, n := range c.to {
-				in = ed.(HistoryActions).WalkTo(n, in)
+				in = ha.WalkTo(n, in)
 			}
 			got = in
 			return Line{Buffer: "x"}, true

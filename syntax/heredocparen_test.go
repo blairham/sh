@@ -304,7 +304,7 @@ func TestADelimiterCarryingTheParenEndsTheBodyEvenWithALaterDelimiter(t *testing
 			if f == nil || len(f.Stmts) != 1 {
 				t.Fatalf("first line: %v, err %v", f, p.Err())
 			}
-			sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+			sc := firstCmdAs[*SimpleCmd](t, f)
 			got := sc.Assigns[0].Value.Spans[0].Value
 			if got != c.value {
 				t.Errorf("substitution text = %q, want %q", got, c.value)

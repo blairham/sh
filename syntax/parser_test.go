@@ -201,7 +201,7 @@ func TestAssignmentsAreSeparatedFromArguments(t *testing.T) {
 		}
 	}
 	f, _ := Parse(`x=1 echo hi`, Core())
-	sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	sc := firstCmdAs[*SimpleCmd](t, f)
 	if len(sc.Assigns) != 1 || sc.Assigns[0].Name != "x" {
 		t.Errorf("assignment not separated: %+v", sc.Assigns)
 	}
@@ -467,7 +467,7 @@ func TestHeredocDashStripsTabsOnly(t *testing.T) {
 	if !p.Incomplete() {
 		t.Error("want Incomplete, so a prompt asks for another line")
 	}
-	body := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd).Redirs[0].Heredoc.Literal()
+	body := firstCmdAs[*SimpleCmd](t, f).Redirs[0].Heredoc.Literal()
 	if body != "    spaced\n    EOF\n" {
 		t.Errorf("body = %q, want everything to the end of input", body)
 	}

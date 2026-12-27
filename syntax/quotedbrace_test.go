@@ -19,7 +19,7 @@ func braceScanExtent(t *testing.T, src string, d Dialect) (body, tail string) {
 	if err != nil {
 		t.Fatalf("parse %q: %v", src, err)
 	}
-	sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	sc := firstCmdAs[*SimpleCmd](t, f)
 	for _, w := range sc.Args {
 		seen := false
 		var after strings.Builder

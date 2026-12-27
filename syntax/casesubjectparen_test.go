@@ -51,9 +51,9 @@ func caseSubject(t *testing.T, src string, d Dialect) string {
 	if err != nil {
 		t.Fatalf("%s: %v", src, err)
 	}
-	c, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*CaseClause)
+	c, ok := firstCmd(t, f).(*CaseClause)
 	if !ok {
-		t.Fatalf("%s: first command is %T, want a case clause", src, f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+		t.Fatalf("%s: first command is %T, want a case clause", src, firstCmd(t, f))
 	}
 	if c.Word == nil {
 		t.Fatalf("%s: the case has no subject", src)

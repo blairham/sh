@@ -47,7 +47,7 @@ func TestANamelessFunctionsBodyMayStandOnALaterLine(t *testing.T) {
 			if len(f.Stmts) != 1 {
 				t.Fatalf("%d statements, want 1: the body and its words are one command", len(f.Stmts))
 			}
-			cmd := f.Stmts[0].Expr.(*Pipeline).Cmds[0]
+			cmd := firstCmd(t, f)
 			fn, ok := cmd.(*AnonFunc)
 			if !ok {
 				t.Fatalf("came to %T, want an AnonFunc", cmd)
@@ -129,9 +129,9 @@ func TestAWordUnderTheKeywordIsACommandAndAGroupBehindItIsARefusal(t *testing.T)
 	if len(f.Stmts) != 1 {
 		t.Fatalf("%d statements, want 1: the command under the keyword is its body", len(f.Stmts))
 	}
-	fn, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*AnonFunc)
+	fn, ok := firstCmd(t, f).(*AnonFunc)
 	if !ok {
-		t.Fatalf("came to %T, want an AnonFunc", f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+		t.Fatalf("came to %T, want an AnonFunc", firstCmd(t, f))
 	}
 	if fn.Bare {
 		t.Error("Bare is true, so the command under the keyword was left standing on its own")
@@ -149,9 +149,9 @@ func TestTheParenthesisedHeaderReachesOverASeparatorAsWell(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	fn, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*AnonFunc)
+	fn, ok := firstCmd(t, f).(*AnonFunc)
 	if !ok {
-		t.Fatalf("came to %T, want an AnonFunc", f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+		t.Fatalf("came to %T, want an AnonFunc", firstCmd(t, f))
 	}
 	if fn.Keyword {
 		t.Error("Keyword is true, so the spelling that was written is lost")

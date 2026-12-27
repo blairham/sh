@@ -42,7 +42,11 @@ func TestGuardingHandsAFileBackUnwrapped(t *testing.T) {
 	// Both streams share one lock, which is what makes the guard exclude
 	// anything at all when an embedder hands the same writer to both.
 	out, errs := guardedStreams(&buf, &buf)
-	go1, ge := out.(*guardedWriter), errs.(*guardedWriter)
+	go1, ok1 := out.(*guardedWriter)
+	ge, ok2 := errs.(*guardedWriter)
+	if !ok1 || !ok2 {
+		t.Fatalf("guardedStreams gave %T and %T, want both guarded", out, errs)
+	}
 	if go1.mu != ge.mu {
 		t.Error("stdout and stderr were guarded by different locks, which excludes nothing")
 	}

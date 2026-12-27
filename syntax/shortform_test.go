@@ -424,7 +424,7 @@ func TestPrintingAnOmittedBodyThatRedirects(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse target: %v", err)
 	}
-	word := target.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd).Args[1]
+	word := firstCmdAs[*syntax.SimpleCmd](t, target).Args[1]
 	loop.Redirs = []*syntax.Redirect{{Op: syntax.TokGreat, Text: "/dev/null", Word: word}}
 
 	printed := syntax.Print(f)
@@ -451,7 +451,7 @@ func TestPrintingAnOmittedBodyThatRedirects(t *testing.T) {
 		// nothing but a redirection, so there is no word for a blank to
 		// separate it from. See Layout.BlankBeforeAWordlessRedirection,
 		// which is the arrangement that asks for the other spelling.
-		if got := syntax.PrintCommand(back.Body[0].Expr.(*syntax.Pipeline).Cmds[0]); got != "> /dev/null" {
+		if got := syntax.PrintCommand(nodeAs[*syntax.Pipeline](t, back.Body[0].Expr).Cmds[0]); got != "> /dev/null" {
 			t.Errorf("the redirection came back as %q", got)
 		}
 	}

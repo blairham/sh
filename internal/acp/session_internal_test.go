@@ -31,7 +31,11 @@ func newTestSession(t *testing.T) *session {
 	if err != nil {
 		t.Fatalf("session/new: %v", err)
 	}
-	id := made.(NewSessionResponse).SessionID
+	resp, ok := made.(NewSessionResponse)
+	if !ok {
+		t.Fatalf("session/new answered %T, want a NewSessionResponse", made)
+	}
+	id := resp.SessionID
 	s := a.session(id)
 	if s == nil {
 		t.Fatal("the session was not kept")

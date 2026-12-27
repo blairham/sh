@@ -13,7 +13,7 @@ func wordValue(t *testing.T, src string, d Dialect) string {
 	if err != nil {
 		t.Fatalf("%s: %v", src, err)
 	}
-	args := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd).Args
+	args := firstCmdAs[*SimpleCmd](t, f).Args
 	if len(args) != 2 {
 		t.Fatalf("%s: %d words, want 2", src, len(args))
 	}
@@ -133,7 +133,7 @@ func TestTheFlagDoesNotReachAHereDocumentBody(t *testing.T) {
 			t.Fatalf("%s: %v", src, err)
 		}
 		var body string
-		for _, s := range f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd).Redirs[0].Heredoc.Spans {
+		for _, s := range firstCmdAs[*SimpleCmd](t, f).Redirs[0].Heredoc.Spans {
 			body += s.Value
 		}
 		if want := "a''b\n"; body != want {

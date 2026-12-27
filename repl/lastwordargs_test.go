@@ -39,7 +39,11 @@ func lastWordEditor(t *testing.T, keys string, calls [][]string) string {
 			got, _ := ed.Perform(WidgetInsertLastWord, in)
 			return got, true
 		}
-		got, _ := ed.(ArgumentActions).PerformWith(WidgetInsertLastWord, in, args)
+		aa, ok := ed.(ArgumentActions)
+		if !ok {
+			t.Fatalf("the editor's actions are %T, which take no arguments", ed)
+		}
+		got, _ := aa.PerformWith(WidgetInsertLastWord, in, args)
 		return got, true
 	}
 	got, err := e.readLine(drawPrompt("$ "))
@@ -127,7 +131,11 @@ func TestInsertLastWordStatus(t *testing.T) {
 	} {
 		var status int
 		typedReachingBackStyled(t, lastWordStyle, nil, lastWordHistory, func(in Line, ed Actions) (Line, bool) {
-			out, _ := ed.(ArgumentActions).PerformWith(WidgetInsertLastWord, in, c.args)
+			aa, ok := ed.(ArgumentActions)
+			if !ok {
+				t.Fatalf("the editor's actions are %T, which take no arguments", ed)
+			}
+			out, _ := aa.PerformWith(WidgetInsertLastWord, in, c.args)
 			status = out.Status
 			return Line{}, true
 		}, "\a\n")

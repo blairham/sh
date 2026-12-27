@@ -52,7 +52,7 @@ func TestADollarSingleQuoteInsideABraceBodyKeepsItsEscapes(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v", tc.src, err)
 			}
-			spans := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd).Args[1].Spans
+			spans := firstCmdAs[*SimpleCmd](t, f).Args[1].Spans
 			var got string
 			var found bool
 			for _, s := range spans {

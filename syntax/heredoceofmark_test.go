@@ -193,7 +193,7 @@ func TestAnEndOfInputMarkInsideASubstitution(t *testing.T) {
 			if c.incomplete {
 				return
 			}
-			sc := f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd)
+			sc := firstCmdAs[*syntax.SimpleCmd](t, f)
 			var span *syntax.Span
 			for _, w := range sc.Args {
 				for i := range w.Spans {
@@ -227,7 +227,7 @@ func TestAnEndOfInputMarkInsideASubstitution(t *testing.T) {
 			if body.Err() != nil {
 				t.Fatalf("the body read again: %v", body.Err())
 			}
-			got := bf.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd).Redirs[0].Heredoc.Literal()
+			got := firstCmdAs[*syntax.SimpleCmd](t, bf).Redirs[0].Heredoc.Literal()
 			if got != c.bodies {
 				t.Errorf("the body's document is %q, want %q", got, c.bodies)
 			}

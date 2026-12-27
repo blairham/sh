@@ -362,7 +362,11 @@ func TestEveryFieldOfAFormComesBack(t *testing.T) {
 	// Whichever order they were asked in, the three answers are what came back.
 	seen := map[string]bool{}
 	for _, v := range got.Content {
-		seen[v.(string)] = true
+		s, ok := v.(string)
+		if !ok {
+			t.Fatalf("content held a %T, want strings", v)
+		}
+		seen[s] = true
 	}
 	for _, want := range []string{"one", "two", "three"} {
 		if !seen[want] {

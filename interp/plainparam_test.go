@@ -148,7 +148,7 @@ func TestThePlainParameterShortcutIsReached(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				return f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd).Args[1]
+				return firstSimpleCmd(t, f).Args[1]
 			}
 			setup := func(src string) {
 				f, err := syntax.Parse(src, syntax.Core())

@@ -65,7 +65,14 @@ func TestProcessSubstitutionIsADialectFeature(t *testing.T) {
 // findSpan looks in the two places a word can be: an argument, and the target
 // of a redirection.
 func findSpan(f *syntax.File, kind syntax.SpanKind) (syntax.Span, bool) {
-	sc := f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd)
+	p, ok := f.Stmts[0].Expr.(*syntax.Pipeline)
+	if !ok {
+		return syntax.Span{}, false
+	}
+	sc, ok := p.Cmds[0].(*syntax.SimpleCmd)
+	if !ok {
+		return syntax.Span{}, false
+	}
 	words := append([]*syntax.Word(nil), sc.Args...)
 	for _, rd := range sc.Redirs {
 		words = append(words, rd.Word)
@@ -181,7 +188,7 @@ func TestASubstitutionIsAWordOfItsOwn(t *testing.T) {
 		plain := syntax.Core()
 		plain.ProcessSubstitution = true
 		if f, err := syntax.Parse(c.src, plain); err == nil && c.words > 2 {
-			if n := len(f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd).Args); n == c.words {
+			if n := len(firstCmdAs[*syntax.SimpleCmd](t, f).Args); n == c.words {
 				t.Errorf("%s without the flag: also %d words, so the row tells nothing", c.src, n)
 			}
 		}

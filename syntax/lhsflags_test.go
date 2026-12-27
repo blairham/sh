@@ -25,7 +25,7 @@ func TestASubscriptFlagGroupHoldsAnAssignmentTogether(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	sc := firstCmdAs[*SimpleCmd](t, f)
 	if len(sc.Assigns) != 1 || len(sc.Args) != 0 {
 		t.Fatalf("%d assignments and %d words, want one assignment and no words", len(sc.Assigns), len(sc.Args))
 	}

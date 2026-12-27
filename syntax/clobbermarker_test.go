@@ -108,7 +108,7 @@ func TestTheMarkerOnBothStreamsNeedsBothStreams(t *testing.T) {
 	if !f.Stmts[0].Background {
 		t.Error("&>| without &>: the first statement is not backgrounded, so the & was not read as one")
 	}
-	rs := f.Stmts[1].Expr.(*Pipeline).Cmds[0].(*SimpleCmd).Redirs
+	rs := nodeAs[*SimpleCmd](t, nodeAs[*Pipeline](t, f.Stmts[1].Expr).Cmds[0]).Redirs
 	if len(rs) != 1 || rs[0].Op != TokClobber {
 		t.Errorf("&>| without &>: got %v, want a plain >| on the second statement", opsOf(rs))
 	}

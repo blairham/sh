@@ -110,7 +110,7 @@ func TestPipeBothStreamsIsPerBar(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	pl := f.Stmts[0].Expr.(*Pipeline)
+	pl := nodeAs[*Pipeline](t, f.Stmts[0].Expr)
 	for i, want := range []bool{true, false, false} {
 		if got := mergesStderr(pl.Cmds[i]); got != want {
 			t.Errorf("element %d merges=%v, want %v", i, got, want)

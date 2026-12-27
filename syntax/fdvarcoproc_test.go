@@ -14,7 +14,7 @@ func TestFdVariableRedirectionIsADialectQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	c := firstCmdAs[*SimpleCmd](t, f)
 	if len(c.Redirs) != 1 || c.Redirs[0].N == nil || c.Redirs[0].N.Literal() != "{fd}" {
 		t.Errorf("core read %+v, want one redirect numbered {fd}", c)
 	}
@@ -26,7 +26,7 @@ func TestFdVariableRedirectionIsADialectQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c = f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	c = firstCmdAs[*SimpleCmd](t, f)
 	if len(c.Args) != 2 || c.Args[1].Literal() != "{fd}" {
 		t.Errorf("POSIX read %+v, want {fd} as an ordinary word", c)
 	}
@@ -38,7 +38,7 @@ func TestFdVariableRedirectionIsADialectQuestion(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: %v", src, err)
 		}
-		sc := g.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+		sc := firstCmdAs[*SimpleCmd](t, g)
 		if len(sc.Args) != 2 {
 			t.Errorf("%q read as %d words, want the braces kept as one", src, len(sc.Args))
 		}
@@ -59,7 +59,7 @@ func TestCoprocIsADialectQuestion(t *testing.T) {
 	}
 	c, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*CoprocClause)
 	if !ok {
-		t.Fatalf("read %T, want a CoprocClause", f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+		t.Fatalf("read %T, want a CoprocClause", firstCmd(t, f))
 	}
 	if c.Name != "" {
 		t.Errorf("plain form got name %q, want none", c.Name)
@@ -73,7 +73,7 @@ func TestCoprocIsADialectQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c = f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*CoprocClause)
+	c = firstCmdAs[*CoprocClause](t, f)
 	if c.Name != "UP" {
 		t.Errorf("named form got %q, want UP", c.Name)
 	}
@@ -101,7 +101,7 @@ func TestCoprocIsADialectQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c = f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*CoprocClause)
+	c = firstCmdAs[*CoprocClause](t, f)
 	if c.Name != "" {
 		t.Errorf("nameless dialect got name %q, want none", c.Name)
 	}
@@ -146,7 +146,7 @@ func TestASubscriptedFdVariableIsItsOwnDialectQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	c := firstCmdAs[*SimpleCmd](t, f)
 	if len(c.Redirs) != 1 || c.Redirs[0].N == nil || c.Redirs[0].N.Literal() != "{a[1]}" {
 		t.Errorf("with the flag read %+v, want one redirect numbered {a[1]}", c)
 	}
@@ -160,7 +160,7 @@ func TestASubscriptedFdVariableIsItsOwnDialectQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sc := g.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	sc := firstCmdAs[*SimpleCmd](t, g)
 	if len(sc.Args) != 2 || sc.Args[1].Literal() != "{a[1]}" {
 		t.Errorf("core read %+v, want {a[1]} as an ordinary word", sc)
 	}
@@ -177,7 +177,7 @@ func TestASubscriptedFdVariableIsItsOwnDialectQuestion(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: %v", src, err)
 		}
-		w := h.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+		w := firstCmdAs[*SimpleCmd](t, h)
 		if len(w.Args) != 2 {
 			t.Errorf("%q read as %d words, want the braces kept as one", src, len(w.Args))
 		}
@@ -190,7 +190,7 @@ func TestASubscriptedFdVariableIsItsOwnDialectQuestion(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: %v", src, err)
 		}
-		w := h.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+		w := firstCmdAs[*SimpleCmd](t, h)
 		if len(w.Redirs) != 1 {
 			t.Errorf("%q read as %d redirects, want one", src, len(w.Redirs))
 		}

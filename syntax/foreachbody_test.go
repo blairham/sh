@@ -51,7 +51,7 @@ func foreachBody(t *testing.T, src string, d Dialect) (int, string) {
 	}
 	c, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*ForClause)
 	if !ok {
-		t.Fatalf("%s: first command is %T, want a for clause", src, f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+		t.Fatalf("%s: first command is %T, want a for clause", src, firstCmd(t, f))
 	}
 	if len(c.Body) == 0 {
 		return 0, ""

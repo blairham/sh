@@ -18,7 +18,7 @@ func TestATwoDigitDescriptorNumberIsADialectQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	c := firstCmdAs[*SimpleCmd](t, f)
 	if len(c.Redirs) != 1 || c.Redirs[0].N == nil || c.Redirs[0].N.Literal() != "10" {
 		t.Errorf("with the flag read %+v, want one redirect numbered 10", c)
 	}
@@ -30,7 +30,7 @@ func TestATwoDigitDescriptorNumberIsADialectQuestion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c = f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	c = firstCmdAs[*SimpleCmd](t, f)
 	if len(c.Args) != 2 || c.Args[1].Literal() != "10" {
 		t.Errorf("the core read %+v, want 10 as an ordinary word", c)
 	}
@@ -51,7 +51,7 @@ func TestOneDigitIsADescriptorNumberWhicheverWayTheFlagIsSet(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		c := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+		c := firstCmdAs[*SimpleCmd](t, f)
 		if len(c.Redirs) != 1 || c.Redirs[0].N == nil || c.Redirs[0].N.Literal() != "1" {
 			t.Errorf("multi=%v read %+v, want one redirect numbered 1", multi, c)
 		}
@@ -61,7 +61,7 @@ func TestOneDigitIsADescriptorNumberWhicheverWayTheFlagIsSet(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sc := g.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+		sc := firstCmdAs[*SimpleCmd](t, g)
 		if len(sc.Args) != 2 || sc.Args[1].Literal() != "1" {
 			t.Errorf("multi=%v read %+v, want the 1 as an argument", multi, sc)
 		}

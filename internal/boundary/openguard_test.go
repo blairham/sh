@@ -831,7 +831,10 @@ func alsoRemembered(f *os.File) (os.FileInfo, error) { return f.Stat() }
 			}
 		case *ast.GenDecl:
 			for _, s := range d.Specs {
-				vs := s.(*ast.ValueSpec)
+				vs, ok := s.(*ast.ValueSpec)
+				if !ok {
+					t.Fatalf("the fixture declared a %T, want only values", s)
+				}
 				for _, v := range vs.Values {
 					if callsThePathVerbs(v) {
 						reached = append(reached, vs.Names[0].Name)
@@ -871,7 +874,10 @@ func norThis(r Runner, ctx context.Context, args []string) int { return 0 }
 	}
 	var matched []string
 	for _, d := range f.Decls {
-		fd := d.(*ast.FuncDecl)
+		fd, ok := d.(*ast.FuncDecl)
+		if !ok {
+			t.Fatalf("the fixture declared a %T, want only functions", d)
+		}
 		if isBuiltinSignature(fd.Type) {
 			matched = append(matched, fd.Name.Name)
 		}

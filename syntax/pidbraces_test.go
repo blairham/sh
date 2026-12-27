@@ -51,7 +51,7 @@ func pidBraceWords(t *testing.T, src string, d Dialect) []string {
 	}
 	c, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
 	if !ok {
-		t.Fatalf("%s: first command is %T, want a simple command", src, f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+		t.Fatalf("%s: first command is %T, want a simple command", src, firstCmd(t, f))
 	}
 	out := make([]string, 0, len(c.Args))
 	for _, w := range c.Args {
@@ -106,7 +106,7 @@ func TestThePidBraceRunEndsAtTheMatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("echo $${a}>out: %v", err)
 	}
-	c := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	c := firstCmdAs[*SimpleCmd](t, f)
 	if len(c.Redirs) != 1 {
 		t.Errorf("echo $${a}>out: %d redirections, want 1", len(c.Redirs))
 	}
@@ -143,7 +143,7 @@ func TestOnlyTheBarePidOpensTheRun(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v", tc.src, err)
 			}
-			c := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+			c := firstCmdAs[*SimpleCmd](t, f)
 			marked := 0
 			for _, sp := range c.Args[1].Spans {
 				if sp.PidBrace {
@@ -243,7 +243,7 @@ func TestThePidBracesAreMarkedAndNothingElseIs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("echo $${a{b,c}d}: %v", err)
 	}
-	c := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	c := firstCmdAs[*SimpleCmd](t, f)
 	var marked []string
 	var unmarked string
 	for _, s := range c.Args[1].Spans {
@@ -275,7 +275,7 @@ func TestARunDoesNotNest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("echo $${a$${b,c}d}: %v", err)
 	}
-	c := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	c := firstCmdAs[*SimpleCmd](t, f)
 	marked, params := 0, 0
 	var unmarked string
 	for _, sp := range c.Args[1].Spans {

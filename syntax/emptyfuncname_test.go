@@ -257,8 +257,8 @@ func TestAKeywordFunctionNamePrintsBackAsItself(t *testing.T) {
 			t.Errorf("%s: printed as %q, which does not parse: %v", src, printed, err)
 			continue
 		}
-		got := back.Stmts[0].Expr.(*Pipeline).Cmds[0].(*FuncDecl).Name
-		want := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*FuncDecl).Name
+		got := firstCmdAs[*FuncDecl](t, back).Name
+		want := firstCmdAs[*FuncDecl](t, f).Name
 		if got != want {
 			t.Errorf("%s: printed as %q, which names %q rather than %q", src, printed, got, want)
 		}

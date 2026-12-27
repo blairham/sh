@@ -45,7 +45,7 @@ func TestAnyBraceWordBeforeARedirectionIsADescriptorVariable(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			cmd := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+			cmd := firstCmdAs[*SimpleCmd](t, f)
 			if len(cmd.Redirs) != 1 {
 				t.Fatalf("read %d redirections, want 1", len(cmd.Redirs))
 			}

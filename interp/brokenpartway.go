@@ -43,20 +43,20 @@ import (
 // them, the second credit is the one nobody spends, which costs what an unspent
 // credit always has: one later copy of the same signal from outside the process.
 
-// pipeBrokenPartWay is a broken-pipe error from a write that had already put
+// pipeBrokenPartWayError is a broken-pipe error from a write that had already put
 // some of its bytes into the pipe. It reads as the error it wraps, so the
 // wording of the failure and every errors.Is on it are unchanged.
-type pipeBrokenPartWay struct{ err error }
+type pipeBrokenPartWayError struct{ err error }
 
-func (e pipeBrokenPartWay) Error() string { return e.err.Error() }
-func (e pipeBrokenPartWay) Unwrap() error { return e.err }
+func (e pipeBrokenPartWayError) Error() string { return e.err.Error() }
+func (e pipeBrokenPartWayError) Unwrap() error { return e.err }
 
 // failedPartWay is the error to record for a write that wrote n bytes and then
 // failed with err: marked when the pipe broke after part of it went through,
 // and err unchanged otherwise.
 func failedPartWay(n int, err error) error {
 	if n > 0 && errors.Is(err, syscall.EPIPE) {
-		return pipeBrokenPartWay{err}
+		return pipeBrokenPartWayError{err}
 	}
 	return err
 }
@@ -72,7 +72,7 @@ func failedPartWay(n int, err error) error {
 // driver/signalobserver_darwin.go), so the count went unchecked; two would
 // leave a credit standing to swallow the next PIPE sent from outside.
 func kernelPipeCopies(err error) int {
-	var partWay pipeBrokenPartWay
+	var partWay pipeBrokenPartWayError
 	if errors.As(err, &partWay) && runtime.GOOS != "darwin" {
 		return 2
 	}

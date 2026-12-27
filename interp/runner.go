@@ -77,6 +77,9 @@ type Runner struct {
 	// the only way a name enters it, so a name found absent stays absent
 	// while the count stands.
 	cellsMade uint64
+	// paramNames is the sorted superset ParameterNames narrows on each read.
+	// See Runner.parameterNameCandidates.
+	paramNames parameterNames
 	// Params holds the positional parameters, $1 first. `$0` is not one of
 	// them and is kept separate, because `shift` moves these and never
 	// touches that.

@@ -3,7 +3,10 @@
 
 package interp
 
-import "sort"
+import (
+	"slices"
+	"strings"
+)
 
 // What a parameter *is*, for a dialect that reports on the shell's own.
 //
@@ -377,45 +380,95 @@ func (r *Runner) ParameterIsNamed(name string) bool {
 }
 
 func (r *Runner) ParameterNames() []string {
-	seen := map[string]bool{}
-	var out []string
-	add := func(name string) {
-		if name == "" || seen[name] || r.removedForDescription(name) ||
-			r.engineOwns(name) {
-			return
+	// Laid down first, because settling a name can make one and the
+	// candidates below are keyed on how many have been made.
+	r.settleEveryFirstUse()
+	candidates := r.parameterNameCandidates()
+	out := make([]string, 0, len(candidates)+1)
+	for _, c := range candidates {
+		if r.removedForDescription(c.name) || r.engineOwns(c.name) {
+			continue
 		}
-		seen[name] = true
-		out = append(out, name)
-	}
-	for name := range r.varsRange() {
-		add(name)
-	}
-	for name := range r.arraysRange() {
-		add(name)
-	}
-	for name := range r.assocsRange() {
-		add(name)
-	}
-	for name := range r.inheritedEnv {
-		add(name)
-	}
-	for name := range r.producersRange() {
-		add(name)
-	}
-	for name := range r.arrayProducersRange() {
-		add(name)
-	}
-	for name := range r.assocProducersRange() {
-		add(name)
+		// Six of the seven tables are a cell's slots; the seventh is what
+		// the shell was born with, minus what `unset` took, and a removed
+		// name has been turned away just above.
+		if cell := r.cell(c.name); (cell != nil && cell.has != 0) || c.born {
+			out = append(out, c.name)
+		}
 	}
 	// And the fourth, which is one name and is the dialect's rather than a
 	// table's. A union over seven tables that forgot it answered *no* for a
 	// name the same shell expands (#4865).
-	if r.namesTheProducedPipelineStatus(r.pipeStatusName) {
-		add(r.pipeStatusName)
+	if name := r.pipeStatusName; r.namesTheProducedPipelineStatus(name) &&
+		!r.removedForDescription(name) && !r.engineOwns(name) {
+		if i, found := slices.BinarySearch(out, name); !found {
+			out = slices.Insert(out, i, name)
+		}
 	}
-	sort.Strings(out)
 	return out
+}
+
+// parameterNameCandidate is one name ParameterNames may yield, and whether
+// the shell was born with it.
+type parameterNameCandidate struct {
+	name string
+	born bool
+}
+
+// parameterNames is the sorted list ParameterNames filters, and what it was
+// built from. See Runner.parameterNameCandidates.
+type parameterNames struct {
+	list      []parameterNameCandidate
+	cellsMade uint64
+	env       []string
+	valid     bool
+}
+
+// parameterNameCandidates is every name that has a cell or is in what the
+// shell was born with, sorted and without repeats: a superset of what
+// ParameterNames yields, which that function narrows to the names that
+// stand at the moment it is asked.
+//
+// Kept between reads, because building and sorting it was most of what a
+// prompt theme paid on every `${(k)parameters}` or
+// `${#parameters[(I)PREFIX_*]}` — a thousand names, a set to take out the
+// repeats and a sort, to count two (#6363). Being a superset is what lets it
+// be kept with nothing to maintain: an `unset`, a scope popping, a producer
+// withdrawn or a name compacted out of the store only leaves a name here that
+// the filter turns away, so only a name *arriving* can make it stale. A name
+// arrives in the store only through cellFor, which counts it in cellsMade,
+// and in the environment only by the Env field being handed a different
+// slice. Both are the key.
+//
+// The list is never written once built, so a clone that starts from a copy
+// of this runner shares it safely and makes its own the first time it adds a
+// name of its own.
+func (r *Runner) parameterNameCandidates() []parameterNameCandidate {
+	k := &r.paramNames
+	if k.valid && k.cellsMade == r.cellsMade && sameSlice(k.env, r.Env) {
+		return k.list
+	}
+	born := map[string]bool{}
+	for _, kv := range r.Env {
+		if name, _, ok := strings.Cut(kv, "="); ok && name != "" {
+			born[name] = true
+		}
+	}
+	list := make([]parameterNameCandidate, 0, len(r.cellSlab)+len(born))
+	for i := range r.cellSlab {
+		name := r.cellSlab[i].name
+		if name == "" {
+			continue
+		}
+		list = append(list, parameterNameCandidate{name: name, born: born[name]})
+		delete(born, name)
+	}
+	for name := range born {
+		list = append(list, parameterNameCandidate{name: name, born: true})
+	}
+	slices.SortFunc(list, func(a, b parameterNameCandidate) int { return strings.Compare(a.name, b.name) })
+	*k = parameterNames{list: list, cellsMade: r.cellsMade, env: r.Env, valid: true}
+	return list
 }
 
 // parameterIsProvided is the *shape*: a name whose value is produced on being

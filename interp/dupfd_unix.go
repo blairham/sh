@@ -227,7 +227,7 @@ func (r *Runner) openRegularRaised(ctx context.Context, a *Action, path string, 
 		// The null device is a character device wherever this shell runs, so
 		// the stat below would only send it down the ordinary road. Asked of
 		// the name on every `2>/dev/null`, it was the largest single cost of
-		// the redirection: 14k instructions of the 207k one took on darwin,
+		// the redirection: 11k instructions of the 205k one took on darwin,
 		// where the stat walks devfs (#6423).
 		return nil, false, nil
 	}

@@ -2963,6 +2963,36 @@ type Semantics struct {
 	// meets one is never asked for an answer.
 	NamerefCycleIsRefused Answer
 
+	// NamerefDepthLimit is how many steps a walk through name references
+	// takes before it gives up, and a walk that gives up is refused exactly
+	// as a cycle is. Zero leaves the core's own bound, past which the walk
+	// answers with the name it reached.
+	//
+	// **The depth decides, and whether the chain loops does not.** Measured
+	// 2026-12-27 on bash 5.3.20, `-c`, five runs a row, every run identical:
+	//
+	//	a chain of 8 references to `v`      reads and writes `v`
+	//	a chain of 9 references to `v`      `warning: r1: maximum nameref
+	//	                                    depth (8) exceeded`, the read
+	//	                                    empty and the write refused
+	//	a cycle of 8 names                  `circular name reference`
+	//	a cycle of 9 names                  the depth sentence
+	//	declare -n a=b b=a c=a; c=1         the depth sentence, about `c`
+	//
+	// and every row of the depth sentence costs exactly what a cycle member
+	// costs on the same route — the bare assignment fatal at 1, `read` at 1,
+	// `declare` warning twice, `unset` warning twice and removing the name
+	// (#7910). A walk that comes back to its start within the bound is the
+	// cycle and keeps the circular sentence; one that does not is the
+	// depth's. The 8 is bash's: the sentence is
+	// Diagnostics.NamerefDepthWarning.
+	//
+	// ksh93 refuses a cycle at the declaration (NamerefCycleIsRefused) and
+	// ksh93u+ answers a chain of separate `typeset -n` declarations with
+	// `.deleted: is read only` at any length from 8 to 40, so it does not
+	// compare here and keeps zero.
+	NamerefDepthLimit int
+
 	// NamerefArrayRefusal is the *shape* of a refusal both shells give: a
 	// `-n` declaration with a target, over a name that carries an array.
 	// The refusal is unanimous and in the same words; when it is asked, and

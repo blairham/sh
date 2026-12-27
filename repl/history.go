@@ -831,7 +831,7 @@ func (h historyFile) empty(ctx context.Context) error {
 func (h historyFile) trim(ctx context.Context) error {
 	f, err := os.Open(h.path)
 	if err != nil {
-		return nil
+		return nil //nolint:nilerr // A history file that cannot be opened has nothing to trim.
 	}
 	var lines []string
 	sc := bufio.NewScanner(f)

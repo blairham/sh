@@ -2696,7 +2696,7 @@ func (sh *Shell) route(args []string, inv invocation) (source, error) {
 		// nosuchname /nope/x.sh` is `bash: line 0: bash: nosuchname:
 		// invalid option name`, word for word what the same option draws
 		// with no operand at all.
-		return source{
+		return source{ //nolint:nilerr // Carried on the source and raised in runInput; see above.
 			scriptErr: &scriptError{path: read, err: err},
 			name:      sh.Name, dg: sh.diagnosticsFor(shellDiagnostics),
 			params: args[1:], opts: inv.opts,

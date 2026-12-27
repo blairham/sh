@@ -1464,6 +1464,8 @@ func (r *Runner) compareStat(operand string) (os.FileInfo, error) {
 // Both stats go through the gate, like every stat: a denied path answers as
 // a missing one, which the axis and the false branches below already read
 // as absence — the documented deny semantics for ActionStat.
+//
+//nolint:nilerr // A failed stat is a missing file, which is an answer to the test and not an error.
 func (r *Runner) compareFiles(op, left, right string) (bool, error) {
 	li, lerr := r.compareStat(left)
 	ri, rerr := r.compareStat(right)

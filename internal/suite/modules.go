@@ -33,7 +33,7 @@ func placeModules(ctx context.Context, s Suite, run, reference string) error {
 	}
 	dir, err := moduleDir(ctx, reference, s.ModulesQuery)
 	if err != nil || dir == "" {
-		return nil
+		return nil //nolint:nilerr // No module directory leaves the layout as it was; see the doc comment.
 	}
 	at := filepath.Join(run, filepath.FromSlash(s.ModulesAt))
 	if _, err := os.Lstat(at); err == nil {

@@ -7988,6 +7988,14 @@ func (r *Runner) paramErrorInABareAssignment() {
 // there, measured 2026-10-05 on bash 5.3.20 (#6057).
 func (r *Runner) fatalExpansionQuiet() {
 	r.fatalQuiet()
+	r.takeTheCommandStringsFatalStatus()
+}
+
+// takeTheCommandStringsFatalStatus is the status half of fatalExpansionQuiet,
+// for a failure that has already been made fatal through another door: the
+// command string's own number where the dialect has one and the shell is the
+// one that was handed the string. See fatalExpansionQuiet for the rows.
+func (r *Runner) takeTheCommandStringsFatalStatus() {
 	if n := r.diag().ExpansionFailureStatusFromCommandString; n != 0 && r.Route == RouteCommandString && !r.inSubshell &&
 		r.startupDepth == 0 &&
 		!r.Interactive {
@@ -15943,9 +15951,41 @@ func (r *Runner) reportFreezeRefusal(name string, form assignForm, fatal bool, s
 		if r.producedFreezeUnderALocalEndsAtZero(name, form) {
 			r.status, r.fatalStatusSettled = 0, true
 		}
+		if r.posixModeEndsTheAssignmentAtTheStringsStatus(form) {
+			r.takeTheCommandStringsFatalStatus()
+		}
 		return
 	}
 	r.diagf("%s\n", msg)
+}
+
+// posixModeEndsTheAssignmentAtTheStringsStatus reports whether a refusal POSIX
+// mode made fatal ends the shell at the command string's own number, which
+// **the form decides**: an assignment does, and a special builtin's
+// declaration does not. Measured 2026-12-27 on bash 5.3.20 and 3.2.57, `-c`
+// with `X` as `$0`, `set -o posix; readonly r;` in front, five runs a row,
+// every run identical (#7912):
+//
+//	r=2, r+=2, r[1]=2, r=(2)          127
+//	for r in 1; do :; done            127
+//	select r in a; do break; done     127
+//	: ${r=3}, echo $((r=1))           127
+//	f(){ r=2; }; f, eval r=2, { r=2; }  127
+//	. ./file holding r=2              127
+//	export r=2, readonly r=2, unset r  1
+//	(r=2); echo $?                    1, and the line after it runs
+//	the first row from a script file  1, and from standard input 1
+//	the first row with no posix mode  1, the line given up
+//	the first row under `-i -c`       1, and the shell carries on
+//
+// So it is exactly Diagnostics.ExpansionFailureStatusFromCommandString's
+// boundary — a function and `eval` keep it, a subshell, a file and a prompt
+// do not — over the assignment's refusal, which the mode alone makes fatal
+// in the one dialect with that number. A declaration refused by a special
+// builtin is fatal in the mode too and keeps the ordinary 1: it is the
+// builtin's failure, not a failed assignment.
+func (r *Runner) posixModeEndsTheAssignmentAtTheStringsStatus(form assignForm) bool {
+	return r.posixMode && !form.declaresRatherThanAssigns()
 }
 
 // producedFreezeUnderALocalEndsAtZero reports a fatal refusal whose status is

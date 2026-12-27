@@ -779,12 +779,23 @@ func planCapturesFor(pattern string, o patternOpts) capturePlan {
 // `$match[1]` empty, which reads as "the group matched nothing" rather than
 // as "this shell does not do backreferences".
 func (r *Runner) extendedPatternOpts(o patternOpts, pattern string, badStatus int) patternOpts {
-	return r.extendedPatternOptsIn(o, scanText(pattern), badStatus)
+	return r.extendedPatternOptsIn(o, scanText(pattern), badStatus, nil)
+}
+
+// whereIn is a matchWhere holding plan, built in buf where the caller lent
+// one and allocated where it did not.
+func whereIn(buf *matchWhere, plan capturePlan) *matchWhere {
+	if buf == nil {
+		return &matchWhere{plan: plan}
+	}
+	*buf = matchWhere{plan: plan}
+	return buf
 }
 
 // extendedPatternOptsIn is extendedPatternOpts for a pattern whose family the
-// caller may already hold, which is then not looked up again.
-func (r *Runner) extendedPatternOptsIn(o patternOpts, t patternText, badStatus int) patternOpts {
+// caller may already hold, which is then not looked up again. buf, where it
+// is not nil, is where the matchWhere is built rather than allocated.
+func (r *Runner) extendedPatternOptsIn(o patternOpts, t patternText, badStatus int, buf *matchWhere) patternOpts {
 	pattern := t.p
 	if !r.MatchOption(ExtendedPatternOperators) {
 		return o
@@ -805,7 +816,7 @@ func (r *Runner) extendedPatternOptsIn(o patternOpts, t patternText, badStatus i
 			e = programs.entry(pattern, &rd)
 		}
 		if plan := e.plan.Load(); plan != nil {
-			o.where = &matchWhere{plan: *plan}
+			o.where = whereIn(buf, *plan)
 			return o
 		}
 	}
@@ -816,7 +827,7 @@ func (r *Runner) extendedPatternOptsIn(o patternOpts, t patternText, badStatus i
 		if e != nil {
 			e.plan.Store(&plan)
 		}
-		o.where = &matchWhere{plan: plan}
+		o.where = whereIn(buf, plan)
 		return o
 	case f.bad:
 		r.fatalPattern(pattern, badStatus)

@@ -421,7 +421,7 @@ func (r *Runner) evalCondUnary(x *syntax.CondUnary) (bool, error) {
 				// written ahead of it. See nameWrittenAheadIsSet.
 				return r.nameWrittenAheadIsSet(s), nil
 			}
-			return false, nil
+			return r.writtenNameIsSet(x.X, s), nil
 		}
 		set, err := r.condParameterIsSet(x.X, s)
 		if err == nil && r.expandErr && r.ctl == controlNone && !r.unspecified &&
@@ -1661,6 +1661,33 @@ func (r *Runner) nameWrittenAheadIsSet(ahead string) bool {
 		return false
 	}
 	set, _ := r.parameterIsSet(name)
+	return set
+}
+
+// writtenNameIsSet answers a bare `-v` reached while the condition finishes
+// over an earlier operand's failure. The answer is whether the parameter its
+// operand names, as written, is set. Only an operand written as one unquoted
+// literal names a parameter: a quoted one, or one holding a substitution or a
+// `[`, comes to false.
+//
+// Measured 2026-12-26 on zsh 5.9.3 under `-c`, with `x=1; a=(p q); set -- z`
+// in front of `[[ -n $((1+)) || OPERAND ]]`. `-v x`, `-v 1`, `-v ?` and
+// `-v -` exit 0, and so do `( -v x )` and `-v y[$((1+))] || -v x`. `-v y`
+// exits 1. So with the operand's position fixed, whether the named parameter
+// is set decides. `-v "x"`, `-v 'x'`, `-v \x` and `-v x""` exit 1, so quoting
+// means the text is not a name. `! -v x` exits 1. A script file and standard
+// input exit 1 whatever the condition came to; see
+// statusAfterAFinishedCondition (#7804).
+func (r *Runner) writtenNameIsSet(w *syntax.Word, s string) bool {
+	if w == nil || len(w.Spans) != 1 {
+		return false
+	}
+	sp := w.Spans[0]
+	if sp.Kind != syntax.Literal || sp.Quoting != syntax.Unquoted || sp.Value != s ||
+		strings.Contains(s, "[") {
+		return false
+	}
+	set, _ := r.parameterIsSet(s)
 	return set
 }
 

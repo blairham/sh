@@ -895,7 +895,7 @@ func (r *Runner) runSourcedText(ctx context.Context, src string, s sourced) int 
 		whole = p.Parse()
 		remarked = r.reportBorrowedRemarks(p.Remarks(), remarked, s)
 		if err := p.Err(); err != nil {
-			if whole != nil && err == whole.Refused { //nolint:errorlint // identity: the parser's error is the very refusal the file recorded.
+			if whole != nil && err == whole.Refused { //nolint:errorlint // identity: the file's own refusal
 				// A line the reader gave up rather than the text — see
 				// syntax.File.Refused. A whole-text read has no next line to
 				// go on to, so what is left is the status the line left: 1,

@@ -210,7 +210,11 @@ func (r *Runner) inheritAttributes(name string, a nameAttributes) bool {
 			had = true
 		}
 	}
-	if a.baseSet {
+	if _, lineSet := r.integerBaseOf(name); a.baseSet && !lineSet {
+		// Not over a base the declaration already recorded, which is the
+		// rule above applied to the base: a valueless `local -i 16
+		// HISTSIZE` is restored after its letters landed and lists
+		// `-i16` in zsh 5.9.3, not the outer `-i10` (#7813).
 		r.setIntegerBase(name, a.base)
 		had = true
 	}

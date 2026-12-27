@@ -8716,6 +8716,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 				r.restoreTheOuterBinding(name)
 				r.restoreTheOuterFreeze(name)
 			}
+			r.localIntegerLetterOwnsTheBase(name, f)
 		}
 		if slot == IntegerParameter {
 			f.integer, f.base, f.baseNamed = true, r.localSlotBase(name), true

@@ -2494,6 +2494,7 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 				r.restoreTheOuterBinding(name)
 				r.restoreTheOuterFreeze(name)
 			}
+			r.localIntegerLetterOwnsTheBase(name, df)
 		}
 		if slot == IntegerParameter {
 			df.integer, df.base, df.baseNamed = true, r.localSlotBase(name), true
@@ -3816,6 +3817,12 @@ func (r *Runner) applyAttributes(name string, f declareFlags) {
 			r.attrSet(name, attrInteger)
 			// See the float branch below: the later declaration speaks, and
 			// `typeset -F 3 x=1.5; typeset -i x` reads `1`.
+			if floatBefore && r.localInTheInnermostScope(name) {
+				// A local the script had made a float, retyped: the letter
+				// owns the base as it does on a fresh local. See
+				// Runner.localIntegerLetterOwnsTheBase.
+				r.localIntegerLetterOwnsTheBase(name, f)
+			}
 			delete(r.floatPrecision, name)
 			r.markFloatExponent(name, false)
 			r.numericLetterReplacesTheCase(name)
@@ -6029,6 +6036,15 @@ func (r *Runner) declareEmpty(name string, fresh, keepsTheEnvironmentEntry, name
 		// A name whose valueless local holds what it held outside, ahead of
 		// every reading of an empty declaration. See
 		// Runner.MarkLocalKeepsTheOuterValue.
+		//
+		// The outer value arrives as the outer text, after this line's
+		// letters, so it is written again in the base the local carries:
+		// `f(){ local -i 16 HISTSIZE; echo $HISTSIZE; }` is `16#1E` in zsh
+		// 5.9.3, and `typeset -i 16 HISTSIZE; f(){ local -i HISTSIZE }`
+		// holds `30` rather than `16#1E` (#7813).
+		if r.attrHas(name, attrInteger) {
+			r.rerenderInTheNewBase(name)
+		}
 		return
 	}
 	if keepsTheEnvironmentEntry && r.sem().ValuelessDeclarationLeavesTheNameUnset == Yes {

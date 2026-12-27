@@ -345,6 +345,40 @@ func (r *Runner) slotLettersSurviveTheShadow(name string, f declareFlags) {
 	}
 }
 
+// localIntegerLetterOwnsTheBase records that a fresh local whose line wrote
+// `-i` with no base has **no** base, for the names whose base would otherwise
+// come from somewhere other than the line: a produced integer, whose listing
+// states base ten, and a name whose local starts as the outer binding, which
+// has just brought the outer base with it.
+//
+// The local's own letter decides. Measured 2026-12-26 on zsh 5.9.3 and 5.9.2
+// under `env -i PATH=/usr/bin:/bin`, `-f -c` (#7813):
+//
+//	f(){ local -i SECONDS; typeset -p SECONDS; }      typeset -i SECONDS=…
+//	f(){ local SECONDS; typeset -p SECONDS; }         typeset -i10 SECONDS=…
+//	f(){ local -i 16 SECONDS; typeset -p SECONDS; }   typeset -i16 SECONDS=…
+//	f(){ local -i HISTSIZE; typeset -p HISTSIZE; }    typeset -i HISTSIZE=30
+//	f(){ local -i 16 HISTSIZE; typeset -p HISTSIZE; } typeset -i16 HISTSIZE=30
+//	typeset -i 16 HISTSIZE; f(){ local -i HISTSIZE; … } typeset -i HISTSIZE=30
+//
+// and the letter on a local that already stands is not this: `f(){ local
+// SECONDS; typeset -i SECONDS; typeset -p SECONDS; }` keeps `-i10`. A named
+// base is left to the letters, which land after this.
+//
+// Recorded as a base of zero rather than as no entry, because no entry is
+// what lets the produced listing's stated base through. Only for those two
+// kinds of name, so an ordinary `local -i n` adds nothing to the base table a
+// highlighter's forty integer declarations ask about (#6423).
+func (r *Runner) localIntegerLetterOwnsTheBase(name string, f declareFlags) {
+	if !f.integer || f.baseNamed || f.integerComesOff(r) {
+		return
+	}
+	if pd, ok := r.producedDeclaration(name); !(ok && pd.Integer && pd.Base != 0) && !r.localKeepsTheOuterValue(name) {
+		return
+	}
+	r.setIntegerBase(name, 0)
+}
+
 // localSlotBase is the base an integer slot's fresh local is declared in: the
 // base slotLettersSurviveTheShadow kept from the outer name, and 10 where it
 // kept none. `typeset -i 16 SHLVL; f() { local SHLVL; typeset -p SHLVL }`

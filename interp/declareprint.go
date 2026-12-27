@@ -348,7 +348,10 @@ func (r *Runner) declarationOf(name string) (declaration, bool) {
 			// as one. See Runner.producedThroughItsAttributes.
 			d.integer, d.float, d.precision = true, false, 0
 		}
-		if b := r.integerBase[name]; b != 0 && d.integer {
+		if b, ok := r.integerBaseOf(name); ok && d.integer {
+			// A recorded zero is a base the script declared away — a
+			// fresh local's own `-i` — and writes no base word. See
+			// Runner.localIntegerLetterOwnsTheBase.
 			// And a base the script declared is the one written, over the
 			// one the dialect states: measured 2026-10-16, `typeset -i16
 			// RANDOM; typeset -p RANDOM` is `typeset -i16 RANDOM=…` on zsh
@@ -943,7 +946,7 @@ func (r *Runner) declarePrintFiltered(names []string, form DeclarationListingFor
 			}
 			continue
 		}
-		if d.silent && dashP {
+		if d.silent && dashP && !(d.inAFunction && d.localHere) {
 			// Known to the listing and written by it as nothing, at 0 — see
 			// ProducedDeclaration.Silent. Ahead of the row rather than
 			// inside the renderer, because there is no row: a form that
@@ -964,6 +967,13 @@ func (r *Runner) declarePrintFiltered(names []string, form DeclarationListingFor
 			// `LINENO` answers the same six ways. So a name silent to `-p`
 			// is still in the listing the bare word writes, and the
 			// bare-assignment form is the one this engine renders those with.
+			//
+			// The silence is the **shell's own binding's**, and a local of
+			// the name is listed: measured 2026-12-26 on zsh 5.9.3 and 5.9.2,
+			// `f(){ local LINENO; typeset -p LINENO; }` writes `typeset -i10
+			// -r LINENO=…` and `f(){ local -i PPID; typeset -p PPID; }`
+			// writes `typeset -ir PPID=…`, where the same `typeset -p` at
+			// the top level writes nothing (#7813).
 			continue
 		}
 		if r.listingWithoutValues {

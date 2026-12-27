@@ -229,7 +229,7 @@ func (r *Runner) openRegularRaised(ctx context.Context, a *Action, path string, 
 		// the name on every `2>/dev/null`, it was the largest single cost of
 		// the redirection: 11k instructions of the 205k one took on darwin,
 		// where the stat walks devfs (#6423).
-		return nil, false, nil
+		return r.openNullRaised(flags)
 	}
 	st, err := opened.AtHeld(path, os.Stat)
 	if err == nil && !st.Mode().IsRegular() || err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -257,6 +257,47 @@ func (r *Runner) openRegularRaised(ctx context.Context, a *Action, path string, 
 		return nil, true, err
 	}
 	return r.raiseScriptFile(again), true, nil
+}
+
+// openNullRaised opens the null device for openRegularRaised and moves it
+// into the band: the ordinary road's answer in four system calls where that
+// road made eleven, about 33k instructions of the 212k a `2>/dev/null` took
+// (#6423).
+//
+// The ordinary road is os.OpenFile and then raiseScriptFile, and each half
+// does work the null device has no use for. The thread's signals are held
+// around the open, for a FIFO's wait this open never makes. os.OpenFile asks
+// what the file is and offers it to the runtime's poller, putting it in
+// non-blocking mode for the offer; the poller refuses a device, so the mode is
+// put back. raiseScriptFile then copies it into the band, puts the copy in a
+// blocking mode it is already in, and closes the original through the
+// runtime. Here the open is the bare call, the move is the same intoTheBand,
+// inside transientFds for openRegularHeld's reason, and the file is wrapped by
+// os.NewFile, which offers nothing to the poller. What comes out is what the
+// ordinary road hands back: a blocking, close-on-exec descriptor in the band,
+// named by the path, or the low one where the band is full.
+//
+// done is false where the open fails, so the ordinary road meets the same
+// failure and words it as it always has.
+func (r *Runner) openNullRaised(flags int) (*os.File, bool, error) {
+	transientFds.RLock()
+	defer transientFds.RUnlock()
+	var fd int
+	var err error
+	for {
+		fd, err = syscall.Open(devNull, flags|syscall.O_CLOEXEC, uint32(r.createMode(0o666)))
+		if !errors.Is(err, syscall.EINTR) {
+			break
+		}
+	}
+	if err != nil {
+		return nil, false, nil
+	}
+	if moved, ok := intoTheBand(fd); ok {
+		_ = syscall.Close(fd)
+		fd = moved
+	}
+	return os.NewFile(uintptr(fd), devNull), true, nil
 }
 
 // openRegularHeld is openRegularRaised's open and move, inside the lock.

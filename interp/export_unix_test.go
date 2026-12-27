@@ -7,6 +7,18 @@ package interp
 
 import "os"
 
+// OpenNullRaisedForTest opens the null device the way a redirection of it
+// does, and answers the file with whether the open was made there. See
+// openNullRaised.
+func (r *Runner) OpenNullRaisedForTest(flags int) (*os.File, bool) {
+	f, done, _ := r.openNullRaised(flags)
+	return f, done
+}
+
+// PrivateBandForTest is the band a shell's own copies are moved into: from
+// the floor, below the kernel's first table. See privateCopyFloor.
+func PrivateBandForTest() (floor, ceiling int) { return privateCopyFloor, kernelFirstTable }
+
 // WhenAWishMissesForTest has f called with each wish's number between the
 // kernel refusing it and the park asking whose it is, until restore is
 // called. See afterAWishMissed.

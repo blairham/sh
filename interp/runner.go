@@ -1838,6 +1838,10 @@ type Runner struct {
 	// cmdHashFilled says the table has been filled from PATH since it was
 	// last emptied. See Runner.FillCommandHashFromPath.
 	cmdHashFilled bool
+	// pathListings is what each PATH directory held when the table was last
+	// filled, so a refill after PATH moves reads only what changed. Shared
+	// with this runner's subshells. See interp/pathlisting.go.
+	pathListings *pathListings
 
 	// namedDirs is the table behind `~name` — a directory this shell was
 	// *told* about, written by `hash -d` in the one dialect that has the
@@ -6707,6 +6711,11 @@ func (r *Runner) clone() *Runner {
 	}
 	if r.scriptStop == nil {
 		r.scriptStop = &scriptStop{}
+	}
+	// And the PATH listings, so a subshell's fill leaves what it read where
+	// the parent's next fill finds it. Guarded by its own mutex.
+	if r.pathListings == nil {
+		r.pathListings = &pathListings{}
 	}
 	// And the kept placeholder, before the copy for the same reason: a body
 	// that made its own box would start a spare no other body could take.

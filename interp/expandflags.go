@@ -451,6 +451,13 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 		if slicesElementsBeforeTheJoin(e) {
 			words = sliceElems(r.positionalSliceElems(e, words), r.numOf(e.Arg, e, e.Arg2), e, r)
 			slicedBeforeTheJoin = true
+		} else if sliced, refused, handled := r.joinedSliceDropsModifiers(words, e); refused {
+			return nil, false, false, false
+		} else if handled {
+			// The modifiers after the slice change nothing here. See
+			// Runner.joinedSliceDropsModifiers (#7889).
+			words = sliced
+			slicedBeforeTheJoin = true
 		}
 		words = []string{strings.Join(words, r.flagJoinSep(e))}
 		isList = false
@@ -2420,6 +2427,56 @@ func (r *Runner) rangeModifiers(
 	return mods, sliceElems(r.positionalSliceElems(e, words), r.numOf(e.Arg, e, lenWord), from, r), true
 }
 
+// joinedSliceDropsModifiers is a range that slices and then names modifiers,
+// taken over a list that double quotes are about to join: the elements
+// sliced, and the modifiers read but not applied. handled is false where the
+// range is not that shape, and refused is true where a modifier names
+// nothing, which is still said.
+//
+// **Whether the quoted list is joined decides.** Joined, the slice takes its
+// elements and the modifiers after it change nothing; where the fields
+// survive the quotes they apply to each element, as they do unquoted.
+// Measured 2026-12-27 on zsh 5.9.3, `-f -c` with `X` as `$0` after `set --
+// p q r`, `a=(p q r)` and `b=(/a/x.c /b/y.c /c/z.c)`, five runs a row,
+// identical every run (#7889):
+//
+//	"${a:1:u}"        q r            the minimal pair, quoted
+//	${a:1:u}          Q, R           and unquoted
+//	"${(@)a:1:u}"     Q, R           the fields kept: applied
+//	"${a[@]:1:u}"     Q, R
+//	"${a:1:1:u}"      q              with a length
+//	"${a:0:u}"        p q r          an offset of nothing drops them too
+//	"${b:1:t}"        /b/y.c /c/z.c  a modifier that is not a case
+//	"${a:1:s/q/Z/}"   q r
+//	"${(U)b:1:t}"     /B/Y.C /C/Z.C  a flag still applies; the range does not
+//	"${(j:,:)a:1:u}"  q,r
+//	"${*:2:u}"        q r            the joined positionals
+//	"${a:1:i}"        unrecognized modifier `i'
+//	"${a:u}"          P Q R          no slice: the joined word's, rule 5
+//	s=abcdef "${s:1:u}"  BCDEF       a scalar is never joined
+func (r *Runner) joinedSliceDropsModifiers(
+	words []string, e *syntax.ParamExpr,
+) (sliced []string, refused, handled bool) {
+	if e.Op != syntax.ParamSubstring || rangeReadsAsAModifier(e.Arg, e.ArgText) {
+		return nil, false, false
+	}
+	if e.Arg2 == nil {
+		return nil, false, false
+	}
+	if _, _, split := splitLengthFromModifiers(e.Arg2); !split &&
+		!rangeReadsAsAModifier(e.Arg2, e.Arg2Text) {
+		return nil, false, false
+	}
+	segs, sliced, ok := r.rangeModifiers(words, e)
+	if !ok {
+		return nil, false, false
+	}
+	if _, applied := r.applyModifiers("", segs, e); !applied {
+		return nil, true, true
+	}
+	return sliced, false, true
+}
+
 // slicesElementsBeforeTheJoin reports whether e is a range slice that a
 // quoted, joined list takes over its elements before the join, rather than
 // over the joined string after it.
@@ -2443,8 +2500,9 @@ func (r *Runner) rangeModifiers(
 //	                           joined word's, so it keeps rule 5's order
 //
 // A range spelled as modifiers, with or without a slice in front of them, is
-// left where it was: what zsh does with one inside quotes is its own question
-// and is not answered by this one.
+// not one of these: a slice in front of modifiers is
+// Runner.joinedSliceDropsModifiers's (#7889), and modifiers alone are the
+// joined word's.
 func slicesElementsBeforeTheJoin(e *syntax.ParamExpr) bool {
 	if e.Op != syntax.ParamSubstring {
 		return false

@@ -2639,6 +2639,16 @@ func (r *Runner) expandAtList(s syntax.Span, sp splitPolicy, head bool) ([]strin
 					return nil, true
 				}
 				elems = r.substringOfTheJoinedList(e, elems, s.Quoting != syntax.Unquoted)
+			} else if sliced, refused, handled := r.quotedJoinDropsModifiers(
+				elems, e, s.Quoting != syntax.Unquoted,
+			); handled {
+				// The quotes join what the slice leaves, and the modifiers
+				// after it change nothing. See
+				// Runner.joinedSliceDropsModifiers (#7889).
+				elems = sliced
+				if refused {
+					elems = nil
+				}
 			} else if out, isMods := r.modifiedElements(
 				modifierSubjects(elems, e, s.Quoting != syntax.Unquoted, r), e,
 			); isMods {
@@ -11155,6 +11165,19 @@ func modifierSubjects(elems []string, e *syntax.ParamExpr, quoted bool, r *Runne
 		return elems
 	}
 	return []string{strings.Join(elems, r.ifsFirst(r.ifs()))}
+}
+
+// quotedJoinDropsModifiers is Runner.joinedSliceDropsModifiers where the
+// quotes join the list: quoted, and neither `[@]` nor `$@` keeping the
+// fields. Unquoted, `${a[*]:1:u}` is `Q R` on `(p q r)` — the modifiers
+// apply to each element (#7889).
+func (r *Runner) quotedJoinDropsModifiers(
+	elems []string, e *syntax.ParamExpr, quoted bool,
+) (sliced []string, refused, handled bool) {
+	if !quoted || r.flagKeepsFields(e) {
+		return nil, false, false
+	}
+	return r.joinedSliceDropsModifiers(elems, e)
 }
 
 // wholeArrayFieldsSurvive reports whether a quoted expansion still has one

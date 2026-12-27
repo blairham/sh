@@ -59,6 +59,12 @@ ob=outer; same() { local ob=$1 oc=$ob; p "$ob" "$oc"; }; same in
 tv() { local t1=$1; t1=changed; inner2; p "$t1"; }; inner2() { local t1=$1 t2=$t1; p "$t2"; }; tv first
 (su() { local s9=$1 sx[1]=$1 s8=$1; echo "su $?"; show s9 s8; }; su x) 2>&1; echo "after su $?"
 (dn() { local d9=$1 d.x=$1 d8=$1; echo "dn $?"; show d9 d8; }; dn x) 2>&1; echo "after dn $?"
+qv() { local q1="$1" q2="$vn" q3=lit q4=0 q5 q6=a:b/c; p "$q1" "$q2" "$q3" "$q4" "<${q5-unset}>" "$q6"; show q1 q2 q3 q4 q5 q6; }; qv one
+qs() { local s1="$1" s2=x; p "$s1" "$s2"; }; qs 'a b'
+qe() { local e1="$1" e2=2; p "<$e1>" "$e2"; }; qe ''
+qb() { local b1=a] b2="$1"; p "$b1" "$b2" "$_"; }; qb k
+(qf() { local g1=x frz=y g2="$1"; echo "qf $?"; show g1 g2; }; qf z) 2>&1; echo "after qf $?"
+(set -k; qk() { local k3="$1" k4=w; show k3 k4; }; qk x) 2>&1; echo "after qk $?"
 p decl-end
 `
 
@@ -66,6 +72,7 @@ p decl-end
 // full road must write for a comparison to have compared it.
 var declarationCommandRows = []string{
 	"[7]\n", "[held]\n", "[one][named][<", "[in][outer]\n", "[changed]\n", "[decl-end]\n",
+	"[one][named][lit][0][<", "][a:b/c]\n", "[a b][x]\n", "[<>][2]\n", "[a]][k]",
 }
 
 // declarationCommandVectors are the plain line's vectors, with `$_` tracked by
@@ -150,7 +157,7 @@ func TestAPlainDeclarationLineAnswersAsSimpleCommandDoes(t *testing.T) {
 	}{
 		{"shadow", emptyShadowScript + emptyShadowGlobalLines, emptyShadowRows, routeBar{18, 1}, 17},
 		{"line", plainLineScript, plainLineRows, routeBar{10, 6}, 4},
-		{"command", declarationCommandScript, declarationCommandRows, routeBar{13, 4}, 9},
+		{"command", declarationCommandScript, declarationCommandRows, routeBar{16, 7}, 9},
 	}
 	for _, sc := range scripts {
 		for _, word := range []string{"local", "typeset", "declare"} {
@@ -214,11 +221,19 @@ func TestAPlainIntegerLineAnswersAsSimpleCommandDoes(t *testing.T) {
 			for _, line := range []bool{true, false} {
 				lname := map[bool]string{true: "line route", false: "full road"}[line]
 				t.Run(form+"/"+vname+"/"+lname, func(t *testing.T) {
-					atLeast, want := routeBar{20, -1}, rows
+					// Three of the lines carry a literal or a quoted
+					// parameter for a value — `integer g=4 h`, `integer x=1`,
+					// `integer ve="$1"` — which the route takes too.
+					atLeast, want := routeBar{20, 3}, rows
+					if vname == "stored in turn" {
+						// Where operands are stored in turn, the valued lines
+						// are simpleCommand's.
+						atLeast = routeBar{20, -1}
+					}
 					if vname == "empty open" {
 						// The first valueless operand stops the script on the
 						// question.
-						atLeast, want = routeBar{1, -1}, nil
+						atLeast, want = routeBar{1, 0}, nil
 					}
 					declarationCommandCompare(t, prog, sem, vname == "inherits outer", line, atLeast, want)
 				})
@@ -247,7 +262,7 @@ func TestAReservedWordDeclarationLineAnswersAsSimpleCommandDoes(t *testing.T) {
 			sem.DeclareOptions = "aAgilnprux"
 			sem.TypesetLocalNeedsKeywordFunction = No
 			t.Run(word+"/"+vname, func(t *testing.T) {
-				declarationCommandCompare(t, prog, sem, false, true, routeBar{13, 4}, declarationCommandRows)
+				declarationCommandCompare(t, prog, sem, false, true, routeBar{16, 7}, declarationCommandRows)
 			})
 		}
 	}

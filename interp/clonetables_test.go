@@ -32,6 +32,7 @@ var sharedTables = map[string]string{
 	"preludeCommands":     "the commands a dialect gave its prelude, registered by RegisterPreludeCommand at setup and never written again — a script cannot add, replace or remove one",
 	"jobTails":            "the commands a job's fork would exec, built whole at the job's start or a call's entry and never written after — a call replaces the field with a map of its own and puts the caller's back, so a subshell sharing the set can only read it",
 	"elementTails":        "the commands a pipeline element's fork would exec, built whole at the element's start or a call's entry and never written after — the same discipline as jobTails, so a subshell sharing the set can only read it",
+	"listingEnded":        "built whole before a `jobs` listing writes its rows, never written in place, and set back to nil once the listing is done — and nothing a listing does clones a runner, so no subshell is ever made while it is set",
 	"noticedJobs":         "never written, only replaced whole by noticeFinishedJobs — so a subshell that shares its parent's set and then notices a job gets a set of its own, and neither runner ever sees the other's notices",
 	// Copied on write rather than at the clone. The test for these is
 	// TestASubshellWriteToASharedTableStaysInTheSubshell, which writes each
@@ -483,6 +484,7 @@ func TestACellHoldingOnlyAnAttributeIsKept(t *testing.T) {
 // whether it belongs in ownTables or in sharedTables.
 func seedTables(r *Runner) {
 	r.noticedJobs = map[*Job]bool{{}: true}
+	r.listingEnded = map[*Job]bool{{}: true}
 	r.firstUseSeeds = map[string]*firstUseSeed{"x": {}}
 	r.keptSubstBodies = map[substBodyKey]keptSubstBody{{text: "seed"}: {}}
 	r.dialectMoves = map[dialectMoveKey]*syntax.Dialect{{}: nil}

@@ -463,7 +463,7 @@ func (r *Runner) ElementStates(j *Job) []JobProcessState {
 // listed — the forked elements of a pipeline, `done` once noticed — and
 // false for every other job. See Job.ListedOnceEnded.
 func (r *Runner) EndedWord(j *Job) (string, bool) {
-	if !j.fgPipeline || !j.Finished() {
+	if !j.fgPipeline || !r.endedForTheListing(j) {
 		return "", false
 	}
 	return Wording(r.diag().JobDone, "Done"), true

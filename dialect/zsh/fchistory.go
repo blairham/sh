@@ -477,7 +477,7 @@ func renderedInteger(value string) (int, bool) {
 	if err != nil || base < 2 || base > 36 {
 		return 0, false
 	}
-	n, err := strconv.ParseInt(digits, base, 64)
+	n, err := strconv.ParseInt(digits, base, 0)
 	if err != nil {
 		return 0, false
 	}

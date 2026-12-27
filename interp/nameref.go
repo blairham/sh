@@ -1605,7 +1605,17 @@ func (r *Runner) cycleWriteRefused(name string, form assignForm) {
 		// `g(){ declare -n x=y y=x; x=1; echo NOPE; }; g` is a depth warning
 		// and `NOPE`, the write having landed somewhere. Left as it was.
 		r.warnAboutACycle(name)
-	case form == assignedAlone && r.inBuiltin == "" && r.arithCommand == 0:
+	case r.arithStoring != arithNotStoring:
+		// An arithmetic store says it twice and fails nothing: measured
+		// 2026-12-27 on bash 5.3.20, `let a=1`, `((a=1))` and `echo
+		// $((a=3))` are two warnings at their own status, and `let a++` and
+		// `((a+=1))` three, the read's one ahead of the store's pair (#7891).
+		r.warnAboutACycle(name)
+		r.warnAboutACycle(name)
+	case form == assignedAlone && r.inBuiltin == "" && r.arithCommand == 0,
+		r.storingTheLoopName:
+		// A `for` variable is refused the same way, and refuseWithASentence
+		// gives up the loop for it. See Runner.outputParameterIsACycle.
 		r.refuseWithASentence(name, form, r.sem().ReadonlyReassignmentFatal,
 			Wording(r.diag().NamerefCircularWarning, "warning: %[1]s: circular name reference", name))
 	case form == assignedByDeclaration && (r.inBuiltin == "export" || r.inBuiltin == "readonly"):
@@ -1620,6 +1630,33 @@ func (r *Runner) cycleWriteRefused(name string, form assignForm) {
 	default:
 		r.warnAboutACycle(name)
 	}
+}
+
+// outputParameterIsACycle reports whether a builtin's output parameter, or a
+// name the shell itself fills in (a `for` or `select` variable, a prefix
+// assignment), is a reference into the shell's own cycle. Such a write is
+// refused **as a freeze refuses it**, with the cycle's sentence in place of
+// the freeze's, and costs exactly what that refusal costs. Measured
+// 2026-12-27 on bash 5.3.20, `-c`, five runs a row, every run identical,
+// after `declare -n a=b b=a`, and beside each the same line after `readonly
+// a=0` (#7891):
+//
+//	read a <<< x            one warning, 1      a: readonly variable, 1
+//	read a z <<< "x y"      one warning, 2, z   the same, 2, z unset
+//	                        unset
+//	read z a <<< "x y"      z=x, one warning, 1 the same, 1
+//	printf -v a x           one warning, 1      the same, 1
+//	for a in 1; do …; done  one warning, 1, no  the same, 1, no body
+//	                        body
+//	a=1 true                one warning, 0      the same, 0
+//
+// Not a cycle of a function's own references, which bash resolves outward.
+func (r *Runner) outputParameterIsACycle(name string) bool {
+	if !isPlainName(name) || !r.isNameref(name) || r.cycleIsAFunctions(name) {
+		return false
+	}
+	_, cycle, _ := r.namerefWalk(name)
+	return cycle
 }
 
 // cycleIsAFunctions reports whether some live function call has taken name

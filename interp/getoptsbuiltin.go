@@ -824,6 +824,17 @@ func (r *Runner) getoptsRefusalIsFatal() bool {
 // dash and BusyBox ash all answer 2 and leave the name alone. See
 // getoptsRefusedStatus.
 func (r *Runner) getoptsSetName(name, value string) int {
+	if r.outputParameterIsACycle(name) {
+		// A reference into the shell's own cycle takes the freeze's route,
+		// OPTARG and OPTIND included, and answers 1 rather than 2: measured
+		// 2026-12-27 on bash 5.3.20 over `declare -n a=b b=a`, `getopts x: a
+		// -x v` is one warning, 1, OPTARG v and OPTIND 3, where `readonly a`
+		// is the readonly sentence and 2 with the same two parameters
+		// (#7891). The store says the warning. See
+		// Runner.outputParameterIsACycle.
+		r.getoptsWriteName(name, value)
+		return 1
+	}
 	if base, _, subscripted := r.subscriptOperand(name); subscripted && isPlainName(base) {
 		// The operand named an *element*, which the two columns that take it
 		// here really do fill: measured 2026-09-18, `getopts x 'o[1]' -x`

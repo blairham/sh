@@ -777,6 +777,18 @@ func (r *Runner) forClause(ctx context.Context, c *syntax.ForClause) error {
 					}
 					continue
 				}
+				if r.outputParameterIsACycle(name) {
+					// A reference into the shell's own cycle is not
+					// re-pointed: the store is refused as a freeze refuses
+					// it, and the loop gives up before its body. Measured,
+					// `for a in c; do echo body; done` over `declare -n a=b
+					// b=a` is one warning and 1 in bash 5.3.20, with `a`
+					// still aimed at `b`. See Runner.outputParameterIsACycle.
+					if !r.setLoopNameOrStop(name, it) {
+						return nil
+					}
+					continue
+				}
 				if r.isNameref(name) {
 					// A loop whose variable is a **name reference**
 					// re-points the reference rather than writing through

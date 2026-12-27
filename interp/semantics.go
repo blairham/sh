@@ -12568,6 +12568,34 @@ type Semantics struct {
 	// these, so a read of a key that is there never raises it (#7187).
 	AssignOrErrorOperatorDeclaresTheKey Answer
 
+	// AssignOrErrorOperatorLeavesACountedSlot is the indexed half of
+	// AssignOrErrorOperatorDeclaresTheKey: `${a[k]=word}` and `${a[k]?word}`
+	// reach an indexed array's missing element as a place, and what they leave
+	// there is a **counted slot**, a third state that is neither an element
+	// nor nothing. The colon-less test then finds it set and empty, so `=`
+	// assigns nothing and `?` refuses nothing.
+	//
+	// ksh93 alone. Measured 2026-12-26 on ksh93u+ 2012-08-01, `-c`, every row
+	// five times and deterministic:
+	//
+	//	a=(p q); echo "<${a[3]=x}>"; typeset -p a    <>, a=([0]=p [1]=q)
+	//	… then ${#a[@]} / ${!a[@]}                   3 / 0 1
+	//	… "${a[3]-u}" "${a[3]+s}" "${a[3]:-n}"       empty, empty, n
+	//	… [[ -v a[3] ]]                              false
+	//	a=(p q); : ${a[2]=x}; typeset -p a           a=(p q ), keys 0 1 2
+	//	a=(p q); : ${a[3]=x}; a+=(r)                 r at [4], count 4
+	//	a=(p q); : ${a[3]=x}; unset 'a[3]'           count 2
+	//	typeset -a a; : ${a[1]=x} ${a[3]=x}          a=([0]=), count 2,
+	//	                                             keys 0, no words
+	//	typeset -a a; echo "<${a[0]=x}>"             <x>, an ordinary store
+	//	a=(p); unset 'a[0]'; : ${a[0]?m}             quiet, count 1
+	//
+	// bash 5.3.20 and zsh 5.9.2 assign and refuse as on any unset element.
+	// See interp/countedslot.go for the whole table and the rule it
+	// follows. Asked only where the element is missing from a stored indexed
+	// array, or the name holds nothing, and the operator is one of these.
+	AssignOrErrorOperatorLeavesACountedSlot Answer
+
 	// FrozenContainerTakesAnElementLiteral stores an element **literal** —
 	// `b[1]=(p)`, a chain's `r[1][2]=(p)`, and a declaration's `typeset
 	// b[1]=(p)` — into a frozen indexed array, and under a frozen table's
@@ -40673,6 +40701,8 @@ func PosixSemantics() Semantics {
 		RefusedTableStoreKeepsTheKey:           No,
 		// And no table for `${a[k]=w}` to make a key in.
 		AssignOrErrorOperatorDeclaresTheKey: No,
+		// Nor an indexed array for one to leave a counted slot in.
+		AssignOrErrorOperatorLeavesACountedSlot: No,
 		// And no literal to store through one.
 		FrozenContainerTakesAnElementLiteral: No,
 		// No array letter, so no element for `read -A` to name.

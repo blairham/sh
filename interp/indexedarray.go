@@ -47,6 +47,10 @@ type IndexedArray struct {
 	// sparse is the whole store once the shape has stopped fitting a slice,
 	// and nil before that.
 	sparse map[int]Element
+	// slots is the positions holding a counted slot, in order, and nil while
+	// there are none: a position no element holds that is counted all the
+	// same. Never a position an element holds. See interp/countedslot.go.
+	slots []int
 }
 
 // denseGapSlack is how far past the end a write may land and stay in the
@@ -110,6 +114,7 @@ func (a *IndexedArray) Has(pos int) bool {
 
 // Set puts e at pos.
 func (a *IndexedArray) Set(pos int, e Element) {
+	a.dropSlot(pos)
 	if a.sparse != nil {
 		a.sparse[pos] = e
 		return
@@ -175,6 +180,9 @@ func (a *IndexedArray) toSparse() {
 
 // Delete takes whatever is at pos away. Deleting nothing is not an error.
 func (a *IndexedArray) Delete(pos int) {
+	if a != nil {
+		a.dropSlot(pos)
+	}
 	switch {
 	case a == nil:
 		return
@@ -264,7 +272,7 @@ func (a *IndexedArray) contiguous() ([]Element, bool) {
 	switch {
 	case a == nil:
 		return nil, true
-	case a.sparse != nil || a.missing != nil:
+	case a.sparse != nil || a.missing != nil || a.slots != nil:
 		return nil, false
 	}
 	return a.dense, true
@@ -290,12 +298,27 @@ func (a *IndexedArray) subscripts() []int {
 	return out
 }
 
-// bounds is the lowest and highest subscript assigned, and whether there are
-// any.
+// bounds is the lowest and highest subscript assigned or holding a counted
+// slot, and whether there are any. A slot holds the append position, so it is
+// inside the bounds: see interp/countedslot.go.
+func (a *IndexedArray) bounds() (lo, hi int, some bool) {
+	lo, hi, some = a.heldBounds()
+	if a == nil || a.slots == nil {
+		return lo, hi, some
+	}
+	first, last := a.slots[0], a.slots[len(a.slots)-1]
+	if !some {
+		return first, last, true
+	}
+	return min(lo, first), max(hi, last), true
+}
+
+// heldBounds is the lowest and highest subscript assigned, and whether there
+// are any.
 //
 // O(1) in the slice, whose last position is always held and whose first
 // nearly always is; a scan in the map, as it always was.
-func (a *IndexedArray) bounds() (lo, hi int, some bool) {
+func (a *IndexedArray) heldBounds() (lo, hi int, some bool) {
 	switch {
 	case a == nil:
 		return 0, 0, false
@@ -330,7 +353,7 @@ func (a *IndexedArray) shallowClone() Array {
 	if a == nil {
 		return nil
 	}
-	out := &IndexedArray{n: a.n}
+	out := &IndexedArray{n: a.n, slots: slices.Clone(a.slots)}
 	if a.sparse != nil {
 		out.sparse = make(map[int]Element, len(a.sparse))
 		for k, v := range a.sparse {

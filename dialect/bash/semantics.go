@@ -1578,6 +1578,9 @@ func Semantics() interp.Semantics {
 	// as on any unset parameter. See
 	// interp.Semantics.AssignOrErrorOperatorDeclaresTheKey (#7187).
 	s.AssignOrErrorOperatorDeclaresTheKey = interp.No
+	// `a=(p q); echo "<${a[3]=x}>"` stores x at [3]. See
+	// interp.Semantics.AssignOrErrorOperatorLeavesACountedSlot (#7208).
+	s.AssignOrErrorOperatorLeavesACountedSlot = interp.No
 	s.FrozenContainerTakesAnElementLiteral = interp.No
 	s.ReadArrayIntoAnElementRefillsTheArray = interp.No
 	// See interp.Semantics.ArithSubscriptDollarSingleIsDecoded (#6773).

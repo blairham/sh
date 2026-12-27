@@ -235,6 +235,9 @@ func (a Array) clone() Array {
 	for k, v := range a.All() {
 		out.Set(k, v.clone())
 	}
+	// And the counted slots, which a subshell carries. See
+	// interp/countedslot.go.
+	out.slots = a.slotsCopy()
 	return out
 }
 
@@ -2529,7 +2532,9 @@ func (r *Runner) readArray(a Array) []string {
 	if elems, dense := r.denseElems(a); dense {
 		return elems
 	}
-	subs := a.subscripts()
+	// The slots among them where they are listed, each reading as an element
+	// holding nothing. See interp/countedslot.go.
+	subs := a.listedSubscripts()
 	// Asked only where the two readings differ, which is when something is
 	// missing between the base and the highest subscript. A contiguous array
 	// reads the same either way, and that is almost every array there is.
@@ -2557,8 +2562,13 @@ func (r *Runner) readArray(a Array) []string {
 
 // arrayKeys is the subscripts a dialect sees, which `${!a[@]}` yields.
 func (r *Runner) arrayKeys(a Array) []int {
+	if a.slotsOnly() {
+		// Counted slots and no element, which lists one key whatever the
+		// slots are. See interp/countedslot.go.
+		return []int{0}
+	}
 	if !r.arrayHasGaps(a) || r.ask(r.sem().ArraysAreSparse, "an unassigned subscript being no element at all") {
-		return a.subscripts()
+		return a.listedSubscripts()
 	}
 	from, to := a.extent(0)
 	out := make([]int, 0, to-from+1)
@@ -2572,7 +2582,9 @@ func (r *Runner) arrayKeys(a Array) []int {
 // subscript was never assigned — the only case the two readings differ in.
 func (r *Runner) arrayHasGaps(a Array) bool {
 	from, to := a.extent(0)
-	return to-from+1 != a.Len()
+	// A counted slot fills its position as an element would. See
+	// interp/countedslot.go.
+	return to-from+1 != a.Len()+a.slotCount()
 }
 
 // arraySubscript answers `${a[i]}`, `${a[@]}` and `${a[*]}`.
@@ -2688,6 +2700,11 @@ func (r *Runner) readArraySubscript(e *syntax.ParamExpr) ([]string, bool) {
 			return nil, true
 		}
 		r.absentNameSubscriptBeforeTheFirstElement(e, written, at)
+		if at.evaluated && r.absentNameLeavesASlot(e, at.at) {
+			// A counted slot, which reads as set and empty. See
+			// interp/countedslot.go.
+			return []string{""}, true
+		}
 		return nil, true
 	}
 	return r.subscriptOver(e, subscriptSource{name: e.Name, elems: elems, scalar: scalar})
@@ -3022,6 +3039,11 @@ func (r *Runner) subscriptOver(e *syntax.ParamExpr, src subscriptSource) ([]stri
 		return nil, true
 	}
 	v, held := r.sourceElemAt(src, n, subscriptLength{is: e.Length, written: r.writtenSubscript(e, idx)})
+	if !held && src.name != "" && r.elementIsASlot(e, src.name, n) {
+		// A counted slot, there already or made by e's operator, reads as
+		// set and empty. See interp/countedslot.go.
+		v, held = "", true
+	}
 	if !r.disciplineIsWatching(src.name, disciplineGet) {
 		// Before forwardSubscriptIndex, which counts a negative subscript
 		// from the array *base* — an axis a runner with no dialect cannot

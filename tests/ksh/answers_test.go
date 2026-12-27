@@ -142,6 +142,8 @@ func TestAnswersTheInterpAxisTestsRelyOn(t *testing.T) {
 		// And `=` and `?` reach a table's element as a place, so a missing
 		// key is made before the test finds it set (#7187).
 		{"AssignOrErrorOperatorDeclaresTheKey", s.AssignOrErrorOperatorDeclaresTheKey, interp.Yes},
+		// And on an indexed array they leave a counted slot (#7208).
+		{"AssignOrErrorOperatorLeavesACountedSlot", s.AssignOrErrorOperatorLeavesACountedSlot, interp.Yes},
 		{"LengthOfAMissingElementIsRefused", s.LengthOfAMissingElementIsRefused, interp.No},
 		{"UnsetNameWithAWholeArraySubscriptIsRefused", s.UnsetNameWithAWholeArraySubscriptIsRefused, interp.No},
 		// And the colon form of the same operator reads the array's first

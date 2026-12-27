@@ -1092,6 +1092,20 @@ func (r *Runner) globFields(fields []string) []string {
 			}
 			continue
 		}
+		if quotedPlainField(f) {
+			// Text with quoted bytes in it and nothing a pattern is made
+			// of, so it is its own match once the escapes are off. See
+			// quotedPlainField.
+			unescaped := globUnescape(f)
+			if out == nil {
+				if unescaped == f {
+					continue
+				}
+				begin(i, 0)
+			}
+			out = append(out, unescaped)
+			continue
+		}
 		matches, dropped := r.glob(f)
 		switch {
 		case len(matches) > 0:

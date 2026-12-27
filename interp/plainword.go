@@ -50,6 +50,43 @@ func plainField(f string) bool {
 	return true
 }
 
+// quotedPlainField is plainField for a field some of whose bytes were quoted:
+// it reports whether pathname expansion would hand the field back as its
+// unescaped text. A quoted pattern byte reaches the glob stage behind the
+// expander's backslash and a quoted space reaches it bare, so `"fix the
+// thing"` and `"a*"` both fail plainField, and every quoted operand then paid
+// for the whole of Runner.glob to come back as itself (#6423).
+//
+// The unescaped bytes are plainField's alphabet less `]`, plus a space, a tab
+// and `@`, none of which is pattern syntax in any dialect on its own (`@` is a
+// ksh group only in front of a `(`, which is not admitted). An escaped byte is
+// text whatever it is, so any printable one is taken — except a bracket, a
+// parenthesis or a backslash, which the stage's own refusals read
+// (hasUnterminatedBracket, badPatternFromAnOpenGroup) and which are left to it
+// rather than reasoned about here. A byte outside printable ASCII on either
+// side, which is where the expander's marks live, sends the field the long way.
+func quotedPlainField(f string) bool {
+	for i := 0; i < len(f); i++ {
+		c := f[i]
+		switch {
+		case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9':
+		case c == '_', c == '.', c == '/', c == ':', c == ',', c == '+', c == '-',
+			c == ' ', c == '\t', c == '@':
+		case c == '\\' && i+1 < len(f):
+			i++
+			switch e := f[i]; {
+			case e < ' ' || e > '~':
+				return false
+			case e == '[', e == ']', e == '(', e == ')', e == '\\':
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return f != ""
+}
+
 // plainLiteralWord is the word's one field, where the word is a single
 // unquoted literal of plain text and nothing this runner is in the middle of
 // could make the expansion of it anything else.

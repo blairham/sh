@@ -237,9 +237,9 @@ import (
 // vared.go, and `zregexparse` belongs with the completion system, which this
 // shell has not got.
 
-// zleStore is the widget table: a flat array of triples, widget name, then
-// the function behind it, then the builtin completion widget a `-C`
-// definition named — empty for the `-N` ones, which have no completer.
+// zleStore is the widget table: an associative array from widget name to the
+// function behind it, and for a `-C` definition the builtin completion widget
+// it named. See encodeWidget for the element.
 //
 // zleBuffer, zleCursor, zleWidget and zleActive are the state of the call a
 // widget is running inside, and zleActive is what tells a widget apart from a
@@ -2361,43 +2361,73 @@ func (c callerWidgetState) restore(r *interp.Runner) {
 	}
 }
 
-// The widget table, encoded the way bindkey.go encodes its bindings: a flat
-// indexed array of pairs, so nothing in either half needs escaping.
+// The widget table is an associative array keyed by widget name, one element
+// per widget, so a definition is one keyed write and a lookup one keyed read.
+//
+// It was a flat indexed array of triples until #6363, and that shape made
+// every definition O(widgets): GetArray copies the whole list out and
+// SetArray builds a fresh array from it, so defining a plugin manager's few
+// hundred widgets was quadratic. Measured 2026-12-26, 400 `zle -N` under `-f`
+// took 4.7 ms here against 0.5 ms in zsh 5.9.3, and 400 redefinitions 9.4 ms
+// against 0.4 — and a real-config start defines 180, 158 of them inside the
+// first precmd. A lookup paid the same copy, and that one is asked on every
+// printable keystroke (#2485). An associative array is also shared with a
+// subshell until one side writes, where an indexed array is copied into every
+// subshell up front.
+//
+// The element is the function alone for an `-N` widget. A `-C` widget has a
+// completer too, and its element is encodeWidget's: a tag byte, the completer,
+// a NUL, then the function. The completer is one of zleCompleters' fixed names
+// and holds no NUL, so the first NUL after the tag is the split however the
+// function is spelled; and an `-N` element carries the same tag byte, so a
+// function name that happens to start with the tag is not misread.
+const (
+	widgetPlainTag     = 'N'
+	widgetCompleterTag = 'C'
+)
+
+func encodeWidget(def widgetDefinition) string {
+	if def.completer == "" {
+		return string(widgetPlainTag) + def.function
+	}
+	return string(widgetCompleterTag) + def.completer + "\x00" + def.function
+}
+
+func decodeWidget(v string) widgetDefinition {
+	if v == "" {
+		return widgetDefinition{}
+	}
+	tag, rest := v[0], v[1:]
+	if tag == widgetCompleterTag {
+		if completer, function, ok := strings.Cut(rest, "\x00"); ok {
+			return widgetDefinition{function: function, completer: completer}
+		}
+	}
+	return widgetDefinition{function: rest}
+}
+
 func readWidgets(r *interp.Runner) map[string]widgetDefinition {
-	flat, _ := r.GetArray(zleStore)
-	out := make(map[string]widgetDefinition, len(flat)/zleStoreStride)
-	for i := 0; i+zleStoreStride <= len(flat); i += zleStoreStride {
-		out[flat[i]] = widgetDefinition{function: flat[i+1], completer: flat[i+2]}
+	table, _ := r.GetAssoc(zleStore)
+	out := make(map[string]widgetDefinition, len(table))
+	for name, v := range table {
+		out[name] = decodeWidget(v)
 	}
 	return out
 }
 
-// zleStoreStride is how many array elements one widget occupies: the name, the
-// function, and the completer that is empty unless `-C` named one.
-const zleStoreStride = 3
-
-// widgetDefinitionOf is what a widget name resolves to, and whether the name
-// is a widget at all.
 // widgetDefinitionOf is one name, looked up without building the table.
 //
-// A scan of the flat store rather than `readWidgets(r)[name]`, which is what
-// it used to be. The table is a map built fresh on every call — four hundred
-// entries in a session with a plugin manager — and **this is now asked on
-// every printable keystroke**, because a printable key has to find out whether
-// something has redefined `self-insert` before it inserts anything (#2485).
-// Building a map per character is the shape #1742 is about.
-//
-// The scan allocates nothing and compares a string per stride. Callers that
-// genuinely want the whole table — the two listings, the alias — still use
+// It is asked on every printable keystroke, because a printable key has to
+// find out whether something has redefined `self-insert` before it inserts
+// anything (#2485), so it is one keyed read and allocates nothing. Callers
+// that genuinely want the whole table — the two listings, the parameter — use
 // readWidgets.
 func widgetDefinitionOf(r *interp.Runner, name string) (widgetDefinition, bool) {
-	flat, _ := r.GetArray(zleStore)
-	for i := 0; i+zleStoreStride <= len(flat); i += zleStoreStride {
-		if flat[i] == name {
-			return widgetDefinition{function: flat[i+1], completer: flat[i+2]}, true
-		}
+	v, ok := r.AssocElement(zleStore, name)
+	if !ok {
+		return widgetDefinition{}, false
 	}
-	return widgetDefinition{}, false
+	return decodeWidget(v), true
 }
 
 // writeWidget stores a definition, replacing any earlier one for the same
@@ -2405,26 +2435,22 @@ func widgetDefinitionOf(r *interp.Runner, name string) (widgetDefinition, bool) 
 // widget of the later kind rather than two entries or a hybrid, which is why
 // the whole record is replaced and never merged field by field.
 func writeWidget(r *interp.Runner, name string, def widgetDefinition) {
-	flat, _ := r.GetArray(zleStore)
-	for i := 0; i+zleStoreStride <= len(flat); i += zleStoreStride {
-		if flat[i] == name {
-			flat[i+1], flat[i+2] = def.function, def.completer
-			r.SetArray(zleStore, flat)
-			return
-		}
-	}
-	r.SetArray(zleStore, append(flat, name, def.function, def.completer))
+	r.SetAssocElement(zleStore, name, encodeWidget(def))
 }
 
+// removeWidget takes one widget out. `zle -D` is rare, so it rebuilds the
+// table rather than the store growing a keyed delete of its own.
 func removeWidget(r *interp.Runner, name string) bool {
-	flat, _ := r.GetArray(zleStore)
-	for i := 0; i+zleStoreStride <= len(flat); i += zleStoreStride {
-		if flat[i] == name {
-			r.SetArray(zleStore, append(flat[:i:i], flat[i+zleStoreStride:]...))
-			return true
-		}
+	table, ok := r.GetAssoc(zleStore)
+	if !ok {
+		return false
 	}
-	return false
+	if _, defined := table[name]; !defined {
+		return false
+	}
+	delete(table, name)
+	r.SetAssoc(zleStore, table)
+	return true
 }
 
 // `zle -T <transformation> <widget>` registers a function as a named

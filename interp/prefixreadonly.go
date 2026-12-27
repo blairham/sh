@@ -268,14 +268,21 @@ func (f FrozenPrefixCheckOrder) String() string {
 // command with a prefix is a minority of a script's lines, and one with a
 // frozen name in it a minority of those.
 func (r *Runner) refusePrefixesEarly(assigns []*syntax.Assign, argv []string) bool {
-	if len(argv) > 0 && r.prefixScopedToAKeywordCall(argv) {
+	if len(argv) == 0 || len(assigns) == 0 {
+		// No prefix, so no name in it can be frozen, and the question below
+		// about which cell a keyword call makes for it has nothing to ask
+		// about. Asked first because it is every command without a prefix,
+		// and the question walks the command word's lookups (#6423).
+		return false
+	}
+	if r.prefixScopedToAKeywordCall(argv) {
 		// The call makes a cell of its own for the prefix, which a readonly
 		// name outside it does not freeze (#6969). See prefixEntryIsFrozen.
 		saved := r.prefixMakesAFreshCell
 		r.prefixMakesAFreshCell = true
 		defer func() { r.prefixMakesAFreshCell = saved }()
 	}
-	if len(argv) == 0 || len(r.frozenPrefixNames(assigns)) == 0 {
+	if len(r.frozenPrefixNames(assigns)) == 0 {
 		return false
 	}
 	switch r.sem().PrefixToAFrozenNameIsCheckedFirst {

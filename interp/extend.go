@@ -102,16 +102,20 @@ func (r *Runner) Builtin(name string) (Builtin, bool) { return r.lookupBuiltin(n
 // lookupBuiltin resolves a name, letting a registration win over the built-in
 // table so a dialect can replace as well as add.
 func (r *Runner) lookupBuiltin(name string) (Builtin, bool) {
-	m := &r.builtinMemo
-	if m.valid && m.gen == r.builtinTablesGen && m.name == name &&
-		m.speaker == r.speaker && m.reserved == r.reservedCommand {
-		return m.fn, m.ok
+	ms := &r.builtinMemo
+	for i := range ms {
+		if m := &ms[i]; m.answers(r, name) {
+			return m.fn, m.ok
+		}
 	}
 	fn, ok := r.resolveBuiltin(name)
 	if name != "[[" {
 		// Not `[[`, whose answer is the dialect's grammar rather than a
-		// table's, and which is never the word a command line repeats.
-		*m = builtinMemo{
+		// table's, and which is never the word a command line repeats. The
+		// new answer goes in front and the older one moves behind it, so a
+		// line asking about two names in turn keeps both.
+		ms[1] = ms[0]
+		ms[0] = builtinMemo{
 			name: name, speaker: r.speaker, reserved: r.reservedCommand,
 			gen: r.builtinTablesGen, fn: fn, ok: ok, valid: true,
 		}
@@ -119,14 +123,27 @@ func (r *Runner) lookupBuiltin(name string) (Builtin, bool) {
 	return fn, ok
 }
 
-// builtinMemo is lookupBuiltin's last answer and everything it was an answer
-// for.
+// answers reports whether m is lookupBuiltin's answer for name in r as it
+// stands.
+func (m *builtinMemo) answers(r *Runner, name string) bool {
+	return m.valid && m.gen == r.builtinTablesGen && m.name == name &&
+		m.speaker == r.speaker && m.reserved == r.reservedCommand
+}
+
+// builtinMemo is one of lookupBuiltin's last two answers and everything it was
+// an answer for.
 //
 // One simple command asks about its own name four times — whether the
 // redirections belong to a builtin, whether a here-document is expanded in
 // this shell, whether a failed duplication is fatal, and which builtin to run
 // — and a loop asks about the same name every iteration. Each ask walked six
 // tables and ended in the core's, the largest map the runner reads (#6353).
+//
+// Two answers and not one, because `builtin NAME` asks about two names in
+// turn — the modifier's, then the builtin's it runs — and with one answer
+// kept each question put the other one out, so every iteration of a loop of
+// them walked the tables twice (#6423). zsh scripts write nearly every
+// builtin that way.
 //
 // The answer depends on the tables a name can be in, which every writer bumps
 // builtinTablesGen for, and on two words of the runner's own: the speaker,

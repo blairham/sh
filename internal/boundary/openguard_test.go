@@ -231,6 +231,10 @@ var exempt = map[string]string{
 		"shell's command table (PathEntries, #5230). The shell chose the paths — they are $PATH — " +
 		"and this is the command search every execution already makes, asked once instead of per " +
 		"word. Its own function since #6363, which stopped sorting and building an entry per name.",
+	"interp.names": "pathListings.names, the stat that says whether a PATH directory changed " +
+		"since readDirNames last listed it, so a refill of the command table rereads only what " +
+		"moved (#6363). The same directories readDirNames reads, for the same reason: they are " +
+		"$PATH, chosen by the shell, and the stat is part of the command search.",
 	"interp.heredocReader": "the spool a here-document's or a here-string's body is put on, so " +
 		"that a child naming the descriptor can read it (#2759). The text is this shell's own — " +
 		"a string the parser produced — and there is no path a script named: the file is made " +

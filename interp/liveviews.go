@@ -370,7 +370,7 @@ func (r *Runner) pathEntries(runnableOnly bool) map[string]string {
 		if dir == "" {
 			dir = "."
 		}
-		names, err := readDirNames(r.absolute(dir))
+		names, err := r.pathDirNames(r.absolute(dir))
 		if err != nil {
 			// A PATH entry that is not a directory is not an error: real
 			// shells carry stale entries for years and say nothing.

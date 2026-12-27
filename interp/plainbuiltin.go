@@ -179,9 +179,14 @@ func paramValuedOperandsAt(words []*syntax.Word) []int {
 // that it does not write for the five is the line's assignment words, and the
 // route writes it the same way. See plainDeclarationOperands, which says
 // which lines those are.
+//
+// `integer` is the fourth (#6423): the same line with its one letter decided
+// by the word, which biInteger's own plain line route already takes. In a
+// dialect with no such builtin, plainBuiltinArgv finds none and leaves the
+// line to simpleCommand.
 func plainDeclarationName(name string) bool {
 	switch name {
-	case "local", "typeset", "declare":
+	case "local", "typeset", "declare", "integer":
 		return true
 	}
 	return false

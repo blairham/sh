@@ -193,6 +193,40 @@ func TestAPlainDeclarationLineAnswersAsSimpleCommandDoes(t *testing.T) {
 // and how many of those with a `name=$param` operand: -1 for none at all.
 type routeBar struct{ lines, valued int }
 
+// TestAPlainIntegerLineAnswersAsSimpleCommandDoes is the same comparison for
+// the `integer` word, whose letter the word decides, over the empty shadow's
+// integer script rather than the scripts above: those are written for a
+// declaration with no letter, and an integer one reads their values as
+// arithmetic and stops on the first that is not (#6423). Under every vector,
+// both forms of function, and with the utility's plain line route on and off.
+func TestAPlainIntegerLineAnswersAsSimpleCommandDoes(t *testing.T) {
+	rows := []string{"[5][10][3][0]", "[5][10][4][0]", "integer-script-end\n"}
+	for _, keyword := range []bool{false, true} {
+		prog := declarationsRespelled(t, emptyShadowIntegerScript, "local -i", "integer", keyword)
+		form := map[bool]string{false: "f()", true: "function f"}[keyword]
+		for vname, sem := range declarationCommandVectors() {
+			sem.DeclareOptions = "aAgilnprux"
+			sem.IntegerOptions = "gilprux"
+			sem.TypesetLocalNeedsKeywordFunction = No
+			sem.IntegerAttributeTakesABase = Yes
+			sem.IntegerBaseTenIsNoBase = No
+			sem.IntegerBaseMarkIsCSpelled = No
+			for _, line := range []bool{true, false} {
+				lname := map[bool]string{true: "line route", false: "full road"}[line]
+				t.Run(form+"/"+vname+"/"+lname, func(t *testing.T) {
+					atLeast, want := routeBar{20, -1}, rows
+					if vname == "empty open" {
+						// The first valueless operand stops the script on the
+						// question.
+						atLeast, want = routeBar{1, -1}, nil
+					}
+					declarationCommandCompare(t, prog, sem, vname == "inherits outer", line, atLeast, want)
+				})
+			}
+		}
+	}
+}
+
 // TestAReservedWordDeclarationLineAnswersAsSimpleCommandDoes is the same
 // comparison over declarationCommandScript parsed where `local`, `typeset` and
 // `declare` are reserved words, so a line with an assignment operand is one

@@ -4,6 +4,7 @@
 package syntax
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -721,7 +722,7 @@ func (p *Parser) parseArithLater(src string, at Pos) ArithExpr {
 	}
 	saved := p.err
 	e := p.parseArith(src, at)
-	if p.err != saved {
+	if p.err != saved { //nolint:errorlint // identity: whether a new failure was recorded, not a match against a kind of error.
 		p.err = saved
 		return nil
 	}
@@ -1601,7 +1602,7 @@ func (a *arithParser) primary() ArithExpr {
 				// And what the leftover would have drawn had the group
 				// closed, which two dialects word instead of the group's
 				// own sentence for some leftovers. See [Error.GroupLeftover].
-				if se, ok := a.p.err.(*Error); ok {
+				if se, ok := errors.AsType[*Error](a.p.err); ok {
 					se.GroupLeftover, se.GroupLeftoverToken = a.leftover()
 				}
 			}
@@ -2362,7 +2363,7 @@ func (a *arithParser) subscript(emptyOK bool) arithSubscript {
 	// measured, bash 5.3.20 and 3.2.57 give a `-c` string up whole for
 	// `$(( a[1+] ))` exactly as they do for `$(( a[b c] ))`, which is what a
 	// failure reported here rather than at the subscript cannot see (#3502).
-	refused := a.p.err != held
+	refused := a.p.err != held //nolint:errorlint // identity: whether a new failure was recorded, not a match against a kind of error.
 	a.p.err = held
 	if e == nil || refused || sub.off < len(sub.src) {
 		return arithSubscript{Present: true, Text: inner, Marked: marked, UnclosedQuote: unclosed}

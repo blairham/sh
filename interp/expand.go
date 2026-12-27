@@ -8742,14 +8742,14 @@ func (r *Runner) rawSpansRead(
 func (r *Runner) reportRawTextRefusal(err error) {
 	d := r.diag()
 	failure := d.ParseFailure(err)
-	if se, ok := err.(*syntax.Error); ok && se.BraceRanOutInTheName && d.RawTextBraceRanOutInTheName != "" {
+	if se, ok := errors.AsType[*syntax.Error](err); ok && se.BraceRanOutInTheName && d.RawTextBraceRanOutInTheName != "" {
 		failure = d.RawTextBraceRanOutInTheName
 	}
 	if !r.inBodyReadAtExpansion {
 		r.diagf("%s\n", failure)
 		return
 	}
-	if se, ok := err.(*syntax.Error); ok && r.inHeredocBody && se.BraceParamFormUnclosed {
+	if se, ok := errors.AsType[*syntax.Error](err); ok && r.inHeredocBody && se.BraceParamFormUnclosed {
 		// A parameter expansion that never closed is the expansion's own
 		// refusal rather than a sub-parse of the body, so it is located at
 		// the command's line and says nothing about a substitution. See

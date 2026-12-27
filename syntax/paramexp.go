@@ -3,7 +3,10 @@
 
 package syntax
 
-import "strings"
+import (
+	"errors"
+	"strings"
+)
 
 // ParamOp is the operator inside `${ … }`.
 type ParamOp uint8
@@ -823,7 +826,7 @@ func (p *Parser) parseParamExp(src string, start Pos, q Quoting, bare bool) *Par
 			if p.dialect.BadSubstitutionAtParseTime {
 				first := p.err == nil
 				p.failKind(ErrBadSubstitution, "unknown operator in ${%s}", src)
-				if pe, isErr := p.err.(*Error); isErr && first {
+				if pe, isErr := errors.AsType[*Error](p.err); isErr && first {
 					pe.Token = "("
 					// The dialect that refuses here quotes the rest of the
 					// word back rather than the `(`, and only newWord knows
@@ -1027,7 +1030,7 @@ scan:
 		// already said what the line is refused for, and naming this one's
 		// character on it put the last refusal's token on the first one's
 		// sentence — `"${:-a}${%x}"` blamed `%` where ksh93 blames `:`.
-		if pe, isErr := p.err.(*Error); isErr && first {
+		if pe, isErr := errors.AsType[*Error](p.err); isErr && first {
 			// The character standing where the name belonged, for the one
 			// dialect that words this as a syntax error naming the token —
 			// left empty, it printed `' unexpected.
@@ -1220,7 +1223,7 @@ scan:
 		first := p.err == nil
 		p.failKind(ErrBadSubstitution, "unknown operator in ${%s}", src)
 		// Only the failure this raised, as above.
-		if pe, isErr := p.err.(*Error); isErr && first {
+		if pe, isErr := errors.AsType[*Error](p.err); isErr && first {
 			pe.Token = firstRune(s)
 			// And whether what stood in the name position was a second
 			// expansion, which one dialect blames a character of its own
@@ -2423,7 +2426,7 @@ func endOfDollarSingle(s string, i int) int {
 func (p *Parser) operandWordFrom(text string, at Pos, q Quoting) (*Word, error) {
 	saved := p.err
 	w := p.wordFrom(text, at, q)
-	if p.err != saved {
+	if p.err != saved { //nolint:errorlint // identity: whether a new failure was recorded, not a match against a kind of error.
 		err := p.err
 		p.err = saved
 		return nil, err

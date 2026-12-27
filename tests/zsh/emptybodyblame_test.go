@@ -4,6 +4,7 @@
 package zsh_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/blairham/sh/dialect/zsh"
@@ -48,7 +49,7 @@ func TestAPipelineOperatorBeforeAnEmptyBodyIsBlamedOnAKeyword(t *testing.T) {
 	} {
 		t.Run(tc.src, func(t *testing.T) {
 			_, err := syntax.Parse(tc.src, zsh.Dialect())
-			se, ok := err.(*syntax.Error)
+			se, ok := errors.AsType[*syntax.Error](err)
 			if !ok {
 				t.Fatalf("%q: %v, want a parse error naming %q", tc.src, err, tc.want)
 			}

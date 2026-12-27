@@ -4,6 +4,7 @@
 package interp
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/blairham/sh/internal/histexpand"
@@ -416,19 +417,23 @@ func (r *Runner) RecordHistoryEntry(line string) {
 // one it says.
 func (r *Runner) HistoryExpansionRefusal(err error) string {
 	d := r.diag()
-	switch e := err.(type) {
-	case *histexpand.NotFoundError:
+	if e, ok := errors.AsType[*histexpand.NotFoundError](err); ok {
 		bare := strings.TrimLeft(e.Ref, string(r.HistoryChars().Event))
 		return Wording(d.HistoryEventNotFound, "%[1]s: event not found", e.Ref, bare)
-	case *histexpand.SubstFailedError:
+	}
+	if e, ok := errors.AsType[*histexpand.SubstFailedError](err); ok {
 		return Wording(d.HistorySubstitutionFailed, "%[1]s: substitution failed", e.Ref, e.Bare)
-	case *histexpand.NoPreviousSubstitutionError:
+	}
+	if e, ok := errors.AsType[*histexpand.NoPreviousSubstitutionError](err); ok {
 		return Wording(d.HistoryNoPreviousSubstitution, "%[1]s: no previous substitution", e.Ref)
-	case *histexpand.BadWordSpecifierError:
+	}
+	if e, ok := errors.AsType[*histexpand.BadWordSpecifierError](err); ok {
 		return Wording(d.HistoryBadWordSpecifier, "%[1]s: bad word specifier", e.Ref)
-	case *histexpand.BadModifierError:
+	}
+	if e, ok := errors.AsType[*histexpand.BadModifierError](err); ok {
 		return Wording(d.HistoryBadModifier, "%[1]s: unrecognized history modifier", e.Mod, e.Mod)
-	case *histexpand.ModifierFailedError:
+	}
+	if e, ok := errors.AsType[*histexpand.ModifierFailedError](err); ok {
 		return Wording(d.HistoryModifierFailed, "modifier failed: %[1]s", e.Mod)
 	}
 	// Nothing else reaches here — the engine raises those three and no

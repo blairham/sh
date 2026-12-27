@@ -37,7 +37,6 @@ linters:
     #   revive
     #   contextcheck
     #   sqlclosecheck
-    #   errorlint
     #   forcetypeassert
     #   sloglint
     #   nestif
@@ -62,6 +61,7 @@ linters:
     - bodyclose # Check whether HTTP response body is closed
     - rowserrcheck # Check whether Err of rows is checked
     - errname # Checks sentinel errors are prefixed with Err
+    - errorlint # Find code that will cause problems with error wrapping
     - nilerr # Finds a nil return after a non-nil error check
     - nilnil # Checks for simultaneous return of nil error and nil value
     - noctx # Finds HTTP requests without context.Context

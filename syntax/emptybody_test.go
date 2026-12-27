@@ -3,7 +3,10 @@
 
 package syntax
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // emptyBodies are every shape of compound command with nothing in it, which
 // is one question rather than a rule about braces: the body of a group, of a
@@ -110,7 +113,7 @@ func TestAnEmptyBodyNamesTheTokenItStoppedOn(t *testing.T) {
 		{`if true; then :; else fi`, "fi"},
 	} {
 		_, err := Parse(tc.src, Core())
-		se, ok := err.(*Error)
+		se, ok := errors.AsType[*Error](err)
 		if !ok {
 			t.Errorf("%q: error %v, want a syntax error", tc.src, err)
 			continue

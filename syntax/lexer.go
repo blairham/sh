@@ -1151,7 +1151,7 @@ func (l *Lexer) failUnmatched(open Pos, opener, closer, msg string) {
 	// What the program inside a construct this one encloses had to say for
 	// itself is carried out with the blame. See Error.BodyRefusal.
 	var inner *Error
-	if prev, ok := l.err.(*Error); ok && opener != "`" {
+	if prev, ok := errors.AsType[*Error](l.err); ok && opener != "`" {
 		inner = prev.BodyRefusal
 	}
 	l.err = &Error{
@@ -1173,7 +1173,7 @@ func (l *Lexer) unmatchedError(open Pos, opener, closer, msg string) *Error {
 	saved := l.err
 	l.err = nil
 	l.failUnmatched(open, opener, closer, msg)
-	built, _ := l.err.(*Error)
+	built, _ := errors.AsType[*Error](l.err)
 	l.err = saved
 	return built
 }
@@ -5188,7 +5188,7 @@ func (l *Lexer) scanParens(kind SpanKind, q Quoting) Span {
 				// from the other end. Error.BodyRefusal is how it is carried.
 				if gaveUp.Kind == ErrUnexpected && l.err == nil {
 					l.failedToClose(open, kind, gaveUp)
-					if se, ok := l.err.(*Error); ok {
+					if se, ok := errors.AsType[*Error](l.err); ok {
 						l.refused, l.err = se, nil
 					}
 				}
@@ -5200,7 +5200,7 @@ func (l *Lexer) scanParens(kind SpanKind, q Quoting) Span {
 				// `Missing '))'` in dash 0.5.12 and BusyBox ash, measured
 				// 2026-10-04, though the closing `"` was read as opening
 				// one. See Dialect.ArithSubstClosesOnlyAtTwoParens.
-				if se, ok := l.err.(*Error); ok && se.Kind == ErrUnmatched && se.Pos.Offset > open.Offset {
+				if se, ok := errors.AsType[*Error](l.err); ok && se.Kind == ErrUnmatched && se.Pos.Offset > open.Offset {
 					l.err = nil
 				}
 			}
@@ -5468,7 +5468,7 @@ func (l *Lexer) scanParens(kind SpanKind, q Quoting) Span {
 // complaint; see Error.BodyRefusal for the rows.
 func (l *Lexer) failedToClose(open Pos, kind SpanKind, body *Error) {
 	l.failUnmatched(open, openingOf(kind), closingOf(kind), "unterminated "+kind.String())
-	if se, ok := l.err.(*Error); ok && se.Kind == ErrUnmatched && se.Pos == open {
+	if se, ok := errors.AsType[*Error](l.err); ok && se.Kind == ErrUnmatched && se.Pos == open {
 		se.BodyRefusal = body
 	}
 }
@@ -6037,21 +6037,21 @@ func (l *Lexer) parseToClose(from int, procSubst, scanCase bool) (int, []Remark,
 			// read that refused on its own — `v=$(echo a; ;)` — names nothing
 			// (#6319).
 			sub.failUnexpected(")")
-			if se, ok := sub.err.(*Error); ok {
+			if se, ok := errors.AsType[*Error](sub.err); ok {
 				se.StoppedTheRead = true
 			}
 		}
 		// And what this read had to say, and how far it got, for the same
 		// caller and the same moment. See Lexer.lastBodyRefusal and
 		// Lexer.lastBodyStop.
-		l.lastBodyRefusal, _ = sub.err.(*Error)
+		l.lastBodyRefusal, _ = errors.AsType[*Error](sub.err)
 		// And what it gave up a *line* over with nothing left to read, which
 		// is a different thing from what it failed with and is kept
 		// separately: an array literal that ran out is not a failed read at
 		// all — sub.err is nil there — so this is invisible to the line
 		// above. See Lexer.lastBodyGaveUp.
 		if sub.refusedAtEOF {
-			l.lastBodyGaveUp, _ = sub.refused.(*Error)
+			l.lastBodyGaveUp, _ = errors.AsType[*Error](sub.refused)
 		}
 		return 0, nil, false, false
 	}
@@ -6126,7 +6126,7 @@ func (l *Lexer) noteHeredocOutside(sub *Parser) {
 	if !l.dialect.HeredocBodyMustBeInsideTheSubstitution {
 		return
 	}
-	if e, ok := sub.lex.err.(*Error); ok && e.Kind == ErrHeredocOutsideSubstitution {
+	if e, ok := errors.AsType[*Error](sub.lex.err); ok && e.Kind == ErrHeredocOutsideSubstitution {
 		// A substitution written *inside* this one was refused, which is
 		// what makes the read out here fail: the refusal belongs to the
 		// inner construct and travels out with the text it was found in.
@@ -6301,7 +6301,7 @@ func (l *Lexer) funsubBodyRefusal(open Pos, body int) *Error {
 	if sub.err == nil && !sub.at(TokEOF) {
 		sub.failUnexpected("")
 	}
-	e, _ := sub.err.(*Error)
+	e, _ := errors.AsType[*Error](sub.err)
 	if e == nil || e.Kind != ErrUnexpected || sub.lex.incomplete {
 		return nil
 	}
@@ -6586,7 +6586,7 @@ func (l *Lexer) scanBraces(q Quoting) Span {
 			} else {
 				l.failUnmatched(open, "${", "}", "unterminated parameter expansion")
 			}
-			if se, ok := l.err.(*Error); ok && brace {
+			if se, ok := errors.AsType[*Error](l.err); ok && brace {
 				// Which form the braces held, for the dialect that blames
 				// the two at different lines. See Error.HoldsProgram. Read
 				// back off the recorded error rather than passed in, because
@@ -6607,7 +6607,7 @@ func (l *Lexer) scanBraces(q Quoting) Span {
 					se.BodyRefusal = l.funsubBodyRefusal(open, body)
 				}
 			}
-			if se, ok := l.err.(*Error); ok && !brace && se.Pos == open {
+			if se, ok := errors.AsType[*Error](l.err); ok && !brace && se.Pos == open {
 				// What stood where the parameter form stopped, for the two
 				// dialects that answer `${x` and `${x:-a}` differently. See
 				// Error.BraceNameStop. The position guard is what keeps an
@@ -7485,7 +7485,7 @@ func (l *Lexer) skipSubstitution() bool {
 		// are told apart by their closers, which it never reached. The
 		// scanners that *do* know still report their own.
 		l.failUnmatched(open, "$(", ")", "unterminated "+CommandSubst.String())
-		if se, ok := l.err.(*Error); ok && se.Pos == open && se.BodyRefusal == nil {
+		if se, ok := errors.AsType[*Error](l.err); ok && se.Pos == open && se.BodyRefusal == nil {
 			// The skip read no program, so what the body had to say for
 			// itself is read here, the way the scanner that parses a body
 			// would have found it. See Error.BodyRefusal.
@@ -7514,7 +7514,7 @@ func (l *Lexer) bodyRefusalFrom(from, line int) *Error {
 	if sub.err == nil && !sub.at(TokEOF) {
 		sub.failUnexpected("")
 	}
-	se, _ := sub.err.(*Error)
+	se, _ := errors.AsType[*Error](sub.err)
 	return se
 }
 
@@ -8156,7 +8156,7 @@ func (l *Lexer) readOneHeredoc(r *Redirect, quoted bool) {
 		// when the body is expanded, located where the reader stands — past
 		// the delimiter. See [Dialect.HeredocBodyBraceIsReadWithTheLine].
 		if _, err := HeredocSpans(body.String(), *l.dialect); err != nil {
-			if se, ok := err.(*Error); ok && se.Token == "${" && se.BraceParamFormUnclosed {
+			if se, ok := errors.AsType[*Error](err); ok && se.Token == "${" && se.BraceParamFormUnclosed {
 				// Located where the input runs out: the body's `${` reads on
 				// past the delimiter to the end looking for its `}`, and the
 				// line named is the last one a newline closed. Measured on

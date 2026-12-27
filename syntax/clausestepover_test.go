@@ -3,7 +3,10 @@
 
 package syntax
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // stepOverDialect is the core with the clause step-over on, and with empty
 // compound bodies allowed because the two travel together: a dialect that
@@ -70,7 +73,7 @@ func TestAnIfClauseStepsOverWhatItCannotUse(t *testing.T) {
 	} {
 		t.Run(c.src, func(t *testing.T) {
 			_, err := Parse(c.src, stepOverDialect())
-			se, ok := err.(*Error)
+			se, ok := errors.AsType[*Error](err)
 			if !ok {
 				t.Fatalf("refusal = %v, want a syntax error", err)
 			}
@@ -117,7 +120,7 @@ func TestWhatAnIfClauseDoesNotStepOver(t *testing.T) {
 	} {
 		t.Run(c.src, func(t *testing.T) {
 			_, err := Parse(c.src, stepOverDialect())
-			se, ok := err.(*Error)
+			se, ok := errors.AsType[*Error](err)
 			if !ok {
 				t.Fatalf("refusal = %v, want a syntax error", err)
 			}
@@ -147,7 +150,7 @@ func TestWhatAnIfClauseDoesNotStepOver(t *testing.T) {
 	plain.IfClauseStepsOverWhatItCannotUse = false
 	for _, src := range []string{"if true; then ) echo X; fi\n", "if true; then } echo X; fi\n"} {
 		_, err := Parse(src, plain)
-		se, ok := err.(*Error)
+		se, ok := errors.AsType[*Error](err)
 		if !ok {
 			t.Fatalf("%q: refusal = %v, want a syntax error", src, err)
 		}

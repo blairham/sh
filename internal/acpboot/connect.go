@@ -505,7 +505,7 @@ func talk(self, dash string, ctx context.Context, client *acp.Client, authMethod
 
 	for {
 		text, ok, err := next()
-		if err != nil && err != io.EOF {
+		if err != nil && !errors.Is(err, io.EOF) {
 			return fail1(self, "reading a prompt: %v", err)
 		}
 		if !ok {

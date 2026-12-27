@@ -3,7 +3,10 @@
 
 package syntax
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // withPipeBothStreams is Core plus the one flag under test. A core test names
 // a flag rather than a shell: which shells set it is the dialect packages'
@@ -184,7 +187,7 @@ func TestABarWithNoCommandNamesTheToken(t *testing.T) {
 		{"a | esac", "esac", ClassReserved, Core()},
 	} {
 		_, err := Parse(tc.src, tc.d)
-		se, ok := err.(*Error)
+		se, ok := errors.AsType[*Error](err)
 		if !ok {
 			t.Errorf("%q: got %v, want a *syntax.Error", tc.src, err)
 			continue
@@ -208,7 +211,7 @@ func TestABarAtTheEndOfInputIsUnfinished(t *testing.T) {
 	t.Parallel()
 	for _, src := range []string{"a |", "a |&"} {
 		_, err := Parse(src, withPipeBothStreams())
-		se, ok := err.(*Error)
+		se, ok := errors.AsType[*Error](err)
 		if !ok {
 			t.Errorf("%q: got %v, want a *syntax.Error", src, err)
 			continue

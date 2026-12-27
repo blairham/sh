@@ -878,7 +878,7 @@ func driveAgentWith(t *harness, self, script, target string, flags []string, std
 	shellOut, _ := cmd.CombinedOutput()
 	b, readErr := os.ReadFile(out)
 	if readErr != nil {
-		return r, fmt.Errorf("the agent left no report (%v); the shell said: %s", readErr, shellOut)
+		return r, fmt.Errorf("the agent left no report (%w); the shell said: %s", readErr, shellOut)
 	}
 	if err := json.Unmarshal(b, &r); err != nil {
 		return r, err

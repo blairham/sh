@@ -3,7 +3,10 @@
 
 package syntax
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // **A `coproc` after a bar is refused at the word where the dialect does not
 // take one there**, and parses where it does. See Dialect.CoprocAfterABar.
@@ -26,7 +29,7 @@ func TestACoprocAfterABar(t *testing.T) {
 		{"if echo | coproc cat; then :; fi\n", 1, 11},
 	} {
 		_, err := Parse(tc.src, refuses)
-		e, ok := err.(*Error)
+		e, ok := errors.AsType[*Error](err)
 		if !ok {
 			t.Errorf("refuses: %q: err = %v, want a refusal", tc.src, err)
 		} else if e.Kind != ErrUnexpected || int(e.Pos.Line) != tc.line || int(e.Pos.Col) != tc.col {

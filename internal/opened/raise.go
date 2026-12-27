@@ -4,6 +4,7 @@
 package opened
 
 import (
+	"errors"
 	"io/fs"
 	"sync"
 	"syscall"
@@ -78,7 +79,7 @@ func (w *walk) held(name string, file bool, open func(nonblock int) (int, error)
 	}
 	fd, err = open(syscall.O_NONBLOCK)
 	if err != nil {
-		if file && (err == syscall.ENXIO || err == syscall.EAGAIN) {
+		if file && (errors.Is(err, syscall.ENXIO) || errors.Is(err, syscall.EAGAIN)) {
 			return -1, true, nil
 		}
 		return -1, false, err

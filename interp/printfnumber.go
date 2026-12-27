@@ -387,7 +387,7 @@ func (r *Runner) printfPartialNumber(arg, text string, float bool) (float64, int
 			return f, 0, false
 		}
 		code := r.printfArithFailure(err, reading, float)
-		if ae, ok := err.(arithError); ok && ae.keptTheValue {
+		if ae, ok := errors.AsType[arithError](err); ok && ae.keptTheValue {
 			// The evaluation ran to the end past a division by zero and the
 			// number it came to is the operand's — see
 			// Semantics.ArithDivisionByZeroYieldsAValue. The complaint has
@@ -469,14 +469,14 @@ func (r *Runner) printfArithValue(parsed, written string) (arithNum, error, bool
 		// The evaluation carried on past a division by zero and reached the
 		// end. The complaint is the one that was held, and the value beside
 		// it is the whole expression's.
-		ae, _ := kept.(arithError)
+		ae, _ := errors.AsType[arithError](kept)
 		return n, arithError{
 			msg: r.arithFailure(text, kept), complete: true, keptTheValue: true,
 			badNumeral: ae.badNumeral,
 		}, ae.badNumeral
 	}
 	if err != nil {
-		ae, _ := err.(arithError)
+		ae, _ := errors.AsType[arithError](err)
 		return intNum(0), arithError{msg: r.arithFailure(text, err), complete: true}, ae.badNumeral
 	}
 	return n, nil, false
@@ -763,7 +763,7 @@ func cInteger(s string) (int64, bool) {
 	if err == nil {
 		return n, false
 	}
-	if ne, ok := err.(*strconv.NumError); ok && ne.Err == strconv.ErrRange {
+	if ne, ok := errors.AsType[*strconv.NumError](err); ok && errors.Is(ne.Err, strconv.ErrRange) {
 		return n, true
 	}
 	return 0, false
@@ -852,7 +852,7 @@ func cFloat(s string) (float64, bool) {
 	}
 	f, err := strconv.ParseFloat(s, 64)
 	if err != nil {
-		if ne, ok := err.(*strconv.NumError); ok && ne.Err == strconv.ErrRange {
+		if ne, ok := errors.AsType[*strconv.NumError](err); ok && errors.Is(ne.Err, strconv.ErrRange) {
 			return f, true
 		}
 		return 0, false

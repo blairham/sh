@@ -414,14 +414,14 @@ func (w *walk) createChecked(
 		}
 		return fd, false, nil
 	}
-	if err != syscall.ENOENT {
+	if !errors.Is(err, syscall.ENOENT) {
 		return -1, false, err
 	}
 	if refusal := ask(w.wouldReach(comp)); refusal != nil {
 		return -1, false, refused{refusal}
 	}
 	fd, err = w.openFinal(comp, flags|syscall.O_EXCL|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, uint32(perm.Perm()))
-	if err == syscall.EEXIST && flags&syscall.O_EXCL == 0 {
+	if errors.Is(err, syscall.EEXIST) && flags&syscall.O_EXCL == 0 {
 		// Something else created it between the probe and this call. The
 		// creation that was allowed did not happen, so what is here now is a
 		// file that was already there — the case the descriptor check decides,
@@ -466,13 +466,13 @@ func refusalOf(err error) (error, bool) {
 // EINVAL from readlinkat is how a thing that is not a link says so, also
 // measured on both. Anything else is a real error and is returned.
 func (w *walk) readlink(comp string, openErr error) (target string, isLink bool, err error) {
-	if openErr != syscall.ELOOP && openErr != syscall.ENOTDIR {
+	if !errors.Is(openErr, syscall.ELOOP) && !errors.Is(openErr, syscall.ENOTDIR) {
 		return "", false, nil
 	}
 	buf := make([]byte, maxLinkBytes)
 	n, rerr := readlinkat(w.top(), comp, buf)
 	switch {
-	case rerr == syscall.EINVAL:
+	case errors.Is(rerr, syscall.EINVAL):
 		return "", false, nil
 	case rerr != nil:
 		return "", false, rerr

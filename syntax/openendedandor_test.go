@@ -3,7 +3,10 @@
 
 package syntax
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func withOpenEndedAndOr() Dialect {
 	d := Core()
@@ -114,7 +117,7 @@ func TestAnOpenEndedPipelineIsStillRefused(t *testing.T) {
 		{"while false; do : |\ndone\n", "done"},
 	} {
 		_, err := Parse(tc.src, withOpenEndedAndOr())
-		se, ok := err.(*Error)
+		se, ok := errors.AsType[*Error](err)
 		if !ok {
 			t.Errorf("%q: got %v, want a *syntax.Error", tc.src, err)
 			continue
@@ -143,7 +146,7 @@ func TestATerminatorDoesNotEndAnOpenEndedAndOr(t *testing.T) {
 		{": && && :\n", "&&"},
 	} {
 		_, err := Parse(tc.src, withOpenEndedAndOr())
-		se, ok := err.(*Error)
+		se, ok := errors.AsType[*Error](err)
 		if !ok {
 			t.Errorf("%q: got %v, want a *syntax.Error", tc.src, err)
 			continue
@@ -167,7 +170,7 @@ func TestAStopWordWithNothingOpenIsStillRefused(t *testing.T) {
 		{": &&\n}\n", "}"},
 	} {
 		_, err := Parse(tc.src, withOpenEndedAndOr())
-		se, ok := err.(*Error)
+		se, ok := errors.AsType[*Error](err)
 		if !ok {
 			t.Errorf("%q: got %v, want a *syntax.Error", tc.src, err)
 			continue
@@ -190,7 +193,7 @@ func TestInputEndingOnAnAndOrOperatorIsUnfinished(t *testing.T) {
 	for _, d := range []Dialect{Core(), withOpenEndedAndOr()} {
 		for _, src := range []string{": &&\n", ": ||\n", ": &&", "{ : ||\n"} {
 			_, err := Parse(src, d)
-			se, ok := err.(*Error)
+			se, ok := errors.AsType[*Error](err)
 			if !ok {
 				t.Errorf("%q: got %v, want a *syntax.Error", src, err)
 				continue
@@ -231,7 +234,7 @@ func TestAnAndOrWithNoCommandNamesTheToken(t *testing.T) {
 		{"a && esac", "esac", ClassReserved},
 	} {
 		_, err := Parse(tc.src, Core())
-		se, ok := err.(*Error)
+		se, ok := errors.AsType[*Error](err)
 		if !ok {
 			t.Errorf("%q: got %v, want a *syntax.Error", tc.src, err)
 			continue

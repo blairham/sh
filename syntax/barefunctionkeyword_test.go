@@ -4,6 +4,7 @@
 package syntax
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -126,7 +127,7 @@ func TestTheKeywordWithNoNameNamesTheToken(t *testing.T) {
 		{"( function )\n", ")"},
 	} {
 		_, err := Parse(tc.src, keywordNoBare())
-		se, ok := err.(*Error)
+		se, ok := errors.AsType[*Error](err)
 		if !ok {
 			t.Fatalf("%q: came to %T, want a *syntax.Error", tc.src, err)
 		}
@@ -187,7 +188,7 @@ func TestTheKeywordsNameIsTheOtherPositionThatTakesNoNewline(t *testing.T) {
 	appended.EndOfInputIsANewlineWhereNoneCouldStand = true
 
 	_, err := Parse("function", appended)
-	se, ok := err.(*Error)
+	se, ok := errors.AsType[*Error](err)
 	if !ok {
 		t.Fatalf("came to %T, want a *syntax.Error", err)
 	}
@@ -198,7 +199,7 @@ func TestTheKeywordsNameIsTheOtherPositionThatTakesNoNewline(t *testing.T) {
 	// With the flag off the same text runs out rather than meeting a token,
 	// which is the other reading and the one the rest of the panel gives.
 	_, err = Parse("function", keywordNoBare())
-	se, ok = err.(*Error)
+	se, ok = errors.AsType[*Error](err)
 	if !ok {
 		t.Fatalf("came to %T, want a *syntax.Error", err)
 	}

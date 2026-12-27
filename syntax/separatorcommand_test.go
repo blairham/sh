@@ -3,7 +3,10 @@
 
 package syntax
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func withOneSeparator() Dialect {
 	d := Core()
@@ -112,7 +115,7 @@ func TestASeparatorAfterABarIsItsOwnQuestion(t *testing.T) {
 		"echo one |\n; cat\n",
 	} {
 		_, err := Parse(src, withOneSeparator())
-		se, ok := err.(*Error)
+		se, ok := errors.AsType[*Error](err)
 		if !ok {
 			t.Errorf("%q: got %v, want a *syntax.Error", src, err)
 		} else if se.Token != ";" {
@@ -167,7 +170,7 @@ func TestAnAbsentOperandAfterASeparatorIsAnEmptyCommand(t *testing.T) {
 func TestTheEmptyCommandDoesNotStandInForASecondSeparator(t *testing.T) {
 	t.Parallel()
 	_, err := Parse("false || ; ; echo two\n", withOneSeparator())
-	se, ok := err.(*Error)
+	se, ok := errors.AsType[*Error](err)
 	if !ok {
 		t.Fatalf("got %v, want a *syntax.Error", err)
 	}

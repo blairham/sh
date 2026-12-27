@@ -6,6 +6,7 @@ package wild
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -260,7 +261,7 @@ func runOnce(
 }
 
 func asExitError(err error, target **exec.ExitError) bool {
-	ee, ok := err.(*exec.ExitError)
+	ee, ok := errors.AsType[*exec.ExitError](err)
 	if ok {
 		*target = ee
 	}

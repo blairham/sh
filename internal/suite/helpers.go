@@ -47,7 +47,7 @@ func BuildHelpers(ctx context.Context, s Suite, dir string) ([]string, error) {
 			// in this instrument, because it is about a build of ours going
 			// wrong rather than about the suite's content — and without it a
 			// reader has "helpers failed" and no way to act on it.
-			return nil, fmt.Errorf("%s %s: %v: %s", cc, name, err, strings.TrimSpace(string(combined)))
+			return nil, fmt.Errorf("%s %s: %w: %s", cc, name, err, strings.TrimSpace(string(combined)))
 		}
 		if err := os.Chmod(out, 0o700); err != nil {
 			return nil, err

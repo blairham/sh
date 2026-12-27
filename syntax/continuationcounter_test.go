@@ -3,7 +3,10 @@
 
 package syntax
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // The line an unterminated construct is reported at is a **counter** in the
 // shell whose wording names it, not a position in the text: it counts how
@@ -54,7 +57,7 @@ func TestTheEndLineCountsHowOftenTheGrammarAskedAgain(t *testing.T) {
 		{"X() { (a)>b\\\n", 2, "brace, continuation satisfied by a real line"},
 	} {
 		_, err := Parse(tc.src, d)
-		e, ok := err.(*Error)
+		e, ok := errors.AsType[*Error](err)
 		if !ok {
 			t.Errorf("%q: %v, want an *Error", tc.src, err)
 			continue
@@ -73,7 +76,7 @@ func TestAnEscapedBackslashIsNotAContinuation(t *testing.T) {
 	d := Core()
 	d.FunctionKeyword = true
 	_, err := Parse(`X() { echo a\\`, d)
-	e, ok := err.(*Error)
+	e, ok := errors.AsType[*Error](err)
 	if !ok {
 		t.Fatalf("%v, want an *Error", err)
 	}

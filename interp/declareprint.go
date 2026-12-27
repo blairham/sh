@@ -1554,7 +1554,7 @@ func (r *Runner) bareAssignmentValue(d declaration, place ListedValuePlace) (str
 	case d.isArr && r.listsTheScalarItHolds(d):
 		return r.declareQuoted(d.arr.Get(r.arrayBase()).Str, place), true
 	case d.isArr:
-		if d.arr.Len() == 0 {
+		if d.arr.Len() == 0 && !d.arr.listsSlots() {
 			// An indexed array with nothing in it, which this form answers
 			// from the array's *history* rather than from its emptiness —
 			// the one place the three compound states are told apart.
@@ -1583,6 +1583,11 @@ func (r *Runner) bareAssignmentValue(d declaration, place ListedValuePlace) (str
 			// `typeset -A m; m[k]=1; unset 'm[k]'` is `typeset -A m=()`.
 			//
 			// This wrote `=()` for every one of these (#3407).
+			//
+			// Counted slots and no element are the same listing, wherever
+			// the slots stand, unless they are listed: `typeset -a a; :
+			// ${a[1]=x} ${a[3]=x}` is `([0]=)`. A slot records that the array
+			// held something. See interp/countedslot.go.
 			if !r.attrHas(d.name, attrHeldAnElement) {
 				return "", false
 			}
@@ -1624,7 +1629,9 @@ func (r *Runner) bareAssignmentElements(d declaration) ([]string, bool) {
 		}
 		return pairs, true
 	case d.isArr:
-		subs := d.arr.subscripts()
+		// The slots among them where they are listed, each written as an
+		// element holding nothing — not `''`. See interp/countedslot.go.
+		subs := d.arr.listedSubscripts()
 		elems := make([]string, 0, len(subs))
 		for _, i := range subs {
 			// Subscripts appear only where they carry information: an array
@@ -1639,9 +1646,9 @@ func (r *Runner) bareAssignmentElements(d declaration) ([]string, bool) {
 			// so does one the letter declared: `typeset -a c=()` is an
 			// empty array in that shell too.
 			if r.arrayHasGaps(d.arr) {
-				elems = append(elems, fmt.Sprintf("[%d]=%s", i, r.listedElement(d.arr.Get(i), ListedValueAlone)))
+				elems = append(elems, fmt.Sprintf("[%d]=%s", i, r.listedElement(d.arr.listedAt(i), ListedValueAlone)))
 			} else {
-				elems = append(elems, r.listedElement(d.arr.Get(i), ListedValueInAList))
+				elems = append(elems, r.listedElement(d.arr.listedAt(i), ListedValueInAList))
 			}
 		}
 		return elems, true

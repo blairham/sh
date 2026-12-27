@@ -4240,7 +4240,9 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 				// characters: measured, `${#a[1,2]}` on `(aa bb cc)` is 2
 				// and `${#s[2,4]}` on `hello` is 3.
 				if r.subscriptYieldsAList(e) && !r.wholeSubscriptMeasuresAScalar(e) {
-					return itoa(len(elems))
+					// With the counted slots no listing showed. See
+					// interp/countedslot.go.
+					return itoa(len(elems) + r.unlistedSlots(e))
 				}
 				return itoa(r.stringLength(strings.Join(elems, "")))
 			}

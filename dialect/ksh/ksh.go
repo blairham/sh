@@ -1149,6 +1149,10 @@ func Semantics() interp.Semantics {
 	// `${a[k]?m}` is quiet. See
 	// interp.Semantics.AssignOrErrorOperatorDeclaresTheKey (#7187).
 	s.AssignOrErrorOperatorDeclaresTheKey = interp.Yes
+	// And on an indexed array's missing element they leave a counted slot:
+	// `a=(p q); : ${a[3]=x}` counts 3 and lists `([0]=p [1]=q)`. See
+	// interp.Semantics.AssignOrErrorOperatorLeavesACountedSlot (#7208).
+	s.AssignOrErrorOperatorLeavesACountedSlot = interp.Yes
 	// Not the expression's refusal alone, so not this question: the trace is
 	// the key above for a table, and for an indexed array a count no
 	// subscript lists (#7186). See

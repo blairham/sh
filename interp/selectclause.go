@@ -168,6 +168,17 @@ func (r *Runner) selectClause(ctx context.Context, c *syntax.SelectClause) error
 			// assignFailed is a mark the builtin around a store reads and
 			// not a per-store result: a failure earlier in this command
 			// would otherwise end the first iteration of every later loop.
+			if r.outputParameterIsACycle(c.Name) {
+				// A reference into the shell's own cycle ends it too, and
+				// at 1, a reply in range or out of it: measured 2026-12-27
+				// on bash 5.3.20, `select a in c; do echo body; done <<< 1`
+				// over `declare -n a=b b=a` is the menu, a prompt, one
+				// warning and 1, the body never run. See
+				// Runner.outputParameterIsACycle.
+				r.warnAboutACycle(c.Name)
+				r.status = 1
+				return nil
+			}
 			failedBefore := r.assignFailed
 			r.setVar(c.Name, selectChoice(items, line))
 			if r.assignFailed && !failedBefore {

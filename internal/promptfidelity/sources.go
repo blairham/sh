@@ -4,6 +4,7 @@
 package promptfidelity
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -198,7 +199,7 @@ func (s Starship) Render(ctx Context) (*cellgrid.Grid, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(binary, "prompt",
+	cmd := exec.CommandContext(context.Background(), binary, "prompt",
 		"--status="+strconv.Itoa(ctx.Status),
 		"--jobs="+strconv.Itoa(ctx.Jobs),
 		"--cmd-duration="+strconv.FormatInt(ctx.Duration.Milliseconds(), 10),

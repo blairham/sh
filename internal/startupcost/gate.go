@@ -5,6 +5,7 @@ package startupcost
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -281,7 +282,7 @@ func RunProgram(s Subject, program string) (Timing, string, error) {
 		out.Reset()
 		errOut.Reset()
 		took = Timing{}
-		cmd := exec.Command(s.Path, argv...)
+		cmd := exec.CommandContext(context.Background(), s.Path, argv...)
 		cmd.Env = bareEnv(s.Env)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, &out, &errOut
 		start := time.Now()
@@ -848,7 +849,7 @@ func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
 // shell reaching for one — there is no portable syscall for it in Go, and this
 // package is already the one that spawns processes for a living.
 func LoadAverage() string {
-	out, err := exec.Command("uptime").Output()
+	out, err := exec.CommandContext(context.Background(), "uptime").Output()
 	if err != nil {
 		return "unknown"
 	}

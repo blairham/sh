@@ -48,6 +48,7 @@
 package corpusguard
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -166,7 +167,7 @@ func Compare(base, head []string) *Result {
 // drops git's stderr, or a base resolution that skips instead of failing, is
 // a bug whose second copy would be found much later than its first.
 func Git(dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
+	cmd := exec.CommandContext(context.Background(), "git", args...)
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	if err != nil {

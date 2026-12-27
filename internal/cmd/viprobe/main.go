@@ -35,6 +35,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
@@ -133,7 +134,7 @@ func run(bin, name, argv, seed, keys, setup, term, inputrc string, burst bool, g
 		return err
 	}
 
-	cmd := exec.Command(bin)
+	cmd := exec.CommandContext(context.Background(), bin)
 	args := []string{bin}
 	if name != "" {
 		args = []string{name}

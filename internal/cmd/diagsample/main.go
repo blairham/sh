@@ -39,6 +39,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -140,7 +141,7 @@ func reference(realShell, image, name, c string) (string, error) {
 	}
 	script := "mkdir -p " + work + "/adir; : > " + work + "/plain; " +
 		"/bin/" + name + " -c " + single(strings.ReplaceAll(c, "$WORK", work)) + " 2>&1; echo \"[status $?]\""
-	cmd := exec.Command("docker", "run", "--rm", image, "/bin/sh", "-c", script)
+	cmd := exec.CommandContext(context.Background(), "docker", "run", "--rm", image, "/bin/sh", "-c", script)
 	out, err := cmd.CombinedOutput()
 	if err != nil && !errors.As(err, new(*exec.ExitError)) {
 		return "", fmt.Errorf("reaching %s: %w", image, err)
@@ -152,7 +153,7 @@ func runHere(path, name, c string) string { return runAs(path, name, c) }
 
 // runAs runs one case, giving the shell the argv[0] both sides share.
 func runAs(bin, name, c string) string {
-	cmd := exec.Command(bin, "-c", strings.ReplaceAll(c, "$WORK", work))
+	cmd := exec.CommandContext(context.Background(), bin, "-c", strings.ReplaceAll(c, "$WORK", work))
 	cmd.Args = []string{name, "-c", strings.ReplaceAll(c, "$WORK", work)}
 	cmd.Env = append(os.Environ(), "LC_ALL=C")
 	out, _ := cmd.CombinedOutput()

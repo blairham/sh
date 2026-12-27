@@ -5,6 +5,7 @@ package acpcheck
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -102,7 +103,7 @@ func RunAgent(script string) int {
 	// written now rather than on return, since this one never returns.
 	if script == "linger" {
 		signal.Ignore(syscall.SIGTERM)
-		child := exec.Command("sleep", "600")
+		child := exec.CommandContext(context.Background(), "sleep", "600")
 		// Holding the connection's output, as the node process under npx
 		// does: a client cannot rely on the pipe closing to know it is over.
 		child.Stdout = os.Stdout

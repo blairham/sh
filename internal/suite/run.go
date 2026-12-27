@@ -60,7 +60,7 @@ type Outcome struct {
 // them is part of what is being compared: a file that prints a diagnostic
 // between two results says something different if the diagnostic moves.
 func runFile(ctx context.Context, s Suite, shell, dir, name string, env []string, timeout time.Duration) Outcome {
-	cmd := exec.Command(shell, argv(s, name)...)
+	cmd := exec.CommandContext(context.Background(), shell, argv(s, name)...)
 	cmd.Dir = dir
 	cmd.Env = env
 	// Left nil on purpose: nil is the empty input, so a file that reads gets

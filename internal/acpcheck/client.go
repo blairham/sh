@@ -127,7 +127,7 @@ type Options struct {
 
 // Dial launches the agent and starts reading from it.
 func Dial(bin string, opts Options) (*Client, error) {
-	cmd := exec.Command(bin, opts.Args...)
+	cmd := exec.CommandContext(context.Background(), bin, opts.Args...)
 	cmd.Dir = opts.Dir
 	cmd.Env = opts.Env
 	in, err := cmd.StdinPipe()

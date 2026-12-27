@@ -29,6 +29,7 @@ package startupcost
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -409,7 +410,7 @@ func RunCommand(s Subject) (time.Duration, error) {
 	argv := append(append([]string{}, s.CommandArgs...), ":")
 	var took time.Duration
 	err := retryingTextFileBusy(func() error {
-		cmd := exec.Command(s.Path, argv...)
+		cmd := exec.CommandContext(context.Background(), s.Path, argv...)
 		cmd.Env = bareEnv(s.Env)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
 		start := time.Now()
@@ -471,7 +472,7 @@ func runPromptOnce(s Subject, rcDir string) (time.Duration, error) {
 	// column of it cheaper than it is (#2627).
 	_ = pty.SetSize(terminal, 24, 80)
 
-	cmd := exec.Command(s.Path, args...)
+	cmd := exec.CommandContext(context.Background(), s.Path, args...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = terminal, terminal, terminal
 	cmd.Env = bareEnv(env)
 	// Its own session with this terminal as the controlling one, which is what

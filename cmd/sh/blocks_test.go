@@ -41,7 +41,7 @@ func seedStore(t *testing.T, recs ...blocks.Record) (string, []string) {
 
 	s := blocks.Open(dir, boundary.Boundary{}, "SESSION")
 	t.Cleanup(func() { _ = s.Close() })
-	var ids []string
+	ids := make([]string, 0, len(recs))
 	for _, r := range recs {
 		if r.ID == "" {
 			r.ID = event.NewID(r.Start)

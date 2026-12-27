@@ -22,8 +22,9 @@ func TestAHandledBrokenPipeRunsTwiceAtTheWrite(t *testing.T) {
 	run := func(write string) []string {
 		src := `big=$(printf %070000d 0); { trap 'echo H >&2' PIPE; sleep 0.2; ` +
 			write + `; echo after >&2; } | true`
-		var lines []string
-		for _, l := range strings.Split(strings.TrimSpace(runZshC(src)), "\n") {
+		raw := strings.Split(strings.TrimSpace(runZshC(src)), "\n")
+		lines := make([]string, 0, len(raw))
+		for _, l := range raw {
 			lines = append(lines, strings.Replace(l, "write error: broken pipe", "E", 1))
 		}
 		return lines

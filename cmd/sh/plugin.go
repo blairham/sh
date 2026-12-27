@@ -183,7 +183,7 @@ type plugins struct {
 }
 
 func (p *plugins) Close() error {
-	var errs []error
+	errs := make([]error, 0, len(p.hosts))
 	for _, h := range p.hosts {
 		errs = append(errs, h.Close())
 	}

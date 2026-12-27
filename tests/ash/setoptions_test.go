@@ -30,8 +30,9 @@ func TestTheOptionListingIsThisShellsOwnTable(t *testing.T) {
 	if status != 0 {
 		t.Fatalf("set -o = %d: %s", status, out)
 	}
-	var got []string
-	for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	got := make([]string, 0, len(lines))
+	for _, line := range lines {
 		name, _, ok := strings.Cut(line, " ")
 		if !ok {
 			t.Fatalf("row %q is not `name<pad>state`", line)

@@ -72,7 +72,7 @@ func (p Params) Scalar(name string) (string, bool) {
 // Names is every setting the source holds, sorted, so a report walks them in
 // an order that does not change between runs.
 func (p Params) Names() []string {
-	var names []string
+	names := make([]string, 0, len(p.Scalars)+len(p.Arrays))
 	for name := range p.Scalars {
 		names = append(names, name)
 	}

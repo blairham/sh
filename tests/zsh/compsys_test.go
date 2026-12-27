@@ -39,7 +39,7 @@ func completionFor(t *testing.T, src, line string) []string {
 // line, which is what the rows below are about. What a listing *draws* for
 // them is candidatesFor's, next to the measurement that says so.
 func completionWords(candidates []repl.Candidate) []string {
-	var out []string
+	out := make([]string, 0, len(candidates))
 	for _, c := range candidates {
 		out = append(out, c.Word)
 	}

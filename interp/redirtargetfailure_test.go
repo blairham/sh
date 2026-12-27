@@ -65,7 +65,7 @@ func targetFailRun(t *testing.T, src string, c targetFailSemantics) (string, int
 // targetFailAnswers is every combination of the three axes a row is graded
 // under, for the assertions that must hold whatever any of them says.
 func targetFailAnswers() []targetFailSemantics {
-	var all []targetFailSemantics
+	all := make([]targetFailSemantics, 0, 8)
 	for _, isRedirs := range []Answer{Yes, No} {
 		for _, specialFatal := range []Answer{Yes, No} {
 			for _, abandons := range []Answer{Yes, No} {

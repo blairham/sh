@@ -156,7 +156,7 @@ func (d *describeState) pack(r *interp.Runner) []packedCell {
 		last  bool
 	}
 	type block struct{ lines []line }
-	var blocks []block
+	blocks := make([]block, 0, len(rows))
 	count := 0
 	for _, row := range rows {
 		names := row.names

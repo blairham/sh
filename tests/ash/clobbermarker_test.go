@@ -144,7 +144,7 @@ func lsNonScript(t *testing.T, dir string) []string {
 	if err != nil {
 		t.Fatalf("read dir: %v", err)
 	}
-	var names []string
+	names := make([]string, 0, len(ents))
 	for _, e := range ents {
 		names = append(names, e.Name())
 	}

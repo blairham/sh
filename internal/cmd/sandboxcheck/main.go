@@ -39,7 +39,7 @@ import (
 type dialectBins map[string]string
 
 func (b dialectBins) String() string {
-	var out []string
+	out := make([]string, 0, len(b))
 	for d, path := range b {
 		out = append(out, d+"="+path)
 	}

@@ -123,7 +123,7 @@ func TestADialectThatHasNotAnsweredNumbersASubshellsJobFromOne(t *testing.T) {
 // they have to be alive while the body lists.
 func parentJobs(n int, src string) string {
 	var b strings.Builder
-	var pids []string
+	pids := make([]string, 0, n)
 	for i := range n {
 		fmt.Fprintf(&b, "sleep 30 & p%d=$!\n", i)
 		pids = append(pids, fmt.Sprintf("$p%d", i))

@@ -11,7 +11,7 @@ import (
 // described is a description holding the given string capabilities, the way
 // TerminalCapabilities answers for one.
 func described(strs map[string]string) []TerminalCapability {
-	var caps []TerminalCapability
+	caps := make([]TerminalCapability, 0, len(strs))
 	for name, v := range strs {
 		caps = append(caps, TerminalCapability{Terminfo: name, Value: v, Kind: StringCapability})
 	}

@@ -139,8 +139,9 @@ func enableRun(t *testing.T, src string, setup func(*Runner)) string {
 // `source` `times` `trap` `unset`, and the listing is byte-identical here.
 func TestEnableDashSListsTheSpecialBuiltins(t *testing.T) {
 	out := enableRun(t, "enable -s\n", nil)
-	var names []string
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	names := make([]string, 0, len(lines))
+	for _, line := range lines {
 		names = append(names, strings.TrimPrefix(line, "enable "))
 	}
 	for _, want := range []string{

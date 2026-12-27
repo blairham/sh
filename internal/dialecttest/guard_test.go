@@ -214,8 +214,9 @@ func f() {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, pos := range preludesPastedOnto(f) {
+	pasted := preludesPastedOnto(f)
+	lines := make([]int, 0, len(pasted))
+	for _, pos := range pasted {
 		lines = append(lines, fset.Position(pos).Line)
 	}
 	want := []int{4, 7}
@@ -261,8 +262,9 @@ func f() {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, pos := range runnersMissingDialect(f) {
+	missing := runnersMissingDialect(f)
+	lines := make([]int, 0, len(missing))
+	for _, pos := range missing {
 		lines = append(lines, fset.Position(pos).Line)
 	}
 	want := []int{11, 14}
@@ -320,8 +322,9 @@ func f() {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []int
-	for _, pos := range runnersMissingField(f, "Name") {
+	missing := runnersMissingField(f, "Name")
+	lines := make([]int, 0, len(missing))
+	for _, pos := range missing {
 		lines = append(lines, fset.Position(pos).Line)
 	}
 	want := []int{6, 8}

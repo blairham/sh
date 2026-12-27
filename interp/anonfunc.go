@@ -87,7 +87,7 @@ func (r *Runner) anonFunc(ctx context.Context, c *syntax.AnonFunc) error {
 	}
 	return r.withRedirsOfABracketedCommand(ctx, c.Redirs, func() error {
 		name := r.anonymousFunctionName()
-		var args []string
+		args := make([]string, 0, len(c.Args))
 		for _, w := range c.Args {
 			args = append(args, r.expandWord(w)...)
 		}

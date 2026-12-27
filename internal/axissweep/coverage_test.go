@@ -117,8 +117,9 @@ func TestPresetsAreEveryDialectPackage(t *testing.T) {
 		onDisk = append(onDisk, e.Name())
 	}
 	sort.Strings(onDisk)
-	var listed []string
-	for _, p := range Presets() {
+	presets := Presets()
+	listed := make([]string, 0, len(presets))
+	for _, p := range presets {
 		listed = append(listed, p.Name)
 	}
 	sort.Strings(listed)

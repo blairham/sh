@@ -64,12 +64,13 @@ func TestAReadFromACoprocessLeavesItAsTheShellsDo(t *testing.T) {
 	const partly = `printf ab; echo r >q; read x <p; echo c;`
 	const expired, zero = `v=old; read -t 0.01 -r -p v`, `v=old; read -t 0 -r -p v`
 	type row struct{ name, dialect, src, want string }
-	rows := []row{{
+	rows := make([]row, 0, 7)
+	rows = append(rows, row{
 		"trapped", "ksh",
 		`mkfifo p; { read x <p; echo late; } |& trap "echo T" INT; (sleep 0.3; kill -INT $$) & ` +
 			`read -r -p l; echo "st=$? [$l]"; echo go >p; read -r -p m; echo "next [$m]"; wait`,
 		"T\nst=258 []\nnext [late]\n",
-	}}
+	})
 	for _, d := range []string{"ksh", "zsh"} {
 		rows = append(rows,
 			row{"expired", d, script(d, nothing, expired, ""), "st=1 [old]\nnext [xy]\n"},

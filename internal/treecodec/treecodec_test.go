@@ -198,7 +198,7 @@ func pointerPaths(f *syntax.File) [][]int {
 		}
 	}
 	walk(reflect.ValueOf(f))
-	var out [][]int
+	out := make([][]int, 0, len(groups))
 	for first, rest := range groups {
 		out = append(out, append([]int{first}, rest...))
 	}
@@ -311,8 +311,9 @@ func TestTheRegistryNamesEveryNode(t *testing.T) {
 			}
 		}
 	}
-	var have []string
-	for _, ty := range treecodec.Registry() {
+	registry := treecodec.Registry()
+	have := make([]string, 0, len(registry))
+	for _, ty := range registry {
 		have = append(have, ty.String())
 	}
 	sort.Strings(want)

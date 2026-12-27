@@ -241,8 +241,9 @@ func TestARefusedSubstitutionNumberIsNotTheEndOfTheSearch(t *testing.T) {
 // substNumbers is the descriptor numbers of a run's substitution paths.
 func substNumbers(t *testing.T, out string) []int {
 	t.Helper()
-	var ns []int
-	for _, f := range strings.Fields(strings.TrimSpace(out)) {
+	fields := strings.Fields(strings.TrimSpace(out))
+	ns := make([]int, 0, len(fields))
+	for _, f := range fields {
 		n, err := strconv.Atoi(strings.TrimPrefix(f, "/dev/fd/"))
 		if err != nil {
 			t.Fatalf("not a substitution path: %q", f)
@@ -400,7 +401,7 @@ func TestASubstitutionInsideAPipelineElementTakesTheFreeNumbers(t *testing.T) {
 // there is `10 13 14`, and an assertion of "10, 11, 12" called it a defect.
 func lowestFreeFds(t *testing.T, n int) []int {
 	t.Helper()
-	var got []int
+	got := make([]int, 0, n)
 	for range n {
 		fd, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(syscall.Stdin),
 			uintptr(syscall.F_DUPFD_CLOEXEC), uintptr(3))

@@ -71,10 +71,9 @@ import "context"
 // has been put in a hook's way — see repl's hookIsDefined, which walks these
 // names and asks [Runner.HasFunction] about each.
 func (r *Runner) HookChain(name string) []string {
-	names := []string{name}
 	suffix := r.sem().HookListSuffix
 	if suffix == "" {
-		return names
+		return []string{name}
 	}
 	// A scalar is not a list, measured above, and arrayElemsOfTheName is the
 	// reading that already draws that line — arrayElems answers a plain
@@ -85,8 +84,10 @@ func (r *Runner) HookChain(name string) []string {
 	// FireChain rather than in FireChain itself.
 	list, ok := r.arrayElemsOfTheName(name + suffix)
 	if !ok {
-		return names
+		return []string{name}
 	}
+	names := make([]string, 0, 1+len(list))
+	names = append(names, name)
 	return append(names, list...)
 }
 

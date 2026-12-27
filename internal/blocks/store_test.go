@@ -95,7 +95,7 @@ func TestTwoSessionsBothKeepTheirBlocks(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("loaded %d records, want 3 — a session lost its lines", len(got))
 	}
-	var sessions []string
+	sessions := make([]string, 0, len(got))
 	for _, r := range got {
 		sessions = append(sessions, r.Session)
 	}
@@ -189,7 +189,7 @@ func TestAFutureRecordIsSkippedAndAnUnknownFieldIsNot(t *testing.T) {
 	}
 
 	got := Open(dir, boundary.Boundary{}, "READER").Load(t.Context(), 100)
-	var commands []string
+	commands := make([]string, 0, len(got))
 	for _, r := range got {
 		commands = append(commands, r.Command)
 	}

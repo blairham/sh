@@ -583,19 +583,20 @@ func killSession(cmd *exec.Cmd) {
 // this one. HOME points at nothing, so a shell that goes looking for a profile
 // finds none.
 func bareEnv(extra []string) []string {
-	env := []string{
+	env := make([]string, 0, 6+len(extra))
+	env = append(env,
 		"PATH=/usr/bin:/bin",
-		"HOME=" + os.TempDir() + "/startupcost-no-home",
+		"HOME="+os.TempDir()+"/startupcost-no-home",
 		"TERM=dumb",
 		// Both spellings, because the panel does not agree on which parameter
 		// draws the prompt and neither name costs anything to set.
-		"PS1=" + promptMark,
-		"PROMPT=" + promptMark,
+		"PS1="+promptMark,
+		"PROMPT="+promptMark,
 		// Empty rather than unset for the run that is meant to read nothing:
 		// an empty $ENV names no file, which driver/startup.go answers as
 		// "there is nothing to read".
 		"ENV=",
-	}
+	)
 	return append(env, extra...)
 }
 

@@ -20,7 +20,7 @@ func library(tb testing.TB) []string {
 	if err != nil || len(paths) < 20 {
 		tb.Fatalf("the function library is not where it was: %v", err)
 	}
-	var out []string
+	out := make([]string, 0, len(paths))
 	for _, p := range paths {
 		b, err := os.ReadFile(p)
 		if err != nil {

@@ -71,8 +71,9 @@ func TestAKilledNoticeIsLocatedAtTheEnclosingMark(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			script := strings.ReplaceAll(c.script, "K", k)
 			_, _, errs := runInAGroup(t, "bash", script)
-			var got []string
-			for _, m := range at.FindAllStringSubmatch(errs, -1) {
+			matches := at.FindAllStringSubmatch(errs, -1)
+			got := make([]string, 0, len(matches))
+			for _, m := range matches {
 				got = append(got, m[1])
 			}
 			if strings.Join(got, " ") != strings.Join(c.lines, " ") {

@@ -21,14 +21,15 @@ func completionOnTheThirdWord(t *testing.T, src string) []string {
 	t.Helper()
 	const line = "git sub a=b=c tail"
 	r := bindkeyRunner(t, src)
-	var out []string
-	for _, c := range zsh.RunCompletion(r, t.Context(), "probewid", repl.Completion{
+	found := zsh.RunCompletion(r, t.Context(), "probewid", repl.Completion{
 		Line:  line,
 		Point: len("git sub a=b=c"),
 		Start: len("git sub "),
 		Word:  "a=b=c",
 		Dir:   r.Dir,
-	}) {
+	})
+	out := make([]string, 0, len(found))
+	for _, c := range found {
 		out = append(out, c.Word)
 	}
 	return out

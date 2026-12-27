@@ -215,7 +215,7 @@ func TestTheAssignmentsAloneRoadIsTheOneItWasCheckedAgainst(t *testing.T) {
 			return true
 		})
 	}
-	var got []string
+	got := make([]string, 0, len(calls))
 	for name := range calls {
 		got = append(got, name)
 	}

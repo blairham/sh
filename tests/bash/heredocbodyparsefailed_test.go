@@ -56,7 +56,7 @@ f <<END`,
 func TestASpecialBuiltinIsNoDifferentForAParseFailureHere(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	var got []string
+	got := make([]string, 0, 3)
 	for _, cmd := range []string{`: <<END`, `command : <<END`, `echo RAN <<END`} {
 		out, _ := runBash(t, dir, cmd+"; echo SAME\n$(echo hi; for)\nEND\necho \"after st=$?\"\n")
 		if strings.Contains(out, "SAME") || !strings.Contains(out, "after st=1") {

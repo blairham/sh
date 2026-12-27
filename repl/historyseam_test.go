@@ -105,7 +105,7 @@ func TestARecorderIsToldWhatTheFileIsToldAndNothingElse(t *testing.T) {
 			s := Shell{Runner: newTestRunner(c.vars), History: bashishHistory}
 			added, _ := recorded(t, s, rec, c.lines...)
 
-			var told []string
+			told := make([]string, 0, len(rec.got))
 			for _, e := range rec.got {
 				told = append(told, e.Command)
 			}
@@ -244,7 +244,7 @@ func TestASourceAndARecorderReachARealSession(t *testing.T) {
 	waitFor(t, s.ran, "from-the-tool", "the recalled line's output")
 	s.end()
 
-	var told []string
+	told := make([]string, 0, len(rec.got))
 	for _, e := range rec.got {
 		told = append(told, e.Command)
 	}

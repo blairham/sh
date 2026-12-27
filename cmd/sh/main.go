@@ -880,7 +880,7 @@ func printNode(w io.Writer, n syntax.Node, depth int) {
 	case *syntax.ForClause:
 		items := "(no word list — iterates the positional parameters)"
 		if x.HasItems {
-			var ws []string
+			ws := make([]string, 0, len(x.Items))
 			for _, w := range x.Items {
 				ws = append(ws, w.Literal())
 			}

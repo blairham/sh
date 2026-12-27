@@ -182,7 +182,7 @@ func firstLineDifference(want, got string) string {
 }
 
 func sortedSet(m map[string]bool) []string {
-	var out []string
+	out := make([]string, 0, len(m))
 	for k := range m {
 		out = append(out, k)
 	}

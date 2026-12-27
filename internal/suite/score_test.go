@@ -19,7 +19,7 @@ import (
 // zero and calls it a total failure. A longest common subsequence scores it
 // at what it is, which is nearly right.
 func TestOneExtraLineNearTheTopDoesNotZeroAFile(t *testing.T) {
-	var want []string
+	want := make([]string, 0, 100)
 	for i := range 100 {
 		want = append(want, "line "+strconv.Itoa(i))
 	}

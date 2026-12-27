@@ -35,8 +35,8 @@ func TestABracedCommandSubstitutionIsToldByTheSpace(t *testing.T) {
 			var got syntax.SpanKind
 			var current bool
 			for _, st := range f.Stmts {
-				for _, cmd := range st.Expr.(*syntax.Pipeline).Cmds {
-					for _, w := range cmd.(*syntax.SimpleCmd).Args {
+				for _, cmd := range nodeAs[*syntax.Pipeline](t, st.Expr).Cmds {
+					for _, w := range nodeAs[*syntax.SimpleCmd](t, cmd).Args {
 						for _, sp := range w.Spans {
 							if sp.Kind == syntax.CommandSubst || sp.Kind == syntax.ParamExp {
 								got, current = sp.Kind, sp.CurrentShell
@@ -70,7 +70,7 @@ func TestWithoutTheFlagItIsNotASubstitution(t *testing.T) {
 		t.Fatalf("refused at parse, want the failure deferred: %v", err)
 	}
 	var bad bool
-	for _, sp := range f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd).Args[1].Spans {
+	for _, sp := range firstCmdAs[*syntax.SimpleCmd](t, f).Args[1].Spans {
 		if sp.Kind == syntax.ParamExp && sp.Param != nil && sp.Param.Bad {
 			bad = true
 		}

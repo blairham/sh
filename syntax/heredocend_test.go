@@ -41,7 +41,7 @@ func TestAHereDocumentCanRunToTheEndOfInput(t *testing.T) {
 			if err := p.Err(); err != nil {
 				t.Fatalf("parse %q: %v", tc.src, err)
 			}
-			sc := f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd)
+			sc := firstCmdAs[*syntax.SimpleCmd](t, f)
 			if len(sc.Redirs) != 1 || sc.Redirs[0].Heredoc == nil {
 				t.Fatalf("no here-document in %q", tc.src)
 			}

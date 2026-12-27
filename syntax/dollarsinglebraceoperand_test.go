@@ -106,7 +106,7 @@ func TestAQuotedWordOperandReadsADollarSingleOnlyWhereAQuoteQuotes(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd).Args[1].Spans {
+	for _, s := range firstCmdAs[*SimpleCmd](t, f).Args[1].Spans {
 		if s.Quoting == DollarSingleQuoted {
 			t.Errorf(`"$'a\tb'" read the run as a construct, want the text`)
 		}
@@ -115,7 +115,7 @@ func TestAQuotedWordOperandReadsADollarSingleOnlyWhereAQuoteQuotes(t *testing.T)
 
 func paramExpIn(t *testing.T, f *File, src string) *ParamExpr {
 	t.Helper()
-	for _, s := range f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd).Args[1].Spans {
+	for _, s := range firstCmdAs[*SimpleCmd](t, f).Args[1].Spans {
 		if s.Kind == ParamExp && s.Param != nil {
 			return s.Param
 		}

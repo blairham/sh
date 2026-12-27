@@ -205,7 +205,7 @@ func TestTheArmsBodyGetsItsBlanksBack(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	c := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*CaseClause)
+	c := firstCmdAs[*CaseClause](t, f)
 	cmd, ok := c.Items[0].Body[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
 	if !ok {
 		t.Fatalf("the body's first command is %T, want a simple command", c.Items[0].Body[0].Expr)

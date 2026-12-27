@@ -129,7 +129,14 @@ func TestABarePatternIsAGeneratedPosixName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a quoted pattern: %v", err)
 	}
-	fn := f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.FuncDecl)
+	p, ok := f.Stmts[0].Expr.(*syntax.Pipeline)
+	if !ok {
+		t.Fatalf("parsed to %T, want a pipeline", f.Stmts[0].Expr)
+	}
+	fn, ok := p.Cmds[0].(*syntax.FuncDecl)
+	if !ok {
+		t.Fatalf("parsed to %T, want a function definition", p.Cmds[0])
+	}
 	if fn.NameWord != nil || fn.Name != "a*b" {
 		t.Errorf("'a*b'(): name %q, word %v — want the literal name and no word",
 			fn.Name, fn.NameWord != nil)

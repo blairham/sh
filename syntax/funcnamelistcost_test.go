@@ -84,7 +84,7 @@ func TestAWordListIsReadInLinearTime(t *testing.T) {
 		f, err := Parse(src, d)
 		var args []*Word
 		if err == nil {
-			args = f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd).Args
+			args = firstCmdAs[*SimpleCmd](t, f).Args
 			then(args)
 		}
 		took := time.Since(start)

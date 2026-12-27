@@ -56,9 +56,9 @@ func TestASemicolonMayStandInACaseHeader(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%q: %v", tc.src, err)
 			}
-			c, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*CaseClause)
+			c, ok := firstCmd(t, f).(*CaseClause)
 			if !ok {
-				t.Fatalf("%q: first command is %T, want a case clause", tc.src, f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+				t.Fatalf("%q: first command is %T, want a case clause", tc.src, firstCmd(t, f))
 			}
 			if len(c.Items) != 1 {
 				t.Fatalf("%q: %d arms, want 1", tc.src, len(c.Items))

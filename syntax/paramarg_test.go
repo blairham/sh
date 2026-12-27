@@ -65,7 +65,7 @@ func parseOperand(t *testing.T, src string) *syntax.Word {
 	if err != nil {
 		t.Fatalf("parse %q: %v", src, err)
 	}
-	sc := f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd)
+	sc := firstCmdAs[*syntax.SimpleCmd](t, f)
 	for _, w := range sc.Args {
 		for _, s := range w.Spans {
 			if s.Param != nil && s.Param.Arg != nil {

@@ -42,7 +42,7 @@ func forNames(t *testing.T, src string, d Dialect) []string {
 	}
 	c, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*ForClause)
 	if !ok {
-		t.Fatalf("%s: first command is %T, want a for clause", src, f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+		t.Fatalf("%s: first command is %T, want a for clause", src, firstCmd(t, f))
 	}
 	if c.RefusedName != "" {
 		t.Fatalf("%s: the name %q was carried to the loop rather than taken", src, c.RefusedName)

@@ -35,7 +35,7 @@ func TestTheRenameOnSuccessOperatorIsBehindItsFlag(t *testing.T) {
 		if err := p.Err(); err != nil {
 			t.Fatalf("parse: %v", err)
 		}
-		sc := f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd)
+		sc := firstCmdAs[*syntax.SimpleCmd](t, f)
 		if len(sc.Redirs) != 1 {
 			t.Fatalf("redirections = %d, want 1", len(sc.Redirs))
 		}
@@ -100,7 +100,7 @@ func TestTheTruncateOnSuccessOperatorIsBehindItsFlag(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	sc := f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd)
+	sc := firstCmdAs[*syntax.SimpleCmd](t, f)
 	if len(sc.Redirs) != 1 || sc.Redirs[0].Op != syntax.TokLessGreatSemi {
 		t.Fatalf("redirections = %v, want one <>;", sc.Redirs)
 	}

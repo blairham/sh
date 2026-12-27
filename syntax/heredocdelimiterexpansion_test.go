@@ -120,7 +120,7 @@ func TestADollarQuotedRunInADelimiterIsStillQuoting(t *testing.T) {
 
 func theRedirect(t *testing.T, f *syntax.File) *syntax.Redirect {
 	t.Helper()
-	sc := f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd)
+	sc := firstCmdAs[*syntax.SimpleCmd](t, f)
 	if len(sc.Redirs) != 1 || sc.Redirs[0].Heredoc == nil {
 		t.Fatalf("no here-document")
 	}

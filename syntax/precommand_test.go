@@ -29,7 +29,7 @@ func simpleOf(t *testing.T, src string, d Dialect) *SimpleCmd {
 	}
 	c, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
 	if !ok {
-		t.Fatalf("%s: first command is %T, want a simple command", src, f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+		t.Fatalf("%s: first command is %T, want a simple command", src, firstCmd(t, f))
 	}
 	return c
 }

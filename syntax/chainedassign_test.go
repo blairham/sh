@@ -43,7 +43,7 @@ func firstAssignIn(t *testing.T, src string, d Dialect) *Assign {
 	if err != nil {
 		t.Fatalf("parse %q: %v", src, err)
 	}
-	sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	sc := firstCmdAs[*SimpleCmd](t, f)
 	if len(sc.Assigns) == 0 {
 		t.Fatalf("no assignment in %q", src)
 	}
@@ -58,7 +58,7 @@ func firstAssignOrNil(t *testing.T, src string, d Dialect) *Assign {
 	if err != nil {
 		t.Fatalf("parse %q: %v", src, err)
 	}
-	sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	sc := firstCmdAs[*SimpleCmd](t, f)
 	if len(sc.Assigns) == 0 {
 		return nil
 	}

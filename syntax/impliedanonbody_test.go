@@ -35,7 +35,7 @@ func TestTheKeywordTakesTheNextCommandAsAnImpliedBody(t *testing.T) {
 			}
 			fn, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*AnonFunc)
 			if !ok {
-				t.Fatalf("came to %T, want an AnonFunc", f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+				t.Fatalf("came to %T, want an AnonFunc", firstCmd(t, f))
 			}
 			if fn.Bare {
 				t.Error("Bare is true, so the command under the keyword was left standing on its own")
@@ -193,7 +193,7 @@ func TestTheImpliedBodyPrintsBackAsTheBracketedSpelling(t *testing.T) {
 		}
 		fn, ok := back.Stmts[0].Expr.(*Pipeline).Cmds[0].(*AnonFunc)
 		if !ok || fn.Bare {
-			t.Errorf("%q printed %q, which reads back as %T", src, out, back.Stmts[0].Expr.(*Pipeline).Cmds[0])
+			t.Errorf("%q printed %q, which reads back as %T", src, out, firstCmd(t, back))
 			continue
 		}
 		g, ok := fn.Body.(*Group)

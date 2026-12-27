@@ -148,7 +148,7 @@ func onlySubstitution(t *testing.T, src string, d syntax.Dialect) syntax.Span {
 	}
 	var found syntax.Span
 	for _, st := range f.Stmts {
-		for _, cmd := range st.Expr.(*syntax.Pipeline).Cmds {
+		for _, cmd := range nodeAs[*syntax.Pipeline](t, st.Expr).Cmds {
 			sc, ok := cmd.(*syntax.SimpleCmd)
 			if !ok {
 				continue

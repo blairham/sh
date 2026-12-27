@@ -67,9 +67,9 @@ func TestArithCommandOutsideAConditionIsUnaffected(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parse %q: %v", tc.src, err)
 			}
-			c, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*ArithCmdClause)
+			c, ok := firstCmd(t, f).(*ArithCmdClause)
 			if !ok {
-				t.Fatalf("%q parsed to %T, want an arithmetic command", tc.src, f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+				t.Fatalf("%q parsed to %T, want an arithmetic command", tc.src, firstCmd(t, f))
 			}
 			if c.Expr != tc.want {
 				t.Errorf("expression is %q, want %q", c.Expr, tc.want)
@@ -90,7 +90,7 @@ func TestArithCommandAfterATestClause(t *testing.T) {
 	if !ok {
 		t.Fatalf("parsed to %T, want an and-or list", f.Stmts[0].Expr)
 	}
-	right := list.Y.(*Pipeline).Cmds[0]
+	right := nodeAs[*Pipeline](t, list.Y).Cmds[0]
 	if _, ok := right.(*ArithCmdClause); !ok {
 		t.Fatalf("right-hand side is %T, want an arithmetic command", right)
 	}
@@ -107,9 +107,9 @@ func TestTouchingParensAtCommandPositionAreArithmetic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	ac, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*ArithCmdClause)
+	ac, ok := firstCmd(t, f).(*ArithCmdClause)
 	if !ok {
-		t.Fatalf("parsed to %T, want an arithmetic command", f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+		t.Fatalf("parsed to %T, want an arithmetic command", firstCmd(t, f))
 	}
 	// The text is what a diagnostic will quote, and the tree is nil because
 	// there is no expression to build one from — the same state an expression
@@ -136,11 +136,11 @@ func TestTouchingParensAtCommandPositionAreArithmetic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	outer, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*Subshell)
+	outer, ok := firstCmd(t, f).(*Subshell)
 	if !ok {
-		t.Fatalf("`( (echo hi) )` parsed to %T, want a subshell", f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+		t.Fatalf("`( (echo hi) )` parsed to %T, want a subshell", firstCmd(t, f))
 	}
-	inner := outer.List[0].Expr.(*Pipeline).Cmds[0]
+	inner := nodeAs[*Pipeline](t, outer.List[0].Expr).Cmds[0]
 	if _, ok := inner.(*Subshell); !ok {
 		t.Fatalf("the subshell holds %T, want another subshell", inner)
 	}

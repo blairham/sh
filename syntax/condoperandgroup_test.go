@@ -65,9 +65,9 @@ func condRightOperand(t *testing.T, src string, d Dialect) string {
 	if err != nil {
 		t.Fatalf("%s: %v", src, err)
 	}
-	c, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*TestClause)
+	c, ok := firstCmd(t, f).(*TestClause)
 	if !ok {
-		t.Fatalf("%s: first command is %T, want a test clause", src, f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+		t.Fatalf("%s: first command is %T, want a test clause", src, firstCmd(t, f))
 	}
 	b, ok := c.Expr.(*CondBinary)
 	if !ok {
@@ -137,7 +137,7 @@ func TestAConditionGroupOperandIsTheThirdWordOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("[[ ( 1 -gt 0 ) ]]: %v", err)
 	}
-	c := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*TestClause)
+	c := firstCmdAs[*TestClause](t, f)
 	if _, ok := c.Expr.(*CondGroup); !ok {
 		t.Errorf("[[ ( 1 -gt 0 ) ]]: the condition is %T, want a group", c.Expr)
 	}

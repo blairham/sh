@@ -127,7 +127,7 @@ func TestThePlainAssignValueRouteIsReached(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.value, err)
 		}
-		a := g.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd).Assigns[0]
+		a := firstSimpleCmd(t, g).Assigns[0]
 		got, taken := PlainAssignValueForTest(r, a.Value)
 		if taken != c.taken || got != c.want {
 			t.Errorf("%s: answered %q, %v; want %q, %v", c.value, got, taken, c.want, c.taken)
@@ -148,7 +148,7 @@ func TestThePlainAssignValueRouteIsReached(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", value, err)
 		}
-		a := g.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd).Assigns[0]
+		a := firstSimpleCmd(t, g).Assigns[0]
 		if got, taken := PlainAssignValueForTest(r, a.Value); taken {
 			t.Errorf("%s under a globbing vector: answered %q", value, got)
 		}

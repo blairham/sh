@@ -31,8 +31,15 @@ func TestTheRewrittenNodeIsTheFlagAndNotAnIndirection(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parse: %v", err)
 			}
-			span := f.Stmts[0].Expr.(*syntax.Pipeline).
-				Cmds[0].(*syntax.SimpleCmd).Args[1].Spans[0]
+			p, ok := f.Stmts[0].Expr.(*syntax.Pipeline)
+			if !ok {
+				t.Fatalf("parsed to %T, want a pipeline", f.Stmts[0].Expr)
+			}
+			sc, ok := p.Cmds[0].(*syntax.SimpleCmd)
+			if !ok {
+				t.Fatalf("parsed to %T, want a simple command", p.Cmds[0])
+			}
+			span := sc.Args[1].Spans[0]
 			if span.Param == nil || !span.Param.Indirect {
 				t.Fatalf("the source did not parse to an indirection: %+v", span.Param)
 			}

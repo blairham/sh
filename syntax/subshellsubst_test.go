@@ -33,8 +33,8 @@ func TestAParenthesizedBodyIsOneCommandSubstitution(t *testing.T) {
 		}
 		var got []syntax.Span
 		for _, st := range f.Stmts {
-			for _, cmd := range st.Expr.(*syntax.Pipeline).Cmds {
-				for _, w := range cmd.(*syntax.SimpleCmd).Args {
+			for _, cmd := range nodeAs[*syntax.Pipeline](t, st.Expr).Cmds {
+				for _, w := range nodeAs[*syntax.SimpleCmd](t, cmd).Args {
 					for _, sp := range w.Spans {
 						if sp.Kind == syntax.CommandSubst || sp.Kind == syntax.ParamExp {
 							got = append(got, sp)
@@ -125,8 +125,8 @@ func TestWithoutTheFlagAParenthesizedBodyIsAParameter(t *testing.T) {
 		t.Fatalf("parse: %v", err)
 	}
 	for _, st := range f.Stmts {
-		for _, cmd := range st.Expr.(*syntax.Pipeline).Cmds {
-			for _, w := range cmd.(*syntax.SimpleCmd).Args {
+		for _, cmd := range nodeAs[*syntax.Pipeline](t, st.Expr).Cmds {
+			for _, w := range nodeAs[*syntax.SimpleCmd](t, cmd).Args {
 				for _, sp := range w.Spans {
 					if sp.Kind == syntax.CommandSubst {
 						t.Errorf("read as a command substitution under the core dialect, want a parameter")

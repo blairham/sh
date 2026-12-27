@@ -39,7 +39,7 @@ func parseArithOf(t *testing.T, src string, d Dialect) ArithExpr {
 	if err != nil {
 		t.Fatalf("parse %q: %v", src, err)
 	}
-	sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	sc := firstCmdAs[*SimpleCmd](t, f)
 	for _, w := range sc.Args {
 		for _, s := range w.Spans {
 			if s.Kind == ArithSubst {
@@ -203,7 +203,7 @@ func TestArithCommandIsParsedToo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*ArithCmdClause)
+	c := firstCmdAs[*ArithCmdClause](t, f)
 	if c.Parsed == nil {
 		t.Fatal("the (( )) command was not parsed")
 	}

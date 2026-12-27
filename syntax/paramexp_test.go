@@ -54,7 +54,7 @@ func firstParam(t *testing.T, src string, d Dialect) *ParamExpr {
 	if err != nil {
 		t.Fatalf("parse %q: %v", src, err)
 	}
-	sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	sc := firstCmdAs[*SimpleCmd](t, f)
 	for _, w := range sc.Args {
 		for _, s := range w.Spans {
 			if s.Kind == ParamExp {

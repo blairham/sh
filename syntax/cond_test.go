@@ -29,7 +29,7 @@ func parseCond(t *testing.T, src string) CondExpr {
 	if err != nil {
 		t.Fatalf("parse %q: %v", src, err)
 	}
-	tc, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*TestClause)
+	tc, ok := firstCmd(t, f).(*TestClause)
 	if !ok {
 		t.Fatalf("%q did not parse to a test clause", src)
 	}
@@ -74,7 +74,7 @@ func TestCondReinterpretsLessAndGreater(t *testing.T) {
 	}
 	// And no redirection was produced by any of it.
 	f, _ := Parse(`[[ a < b ]]`, Core())
-	tc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*TestClause)
+	tc := firstCmdAs[*TestClause](t, f)
 	if len(tc.Redirs) != 0 {
 		t.Errorf("a comparison became %d redirection(s)", len(tc.Redirs))
 	}
@@ -106,11 +106,11 @@ func TestCondRightOperandKeepsItsQuoting(t *testing.T) {
 	// Unquoted the right operand is a pattern; quoted it is a literal. Only
 	// the spans still know which, so the tree keeps a word rather than a
 	// string.
-	unq := parseCond(t, `[[ abc == a* ]]`).(*CondBinary)
+	unq := nodeAs[*CondBinary](t, parseCond(t, `[[ abc == a* ]]`))
 	if unq.Y.Spans[0].Quoting != Unquoted {
 		t.Error("an unquoted operand lost its unquotedness")
 	}
-	q := parseCond(t, `[[ abc == "a*" ]]`).(*CondBinary)
+	q := nodeAs[*CondBinary](t, parseCond(t, `[[ abc == "a*" ]]`))
 	if q.Y.Spans[0].Quoting == Unquoted {
 		t.Error("a quoted operand lost its quoting, so a pattern cannot be told from a literal")
 	}
@@ -125,8 +125,8 @@ func TestDoubleBracketIsOnlySpecialInCommandPosition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd); !ok {
-		t.Fatalf("`echo [[ a ]]` became %T", f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+	if _, ok := firstCmd(t, f).(*SimpleCmd); !ok {
+		t.Fatalf("`echo [[ a ]]` became %T", firstCmd(t, f))
 	}
 	if got, want := dump(f), `cmd[echo [[ a ]]]`; got != want {
 		t.Errorf("got %s, want %s", got, want)
@@ -142,10 +142,10 @@ func TestDoubleBracketAbsentFromPosix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sc, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	sc, ok := firstCmd(t, f).(*SimpleCmd)
 	if !ok {
 		t.Fatalf("under posix this should be a simple command, got %T",
-			f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+			firstCmd(t, f))
 	}
 	if len(sc.Redirs) != 1 {
 		t.Fatalf("want the < to be a redirection under posix, got %d", len(sc.Redirs))

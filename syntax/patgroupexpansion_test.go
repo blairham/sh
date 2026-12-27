@@ -112,7 +112,7 @@ func TestASubstitutionsParenthesesAreNotTheGroups(t *testing.T) {
 			t.Errorf("%s: %v", tc.src, err)
 			continue
 		}
-		cmd := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+		cmd := firstCmdAs[*SimpleCmd](t, f)
 		// The literal text the group contributed, with the substitution's
 		// own span left out: it is the parentheses that are being counted.
 		var lit string

@@ -55,7 +55,7 @@ func TestASubstitutionInsideAnExpansionBringsItsOwnQuoting(t *testing.T) {
 			t.Errorf("%s: %v", c.src, err)
 			continue
 		}
-		sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+		sc := firstCmdAs[*SimpleCmd](t, f)
 		if len(sc.Args) != 2 {
 			t.Errorf("%s: %d words, want 2 — the expansion swallowed or split", c.src, len(sc.Args))
 			continue
@@ -101,7 +101,7 @@ func TestASwallowedQuoteDoesNotEndTheWordEarly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%s: %v", src, err)
 	}
-	sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	sc := firstCmdAs[*SimpleCmd](t, f)
 	if len(sc.Args) != 4 {
 		t.Fatalf("%d words, want 4 — printf, the format and one word per expansion", len(sc.Args))
 	}
@@ -234,7 +234,7 @@ func TestTheSkipCountsTheNestingRatherThanTakingTheFirstCloser(t *testing.T) {
 			t.Errorf("%s: %v", c.src, err)
 			continue
 		}
-		sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+		sc := firstCmdAs[*SimpleCmd](t, f)
 		if len(sc.Args) != 2 {
 			t.Errorf("%s: %d words, want 2", c.src, len(sc.Args))
 			continue
@@ -293,7 +293,7 @@ func TestASingleQuoteInAQuotedBodyIsAnOrdinaryCharacter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("balanced: %v", err)
 	}
-	sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	sc := firstCmdAs[*SimpleCmd](t, f)
 	span := sc.Args[1].Spans[0]
 	if span.Kind != ParamExp || span.Value != `x:-'a$(b)c'` {
 		t.Fatalf("body is %v %q, want the whole of it captured", span.Kind, span.Value)
@@ -325,7 +325,7 @@ func TestASingleQuoteInAQuotedBodyIsAnOrdinaryCharacter(t *testing.T) {
 			t.Errorf("%s: %v", tc.src, err)
 			continue
 		}
-		sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+		sc := firstCmdAs[*SimpleCmd](t, f)
 		spans := sc.Args[1].Spans[0].Param.Arg.Spans
 		if len(spans) != 1 || spans[0].Kind != Literal || spans[0].Value != tc.value {
 			t.Errorf("%s: operand is %v, want the one literal %q", tc.src, spans, tc.value)
@@ -354,7 +354,7 @@ func TestTheSkipTracksQuotingInsideTheSubstitutionToo(t *testing.T) {
 			t.Errorf("%s: %v", c.src, err)
 			continue
 		}
-		sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+		sc := firstCmdAs[*SimpleCmd](t, f)
 		if len(sc.Args) != 2 {
 			t.Errorf("%s: %d words, want 2", c.src, len(sc.Args))
 			continue
@@ -431,7 +431,7 @@ func TestABracedExpansionInsideAQuotedRunBringsItsOwnQuoting(t *testing.T) {
 			t.Errorf("%s: %v", c.src, err)
 			continue
 		}
-		sc := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+		sc := firstCmdAs[*SimpleCmd](t, f)
 		if len(sc.Args) != 2 {
 			t.Errorf("%s: %d words, want 2 — the expansion swallowed or split", c.src, len(sc.Args))
 			continue

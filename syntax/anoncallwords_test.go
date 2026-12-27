@@ -31,9 +31,9 @@ func anonOf(t *testing.T, src string, d Dialect) *AnonFunc {
 	if len(f.Stmts) != 1 {
 		t.Fatalf("%q came to %d statements, want 1", src, len(f.Stmts))
 	}
-	fn, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*AnonFunc)
+	fn, ok := firstCmd(t, f).(*AnonFunc)
 	if !ok {
-		t.Fatalf("%q came to %T, want an AnonFunc", src, f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+		t.Fatalf("%q came to %T, want an AnonFunc", src, firstCmd(t, f))
 	}
 	return fn
 }
@@ -185,9 +185,9 @@ func TestTheKeywordTakesABodyBehindARedirection(t *testing.T) {
 		if len(f.Stmts) != 2 {
 			t.Fatalf("%q came to %d statements, want 2", src, len(f.Stmts))
 		}
-		fn, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*AnonFunc)
+		fn, ok := firstCmd(t, f).(*AnonFunc)
 		if !ok || !fn.Bare {
-			t.Errorf("%q came to %T, want a bare AnonFunc", src, f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+			t.Errorf("%q came to %T, want a bare AnonFunc", src, firstCmd(t, f))
 			continue
 		}
 		if len(fn.Redirs) != 1 {

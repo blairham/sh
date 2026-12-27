@@ -102,9 +102,9 @@ func TestAnArrayLiteralIsStillAnArrayLiteral(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v", tc.src, err)
 			}
-			c, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+			c, ok := firstCmd(t, f).(*SimpleCmd)
 			if !ok {
-				t.Fatalf("%s: first command is %T, want a simple command", tc.src, f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+				t.Fatalf("%s: first command is %T, want a simple command", tc.src, firstCmd(t, f))
 			}
 			if len(c.Assigns) != 1 {
 				t.Fatalf("%s: %d assignments, want 1 — the `(` was not read as an array literal", tc.src, len(c.Assigns))

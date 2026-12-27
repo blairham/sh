@@ -30,7 +30,7 @@ func TestACoprocessNameIsAnyWordTheGrammarCanTake(t *testing.T) {
 		}
 		c, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*CoprocClause)
 		if !ok {
-			t.Fatalf("%q read %T, want a CoprocClause", src, f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+			t.Fatalf("%q read %T, want a CoprocClause", src, firstCmd(t, f))
 		}
 		// The word, not the text: it has to be expanded before anyone can
 		// say whether it is a name.
@@ -56,7 +56,7 @@ func TestACoprocessNameIsAnyWordTheGrammarCanTake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*CoprocClause)
+	c := firstCmdAs[*CoprocClause](t, f)
 	if c.NameWord == nil || c.Name != "" {
 		t.Errorf("an expanded name got Name %q and word %v, want the word alone", c.Name, c.NameWord)
 	}
@@ -71,7 +71,7 @@ func TestACoprocessNameIsAnyWordTheGrammarCanTake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c = f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*CoprocClause)
+	c = firstCmdAs[*CoprocClause](t, f)
 	if c.Name != "UP" || c.NameWord != nil {
 		t.Errorf("a bare name got Name %q and word %v, want UP and no word", c.Name, c.NameWord)
 	}
@@ -100,7 +100,7 @@ func TestWhatCannotBeACoprocessName(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: %v", src, err)
 		}
-		c := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*CoprocClause)
+		c := firstCmdAs[*CoprocClause](t, f)
 		if c.Name != "" || c.NameWord != nil {
 			t.Errorf("%q took a name: %q / %v", src, c.Name, c.NameWord)
 		}

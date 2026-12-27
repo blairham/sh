@@ -32,7 +32,7 @@ func TestACStyleForTakesItsRedirection(t *testing.T) {
 		}
 		c, ok := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*ForArithClause)
 		if !ok {
-			t.Fatalf("%q read as %T, want the loop", src, f.Stmts[0].Expr.(*Pipeline).Cmds[0])
+			t.Fatalf("%q read as %T, want the loop", src, firstCmd(t, f))
 		}
 		if len(c.Redirs) != 1 {
 			t.Errorf("%q left the loop %d redirections, want the one written after it",
@@ -59,7 +59,7 @@ func TestAPrintedCStyleForKeepsItsRedirection(t *testing.T) {
 	if len(g.Stmts) != 1 {
 		t.Fatalf("printed %q, which reads as %d statements", out, len(g.Stmts))
 	}
-	c := g.Stmts[0].Expr.(*Pipeline).Cmds[0].(*ForArithClause)
+	c := firstCmdAs[*ForArithClause](t, g)
 	if len(c.Redirs) != 1 {
 		t.Errorf("printed %q, which lost the redirection", out)
 	}

@@ -105,7 +105,7 @@ func TestAQuotedOperatorInsideAPatternGroupIsText(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a line continuation inside a group: %v", err)
 	}
-	cmd := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd)
+	cmd := firstCmdAs[*SimpleCmd](t, f)
 	var text string
 	for _, sp := range cmd.Args[1].Spans {
 		text += sp.Value

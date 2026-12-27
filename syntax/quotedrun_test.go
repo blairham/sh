@@ -55,7 +55,7 @@ func TestQuotedRunBoundarySaysWhenItCannotTell(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parse %q: %v", src, err)
 		}
-		return f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.SimpleCmd).Args[1].Spans
+		return firstCmdAs[*syntax.SimpleCmd](t, f).Args[1].Spans
 	}
 	for _, tc := range []struct {
 		src          string

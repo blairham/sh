@@ -66,7 +66,7 @@ func TestAParenAfterEqualsIsAGroupInAConditionAndALiteralOutsideOne(t *testing.T
 			t.Fatalf("ProcessSubstitutionToFile=%v: array literal parsed to %d statements, want 1",
 				withFileSubst, got)
 		}
-		a := f.Stmts[0].Expr.(*Pipeline).Cmds[0].(*SimpleCmd).Assigns[0]
+		a := firstCmdAs[*SimpleCmd](t, f).Assigns[0]
 		if !a.IsArray || len(a.Elems) != 2 {
 			t.Errorf("ProcessSubstitutionToFile=%v: `a=(b c)` is array=%v with %d elements, want an array of 2",
 				withFileSubst, a.IsArray, len(a.Elems))

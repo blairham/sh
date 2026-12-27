@@ -222,7 +222,7 @@ func TestALayoutWritesNoSeparatorAfterAHereDocumentBody(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parse %q: %v", c.src, err)
 			}
-			decl := f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0]
+			decl := nodeAs[*syntax.Pipeline](t, f.Stmts[0].Expr).Cmds[0]
 			got := syntax.PrintWith(decl, layout)
 			if got != c.want {
 				t.Errorf("PrintWith(%q) =\n%q\nwant\n%q\n%s", c.src, got, c.want, c.why)
@@ -247,7 +247,7 @@ func heredocBodies(t *testing.T, src string) []string {
 	}
 	var out []string
 	for _, st := range f.Stmts {
-		for _, cmd := range st.Expr.(*syntax.Pipeline).Cmds {
+		for _, cmd := range nodeAs[*syntax.Pipeline](t, st.Expr).Cmds {
 			sc, ok := cmd.(*syntax.SimpleCmd)
 			if !ok {
 				continue

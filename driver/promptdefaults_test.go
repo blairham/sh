@@ -199,7 +199,11 @@ func TestTheDefaultPromptIsNotExported(t *testing.T) {
 	if code := sh.sourceText(r, source{}, "exports", "export -p\n"); code != 0 {
 		t.Fatalf("listing the exports reported %d", code)
 	}
-	listed := sh.Stdout.(*strings.Builder).String()
+	stdout, ok := sh.Stdout.(*strings.Builder)
+	if !ok {
+		t.Fatalf("Stdout is %T, want the builder the test installed", sh.Stdout)
+	}
+	listed := stdout.String()
 	if strings.Contains(listed, "PS1") || strings.Contains(listed, "PS2") {
 		t.Errorf("the default prompt was exported; the list was:\n%s", listed)
 	}

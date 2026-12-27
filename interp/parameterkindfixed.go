@@ -373,7 +373,9 @@ func (r *Runner) localIntegerLetterOwnsTheBase(name string, f declareFlags) {
 	if !f.integer || f.baseNamed || f.integerComesOff(r) {
 		return
 	}
-	if pd, ok := r.producedDeclaration(name); !(ok && pd.Integer && pd.Base != 0) && !r.localKeepsTheOuterValue(name) {
+	pd, ok := r.producedDeclaration(name)
+	statesABase := ok && pd.Integer && pd.Base != 0
+	if !statesABase && !r.localKeepsTheOuterValue(name) {
 		return
 	}
 	r.setIntegerBase(name, 0)

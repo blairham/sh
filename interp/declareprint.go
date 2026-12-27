@@ -946,7 +946,7 @@ func (r *Runner) declarePrintFiltered(names []string, form DeclarationListingFor
 			}
 			continue
 		}
-		if d.silent && dashP && !(d.inAFunction && d.localHere) {
+		if localBinding := d.inAFunction && d.localHere; d.silent && dashP && !localBinding {
 			// Known to the listing and written by it as nothing, at 0 — see
 			// ProducedDeclaration.Silent. Ahead of the row rather than
 			// inside the renderer, because there is no row: a form that

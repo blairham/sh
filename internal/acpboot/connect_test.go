@@ -510,7 +510,9 @@ func TestASessionRefusedForAuthenticationSaysExactlyWhy(t *testing.T) {
 	}
 	// And the error it answers session/new with, which is the specific half:
 	// a credential is missing, not a protocol we do not speak.
-	refusal := errors.New("jsonrpc -32000: Gemini API key is missing or not configured.") //nolint:revive // error-strings: the agent's own message, verbatim
+	// The agent's own message, verbatim, capital and full stop included.
+	const geminiRefusal = "jsonrpc -32000: Gemini API key is missing or not configured."
+	refusal := errors.New(geminiRefusal)
 
 	t.Run("with no method named, the list is a menu", func(t *testing.T) {
 		var out strings.Builder

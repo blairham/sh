@@ -232,6 +232,19 @@ func biJobs(r *Runner, _ context.Context, args []string) int {
 	// for the same reason: a filter the dialect applied is still the shell
 	// having looked.
 	r.markJobsReported(jobs)
+	// Which jobs have ended is read once, here, and the rows and the
+	// forgetting below all use that one reading. A job ends on a goroutine of
+	// its own, so asking each job again could get an answer that changed
+	// partway through the listing. A row printed `Running` was then
+	// forgotten as finished, which no listing could report again, and a
+	// script waiting for that report waited forever (#7919).
+	r.listingEnded = make(map[*Job]bool, len(jobs))
+	finished := false
+	for _, j := range jobs {
+		r.listingEnded[j] = j.Finished()
+		finished = finished || r.listingEnded[j]
+	}
+	defer func() { r.listingEnded = nil }()
 	if code := r.printJobs(jobs, form, wanted, explicit, jobsShowsDirectory(opts)); code != 0 {
 		return code
 	}
@@ -262,13 +275,6 @@ func biJobs(r *Runner, _ context.Context, args []string) int {
 	if wanted != anyJobState {
 		return 0
 	}
-	finished := false
-	for _, j := range jobs {
-		if j.Finished() {
-			finished = true
-			break
-		}
-	}
 	if !finished {
 		// Nothing to finish with, so no dialect is questioned: a `jobs -p`
 		// over running jobs answers the same way in every column.
@@ -285,11 +291,22 @@ func biJobs(r *Runner, _ context.Context, args []string) int {
 	// and was reported a second time by the next listing — under a number the
 	// shell had told nobody about, once numbers stopped being positions.
 	for _, j := range slices.Clone(jobs) {
-		if j.Finished() {
+		if r.listingEnded[j] {
 			r.forgetAListedJob(j)
 		}
 	}
 	return 0
+}
+
+// endedForTheListing reports whether j has ended. For a job the `jobs`
+// listing being written is looking at, the answer is the one the listing read
+// when it began. For any other job, or with no listing under way, it is the
+// job's own answer now.
+func (r *Runner) endedForTheListing(j *Job) bool {
+	if ended, ok := r.listingEnded[j]; ok {
+		return ended
+	}
+	return j.Finished()
 }
 
 // jobsShowsDirectory reads `-d`, which adds a line naming the directory each
@@ -325,7 +342,7 @@ func (r *Runner) printJobs(jobs []*Job, form jobsForm, wanted jobState, explicit
 		return code
 	}
 	for _, row := range rows {
-		if !wanted.holds(row.job) {
+		if !wanted.holds(row.job, r.endedForTheListing(row.job)) {
 			continue
 		}
 		switch form {
@@ -351,7 +368,7 @@ func (r *Runner) printJobs(jobs []*Job, form jobsForm, wanted jobState, explicit
 		if showDir {
 			r.printf("%s\n", r.jobDirectoryLine(row.job))
 		}
-		if row.job.Finished() && wanted == anyJobState && form != jobsPidsAlone &&
+		if r.endedForTheListing(row.job) && wanted == anyJobState && form != jobsPidsAlone &&
 			r.sem().JobsListingForgetsEachRowAsItGoes == Yes {
 			// Gone before the next row is marked. See
 			// Semantics.JobsListingForgetsEachRowAsItGoes.
@@ -432,11 +449,12 @@ const (
 //
 // A finished job is neither running nor stopped, and is left out by both
 // letters: measured in bash, where `jobs -r` says nothing about a job that
-// has ended and the next bare `jobs` still reports it.
-func (w jobState) holds(j *Job) bool {
+// has ended and the next bare `jobs` still reports it. ended is whether the
+// job has ended, as the listing read it.
+func (w jobState) holds(j *Job, ended bool) bool {
 	switch w {
 	case runningJobs:
-		return !j.Stopped && !j.Finished()
+		return !j.Stopped && !ended
 	case stoppedJobs:
 		return j.Stopped
 	}
@@ -555,7 +573,7 @@ func (r *Runner) jobRows(jobs []*Job, explicit bool) ([]jobRow, int) {
 		// Asked only where there is a finished job to leave out. A listing
 		// of running ones is the same in every shell, and refusing it
 		// because of a question nothing turned on would be refusing to work.
-		if j.Finished() && !j.fgPipeline {
+		if r.endedForTheListing(j) && !j.fgPipeline {
 			if !r.ask(r.sem().JobsListFinishedJobs, "a finished job appearing in a `jobs` listing") {
 				if r.unspecified {
 					return nil, 2
@@ -670,7 +688,7 @@ func (r *Runner) jobState(j *Job, noticing bool) string {
 		}
 		// One verb, the signal that stopped it, which only one dialect names.
 		return Wording(dg.JobStopped, "Stopped", j.StopSig)
-	case j.Finished():
+	case r.endedForTheListing(j):
 		if !r.monitor && r.sem().EndedJobIsListedAsRunningWithoutTheMonitor == Yes && j.EndSig == 0 {
 			// One column reaps a `&` job only under the monitor, so with no
 			// monitor its listing still says the job is running. Read
@@ -724,10 +742,10 @@ func (r *Runner) jobCommand(j *Job, showBg bool) string {
 	if j.Command == "" || (!j.Stopped && !showBg) {
 		return r.diag().JobUnknownCommand
 	}
-	if r.diag().JobRunningShowsAmpersand && !j.Stopped && !j.Finished() {
+	if r.diag().JobRunningShowsAmpersand && !j.Stopped && !r.endedForTheListing(j) {
 		return j.Command + " &"
 	}
-	if r.diag().JobNoticeShowsAmpersand && j.Finished() {
+	if r.diag().JobNoticeShowsAmpersand && r.endedForTheListing(j) {
 		// A different shell and a different moment: one puts the `&` back
 		// while the job runs, the other when it reports that it ended.
 		return j.Command + " &"

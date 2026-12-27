@@ -13,7 +13,15 @@ import (
 // every `jobs` before the job ends lists it as running and keeps it, and the
 // `grep` after each one is the foreground reap that lets the shell notice the
 // end.
-const listUntilFinished = `until jobs >"$PWD/listing" && /usr/bin/grep -q -E 'Exit|Done' "$PWD/listing"; do :; done
+//
+// The deadline only matters when something is broken: a passing run leaves at
+// the first listing that reports the end. A listing that let the job go
+// without reporting it once made this loop spin until the package timed out
+// (#7919), so it now gives up after a minute and says so, and the test fails
+// on that output instead.
+const listUntilFinished = `until jobs >"$PWD/listing" && /usr/bin/grep -q -E 'Exit|Done' "$PWD/listing"; do
+	if [ "$SECONDS" -ge 60 ]; then echo "no listing reported the job as finished"; break; fi
+done
 `
 
 // **A `wait` naming a job a `jobs` listing already reported answers the job's

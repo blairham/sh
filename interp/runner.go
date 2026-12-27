@@ -3887,6 +3887,11 @@ type Runner struct {
 	// above; a `wait` naming one's process id answers it where the dialect
 	// says so. See Semantics.WaitRemembersAListedJob.
 	listed []*Job
+	// listingEnded is set only while a `jobs` listing is written. It holds
+	// the jobs that had ended when the listing began, and every row of that
+	// listing reads it instead of asking the job again. See
+	// Runner.endedForTheListing.
+	listingEnded map[*Job]bool
 	// answeringDropped is the dropped job a `wait` by id has just taken out
 	// of dropped, which reap then lets go of rather than remembering.
 	answeringDropped *Job

@@ -76,10 +76,16 @@ func (r *Runner) plainQuotedSpan(s *syntax.Span) (string, bool) {
 		}
 		return s.Value, true
 	case syntax.ParamExp:
-		if !plainParamShortcut || !bareParamOnly(s.Param) {
+		var v string
+		var ok bool
+		switch {
+		case !plainParamShortcut:
 			return "", false
+		case s.Param != nil && s.Param.Index != nil:
+			v, ok = r.plainElementRead(s.Param, false)
+		case bareParamOnly(s.Param):
+			v, ok = r.plainScalarRead(s.Param.Name)
 		}
-		v, ok := r.plainScalarRead(s.Param.Name)
 		if !ok || holdsAnOwnByte(v) {
 			return "", false
 		}
@@ -103,10 +109,17 @@ func (r *Runner) plainUnsplitParamValue(w *syntax.Word) (string, bool) {
 		return "", false
 	}
 	s := &w.Spans[0]
-	if s.Kind != syntax.ParamExp || s.Quoting != syntax.Unquoted || !plainParamShortcut || !bareParamOnly(s.Param) {
+	if s.Kind != syntax.ParamExp || s.Quoting != syntax.Unquoted || !plainParamShortcut {
 		return "", false
 	}
-	v, ok := r.plainScalarRead(s.Param.Name)
+	var v string
+	var ok bool
+	switch {
+	case s.Param != nil && s.Param.Index != nil:
+		v, ok = r.plainElementRead(s.Param, false)
+	case bareParamOnly(s.Param):
+		v, ok = r.plainScalarRead(s.Param.Name)
+	}
 	if !ok || holdsAnOwnByte(v) {
 		return "", false
 	}

@@ -80,3 +80,19 @@ func PlainQuotedValueForTest(r *Runner, w *syntax.Word) (string, bool) {
 func PlainUnsplitParamValueForTest(r *Runner, w *syntax.Word) (string, bool) {
 	return r.plainUnsplitParamValue(w)
 }
+
+// SetPlainElementShortcutForTest switches plainElementRead on or off and
+// returns what it was, so a test can run the same script both ways.
+func SetPlainElementShortcutForTest(on bool) (was bool) {
+	was, plainElementShortcut = plainElementShortcut, on
+	return was
+}
+
+// PlainElementReadForTest is plainElementRead of a word that is one
+// expansion, for a test that has to show the route is reached at all.
+func PlainElementReadForTest(r *Runner, w *syntax.Word) (string, bool) {
+	if w == nil || len(w.Spans) != 1 || w.Spans[0].Param == nil {
+		return "", false
+	}
+	return r.plainElementRead(w.Spans[0].Param, false)
+}

@@ -308,6 +308,7 @@ func (c *Runner) ownTables(r *Runner) {
 	// under a name the parent had frozen would otherwise refuse writes to it.
 	c.tableFrozenByKey = maps.Clone(r.tableFrozenByKey)
 	c.dynamicAssocElements = maps.Clone(r.dynamicAssocElements)
+	c.dynamicAssocElementsPure = maps.Clone(r.dynamicAssocElementsPure)
 	c.dynamicAssocKeys = maps.Clone(r.dynamicAssocKeys)
 	c.dynamicAssocWriters = maps.Clone(r.dynamicAssocWriters)
 	// And the emptying policy travels with the writer it is expressed

@@ -1651,6 +1651,22 @@ func (r *Runner) SetDynamicAssocElement(name string, value func(r *Runner, key s
 	r.dynamicAssocElements[name] = value
 }
 
+// MarkDynamicAssocElementPure says that reading one element of the produced
+// association name through its SetDynamicAssocElement reading does nothing
+// but answer: no count moves, no file is opened, nothing is said, no cache a
+// script can see is filled. Such a read may be made more than once for one
+// expansion, which is what lets the plain element read (plainelement.go)
+// answer `${name[key]}` itself and hand anything it declines to the full
+// road, which then reads the element again. A reading with any effect must
+// not be marked: the second read would be an effect the shell being modeled
+// has once.
+func (r *Runner) MarkDynamicAssocElementPure(name string) {
+	if r.dynamicAssocElementsPure == nil {
+		r.dynamicAssocElementsPure = map[string]bool{}
+	}
+	r.dynamicAssocElementsPure[name] = true
+}
+
 // SetDynamicAssocKeys gives a produced association a keys-only reading: what
 // `${(k)m}` substitutes, answered without producing a single value.
 //

@@ -138,6 +138,13 @@ func (r *Runner) plainParamSpan(s *syntax.Span, inSubscript bool) (string, bool)
 	if !plainParamShortcut {
 		return "", false
 	}
+	if s.Kind == syntax.ParamExp && s.Quoting == syntax.Unquoted && s.Param != nil && s.Param.Index != nil {
+		v, ok := r.plainElementRead(s.Param, inSubscript)
+		if !ok || !plainField(v) || hasByte(v, '[') || hasByte(v, ']') {
+			return "", false
+		}
+		return v, true
+	}
 	if s.Kind != syntax.ParamExp || s.Quoting != syntax.Unquoted || !bareParamOnlyIn(s.Param, inSubscript) {
 		return "", false
 	}

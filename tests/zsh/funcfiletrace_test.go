@@ -259,7 +259,7 @@ func TestFuncfiletraceNamesTheShellTwoWaysAtTheTopLevelOfMinusC(t *testing.T) {
 	}
 
 	t.Run("a call made at the top level is located at $0", func(t *testing.T) {
-		out, st := runZshNamed(t, dir, "./myzsh", "f(){ "+fileTrace+" }\nf")
+		out, st := runZshNamed(t, dir, "f(){ "+fileTrace+" }\nf")
 		want := "1 [./myzsh:2]\n"
 		if out != want || st != 0 {
 			t.Errorf("funcfiletrace = %q (status %d), want %q", out, st, want)
@@ -267,7 +267,7 @@ func TestFuncfiletraceNamesTheShellTwoWaysAtTheTopLevelOfMinusC(t *testing.T) {
 	})
 
 	t.Run("a sourced file is located at the shell's own name", func(t *testing.T) {
-		out, st := runZshNamed(t, dir, "./myzsh", "\n. ./src.zsh")
+		out, st := runZshNamed(t, dir, "\n. ./src.zsh")
 		want := "2 [./src.zsh:4][zsh:2]\n"
 		if out != want || st != 0 {
 			t.Errorf("funcfiletrace = %q (status %d), want %q", out, st, want)
@@ -278,7 +278,7 @@ func TestFuncfiletraceNamesTheShellTwoWaysAtTheTopLevelOfMinusC(t *testing.T) {
 		// The discriminating row, and the one `$functrace` cannot reach: it
 		// writes `f:1` for the inner element and never asks what file a
 		// function defined under `-c` belongs to.
-		out, st := runZshNamed(t, dir, "./myzsh", "f(){\n  g\n}\ng(){ "+fileTrace+" }\nf")
+		out, st := runZshNamed(t, dir, "f(){\n  g\n}\ng(){ "+fileTrace+" }\nf")
 		want := "2 [zsh:2][./myzsh:5]\n"
 		if out != want || st != 0 {
 			t.Errorf("funcfiletrace = %q (status %d), want %q", out, st, want)

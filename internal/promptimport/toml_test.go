@@ -25,11 +25,12 @@ func parsed(t *testing.T, text string) *tomlDoc {
 	return doc
 }
 
-func value(t *testing.T, doc *tomlDoc, table, key string) string {
+// value reads key from the document's root table.
+func value(t *testing.T, doc *tomlDoc, key string) string {
 	t.Helper()
-	v, ok := doc.get(table, key)
+	v, ok := doc.get("", key)
 	if !ok {
-		t.Fatalf("[%s] %s is not there", table, key)
+		t.Fatalf("%s is not there", key)
 	}
 	return v.Text
 }
@@ -38,13 +39,13 @@ func value(t *testing.T, doc *tomlDoc, table, key string) string {
 // is the one construct that runs past the line it starts on.
 func TestAMultiLineStringRunsPastItsOwnLine(t *testing.T) {
 	doc := parsed(t, "format = \"\"\"\n$a$b\n$c\"\"\"\nafter = 1\n")
-	if got := value(t, doc, "", "format"); got != "$a$b\n$c" {
+	if got := value(t, doc, "format"); got != "$a$b\n$c" {
 		t.Errorf("format = %q", got)
 	}
 	// And the reader carries on afterwards, which is the half a test of the
 	// string alone would not catch: a reader that lost its place would drop
 	// everything after the value rather than failing.
-	if got := value(t, doc, "", "after"); got != "1" {
+	if got := value(t, doc, "after"); got != "1" {
 		t.Errorf("the line after the multi-line string was lost: %q", got)
 	}
 }
@@ -52,7 +53,7 @@ func TestAMultiLineStringRunsPastItsOwnLine(t *testing.T) {
 // A `#` inside a string is not a comment, and one outside is.
 func TestAHashInsideAStringIsNotAComment(t *testing.T) {
 	doc := parsed(t, `style = "fg:#1e66f5"   # the color`+"\n")
-	if got := value(t, doc, "", "style"); got != "fg:#1e66f5" {
+	if got := value(t, doc, "style"); got != "fg:#1e66f5" {
 		t.Errorf("style = %q — the comment reader ate part of the value", got)
 	}
 }
@@ -61,7 +62,7 @@ func TestAHashInsideAStringIsNotAComment(t *testing.T) {
 // backslashes reaches for one.
 func TestALiteralStringCarriesNoEscapes(t *testing.T) {
 	doc := parsed(t, `format = ' [$symbol$version]($style)\n'`+"\n")
-	if got := value(t, doc, "", "format"); got != ` [$symbol$version]($style)\n` {
+	if got := value(t, doc, "format"); got != ` [$symbol$version]($style)\n` {
 		t.Errorf("format = %q", got)
 	}
 }
@@ -70,10 +71,10 @@ func TestALiteralStringCarriesNoEscapes(t *testing.T) {
 // does not know exactly as written.
 func TestABasicStringDecodesWhatItKnowsAndKeepsTheRest(t *testing.T) {
 	doc := parsed(t, `a = "one\ntwo"`+"\n"+`b = "kept\qhere"`+"\n")
-	if got := value(t, doc, "", "a"); got != "one\ntwo" {
+	if got := value(t, doc, "a"); got != "one\ntwo" {
 		t.Errorf("a = %q", got)
 	}
-	if got := value(t, doc, "", "b"); got != `kept\qhere` {
+	if got := value(t, doc, "b"); got != `kept\qhere` {
 		t.Errorf("b = %q — an unknown escape was guessed at", got)
 	}
 }

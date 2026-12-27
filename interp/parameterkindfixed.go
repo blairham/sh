@@ -370,7 +370,7 @@ func (r *Runner) slotLettersSurviveTheShadow(name string, f declareFlags) {
 // kinds of name, so an ordinary `local -i n` adds nothing to the base table a
 // highlighter's forty integer declarations ask about (#6423).
 func (r *Runner) localIntegerLetterOwnsTheBase(name string, f declareFlags) {
-	if !f.integer || f.baseNamed || f.integerComesOff(r) {
+	if !f.integer || f.baseNamed || f.integerComesOff() {
 		return
 	}
 	pd, ok := r.producedDeclaration(name)

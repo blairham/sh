@@ -13,7 +13,7 @@ import (
 	"github.com/blairham/sh/syntax"
 )
 
-func setRun(t *testing.T, dir string, tweak func(*Semantics), src string) (string, int) {
+func setRun(t *testing.T, dir string, tweak func(*Semantics), src string) string {
 	t.Helper()
 	f, err := syntax.Parse(src, syntax.Core())
 	if err != nil {
@@ -29,11 +29,11 @@ func setRun(t *testing.T, dir string, tweak func(*Semantics), src string) (strin
 	}
 	dg := Diagnostics{}
 	r := newTestRunner(t, &Runner{Stdout: &buf, Stderr: &buf, Semantics: &sem, Diagnostics: &dg, Dir: dir, Name: "testsh"})
-	st, rerr := r.Run(context.Background(), f)
+	_, rerr := r.Run(context.Background(), f)
 	if rerr != nil {
 		t.Fatalf("run %q: %v", src, rerr)
 	}
-	return buf.String(), st
+	return buf.String()
 }
 
 // `-o` is nearly always the last letter of a bundle rather than a word of its
@@ -45,26 +45,26 @@ func TestOAtTheEndOfABundle(t *testing.T) {
 	// The named option takes effect. Without `-e` here: with it the script
 	// stops at the failing pipeline and never reaches the echo, which is
 	// itself the behavior TestErrexitAndAPipefailOnlyFailure is about.
-	out, _ := setRun(t, dir, nil, "set -uo pipefail\n(exit 3) | true\necho p=$?")
+	out := setRun(t, dir, nil, "set -uo pipefail\n(exit 3) | true\necho p=$?")
 	if !strings.Contains(out, "p=3") {
 		t.Errorf("said %q, want the named option applied", out)
 	}
 	// ...and so do the letters before it, which is the half a fix that only
 	// looked for the name would drop.
-	out, _ = setRun(t, dir, nil, "set -euo pipefail\necho ${NOPE}\necho unreached")
+	out = setRun(t, dir, nil, "set -euo pipefail\necho ${NOPE}\necho unreached")
 	if strings.Contains(out, "unreached") {
 		t.Errorf("said %q, want nounset from the same bundle", out)
 	}
-	out, _ = setRun(t, dir, nil, "set -euo pipefail\nfalse\necho unreached")
+	out = setRun(t, dir, nil, "set -euo pipefail\nfalse\necho unreached")
 	if strings.Contains(out, "unreached") {
 		t.Errorf("said %q, want errexit from the same bundle", out)
 	}
 	// And `+` turns the named one off again.
-	out, _ = setRun(t, dir, nil, "set -o pipefail\nset +o pipefail\n(exit 3) | true\necho p=$?")
+	out = setRun(t, dir, nil, "set -o pipefail\nset +o pipefail\n(exit 3) | true\necho p=$?")
 	if !strings.Contains(out, "p=0") {
 		t.Errorf("said %q, want pipefail off", out)
 	}
-	out, _ = setRun(t, dir, nil, "set -o pipefail\nset +xo pipefail\n(exit 3) | true\necho p=$?")
+	out = setRun(t, dir, nil, "set -o pipefail\nset +xo pipefail\n(exit 3) | true\necho p=$?")
 	if !strings.Contains(out, "p=0") {
 		t.Errorf("said %q, want pipefail off from a bundle too", out)
 	}
@@ -93,7 +93,7 @@ func TestABadLetterInABundleIsRefusedFirst(t *testing.T) {
 	dir := t.TempDir()
 	// `set`'s own status, not the script's — the echo after it succeeds and
 	// would report 0 whatever `set` did.
-	out, _ := setRun(t, dir, nil, "set -Zo pipefail\necho s=$?\n(exit 3) | true\necho p=$?")
+	out := setRun(t, dir, nil, "set -Zo pipefail\necho s=$?\n(exit 3) | true\necho p=$?")
 	if !strings.Contains(out, "s=2") || !strings.Contains(out, "set: -Z: invalid option") {
 		t.Errorf("said %q, want the letter refused with status 2", out)
 	}
@@ -118,17 +118,17 @@ func TestErrexitAndAPipefailOnlyFailure(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			tweak := func(s *Semantics) { s.ErrexitSeesPipefailFailure = c.answer }
-			out, _ := setRun(t, dir, tweak, "set -eo pipefail\nfalse | true\necho reached")
+			out := setRun(t, dir, tweak, "set -eo pipefail\nfalse | true\necho reached")
 			if got := strings.Contains(out, "reached"); got != c.reached {
 				t.Errorf("said %q, want reached=%v", out, c.reached)
 			}
 			// The ordinary case is unanimous and must not move with it.
-			out, _ = setRun(t, dir, tweak, "set -eo pipefail\ntrue | false\necho unreached")
+			out = setRun(t, dir, tweak, "set -eo pipefail\ntrue | false\necho unreached")
 			if strings.Contains(out, "unreached") {
 				t.Errorf("ordinary failure: said %q, want it to stop either way", out)
 			}
 			// Nor may a later simple command inherit the exemption.
-			out, _ = setRun(t, dir, tweak, "set -eo pipefail\nfalse | true\nfalse\necho unreached")
+			out = setRun(t, dir, tweak, "set -eo pipefail\nfalse | true\nfalse\necho unreached")
 			if strings.Contains(out, "unreached") {
 				t.Errorf("stale exemption: said %q, want the plain false to stop", out)
 			}

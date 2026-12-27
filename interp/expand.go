@@ -78,7 +78,7 @@ func (r *Runner) expandWordEscaped(w *syntax.Word) []string {
 		// the option names. See Runner.SetShFileExpansion.
 		w = r.expandEquals(w)
 	}
-	_, hasBrace := findBraceFrom(w.Spans, cursor{0, 0}, '{')
+	_, hasBrace := findBraceFrom(w.Spans, cursor{0, 0})
 	if hasBrace && r.braceFieldsFirst(w) {
 		// The other reading: the word is expanded once with its braces as
 		// inert text, and the braces are found in the fields that came out.
@@ -225,7 +225,7 @@ func (r *Runner) expandWordFieldsTracked(w *syntax.Word, track bool) ([]string, 
 	w = spansCopiedForTildes(w)
 	// How many bytes at the front of the first span the tilde wrote, which
 	// a word whose text splits does not split. See the loop below.
-	tildeLen, _ := r.expandTildeLenThrough(w, true)
+	tildeLen := r.expandTildeLenThrough(w, true)
 	// And the tildes a word that merely *looks* like an assignment gets in
 	// one column. Beside expandTilde because it is the other half of the same
 	// question — where in a word a `~` is eligible at all — and after it,
@@ -5036,7 +5036,7 @@ func (r *Runner) assignSubscript(e *syntax.ParamExpr, v string, landed subscript
 	if !ok {
 		return
 	}
-	if r.expansionStoreAtTheBaseIsAScalarStore(e.Name, n) {
+	if r.expansionStoreAtTheBaseIsAScalarStore(n) {
 		r.storeThroughExpansion(e.Name, v)
 		return
 	}
@@ -5083,7 +5083,7 @@ func (r *Runner) storeThroughTheWholeArray(e *syntax.ParamExpr, idx, v string) {
 		return
 	}
 	base := r.arrayBase()
-	if r.expansionStoreAtTheBaseIsAScalarStore(e.Name, base) {
+	if r.expansionStoreAtTheBaseIsAScalarStore(base) {
 		r.storeThroughExpansion(e.Name, v)
 		return
 	}
@@ -5096,7 +5096,7 @@ func (r *Runner) storeThroughTheWholeArray(e *syntax.ParamExpr, idx, v string) {
 // one once, the scalar store itself writes the element and leaves the name
 // an array, so that case needs no test here: see scalarOverCompound and
 // Semantics.ExpansionStoreAtTheBaseOfNoArrayIsAScalarStore.
-func (r *Runner) expansionStoreAtTheBaseIsAScalarStore(name string, n int) bool {
+func (r *Runner) expansionStoreAtTheBaseIsAScalarStore(n int) bool {
 	return n == r.arrayBase() && r.sem().ExpansionStoreAtTheBaseOfNoArrayIsAScalarStore == Yes
 }
 
@@ -6768,12 +6768,12 @@ func trim(value, pattern string, op syntax.ParamOp, o patternOpts, arm armOrder,
 // trim takes a piece out of the middle, and the two halves of the split are
 // still "the value without it" and "it". Measured, `${(SM)str%%X*}` on
 // `aXbXc` is `Xc` beside `${(S)str%%X*}`'s `aXb`.
-func matched(value, pattern string, op syntax.ParamOp, o patternOpts, arm armOrder, search bool) (string, matchReport) {
-	lo, hi, m, ok := trimSpan(value, pattern, op, o, arm, search)
+func matched(value, pattern string, op syntax.ParamOp, o patternOpts, arm armOrder, search bool) string {
+	lo, hi, _, ok := trimSpan(value, pattern, op, o, arm, search)
 	if !ok {
-		return "", matchReport{}
+		return ""
 	}
-	return value[lo:hi], m
+	return value[lo:hi]
 }
 
 func trimsPrefix(op syntax.ParamOp) bool {
@@ -8869,30 +8869,30 @@ func (r *Runner) expandTilde(w *syntax.Word) {
 // expandTildeLen is expandTilde reporting how many bytes the expansion wrote
 // at the front of the word, and 0 where it wrote none.
 func (r *Runner) expandTildeLen(w *syntax.Word) int {
-	n, _ := r.expandTildeLenThrough(w, false)
-	return n
+	return r.expandTildeLenThrough(w, false)
 }
 
 // expandTildeLenThrough is expandTildeLen for a caller that resolves a prefix
 // running through a quote or an expansion once the word is expanded: with
-// mark, such a prefix is marked and through reports it. See tildeThroughMark.
-func (r *Runner) expandTildeLenThrough(w *syntax.Word, mark bool) (n int, through bool) {
+// mark, such a prefix is marked, and reported as 0 bytes written. See
+// tildeThroughMark.
+func (r *Runner) expandTildeLenThrough(w *syntax.Word, mark bool) int {
 	if !tildeOpensTheWord(w) {
-		return 0, false
+		return 0
 	}
 	h := r.wordTildeHead(w.Spans)
 	if r.refuseTilde(h.miss) {
-		return 0, false
+		return 0
 	}
 	if mark && h.through {
 		h.markThrough(w.Spans, 0, tildeThroughMark)
-		return 0, true
+		return 0
 	}
 	h.apply(w.Spans, 0)
 	if !h.moved {
-		return 0, false
+		return 0
 	}
-	return len(h.dir), false
+	return len(h.dir)
 }
 
 // expandTildeIn is expandTilde with the closing bytes named, for the road that
@@ -9313,7 +9313,7 @@ func (r *Runner) checkNounset(e *syntax.ParamExpr) {
 		// to. Measured, `set -u; q=1; ${!q}` with no positional parameters is
 		// `!q: unbound variable` in both bash columns — the written name,
 		// under the indirection's own sigil (#3214).
-		r.fatalUnsetParameter("%s\n", Wording(r.diag().UnboundVariable, "%s: parameter not set", r.unboundSubject(e)))
+		r.fatalUnsetParameter(Wording(r.diag().UnboundVariable, "%s: parameter not set", r.unboundSubject(e)))
 		return
 	}
 	switch e.Name {
@@ -9326,7 +9326,7 @@ func (r *Runner) checkNounset(e *syntax.ParamExpr) {
 		// ksh93 alone lets `$1` be empty here. bash writes the `$` back for
 		// a positional and not for a name, which is why the wording is its
 		// own field rather than a decoration applied here.
-		r.fatalUnsetParameter("%s\n", r.unboundSigilWording(e, e.Name))
+		r.fatalUnsetParameter(r.unboundSigilWording(e, e.Name))
 		return
 	}
 	if e.Name == "!" {
@@ -9344,12 +9344,12 @@ func (r *Runner) checkNounset(e *syntax.ParamExpr) {
 		// leaving `$!` alone — so the pair splits the panel differently and
 		// asking it here would be asking the wrong question.
 		if r.lastBackgroundPidRefusedUnderNounset() {
-			r.fatalUnsetParameter("%s\n", r.unboundSigilWording(e, e.Name))
+			r.fatalUnsetParameter(r.unboundSigilWording(e, e.Name))
 		}
 		return
 	}
 	if !isPositional(e.Name) {
-		r.fatalUnsetParameter("%s\n", Wording(r.diag().UnboundVariable, "%s: parameter not set", r.unboundSubject(e)))
+		r.fatalUnsetParameter(Wording(r.diag().UnboundVariable, "%s: parameter not set", r.unboundSubject(e)))
 	}
 }
 

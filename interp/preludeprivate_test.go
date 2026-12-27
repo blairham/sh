@@ -59,7 +59,7 @@ func TestAPrivatePreludeFunctionIsNotAName(t *testing.T) {
 		{src: "typeset -f p", status: 1},
 		{src: "typeset -F q", status: 1},
 	} {
-		out, errs, st := preludeListingRun(t, listingPrelude, tc.src, answered)
+		out, errs, st := preludeListingRun(t, tc.src, answered)
 		if out != tc.out || errs != tc.errs || st != tc.status {
 			t.Errorf("%s = %q / %q at %d, want %q / %q at %d",
 				tc.src, out, errs, st, tc.out, tc.errs, tc.status)
@@ -72,7 +72,7 @@ func TestAPrivatePreludeFunctionIsNotAName(t *testing.T) {
 // made the name unreachable would break the thing it is protecting.
 func TestAPrivatePreludeFunctionStillRuns(t *testing.T) {
 	t.Parallel()
-	out, errs, st := preludeListingRun(t, listingPrelude, "p\n__helper\n", answered)
+	out, errs, st := preludeListingRun(t, "p\n__helper\n", answered)
 	if want := "helper\nhelper\n"; out != want || errs != "" || st != 0 {
 		t.Errorf("stdout %q stderr %q status %d, want %q and a silent 0", out, errs, st, want)
 	}
@@ -87,7 +87,6 @@ func TestAScriptsOwnPrivateNameIsItsOwn(t *testing.T) {
 	t.Parallel()
 	out, errs, st := preludeListingRun(
 		t,
-		listingPrelude,
 		"__helper() { echo mine; }\ntype __helper\ntypeset -F\n",
 		answered,
 	)

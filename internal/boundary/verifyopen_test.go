@@ -42,7 +42,7 @@ type gated struct {
 // what its author thought matches nothing, and a rule that matches nothing is
 // indistinguishable from a rule being obeyed — so a hand-written gate can pass
 // a test the real policy language would fail. #944 found that one the hard way.
-func policyGate(t *testing.T, rules ...string) (gated, *policy.Policy) {
+func policyGate(t *testing.T, rules ...string) gated {
 	t.Helper()
 	p, err := policy.Parse(strings.NewReader("version 1\n" + strings.Join(rules, "\n") + "\n"))
 	if err != nil {
@@ -59,7 +59,7 @@ func policyGate(t *testing.T, rules ...string) (gated, *policy.Policy) {
 		},
 		events: events,
 		asked:  asked,
-	}, p
+	}
 }
 
 // recordingGate is the policy, plus a note of every consultation — which is
@@ -116,7 +116,7 @@ func TestAFrontEndReadThroughALinkIsCheckedOnWhatItReached(t *testing.T) {
 		t.Skip("no way to ask the kernel what an open reached here")
 	}
 	dir, link, object := fixture(t, "TOPSECRET")
-	b, _ := policyGate(t, "default allow", fmt.Sprintf("deny read %s/secret/**", dir))
+	b := policyGate(t, "default allow", fmt.Sprintf("deny read %s/secret/**", dir))
 
 	// The name the front end was given is not denied by any rule, so the
 	// first consultation allows it. Everything after that is the verification.
@@ -179,7 +179,7 @@ func TestAFrontEndWriteThroughALinkDoesNotEmptyTheFileFirst(t *testing.T) {
 		t.Skip("no way to ask the kernel what an open reached here")
 	}
 	dir, link, object := fixture(t, "KEEP THIS\n")
-	b, _ := policyGate(t, "default allow", fmt.Sprintf("deny write %s/secret/**", dir))
+	b := policyGate(t, "default allow", fmt.Sprintf("deny write %s/secret/**", dir))
 
 	err := b.WriteFile(t.Context(), boundary.File{Path: link, Perm: 0o600}, []byte("clobbered"))
 	if !errors.Is(err, boundary.ErrRefused) {
@@ -206,7 +206,7 @@ func TestAnOrdinaryFrontEndOpenIsAskedOnce(t *testing.T) {
 	if err := os.WriteFile(path, []byte("hello"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	b, _ := policyGate(t, "default allow")
+	b := policyGate(t, "default allow")
 
 	body, err := b.ReadFile(t.Context(), path)
 	if err != nil {
@@ -226,7 +226,7 @@ func TestAnOrdinaryFrontEndOpenIsAskedOnce(t *testing.T) {
 // followed, and the bytes come back.
 func TestAnAllowedFrontEndResolutionStillOpens(t *testing.T) {
 	dir, link, _ := fixture(t, "PERMITTED")
-	b, _ := policyGate(t, "default allow", fmt.Sprintf("deny read %s/nowhere/**", dir))
+	b := policyGate(t, "default allow", fmt.Sprintf("deny read %s/nowhere/**", dir))
 
 	body, err := b.ReadFile(t.Context(), link)
 	if err != nil {
@@ -247,7 +247,7 @@ func TestAnAllowedFrontEndResolutionStillOpens(t *testing.T) {
 // Darwin accepts both — which is why removing the guard survives on a Mac and
 // dies on Linux, and why this test is not evidence on one machine alone.
 func TestAFrontEndWriteToSomethingWithNoLengthStillWorks(t *testing.T) {
-	b, _ := policyGate(t, "default allow")
+	b := policyGate(t, "default allow")
 	if err := b.WriteFile(t.Context(), boundary.File{Path: os.DevNull}, []byte("discarded")); err != nil {
 		t.Errorf("writing to %s under a gate gave %v", os.DevNull, err)
 	}
@@ -277,7 +277,7 @@ func TestAnUngatedFrontEndOpenIsNotVerified(t *testing.T) {
 func TestAFrontEndParentIsMadeOnlyOnceTheGateHasAllowed(t *testing.T) {
 	dir := t.TempDir()
 	denied := filepath.Join(dir, "denied", "deeper", "file")
-	b, _ := policyGate(t, "default allow", fmt.Sprintf("deny write %s/denied/**", dir))
+	b := policyGate(t, "default allow", fmt.Sprintf("deny write %s/denied/**", dir))
 
 	err := b.WriteFile(t.Context(), boundary.File{Path: denied, Perm: 0o600, Parents: true}, []byte("x"))
 	if !errors.Is(err, boundary.ErrRefused) {
@@ -311,7 +311,7 @@ func TestAnAllowedFrontEndOpenThroughALinkRecordsWhereItWent(t *testing.T) {
 		t.Skip("no way to ask the kernel what an open reached here")
 	}
 	dir, link, object := fixture(t, "PERMITTED")
-	b, _ := policyGate(t, "default allow", fmt.Sprintf("deny read %s/nowhere/**", dir))
+	b := policyGate(t, "default allow", fmt.Sprintf("deny read %s/nowhere/**", dir))
 
 	body, err := b.ReadFile(t.Context(), link)
 	if err != nil || string(body) != "PERMITTED" {
@@ -352,7 +352,7 @@ func TestAnAllowedFrontEndOpenThroughALinkRecordsWhereItWent(t *testing.T) {
 // file that is not there, which out here is the ordinary case and is why this
 // package records the attempt rather than the success.
 func TestAFrontEndOpenThatFailsIsStillRecorded(t *testing.T) {
-	b, _ := policyGate(t, "default allow")
+	b := policyGate(t, "default allow")
 	missing := filepath.Join(t.TempDir(), "not-there")
 	if _, err := b.ReadFile(t.Context(), missing); err == nil {
 		t.Fatal("opening a path that is not there succeeded")

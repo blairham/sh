@@ -16,7 +16,7 @@ import (
 // prefixOrderRun runs src with the three refusal axes held at answers that
 // cost the command nothing, so that what the rows below measure is the
 // *order* the frozen name is checked in and nothing else.
-func prefixOrderRun(t *testing.T, src string, first FrozenPrefixCheckOrder) (stdout, stderr string, status int) {
+func prefixOrderRun(t *testing.T, src string, first FrozenPrefixCheckOrder) (stdout, stderr string) {
 	t.Helper()
 	f, err := syntax.Parse(src, syntax.Core())
 	if err != nil {
@@ -37,11 +37,11 @@ func prefixOrderRun(t *testing.T, src string, first FrozenPrefixCheckOrder) (std
 		},
 		Dir: t.TempDir(), Name: "testsh",
 	}).SeedVars(map[string]string{"PATH": "/bin:/usr/bin"})
-	st, rerr := r.Run(context.Background(), f)
+	_, rerr := r.Run(context.Background(), f)
 	if rerr != nil {
 		t.Fatalf("run %q: %v", src, rerr)
 	}
-	return out.String(), errs.String(), st
+	return out.String(), errs.String()
 }
 
 // When a frozen name in an assignment prefix is checked: before the command's
@@ -116,12 +116,12 @@ func TestWhenAFrozenPrefixIsChecked(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			out, errs, _ := prefixOrderRun(t, tc.src, FrozenPrefixCheckedFirst)
+			out, errs := prefixOrderRun(t, tc.src, FrozenPrefixCheckedFirst)
 			if out != tc.firstOut || errs != tc.firstErr {
 				t.Errorf("checked first: stdout %q stderr %q, want %q and %q",
 					out, errs, tc.firstOut, tc.firstErr)
 			}
-			out, errs, _ = prefixOrderRun(t, tc.src, FrozenPrefixCheckedWithTheCommand)
+			out, errs = prefixOrderRun(t, tc.src, FrozenPrefixCheckedWithTheCommand)
 			if out != tc.expandOut || errs != tc.expandErr {
 				t.Errorf("expanded first: stdout %q stderr %q, want %q and %q",
 					out, errs, tc.expandOut, tc.expandErr)
@@ -237,7 +237,7 @@ func TestAFrozenPrefixCheckedFirstOnlyWhereThePrefixPersists(t *testing.T) {
 				{FrozenPrefixCheckedFirstWhereItPersists, tc.whereItPersists},
 				{FrozenPrefixCheckedWithTheCommand, tc.latest},
 			} {
-				_, errs, _ := prefixOrderRun(t, src, order.order)
+				_, errs := prefixOrderRun(t, src, order.order)
 				if errs != order.want {
 					t.Errorf("%v: stderr %q, want %q", order.order, errs, order.want)
 				}

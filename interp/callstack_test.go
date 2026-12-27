@@ -43,7 +43,7 @@ func TestTheCallStackFollowsWhereTheShellIs(t *testing.T) {
 	})
 
 	t.Run("inside a function", func(t *testing.T) {
-		out, _ := runStack(t, `f(){ stack; }; f`, "/s/main.sh")
+		out := runStack(t, `f(){ stack; }; f`, "/s/main.sh")
 		// Innermost first, and the function's frame names the file it was
 		// *defined* in rather than the one that called it.
 		if out != "f:/s/main.sh :/s/main.sh" {
@@ -52,7 +52,7 @@ func TestTheCallStackFollowsWhereTheShellIs(t *testing.T) {
 	})
 
 	t.Run("nested", func(t *testing.T) {
-		out, _ := runStack(t, `g(){ stack; }; f(){ g; }; f`, "/s/main.sh")
+		out := runStack(t, `g(){ stack; }; f(){ g; }; f`, "/s/main.sh")
 		if out != "g:/s/main.sh f:/s/main.sh :/s/main.sh" {
 			t.Errorf("stack = %q, want innermost first", out)
 		}
@@ -61,7 +61,7 @@ func TestTheCallStackFollowsWhereTheShellIs(t *testing.T) {
 	t.Run("a function defined where there is no file", func(t *testing.T) {
 		// It belongs to whatever the shell calls itself, which is what bash
 		// puts there for `-c`.
-		out, _ := runStack(t, `f(){ stack; }; f`, "")
+		out := runStack(t, `f(){ stack; }; f`, "")
 		if out != "f:testsh" {
 			t.Errorf("stack = %q, want the shell's own name and no script frame", out)
 		}
@@ -79,7 +79,7 @@ func TestASourcedFileIsAFrame(t *testing.T) {
 	if err := os.WriteFile(lib, []byte("stack\ng(){ stack; }\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	out, _ := runStack(t, `. `+lib+`; g`, "/s/main.sh")
+	out := runStack(t, `. `+lib+`; g`, "/s/main.sh")
 	// While sourcing: the library, then the script. Then inside g, called
 	// after the sourcing finished: g's frame still names the library.
 	want := "source:" + lib + " :/s/main.sh|g:" + lib + " :/s/main.sh"
@@ -90,23 +90,23 @@ func TestASourcedFileIsAFrame(t *testing.T) {
 
 // runStack runs src with a `stack` builtin that prints the frames, and
 // returns the printings joined by `|`.
-func runStack(t *testing.T, src, file string) (string, int) {
+func runStack(t *testing.T, src, file string) string {
 	t.Helper()
 	var lines []string
-	out, st := run(t, src, func(r *Runner) {
+	run(t, src, func(r *Runner) {
 		r.Name = "testsh"
 		if file != "" {
 			r.SetScriptFile(file)
 		}
 		r.Register("stack", func(rr *Runner, _ context.Context, _ []string) int {
-			var parts []string
-			for _, f := range rr.CallStack() {
+			stack := rr.CallStack()
+			parts := make([]string, 0, len(stack))
+			for _, f := range stack {
 				parts = append(parts, f.Name+":"+f.File)
 			}
 			lines = append(lines, strings.Join(parts, " "))
 			return 0
 		})
 	})
-	_ = out
-	return strings.Join(lines, "|"), st
+	return strings.Join(lines, "|")
 }

@@ -78,7 +78,7 @@ func (r *Runner) braceRangeShaped(w *syntax.Word) bool {
 	}
 	from := cursor{0, 0}
 	for {
-		open, ok := findBraceFrom(w.Spans, from, '{')
+		open, ok := findBraceFrom(w.Spans, from)
 		if !ok {
 			return false
 		}
@@ -231,14 +231,14 @@ func braceable(s syntax.Span) bool {
 	return s.Kind == syntax.Literal && s.Quoting == syntax.Unquoted
 }
 
-// findBraceFrom finds the next occurrence of c at or after the cursor from.
+// findBraceFrom finds the next opening brace at or after the cursor from.
 //
 // It takes a cursor rather than a span index because resuming after a group
 // that did not expand can land in the middle of a span: `{x}{a,b}` is one
 // literal, and a scan that could only resume at the next span would find
 // nothing after the first `{`.
-func findBraceFrom(spans []syntax.Span, from cursor, c byte) (cursor, bool) {
-	return findBraceFromRead(spans, from, c, braceable)
+func findBraceFrom(spans []syntax.Span, from cursor) (cursor, bool) {
+	return findBraceFromRead(spans, from, '{', braceable)
 }
 
 // findBraceFromRead is findBraceFrom over a named set of spans. See

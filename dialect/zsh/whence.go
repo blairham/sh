@@ -149,7 +149,7 @@ func typeBuiltin(core interp.Builtin) interp.Builtin {
 		if code != 0 || len(names) == 0 {
 			return code
 		}
-		return whenceNames(r, ctx, names, m)
+		return whenceNames(r, names, m)
 	}
 }
 
@@ -180,24 +180,24 @@ type whenceMode struct {
 	pattern bool // -m: each operand is a pattern over every table
 }
 
-func whenceBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
-	return whenceUnder(r, ctx, "whence", args, whenceLetters, whenceMode{})
+func whenceBuiltin(r *interp.Runner, _ context.Context, args []string) int {
+	return whenceUnder(r, "whence", args, whenceLetters, whenceMode{})
 }
 
 // whichBuiltin is `whence -c` under its own name, with `-c` no longer on
 // offer because it is already on.
-func whichBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
-	return whenceUnder(r, ctx, "which", args, whichLetters, whenceMode{csh: true})
+func whichBuiltin(r *interp.Runner, _ context.Context, args []string) int {
+	return whenceUnder(r, "which", args, whichLetters, whenceMode{csh: true})
 }
 
 // whereBuiltin is `whence -ca` the same way.
-func whereBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
-	return whenceUnder(r, ctx, "where", args, whereLetters, whenceMode{csh: true, all: true})
+func whereBuiltin(r *interp.Runner, _ context.Context, args []string) int {
+	return whenceUnder(r, "where", args, whereLetters, whenceMode{csh: true, all: true})
 }
 
 // whenceUnder is the one body the three names share: read the letters this
 // name offers on top of the preset it was born with, then answer.
-func whenceUnder(r *interp.Runner, ctx context.Context, name string, args []string, offered string, m whenceMode) int {
+func whenceUnder(r *interp.Runner, name string, args []string, offered string, m whenceMode) int {
 	// `-x` first, because its argument may be attached to the letter or be the
 	// word after it, and a scan that has not taken it cannot tell an operand
 	// from an argument — `which -x 2 f` is three words and two of them belong
@@ -214,19 +214,19 @@ func whenceUnder(r *interp.Runner, ctx context.Context, name string, args []stri
 	if code != 0 || len(names) == 0 {
 		return code
 	}
-	return whenceNames(r, ctx, names, m)
+	return whenceNames(r, names, m)
 }
 
-func whenceNames(r *interp.Runner, ctx context.Context, names []string, m whenceMode) int {
+func whenceNames(r *interp.Runner, names []string, m whenceMode) int {
 	if m.pattern {
 		return whencePatterns(r, names, m)
 	}
 	if m.all {
-		return whenceAllNames(r, ctx, names, m)
+		return whenceAllNames(r, names, m)
 	}
 	status := 0
 	for _, name := range names {
-		if st := whenceOne(r, ctx, name, m); st != 0 {
+		if st := whenceOne(r, name, m); st != 0 {
 			status = st
 		}
 	}
@@ -256,14 +256,14 @@ func whenceNames(r *interp.Runner, ctx context.Context, names []string, m whence
 // no mark at all and the status is 1 only when nothing was found anywhere.
 // `type -a`, `which -a` and `where` are this walk and answer the same.
 // Without `-a` every operand is answered, which is whenceNames.
-func whenceAllNames(r *interp.Runner, ctx context.Context, names []string, m whenceMode) int {
+func whenceAllNames(r *interp.Runner, names []string, m whenceMode) int {
 	status := 0
 	found := false
 	for _, name := range names {
 		if found && !whenceFinds(r, name, m) {
 			continue
 		}
-		if whenceOne(r, ctx, name, m) == 0 {
+		if whenceOne(r, name, m) == 0 {
 			found = true
 			continue
 		}
@@ -521,12 +521,12 @@ func whencePattern(r *interp.Runner, pattern string, m whenceMode) bool {
 }
 
 // whenceOne answers for one name.
-func whenceOne(r *interp.Runner, ctx context.Context, name string, m whenceMode) int {
+func whenceOne(r *interp.Runner, name string, m whenceMode) int {
 	if m.path {
 		return whencePath(r, name, m)
 	}
 	if m.all {
-		return whenceAll(r, ctx, name, m)
+		return whenceAll(r, name, m)
 	}
 	if display, value, akind, ok := r.AliasForName(name); ok {
 		writeLine(r, aliasAnswer(r, display, value, akind, m))
@@ -549,7 +549,7 @@ func whenceOne(r *interp.Runner, ctx context.Context, name string, m whenceMode)
 
 // whenceAll is `-a`: the alias, then what the shell would run, then every
 // PATH hit — measured `x`, `ls`, `/bin/ls` for a name that is all three.
-func whenceAll(r *interp.Runner, ctx context.Context, name string, m whenceMode) int {
+func whenceAll(r *interp.Runner, name string, m whenceMode) int {
 	found := false
 	if display, value, akind, ok := r.AliasForName(name); ok {
 		found = true

@@ -14,7 +14,7 @@ import (
 // dash 0.5.12 through a pseudo-terminal (#6319), so a line per read: see
 // TestADashPromptDoesNotCountARefusedLine.
 func TestADashPromptRefusesASubstitutionBodyAtTheToken(t *testing.T) {
-	_, errs, _ := promptALineAtATime(t, "true\necho $(\nfi\n)\n", "dash", "-i")
+	_, errs := promptALineAtATime(t, "true\necho $(\nfi\n)\n", "dash", "-i")
 	for _, want := range []string{
 		"dash: 3: Syntax error: \"fi\" unexpected (expecting \")\")\n",
 		"dash: 3: Syntax error: \")\" unexpected\n",
@@ -29,7 +29,7 @@ func TestADashPromptRefusesASubstitutionBodyAtTheToken(t *testing.T) {
 // pipe written in one write, everything after the first refusal is thrown
 // away with the rest of the block (TestADashPromptLosesTheRestOfTheBlockAfterAnError).
 func TestADashPromptDoesNotCountARefusedLine(t *testing.T) {
-	out, errs, _ := promptALineAtATime(t, "fi\nfi\necho $LINENO\nif true\nfi fi\necho $LINENO\n", "dash", "-i")
+	out, errs := promptALineAtATime(t, "fi\nfi\necho $LINENO\nif true\nfi fi\necho $LINENO\n", "dash", "-i")
 	if strings.Count(errs, "dash: 1: Syntax error: \"fi\" unexpected\n") != 2 {
 		t.Errorf("stderr %q, want both refusals at line 1", errs)
 	}

@@ -6,7 +6,6 @@
 package interp_test
 
 import (
-	"syscall"
 	"testing"
 
 	. "github.com/blairham/sh/interp"
@@ -53,7 +52,7 @@ func TestADeathFromOutsideDuringAPipelineInOneDialect(t *testing.T) {
 				if answer == Yes {
 					want = killedByTERM(tc.yes)
 				}
-				got, taken := handedOverWhileWaiting(t, trap+tc.src, pipelineDeathSem(answer), syscall.SIGTERM, 1)
+				got, taken := handedOverWhileWaiting(t, trap+tc.src, pipelineDeathSem(answer), 1)
 				if len(taken) != 1 || !taken[0] {
 					t.Errorf("taken %v, want the one offer taken", taken)
 				}

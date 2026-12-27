@@ -21,9 +21,10 @@ import (
 // two different ones. A single read cannot tell them apart, and the assigned
 // value is deliberately one nothing here would produce.
 
-// counting registers a produced scalar that answers a different value on every
-// read, with a writer that hears what a script assigns.
-func counting(name string, tune func(*Semantics)) func(*Runner) {
+// counting registers a produced scalar, X, that answers a different value on
+// every read, with a writer that hears what a script assigns.
+func counting(tune func(*Semantics)) func(*Runner) {
+	const name = "X"
 	return func(r *Runner) {
 		n := 0
 		heard := ""
@@ -55,7 +56,7 @@ func TestAssignmentRestoresAnUnsetProducedParameterIsAnAxis(t *testing.T) {
 		{"an ordinary name", No, "[9] [9]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			out, _ := run(t, `unset X; X=9; a=$X; b=$X; echo "[$a] [$b]"`, counting("X", func(s *Semantics) {
+			out, _ := run(t, `unset X; X=9; a=$X; b=$X; echo "[$a] [$b]"`, counting(func(s *Semantics) {
 				s.AssignmentRestoresAnUnsetProducedParameter = tc.a
 			}))
 			if got := strings.TrimSpace(out); got != tc.want {
@@ -73,7 +74,7 @@ func TestAssignmentRestoresAnUnsetProducedParameterIsAnAxis(t *testing.T) {
 func TestAnAssignmentToAStandingProducedParameterIsStillAMessage(t *testing.T) {
 	t.Parallel()
 	for _, a := range []Answer{Yes, No, Unspecified} {
-		out, _ := run(t, `X=9; a=$X; b=$X; echo "[$a] [$b]"`, counting("X", func(s *Semantics) {
+		out, _ := run(t, `X=9; a=$X; b=$X; echo "[$a] [$b]"`, counting(func(s *Semantics) {
 			s.AssignmentRestoresAnUnsetProducedParameter = a
 		}))
 		if want := "[made1/9] [made2/9]"; strings.TrimSpace(out) != want {
@@ -88,7 +89,7 @@ func TestAnAssignmentToAStandingProducedParameterIsStillAMessage(t *testing.T) {
 func TestUnsetAloneLeavesTheNameEmptyUnderEitherAnswer(t *testing.T) {
 	t.Parallel()
 	for _, a := range []Answer{Yes, No} {
-		out, _ := run(t, `unset X; echo "[$X]" "${X-unset}"`, counting("X", func(s *Semantics) {
+		out, _ := run(t, `unset X; echo "[$X]" "${X-unset}"`, counting(func(s *Semantics) {
 			s.AssignmentRestoresAnUnsetProducedParameter = a
 		}))
 		if want := "[] unset"; strings.TrimSpace(out) != want {
@@ -102,7 +103,7 @@ func TestUnsetAloneLeavesTheNameEmptyUnderEitherAnswer(t *testing.T) {
 // it lists back, it is there for `-v`, and a second assignment lands on it.
 func TestAnEndedProducerLeavesAnOrdinaryName(t *testing.T) {
 	t.Parallel()
-	out, _ := run(t, `unset X; X=9; X=10; echo "[$X]" "${X+set}"`, counting("X", func(s *Semantics) {
+	out, _ := run(t, `unset X; X=9; X=10; echo "[$X]" "${X+set}"`, counting(func(s *Semantics) {
 		s.AssignmentRestoresAnUnsetProducedParameter = No
 	}))
 	if want := "[10] set"; strings.TrimSpace(out) != want {
@@ -116,7 +117,7 @@ func TestAnEndedProducerLeavesAnOrdinaryName(t *testing.T) {
 // the *record* reached, not how many times anything was called.
 func TestEndingAProducedParameterInASubshellDoesNotEndTheParents(t *testing.T) {
 	t.Parallel()
-	out, _ := run(t, `(unset X; X=9; echo "in [$X]"); echo "out [${X#made}]"`, counting("X", func(s *Semantics) {
+	out, _ := run(t, `(unset X; X=9; echo "in [$X]"); echo "out [${X#made}]"`, counting(func(s *Semantics) {
 		s.AssignmentRestoresAnUnsetProducedParameter = No
 	}))
 	if want := "in [9]\nout [1]"; strings.TrimSpace(out) != want {

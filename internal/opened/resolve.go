@@ -90,9 +90,10 @@ type Reached struct {
 // Errors are *fs.PathError with Op "open" and the caller's path, which is what
 // os.OpenFile would have produced, because a script is shown these and a
 // diagnostic that changed shape under a policy would tell it a policy was
-// there.
-func walkOpen(path string, flags int, perm fs.FileMode, ask func(string) error) (Reached, error) {
-	return walkOpenRaised(path, flags, perm, ask, Raise{})
+// there. It asks nobody before creating a file; walkOpenRaised is the one that
+// takes a question to ask.
+func walkOpen(path string, flags int, perm fs.FileMode) (Reached, error) {
+	return walkOpenRaised(path, flags, perm, nil, Raise{})
 }
 
 // walkOpenRaised is walkOpen with every descriptor the walk makes put through

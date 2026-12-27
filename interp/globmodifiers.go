@@ -91,7 +91,7 @@ func (r *Runner) applyGlobModifier(value, seg string) (result string, applied, o
 		}
 		// The trailing text a parameter's modifier would be refused for is
 		// simply not read here; see the measurements above.
-		out, ok := r.applyModifier(value, letter, nil)
+		out, ok := r.applyModifier(value, letter)
 		return out, true, ok
 	case syntax.ModifierCount:
 		n, ok := modifierCountOf(rest)

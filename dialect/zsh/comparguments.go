@@ -348,7 +348,7 @@ func compargumentsQuery(r *interp.Runner, cs *completionState, a *argumentsState
 	case "-W":
 		return a.reportLine(r, args[1:])
 	case "-s":
-		return a.reportStack(r, cs, args[1:])
+		return a.reportStack(r, args[1:])
 	case "-L":
 		return a.describeOption(r, args[1:])
 	}

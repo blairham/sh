@@ -57,10 +57,10 @@ func imageSemantics() Semantics {
 // write makes an executable fixture out of bytes, which is the only way to
 // write the binary ones: a snippet cannot put a NUL in a file through `printf`
 // in every dialect.
-func writeImage(t *testing.T, dir, name string, content []byte, mode os.FileMode) string {
+func writeImage(t *testing.T, dir, name string, content []byte) string {
 	t.Helper()
 	path := filepath.Join(dir, name)
-	if err := testenv.WriteExecutable(path, content, mode); err != nil {
+	if err := testenv.WriteExecutable(path, content, 0o755); err != nil {
 		t.Fatalf("write %s: %v", path, err)
 	}
 	return path
@@ -69,7 +69,7 @@ func writeImage(t *testing.T, dir, name string, content []byte, mode os.FileMode
 func TestAFileTheKernelWillNotStartIsRunAsAShellScript(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeImage(t, dir, "ne.scr", []byte("echo ran-as-script n=$# 1=$1 2=$2\n"), 0o755)
+	writeImage(t, dir, "ne.scr", []byte("echo ran-as-script n=$# 1=$1 2=$2\n"))
 	out, st := imageRun(t, dir, `./ne.scr a b; echo "st=$?"`, imageSemantics(), Diagnostics{})
 	want := "ran-as-script n=2 1=a 2=b\nst=0\n"
 	if out != want || st != 0 {
@@ -80,7 +80,7 @@ func TestAFileTheKernelWillNotStartIsRunAsAShellScript(t *testing.T) {
 func TestAScriptRunThatWayCarriesItsOwnExitStatus(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeImage(t, dir, "e.scr", []byte("exit 7\n"), 0o755)
+	writeImage(t, dir, "e.scr", []byte("exit 7\n"))
 	out, _ := imageRun(t, dir, `./e.scr; echo "st=$?"`, imageSemantics(), Diagnostics{})
 	if out != "st=7\n" {
 		t.Errorf("the script's own status: got %q, want %q", out, "st=7\n")
@@ -91,7 +91,7 @@ func TestAScriptRunThatWayCarriesItsOwnExitStatus(t *testing.T) {
 func TestAScriptRunThatWayIsAFreshShell(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeImage(t, dir, "f.scr", []byte("echo \"[$U][$E]\"; g 2>/dev/null || echo no-function\n"), 0o755)
+	writeImage(t, dir, "f.scr", []byte("echo \"[$U][$E]\"; g 2>/dev/null || echo no-function\n"))
 	out, st := imageRun(t, dir,
 		`U=u; export E=e; g() { echo FROM-PARENT; }; ./f.scr; echo "st=$?"`,
 		imageSemantics(), Diagnostics{})
@@ -108,7 +108,7 @@ func TestAFileWithBinaryContentIsNotRunAsAScript(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	// A Mach-O header: magic, then NULs, well inside the first line.
-	writeImage(t, dir, "bin.img", append([]byte{0xcf, 0xfa, 0xed, 0xfe}, make([]byte, 60)...), 0o755)
+	writeImage(t, dir, "bin.img", append([]byte{0xcf, 0xfa, 0xed, 0xfe}, make([]byte, 60)...))
 	var buf bytes.Buffer
 	sem := imageSemantics()
 	r := newTestRunner(t, &Runner{
@@ -153,7 +153,7 @@ func TestWhetherBinaryContentStopsTheFallbackIsAnAxis(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			writeImage(t, dir, "b.img", []byte("echo ran-anyway\x00\n"), 0o755)
+			writeImage(t, dir, "b.img", []byte("echo ran-anyway\x00\n"))
 			var buf bytes.Buffer
 			sem := imageSemantics()
 			sem.BinaryContentIsNotRunAsAScript = tc.axis
@@ -182,7 +182,7 @@ func TestWhetherBinaryContentStopsTheFallbackIsAnAxis(t *testing.T) {
 func TestOnlyTheFirstLineDecidesWhetherAFileIsBinary(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeImage(t, dir, "later.img", []byte("echo first-line-ran\necho t\x00wo\n"), 0o755)
+	writeImage(t, dir, "later.img", []byte("echo first-line-ran\necho t\x00wo\n"))
 	var buf bytes.Buffer
 	sem := imageSemantics()
 	r := newTestRunner(t, &Runner{
@@ -209,7 +209,7 @@ func TestOnlyTheFirstLineDecidesWhetherAFileIsBinary(t *testing.T) {
 func TestAMissingInterpreterIsNotRunAsAShellScript(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeImage(t, dir, "bad.scr", []byte("#!/nonexistent/interp\necho SHOULD-NOT-RUN\n"), 0o755)
+	writeImage(t, dir, "bad.scr", []byte("#!/nonexistent/interp\necho SHOULD-NOT-RUN\n"))
 	out, _ := imageRun(t, dir, `./bad.scr; echo "st=$?"`, imageSemantics(), Diagnostics{})
 	if strings.Contains(out, "SHOULD-NOT-RUN") {
 		t.Errorf("a missing interpreter must not fall back to this shell: got %q", out)
@@ -237,7 +237,7 @@ func TestTheZeroAFileRunAsAScriptSeesIsAnAxis(t *testing.T) {
 			sem.ScriptImageSeesTheResolvedPath = tc.axis
 			dir := t.TempDir()
 			writeImage(t, dir, "z.scr",
-				[]byte(`case $0 in */z.scr) echo resolved;; z.scr) echo word;; *) echo "other=$0";; esac`+"\n"), 0o755)
+				[]byte(`case $0 in */z.scr) echo resolved;; z.scr) echo word;; *) echo "other=$0";; esac`+"\n"))
 			out, st := imageRun(t, dir, `z.scr`, sem, Diagnostics{})
 			if out != tc.want+"\n" || st != 0 {
 				t.Errorf("axis %v: got %q at %d, want %q at 0", tc.axis, out, st, tc.want+"\n")
@@ -252,7 +252,7 @@ func TestAWordWithASlashIsItsOwnZeroWhicheverWayTheAxisAnswers(t *testing.T) {
 		sem := imageSemantics()
 		sem.ScriptImageSeesTheResolvedPath = axis
 		dir := t.TempDir()
-		writeImage(t, dir, "s.scr", []byte("echo \"zero=$0\"\n"), 0o755)
+		writeImage(t, dir, "s.scr", []byte("echo \"zero=$0\"\n"))
 		out, _ := imageRun(t, dir, `./s.scr`, sem, Diagnostics{})
 		if out != "zero=./s.scr\n" {
 			t.Errorf("axis %v: got %q, want %q", axis, out, "zero=./s.scr\n")
@@ -267,7 +267,7 @@ func TestExecOnAFileTheKernelWillNotStartRunsItAndDoesNotReturn(t *testing.T) {
 	sem := imageSemantics()
 	sem.ExecTakesOptions = No
 	dir := t.TempDir()
-	writeImage(t, dir, "x.scr", []byte(`echo ran-under-exec "$@"`+"\n"), 0o755)
+	writeImage(t, dir, "x.scr", []byte(`echo ran-under-exec "$@"`+"\n"))
 	out, st := imageRun(t, dir, `exec ./x.scr a b; echo NOT-REACHED`, sem, Diagnostics{})
 	want := "ran-under-exec a b\n"
 	if out != want || st != 0 {
@@ -278,7 +278,7 @@ func TestExecOnAFileTheKernelWillNotStartRunsItAndDoesNotReturn(t *testing.T) {
 func TestExecOnAFileWithBinaryContentStillFails(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeImage(t, dir, "b.img", []byte("echo SHOULD-NOT-RUN\x00\n"), 0o755)
+	writeImage(t, dir, "b.img", []byte("echo SHOULD-NOT-RUN\x00\n"))
 	var buf bytes.Buffer
 	sem := imageSemantics()
 	sem.ExecTakesOptions = No
@@ -321,7 +321,7 @@ func TestADescriptorParkedByExecReachesAFileRunAsAScript(t *testing.T) {
 			Dir: dir, Name: "testsh",
 		})
 		r.SeedVars(map[string]string{"PATH": dir})
-		writeImage(t, dir, "t.scr", []byte("echo via3 >&3\n"), 0o755)
+		writeImage(t, dir, "t.scr", []byte("echo via3 >&3\n"))
 		f, err := syntax.Parse(`exec 3>out3; ./t.scr; echo "st=$?"`, syntax.Core())
 		if err != nil {
 			t.Fatal(err)
@@ -347,7 +347,7 @@ func TestADescriptorParkedByExecReachesAFileRunAsAScript(t *testing.T) {
 func TestAUmaskTheScriptSetsDoesNotOutliveIt(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeImage(t, dir, "u.scr", []byte("umask 077\n"), 0o755)
+	writeImage(t, dir, "u.scr", []byte("umask 077\n"))
 	mask := 0o022
 	var buf bytes.Buffer
 	sem := imageSemantics()
@@ -382,7 +382,7 @@ func TestAUmaskTheScriptSetsDoesNotOutliveIt(t *testing.T) {
 func TestAUmaskTheScriptSetsReachesTheProcessWhileItRuns(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeImage(t, dir, "u.scr", []byte("umask 077\numask\n"), 0o755)
+	writeImage(t, dir, "u.scr", []byte("umask 077\numask\n"))
 	mask := 0o022
 	var buf bytes.Buffer
 	sem := imageSemantics()
@@ -420,8 +420,8 @@ func TestAUmaskTheScriptSetsReachesTheProcessWhileItRuns(t *testing.T) {
 func TestTheFreshShellIsSetUpTheWayTheFrontEndSetsOneUp(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeImage(t, dir, "outer.scr", []byte("only-in-a-composed-shell outer\n./inner.scr\n"), 0o755)
-	writeImage(t, dir, "inner.scr", []byte("only-in-a-composed-shell inner\n"), 0o755)
+	writeImage(t, dir, "outer.scr", []byte("only-in-a-composed-shell outer\n./inner.scr\n"))
+	writeImage(t, dir, "inner.scr", []byte("only-in-a-composed-shell inner\n"))
 	var buf bytes.Buffer
 	sem := imageSemantics()
 	setUp := func(r *Runner) {
@@ -471,7 +471,7 @@ func TestWhetherAnEmptyInterpreterLineStopsTheFallbackIsAnAxis(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			writeImage(t, dir, "e.scr", []byte(tc.line+"echo ran-anyway\n"), 0o755)
+			writeImage(t, dir, "e.scr", []byte(tc.line+"echo ran-anyway\n"))
 			sem := imageSemantics()
 			sem.EmptyInterpreterLineIsNotAScript = tc.axis
 			out, _ := imageRun(t, dir, `./e.scr; echo "st=$?"`, sem, Diagnostics{})
@@ -502,7 +502,7 @@ func searchingSemantics() Semantics {
 // directory, so an interpreter sitting beside the script is found before this
 // shell is ever asked, and a row arranged that way would report a PATH search
 // that never happened.
-func interpreterRun(t *testing.T, dir, bin, src string, sem Semantics, dg Diagnostics) (string, int) {
+func interpreterRun(t *testing.T, dir, bin, src string, sem Semantics, dg Diagnostics) string {
 	t.Helper()
 	f, err := syntax.Parse(src, syntax.Core())
 	if err != nil {
@@ -515,11 +515,10 @@ func interpreterRun(t *testing.T, dir, bin, src string, sem Semantics, dg Diagno
 		Dir: dir, Name: "testsh",
 	})
 	r.SeedVars(map[string]string{"PATH": dir + string(os.PathListSeparator) + bin})
-	st, rerr := r.Run(context.Background(), f)
-	if rerr != nil {
-		return buf.String() + "unsupported: " + rerr.Error(), -1
+	if _, rerr := r.Run(context.Background(), f); rerr != nil {
+		return buf.String() + "unsupported: " + rerr.Error()
 	}
-	return buf.String(), st
+	return buf.String()
 }
 
 // And a `#!` naming a word with no slash in it, which the kernel hands to
@@ -542,11 +541,11 @@ func TestWhetherASlashlessInterpreterIsSearchedForIsAnAxis(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			dir, bin := t.TempDir(), t.TempDir()
-			writeImage(t, bin, "myint", []byte("#!/bin/sh\necho INTERP ran\n"), 0o755)
-			writeImage(t, dir, "uses.scr", []byte("#!myint\necho body\n"), 0o755)
+			writeImage(t, bin, "myint", []byte("#!/bin/sh\necho INTERP ran\n"))
+			writeImage(t, dir, "uses.scr", []byte("#!myint\necho body\n"))
 			sem := imageSemantics()
 			sem.SlashlessInterpreterIsPathSearched = tc.axis
-			out, _ := interpreterRun(t, dir, bin, `uses.scr a1; echo "st=$?"`, sem,
+			out := interpreterRun(t, dir, bin, `uses.scr a1; echo "st=$?"`, sem,
 				Diagnostics{PathNotFound: "%[1]s: not found"})
 			if !strings.Contains(out, tc.wants) {
 				t.Errorf("axis %v: got %q, want it to contain %q", tc.axis, out, tc.wants)
@@ -567,9 +566,9 @@ func TestWhetherASlashlessInterpreterIsSearchedForIsAnAxis(t *testing.T) {
 func TestASearchedInterpreterIsGivenTheKernelsArgv(t *testing.T) {
 	t.Parallel()
 	dir, bin := t.TempDir(), t.TempDir()
-	writeImage(t, bin, "myint", []byte("#!/bin/sh\nprintf '[%s]' \"$0\" \"$@\"; echo\n"), 0o755)
-	writeImage(t, dir, "uses.scr", []byte("#!myint extra\necho body\n"), 0o755)
-	out, _ := interpreterRun(t, dir, bin, `uses.scr a1 a2`, searchingSemantics(), Diagnostics{})
+	writeImage(t, bin, "myint", []byte("#!/bin/sh\nprintf '[%s]' \"$0\" \"$@\"; echo\n"))
+	writeImage(t, dir, "uses.scr", []byte("#!myint extra\necho body\n"))
+	out := interpreterRun(t, dir, bin, `uses.scr a1 a2`, searchingSemantics(), Diagnostics{})
 	want := "[" + filepath.Join(bin, "myint") + "][extra][" +
 		filepath.Join(dir, "uses.scr") + "][a1][a2]\n"
 	if out != want {
@@ -583,10 +582,10 @@ func TestASearchedInterpreterIsGivenTheKernelsArgv(t *testing.T) {
 func TestASearchedInterpreterIsNotSearchedForAgain(t *testing.T) {
 	t.Parallel()
 	dir, bin := t.TempDir(), t.TempDir()
-	writeImage(t, bin, "selfint", []byte("#!selfint\necho never\n"), 0o755)
-	writeImage(t, dir, "loop.scr", []byte("#!selfint\necho body\n"), 0o755)
+	writeImage(t, bin, "selfint", []byte("#!selfint\necho never\n"))
+	writeImage(t, dir, "loop.scr", []byte("#!selfint\necho body\n"))
 	dg := Diagnostics{BadInterpreter: "%[1]s: bad interpreter: %[2]s: %[3]s"}
-	out, _ := interpreterRun(t, dir, bin, `loop.scr; echo "st=$?"`, searchingSemantics(), dg)
+	out := interpreterRun(t, dir, bin, `loop.scr; echo "st=$?"`, searchingSemantics(), dg)
 	want := filepath.Join(dir, "loop.scr") + ": bad interpreter: selfint: "
 	if !strings.Contains(out, want) {
 		t.Errorf("the first file and its own word:\n got %q\nwant it to contain %q", out, want)
@@ -603,7 +602,7 @@ func TestASearchedInterpreterIsNotSearchedForAgain(t *testing.T) {
 func TestAMissingInterpreterIsNotFoundRatherThanUnstartable(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	writeImage(t, dir, "bad.scr", []byte("#!/nonexistent/interp\necho SHOULD-NOT-RUN\n"), 0o755)
+	writeImage(t, dir, "bad.scr", []byte("#!/nonexistent/interp\necho SHOULD-NOT-RUN\n"))
 	out, _ := imageRun(t, dir, `./bad.scr; echo "st=$?"`, imageSemantics(),
 		Diagnostics{PathNotFound: "%[1]s: not found"})
 	if !strings.Contains(out, "./bad.scr: not found") {
@@ -626,7 +625,7 @@ func TestTheBadInterpreterStatusIsTheDialectsOwn(t *testing.T) {
 		t.Run(fmt.Sprint(want), func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			writeImage(t, dir, "bad.scr", []byte("#!/nonexistent/interp\n"), 0o755)
+			writeImage(t, dir, "bad.scr", []byte("#!/nonexistent/interp\n"))
 			out, _ := imageRun(t, dir, `./bad.scr; echo "st=$?"`, imageSemantics(), Diagnostics{
 				BadInterpreter:       "%[1]s: bad interpreter: %[2]s: %[3]s",
 				BadInterpreterStatus: want,

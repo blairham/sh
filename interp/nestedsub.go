@@ -54,7 +54,7 @@ func (r *Runner) nestedSubscript(e *syntax.ParamExpr) (words []string, set, isLi
 		elems, _ := r.arraySubscript(ref)
 		// The reference *is* that parameter, so the subscript's shape is the
 		// one it would have on the name itself.
-		return r.nestedSubscriptResult(e, elems, r.subscriptYieldsAList(ref))
+		return r.nestedSubscriptResult(elems, r.subscriptYieldsAList(ref))
 	}
 	if len(e.Leading) > 0 {
 		// A chain on a nested expansion — `${${a}[1][2]}` — is the two
@@ -68,15 +68,12 @@ func (r *Runner) nestedSubscript(e *syntax.ParamExpr) (words []string, set, isLi
 		r.expandErr = true
 		return []string{""}, false, false
 	}
-	src, ok := r.nestedSubscriptSource(e, span)
-	if !ok {
-		return []string{""}, false, false
-	}
+	src := r.nestedSubscriptSource(e, span)
 	// The search a flag group asks for and the ordinary reading are the same
 	// pair a chain's links read, so both go through the one dispatch in
 	// interp/chainedsub.go rather than each keeping its own copy of it.
 	elems, _ := r.markedScalarSubscript(e, src)
-	return r.nestedSubscriptResult(e, elems, !src.scalar && r.subscriptSelectsElements(e))
+	return r.nestedSubscriptResult(elems, !src.scalar && r.subscriptSelectsElements(e))
 }
 
 // markedScalarSubscript is subscriptAgainst for a source that may be one
@@ -135,7 +132,7 @@ func (r *Runner) markedScalarSubscript(e *syntax.ParamExpr, src subscriptSource)
 // whether what it reads is a list of elements or one string read as
 // characters is the caller's own `scalar` flag.
 func (r *Runner) subscriptSelectsElements(e *syntax.ParamExpr) bool {
-	if e.IndexFlags != nil && lastOf(e.IndexFlags.Flags, searchSubscriptFlags) != 0 {
+	if e.IndexFlags != nil && lastSearchFlag(e.IndexFlags.Flags) != 0 {
 		// A search over values in hand names *one* of them, whatever its
 		// operand happens to look like. Said here rather than left to the
 		// two readings below, which would answer a search whose operand is
@@ -147,7 +144,7 @@ func (r *Runner) subscriptSelectsElements(e *syntax.ParamExpr) bool {
 
 // nestedSubscriptResult is what the subscript came to, as the value and the
 // set-ness of the expansion around it.
-func (r *Runner) nestedSubscriptResult(e *syntax.ParamExpr, elems []string, list bool) ([]string, bool, bool) {
+func (r *Runner) nestedSubscriptResult(elems []string, list bool) ([]string, bool, bool) {
 	if len(elems) == 0 {
 		// The subscript named nothing. One empty field and *unset*, which is
 		// what lets the outer `-` and `:-` substitute their word.
@@ -208,10 +205,8 @@ func (r *Runner) nestedParamReference(span syntax.Span) (string, bool) {
 
 // nestedSubscriptSource is what the subscript reads when the inner is a value
 // rather than a name: the fields the inner came to, and whether they are one
-// string.
-//
-// ok is false for the shapes this does not carry, each refused by name.
-func (r *Runner) nestedSubscriptSource(e *syntax.ParamExpr, span syntax.Span) (subscriptSource, bool) {
+// string. Every inner shape that reaches here is one it carries.
+func (r *Runner) nestedSubscriptSource(e *syntax.ParamExpr, span syntax.Span) subscriptSource {
 	inner, _ := r.nestedInnerSpan(e)
 	if span.Kind != syntax.ParamExp || span.Param == nil {
 		// A command substitution and an arithmetic one stand in this
@@ -242,15 +237,15 @@ func (r *Runner) nestedSubscriptSource(e *syntax.ParamExpr, span syntax.Span) (s
 		// space in `a b c`.
 		words := r.nestedInnerFields(e)
 		if inner.Quoting != syntax.Unquoted {
-			return subscriptSource{elems: []string{strings.Join(words, "")}, scalar: true}, true
+			return subscriptSource{elems: []string{strings.Join(words, "")}, scalar: true}
 		}
-		return subscriptSource{elems: words}, true
+		return subscriptSource{elems: words}
 	}
 	words := r.nestedInnerFields(e)
 	if r.nestedResultIsAList(inner.Param, words, inner.Quoting != syntax.Unquoted) {
-		return subscriptSource{elems: words, ghosts: r.nestedEmptiesAreGhosts(e)}, true
+		return subscriptSource{elems: words, ghosts: r.nestedEmptiesAreGhosts(e)}
 	}
-	return subscriptSource{elems: []string{strings.Join(words, "")}, scalar: true}, true
+	return subscriptSource{elems: []string{strings.Join(words, "")}, scalar: true}
 }
 
 // nestedResultIsAList reports whether the fields an inner expansion came to

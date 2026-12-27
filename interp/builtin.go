@@ -674,7 +674,7 @@ func (r *Runner) statusOperand(builtin, arg string) (int, bool) {
 // what `$(( ))` is. One was written here anyway, and a mutation run showed it
 // was dead — disabling it changed nothing.
 func (r *Runner) arithmeticStatusOperand(builtin, expr string) (int, bool) {
-	tree, perr := r.arithTree(nil, expr)
+	tree, perr := r.arithTree(expr)
 	if perr != nil {
 		// Without the builtin in the location, which is how this dialect
 		// reports every math failure a builtin meets: `f(){ return 3abc; }`
@@ -4858,7 +4858,7 @@ func (r *Runner) shiftCount(operand string, marked bool, n *int) (int, bool) {
 		// `shift n` moves whatever n holds. An unset name is zero there, so
 		// `shift abc` shifts nothing and succeeds, where the dialects that
 		// want a number call it one they cannot read.
-		tree, perr := r.arithTree(nil, operand)
+		tree, perr := r.arithTree(operand)
 		if perr != nil {
 			r.diagf("shift: %v\n", perr)
 			return 2, true
@@ -7725,7 +7725,7 @@ func (r *Runner) readTimeoutArithmetic(word string) (float64, bool) {
 	if !r.ask(r.sem().ReadTimeoutOperandIsArithmetic, "`read -t` reading its argument as an expression") {
 		return 0, false
 	}
-	tree, err := r.arithTree(nil, word)
+	tree, err := r.arithTree(word)
 	if err != nil {
 		return 0, false
 	}

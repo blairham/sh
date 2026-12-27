@@ -522,7 +522,7 @@ func TestAShippedBinaryCanRefuseASignal(t *testing.T) {
 
 	// The control first. Ungated the probe succeeds, so the assertion below is
 	// about the rule and not about a shell that cannot signal at all.
-	run := func(t *testing.T, argv []string) (out, errs, trace string, code int) {
+	run := func(t *testing.T, argv []string) (out, errs, trace string) {
 		t.Helper()
 		own, rest, err := readOwnFlags(argv)
 		if err != nil {
@@ -535,16 +535,16 @@ func TestAShippedBinaryCanRefuseASignal(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		code = driver.MainArgs(sh, append([]string{"sh"}, rest...))
-		return o.String(), e.String(), tr.String(), code
+		driver.MainArgs(sh, append([]string{"sh"}, rest...))
+		return o.String(), e.String(), tr.String()
 	}
 
 	const src = "kill -0 $$ && echo sent || echo refused"
-	if out, errs, _, _ := run(t, []string{"-c", src}); !strings.Contains(out, "sent") {
+	if out, errs, _ := run(t, []string{"-c", src}); !strings.Contains(out, "sent") {
 		t.Fatalf("ungated out = %q err = %q, want the probe to succeed", out, errs)
 	}
 
-	out, _, trace, _ := run(t, []string{"-trace-events", "-deny", "signal", "-c", src})
+	out, _, trace := run(t, []string{"-trace-events", "-deny", "signal", "-c", src})
 	if !strings.Contains(out, "refused") {
 		t.Errorf("out = %q, want the denied signal to fail the builtin", out)
 	}
@@ -553,7 +553,7 @@ func TestAShippedBinaryCanRefuseASignal(t *testing.T) {
 	}
 	// And a path rule does not touch it, which is the whole reason a selector
 	// had to exist: no pattern can name a process.
-	out, _, _, _ = run(t, []string{"-deny", "/nowhere-this-test-uses", "-c", src})
+	out, _, _ = run(t, []string{"-deny", "/nowhere-this-test-uses", "-c", src})
 	if !strings.Contains(out, "sent") {
 		t.Errorf("out = %q, want a path rule to leave signals alone", out)
 	}

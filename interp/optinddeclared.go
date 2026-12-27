@@ -83,7 +83,7 @@ func (r *Runner) optindDeclaredAsTheCursor(df declareFlags, hasValue bool) {
 	switch {
 	case !df.integer:
 		r.scopes[len(r.scopes)-1].optindListsBaseZero = true
-	case df.integerComesOff(r):
+	case df.integerComesOff():
 		r.attrSet("OPTIND", attrInteger)
 	}
 }

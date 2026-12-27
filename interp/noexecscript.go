@@ -421,7 +421,7 @@ func (r *Runner) imageAsScript(
 			fallback: "%[1]s: not found",
 		}), true
 	}
-	status := r.runImageAsScript(ctx, r.imageZero(argv[0], run, false), path, argv, env, image)
+	status := r.runImageAsScript(ctx, r.imageZero(argv[0], run, false), argv, env, image)
 	r.emit(ctx, Event{Kind: EventCommandEnd, Action: action, Status: status})
 	return status, true
 }
@@ -453,7 +453,7 @@ func (r *Runner) execImageAsScript(
 		r.emit(ctx, Event{Kind: EventError, Action: action, Err: err})
 		return r.execFailed(&pathError{name: argv[0], resolved: path, err: errNotAnImage}), true
 	}
-	status := r.runImageAsScript(ctx, r.imageZero(argv[0], run, true), path, argv, env, image)
+	status := r.runImageAsScript(ctx, r.imageZero(argv[0], run, true), argv, env, image)
 	r.emit(ctx, Event{Kind: EventCommandEnd, Action: action, Status: status})
 	// The shell stops, and the EXIT trap does not run, for the reason the
 	// replacement beside this one says: the trap died with the process the
@@ -513,7 +513,7 @@ func (r *Runner) imageZero(word, path string, byExec bool) string {
 // redirections left them, the descriptors past them in the layout a child
 // gets, and the working directory. What does not is everything a process
 // boundary would have stopped.
-func (r *Runner) runImageAsScript(ctx context.Context, name, path string, argv, env []string, image []byte) int {
+func (r *Runner) runImageAsScript(ctx context.Context, name string, argv, env []string, image []byte) int {
 	child := &Runner{
 		// The file is the program, which is what decides `$0`'s rule, the
 		// name a diagnostic gives the shell, and the route letters.

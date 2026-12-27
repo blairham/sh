@@ -195,9 +195,9 @@ func TestANestedGroupNeedsNoQuantifier(t *testing.T) {
 
 // condRun evaluates a `[[ ]]` under the given pattern grammar, so the two
 // contexts can be compared with the same flags.
-func condRun(t *testing.T, src string, extended, condOnly, alternation bool) string {
+func condRun(t *testing.T, src string, extended, condOnly bool) string {
 	t.Helper()
-	return condRunGlob(t, src, extended, condOnly, alternation, Yes)
+	return condRunGlob(t, src, extended, condOnly, false, Yes)
 }
 
 // condRunGlob is condRun with the axis that decides whether an expansion's
@@ -234,27 +234,27 @@ func TestGroupsAreReadByWhereThePatternStands(t *testing.T) {
 	const inCond = `p="@(b|c)"; [[ b == $p ]] && echo yes || echo no`
 
 	// Groups everywhere: an expanded group is one in both places.
-	if got := condRun(t, inCase, true, true, false); got != "yes" {
+	if got := condRun(t, inCase, true, true); got != "yes" {
 		t.Errorf("groups everywhere, in a case: got %s, want yes", got)
 	}
 	// Groups in a condition only: the same text is literal in a case.
-	if got := condRun(t, inCase, false, true, false); got != "no" {
+	if got := condRun(t, inCase, false, true); got != "no" {
 		t.Errorf("groups in a condition only, in a case: got %s, want no", got)
 	}
-	if got := condRun(t, inCond, false, true, false); got != "yes" {
+	if got := condRun(t, inCond, false, true); got != "yes" {
 		t.Errorf("groups in a condition only, in a condition: got %s, want yes", got)
 	}
 	// No groups at all: literal in both.
-	if got := condRun(t, inCase, false, false, false); got != "no" {
+	if got := condRun(t, inCase, false, false); got != "no" {
 		t.Errorf("no groups, in a case: got %s, want no", got)
 	}
-	if got := condRun(t, inCond, false, false, false); got != "no" {
+	if got := condRun(t, inCond, false, false); got != "no" {
 		t.Errorf("no groups, in a condition: got %s, want no", got)
 	}
 	// And the subject that the literal reading matches, which is the half
 	// that shows the parentheses really were escaped rather than dropped.
 	const literal = `p="(b)"; case "(b)" in $p) echo yes;; *) echo no;; esac`
-	if got := condRun(t, literal, false, false, false); got != "yes" {
+	if got := condRun(t, literal, false, false); got != "yes" {
 		t.Errorf("no groups, literal subject: got %s, want yes", got)
 	}
 }

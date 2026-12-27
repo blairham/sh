@@ -118,7 +118,7 @@ func (r *Runner) subscriptNamesOneValue(e *syntax.ParamExpr) bool {
 		return false
 	}
 	if e.IndexFlags != nil {
-		switch lastOf(e.IndexFlags.Flags, searchSubscriptFlags) {
+		switch lastSearchFlag(e.IndexFlags.Flags) {
 		case 'R', 'I', 'K':
 			return false
 		}

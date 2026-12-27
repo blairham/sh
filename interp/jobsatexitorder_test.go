@@ -16,7 +16,8 @@ import (
 // question is which sentence a *table* draws, and a table is the whole of the
 // input. A real job would bring a goroutine and a process with it and answer
 // the same question more slowly and less certainly.
-func (r *Runner) addRunningJob(pid int, argv []string) {
+func (r *Runner) addRunningJob(argv []string) {
+	const pid = 4243
 	job := &Job{
 		Command: strings.Join(argv, " "),
 		polled:  true,
@@ -72,9 +73,9 @@ func TestWhichJobsAtExitSentenceATableWithOneOfEachDraws(t *testing.T) {
 			r.SetChecksRunningJobsAtExit(true)
 			if tc.stopFirst {
 				r.addStoppedJob(4242, []string{"sleep", "30"}, syscall.SIGTSTP)
-				r.addRunningJob(4243, []string{"sleep", "30"})
+				r.addRunningJob([]string{"sleep", "30"})
 			} else {
-				r.addRunningJob(4243, []string{"sleep", "30"})
+				r.addRunningJob([]string{"sleep", "30"})
 				r.addStoppedJob(4242, []string{"sleep", "30"}, syscall.SIGTSTP)
 			}
 			if got := r.jobsAtExitSentence(r.name()); got != tc.want {
@@ -99,7 +100,7 @@ func TestAnUnansweredJobsAtExitOrderSaysNothingElse(t *testing.T) {
 	dg := Diagnostics{StoppedJobsAtExit: "STOPPED", RunningJobsAtExit: "RUNNING"}
 	r := newTestRunner(t, &Runner{Semantics: &sem, Diagnostics: &dg, Stderr: &errs})
 	r.SetChecksRunningJobsAtExit(true)
-	r.addRunningJob(4243, []string{"sleep", "30"})
+	r.addRunningJob([]string{"sleep", "30"})
 	r.addStoppedJob(4242, []string{"sleep", "30"}, syscall.SIGTSTP)
 
 	if got := r.jobsAtExitSentence(r.name()); got != "" {
@@ -128,7 +129,7 @@ func TestAJobsAtExitSentenceSkipsAKindThisShellIsNotChecking(t *testing.T) {
 	// The running half switched off, which is `shopt -u checkjobs` in one
 	// dialect and `unsetopt checkrunningjobs` in the other.
 	r.SetChecksRunningJobsAtExit(false)
-	r.addRunningJob(4243, []string{"sleep", "30"})
+	r.addRunningJob([]string{"sleep", "30"})
 	r.addStoppedJob(4242, []string{"sleep", "30"}, syscall.SIGTSTP)
 
 	if got := r.jobsAtExitSentence(r.name()); got != "STOPPED" {

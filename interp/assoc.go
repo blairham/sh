@@ -1027,7 +1027,7 @@ func (r *Runner) assignAssocElems(name string, parsed []literalElem, appendTo, r
 				// not. See Semantics.WholeArraySubscriptKeyInATableLiteral.
 				return
 			}
-			if e.sub == "" && !r.tableLiteralKeyIsThere(name, r.emptyKeyElementSpelled(e), true) {
+			if e.sub == "" && !r.tableLiteralKeyIsThere(r.emptyKeyElementSpelled(e), true) {
 				// An empty key written with a head, in the reading that refuses
 				// one. It costs the rest of the literal and leaves what is
 				// already stored standing. See Semantics.EmptyKeyInATableLiteral.
@@ -1096,7 +1096,7 @@ func (r *Runner) assignAssocElems(name string, parsed []literalElem, appendTo, r
 			if i < len(pairWords) && pairWords[i] != "" {
 				written = pairWords[i]
 			}
-			if !r.tableLiteralKeyIsThere(name, written, false) {
+			if !r.tableLiteralKeyIsThere(written, false) {
 				// The pair is dropped and the literal carries on, which is what
 				// the refusing column was measured doing — and is the half that
 				// parts the two shapes. See Semantics.EmptyKeyInATableLiteral.
@@ -1305,7 +1305,7 @@ func (r *Runner) unpairedTableLiteralLeavesAForkAtZero() bool {
 // part only in what a refusal costs: a bare pair is dropped and the literal goes
 // on, a `[""]=` head gives up the rest of it. head says which this is. See
 // Semantics.EmptyKeyInATableLiteral for the rows.
-func (r *Runner) tableLiteralKeyIsThere(name, written string, head bool) bool {
+func (r *Runner) tableLiteralKeyIsThere(written string, head bool) bool {
 	if r.emptyKeyInATableLiteral() != EmptyKeyInATableLiteralRefused {
 		// Accepted, or unanswered — in which case the axis has already said so
 		// and stopped the command, and there is nothing to store into anyway.

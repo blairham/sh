@@ -84,7 +84,7 @@ func TestTheFirstCharacterDecidesWhichSpelling(t *testing.T) {
 		{"u=q", false},
 		{"zz", false},
 	} {
-		out, _, _ := umaskSymbolicRun(t, 0o022, Diagnostics{
+		out := umaskSymbolicRun(t, Diagnostics{
 			UmaskBadMask:         "umask: %[1]s: bad number",
 			UmaskBadSymbolicMode: "umask: %[1]s: bad mode",
 		}, "umask -- "+c.arg)
@@ -105,9 +105,8 @@ func TestTheComplaintMaySayWhichKindOfCharacter(t *testing.T) {
 		UmaskBadSymbolicMode:     "umask: `%[2]s': invalid symbolic mode character",
 		UmaskBadSymbolicOperator: "umask: `%[2]s': invalid symbolic mode operator",
 	}
-	if out, _, _ := umaskSymbolicRun(
+	if out := umaskSymbolicRun(
 		t,
-		0o022,
 		both,
 		"umask -- u=q",
 	); !strings.Contains(
@@ -116,9 +115,8 @@ func TestTheComplaintMaySayWhichKindOfCharacter(t *testing.T) {
 	) {
 		t.Errorf("said %q, want the permission wording naming q", out)
 	}
-	if out, _, _ := umaskSymbolicRun(
+	if out := umaskSymbolicRun(
 		t,
-		0o022,
 		both,
 		"umask -- zz",
 	); !strings.Contains(
@@ -131,7 +129,7 @@ func TestTheComplaintMaySayWhichKindOfCharacter(t *testing.T) {
 	// names the whole argument rather than a character.
 	one := Diagnostics{UmaskBadSymbolicMode: "umask: Illegal mode: %[1]s"}
 	for _, arg := range []string{"u=q", "zz"} {
-		out, _, _ := umaskSymbolicRun(t, 0o022, one, "umask -- "+arg)
+		out := umaskSymbolicRun(t, one, "umask -- "+arg)
 		if !strings.Contains(out, "Illegal mode: "+arg) {
 			t.Errorf("umask %s: said %q, want the whole argument named", arg, out)
 		}

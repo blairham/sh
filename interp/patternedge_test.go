@@ -187,7 +187,7 @@ func TestASearchingTrimAndItsMatchAreTheTwoHalvesOfOneSpan(t *testing.T) {
 				continue
 			}
 			left, _ := trim(tc.subject, tc.pattern, op, o, armOrder{}, true)
-			took, _ := matched(tc.subject, tc.pattern, op, o, armOrder{}, true)
+			took := matched(tc.subject, tc.pattern, op, o, armOrder{}, true)
 			if want := tc.subject[:lo] + took + tc.subject[hi:]; want != tc.subject {
 				t.Errorf("pattern %q on %q op %v: the span %d..%d does not rebuild the value",
 					tc.pattern, tc.subject, op, lo, hi)

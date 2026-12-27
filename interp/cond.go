@@ -848,7 +848,7 @@ func (r *Runner) condRegexOperand(w *syntax.Word) (text, literal string, digitCl
 				digitClass = true
 			}
 			b.WriteString(part)
-		case r.regexKeepsWrittenBackslash(s, part):
+		case r.regexKeepsWrittenBackslash(s):
 			// The backslash is the **engine's** in this dialect, so the pair
 			// reaches it as it was written rather than as the letter quote
 			// removal would otherwise take. Both readings keep it, because
@@ -995,7 +995,7 @@ func spansHoldAnExpansion(w *syntax.Word) bool {
 // reaches the engine and `\d` is a digit class, so `[[ za1b =~ "za\db" ]]`
 // is the row that matches. Four columns and three readings, none of them
 // this one.
-func (r *Runner) regexKeepsWrittenBackslash(s syntax.Span, part string) bool {
+func (r *Runner) regexKeepsWrittenBackslash(s syntax.Span) bool {
 	if s.Kind != syntax.Literal || s.Quoting != syntax.BackslashQuoted {
 		return false
 	}
@@ -1284,7 +1284,7 @@ func (r *Runner) condProcSubAllowed(w *syntax.Word, rightIsInput bool) error {
 		// status this dialect gives an ordinary fatal error, so it is
 		// written here rather than routed through either.
 		r.stopTheShell()
-		return condStatusError{code: condProcSubRefusal(s.Kind, rightIsInput)}
+		return condStatusError{code: condProcSubRefusal(rightIsInput)}
 	}
 	return nil
 }
@@ -1314,7 +1314,7 @@ func (r *Runner) condProcSubAllowed(w *syntax.Word, rightIsInput bool) error {
 // about the panel, since no second shell reaches the wording at all, which is
 // why it is written here beside it instead of becoming an axis nobody could
 // answer twice.
-func condProcSubRefusal(kind syntax.SpanKind, rightIsInput bool) int {
+func condProcSubRefusal(rightIsInput bool) int {
 	if rightIsInput {
 		return 2
 	}

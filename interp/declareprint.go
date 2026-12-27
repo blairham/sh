@@ -481,7 +481,7 @@ func (r *Runner) declarationOf(name string) (declaration, bool) {
 		return d, true
 	}
 	if v, ok := r.varsLookup(name); ok {
-		d.value, d.hasValue = r.listedFloatText(name, d.float, v), true
+		d.value, d.hasValue = r.listedFloatText(d.float, v), true
 		return d, true
 	}
 	// A produced *scalar*, on the same terms as the produced array above and
@@ -1968,7 +1968,7 @@ func (d declaration) letters(order string) string {
 //
 // The float attribute is what admits it, so a scalar holding the three
 // letters `Inf` lists as itself.
-func (r *Runner) listedFloatText(name string, float bool, v string) string {
+func (r *Runner) listedFloatText(float bool, v string) string {
 	if !float {
 		return v
 	}

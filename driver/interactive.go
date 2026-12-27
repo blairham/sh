@@ -214,7 +214,7 @@ func (sh *Shell) session(argv []string, in source) int {
 	r.TurnEditingOffInsideEmacs()
 	// The login option folded back in, in the same place and for the same
 	// reason as on the script routes — see loginShellOption.
-	if code := sh.startup(r, loginShellOption(sh, r, in)); code != 0 {
+	if code := sh.startup(r, loginShellOption(r, in)); code != 0 {
 		return code
 	}
 	if in.posix {

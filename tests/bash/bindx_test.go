@@ -39,8 +39,9 @@ func bindxRunner(t *testing.T, src string) (*interp.Runner, *strings.Builder) {
 // Through KeyBindings rather than with the command text written out again,
 // because the path from `bind -x` to a running command is the thing under
 // test and half of it is that table.
-func press(t *testing.T, r *interp.Runner, seq string, in repl.Line) (repl.Line, bool) {
+func press(t *testing.T, r *interp.Runner, in repl.Line) (repl.Line, bool) {
 	t.Helper()
+	const seq = "\x14"
 	bound, ok := bash.KeyBindings(r, repl.KeymapMain)[seq]
 	if !ok {
 		t.Fatalf("no binding on %q: the table is %v", seq, bash.KeyBindings(r, repl.KeymapMain))
@@ -58,7 +59,7 @@ func press(t *testing.T, r *interp.Runner, seq string, in repl.Line) (repl.Line,
 // reads READLINE_LINE=abcdef and READLINE_POINT=6.
 func TestABoundCommandReadsTheLineAndThePoint(t *testing.T) {
 	r, out := bindxRunner(t, `bind -x '"\C-t": printf "[%s][%s]" "$READLINE_LINE" "$READLINE_POINT"'`)
-	line, ok := press(t, r, "\x14", repl.Line{Buffer: "abcdef", Cursor: 6})
+	line, ok := press(t, r, repl.Line{Buffer: "abcdef", Cursor: 6})
 	if !ok {
 		t.Fatal("the command did not run")
 	}
@@ -78,7 +79,7 @@ func TestABoundCommandReadsTheLineAndThePoint(t *testing.T) {
 // the end: READLINE_POINT reads 5.
 func TestThePointCountsCharactersRatherThanBytes(t *testing.T) {
 	r, out := bindxRunner(t, `bind -x '"\C-t": printf "%s" "$READLINE_POINT"'`)
-	if _, ok := press(t, r, "\x14", repl.Line{Buffer: "caféx", Cursor: 5}); !ok {
+	if _, ok := press(t, r, repl.Line{Buffer: "caféx", Cursor: 5}); !ok {
 		t.Fatal("the command did not run")
 	}
 	if out.String() != "5" {
@@ -131,7 +132,7 @@ func TestACommandCanRewriteTheLineAndMoveThePoint(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, _ := bindxRunner(t, `bind -x '"\C-t": `+tc.command+`'`)
-			got, ok := press(t, r, "\x14", tc.in)
+			got, ok := press(t, r, tc.in)
 			if !ok {
 				t.Fatal("the command did not run")
 			}
@@ -154,7 +155,7 @@ func TestTheStatusGoesInAndDoesNotComeOut(t *testing.T) {
 			// Last, so that the status the key is pressed on is this one and
 			// not `bind`'s own success.
 			"false\n")
-	if _, ok := press(t, r, "\x14", repl.Line{}); !ok {
+	if _, ok := press(t, r, repl.Line{}); !ok {
 		t.Fatal("the command did not run")
 	}
 	if want := "[1]"; out.String() != want {
@@ -172,7 +173,7 @@ func TestTheStatusGoesInAndDoesNotComeOut(t *testing.T) {
 // them unset rather than empty, which is the difference `-` tests for.
 func TestTheParametersDoNotOutliveTheCall(t *testing.T) {
 	r, out := bindxRunner(t, `bind -x '"\C-t": :'`)
-	if _, ok := press(t, r, "\x14", repl.Line{Buffer: "abc", Cursor: 1}); !ok {
+	if _, ok := press(t, r, repl.Line{Buffer: "abc", Cursor: 1}); !ok {
 		t.Fatal("the command did not run")
 	}
 	out.Reset()
@@ -191,7 +192,7 @@ func TestTheParametersDoNotOutliveTheCall(t *testing.T) {
 // prompt. A command that changes the shell means it.
 func TestTheCommandRunsInTheCurrentShell(t *testing.T) {
 	r, _ := bindxRunner(t, `bind -x '"\C-t": MARKER=yes'`)
-	if _, ok := press(t, r, "\x14", repl.Line{}); !ok {
+	if _, ok := press(t, r, repl.Line{}); !ok {
 		t.Fatal("the command did not run")
 	}
 	if got, set := r.GetVar("MARKER"); !set || got != "yes" {
@@ -357,7 +358,7 @@ func TestABoundCommandIsToldTheCount(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r, out := bindxRunner(t, `bind -x '"\C-t": printf "[%s]" "${READLINE_ARGUMENT-UNSET}"'`)
-			if _, ok := press(t, r, "\x14", repl.Line{Buffer: "abc", Cursor: 1, Numeric: c.numeric}); !ok {
+			if _, ok := press(t, r, repl.Line{Buffer: "abc", Cursor: 1, Numeric: c.numeric}); !ok {
 				t.Fatal("the command did not run")
 			}
 			if out.String() != c.want {

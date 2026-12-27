@@ -158,7 +158,7 @@ func TestATypeSentenceWritesBackTheNameAndThePath(t *testing.T) {
 			if err := os.MkdirAll(dir, 0o755); err != nil {
 				t.Fatalf("mkdir: %v", err)
 			}
-			path := writeImage(t, dir, c.image, []byte("#!/bin/sh\n"), 0o755)
+			path := writeImage(t, dir, c.image, []byte("#!/bin/sh\n"))
 			for _, q := range []struct {
 				quoting TraceQuoting
 				quotes  bool

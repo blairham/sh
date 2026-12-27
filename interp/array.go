@@ -268,14 +268,14 @@ func (a Array) equal(b Array) bool {
 	return true
 }
 
-// extent is the range a dense reading walks: the base up to the highest
-// subscript assigned.
-func (a Array) extent(base int) (from, to int) {
+// extent is where a dense reading stops: it walks from zero up to the
+// highest subscript assigned, which this returns, or -1 for an empty array.
+func (a Array) extent() (to int) {
 	_, hi, some := a.bounds()
 	if !some {
-		return base, base - 1
+		return -1
 	}
-	return base, hi
+	return hi
 }
 
 // denseElems is the elements of an array whose subscripts are 0 to n-1 with
@@ -319,7 +319,7 @@ func (r *Runner) denseElems(a Array) ([]string, bool) {
 // pastTheEnd is the position one past the highest subscript assigned — where
 // an append lands, and what a negative subscript counts back from.
 func (a Array) pastTheEnd() int {
-	_, hi := a.extent(0)
+	hi := a.extent()
 	return hi + 1
 }
 
@@ -1231,7 +1231,8 @@ func (r *Runner) unsetSubscriptRange(name, sub string) (handled bool, code int) 
 		// writableArrayCell rather than the table, so that a produced array
 		// a script can assign to is a span's target too — see #4631, which
 		// is this and the single subscript below it.
-		return quietly(r.unsetElementSpan(name, a, from, to))
+		r.unsetElementSpan(name, a, from, to)
+		return quietly(0)
 	}
 	v, held := r.getVar(name)
 	if !held {
@@ -1307,20 +1308,21 @@ func (r *Runner) spanOver(n, from, to int) (first, tail int, within bool) {
 	return first, tail, true
 }
 
-// unsetElementSpan is what `unset` does to the elements a range names.
-func (r *Runner) unsetElementSpan(name string, a Array, from, to int) int {
+// unsetElementSpan is what `unset` does to the elements a range names. It
+// never fails: a range that reaches nothing leaves the array as it was.
+func (r *Runner) unsetElementSpan(name string, a Array, from, to int) {
 	blanks := r.unsetBlanksInPlace()
 	if from < 0 && from != -1 && blanks {
 		// Only the last element answers to a negative subscript in the shell
 		// that blanks, and a range's start follows the same rule its single
 		// subscript does. Measured: `unset "a[-2,-1]"` leaves all three
 		// elements where `unset "a[-1,-1]"` blanks the last.
-		return 0
+		return
 	}
 	n := a.pastTheEnd()
 	first, tail, within := r.spanOver(n, from, to)
 	if !within {
-		return 0
+		return
 	}
 	elems := make([]string, n)
 	for pos, v := range a.All() {
@@ -1339,7 +1341,6 @@ func (r *Runner) unsetElementSpan(name string, a Array, from, to int) int {
 	}
 	out = append(out, elems[tail:]...)
 	r.setArray(name, out)
-	return 0
 }
 
 // unsetCharacterSpan takes the characters a range names out of a string.
@@ -2552,9 +2553,9 @@ func (r *Runner) readArray(a Array) []string {
 		}
 		return out
 	}
-	from, to := a.extent(0)
-	out := make([]string, 0, to-from+1)
-	for i := from; i <= to; i++ {
+	to := a.extent()
+	out := make([]string, 0, to+1)
+	for i := 0; i <= to; i++ {
 		out = append(out, r.elemText(a.Get(i)))
 	}
 	return out
@@ -2570,9 +2571,9 @@ func (r *Runner) arrayKeys(a Array) []int {
 	if !r.arrayHasGaps(a) || r.ask(r.sem().ArraysAreSparse, "an unassigned subscript being no element at all") {
 		return a.listedSubscripts()
 	}
-	from, to := a.extent(0)
-	out := make([]int, 0, to-from+1)
-	for i := from; i <= to; i++ {
+	to := a.extent()
+	out := make([]int, 0, to+1)
+	for i := 0; i <= to; i++ {
 		out = append(out, i)
 	}
 	return out
@@ -2581,10 +2582,10 @@ func (r *Runner) arrayKeys(a Array) []int {
 // arrayHasGaps reports whether anything between the base and the highest
 // subscript was never assigned — the only case the two readings differ in.
 func (r *Runner) arrayHasGaps(a Array) bool {
-	from, to := a.extent(0)
+	to := a.extent()
 	// A counted slot fills its position as an element would. See
 	// interp/countedslot.go.
-	return to-from+1 != a.Len()+a.slotCount()
+	return to+1 != a.Len()+a.slotCount()
 }
 
 // arraySubscript answers `${a[i]}`, `${a[@]}` and `${a[*]}`.

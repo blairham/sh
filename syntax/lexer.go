@@ -3769,10 +3769,7 @@ func (l *Lexer) substitutionSpans(flush func()) ([]Span, bool) {
 	switch {
 	case c == '\'':
 		flush()
-		if s, ok := l.scanSingle(); ok {
-			return []Span{s}, true
-		}
-		return nil, true
+		return []Span{l.scanSingle()}, true
 
 	case c == '"':
 		flush()
@@ -3780,10 +3777,7 @@ func (l *Lexer) substitutionSpans(flush func()) ([]Span, bool) {
 
 	case c == '$' && l.peekAt(1+skip) == '\'' && l.dialect.DollarSingleQuote:
 		flush()
-		if s, ok := l.scanDollarSingle(); ok {
-			return []Span{s}, true
-		}
-		return nil, true
+		return []Span{l.scanDollarSingle()}, true
 
 	case c == '$' && l.peekAt(1+skip) == '"' && l.dialect.DollarDoubleQuote:
 		// `$"..."` marks the string for locale translation. With no message
@@ -3876,7 +3870,7 @@ func (l *Lexer) substitutionSpans(flush func()) ([]Span, bool) {
 // byte is also `'` consumes both and leaves one literal quote, and the run
 // carries on. See the flag for the measured grid and for why nothing but a
 // run-time option turns it on.
-func (l *Lexer) scanSingle() (Span, bool) {
+func (l *Lexer) scanSingle() Span {
 	open := l.pos()
 	l.advance() // '
 	var b strings.Builder
@@ -3887,10 +3881,10 @@ func (l *Lexer) scanSingle() (Span, bool) {
 				// The end of input is as good as the closing mark here;
 				// what was read is the string. ranOut still marks the
 				// input incomplete, so a prompt continues the line.
-				return Span{Kind: Literal, Value: b.String(), Quoting: SingleQuoted, Pos: open}, true
+				return Span{Kind: Literal, Value: b.String(), Quoting: SingleQuoted, Pos: open}
 			}
 			l.failUnmatched(open, "'", "'", "unterminated single quote")
-			return Span{Kind: Literal, Value: b.String(), Quoting: SingleQuoted, Pos: open}, true
+			return Span{Kind: Literal, Value: b.String(), Quoting: SingleQuoted, Pos: open}
 		}
 		if l.peek() == '\n' && l.dialect.QuotedNewlineIsUnmatched {
 			// See Dialect.QuotedNewlineIsUnmatched: a newline the backslash
@@ -3903,7 +3897,7 @@ func (l *Lexer) scanSingle() (Span, bool) {
 				continue
 			}
 			l.failUnmatched(open, "'", "'", "unterminated single quote")
-			return Span{Kind: Literal, Value: b.String(), Quoting: SingleQuoted, Pos: open}, true
+			return Span{Kind: Literal, Value: b.String(), Quoting: SingleQuoted, Pos: open}
 		}
 		if l.peek() == '\'' {
 			if l.dialect.DoubledQuoteInSingleQuotesIsALiteralQuote && l.peekAt(1) == '\'' {
@@ -3916,7 +3910,7 @@ func (l *Lexer) scanSingle() (Span, bool) {
 				continue
 			}
 			l.advance()
-			return Span{Kind: Literal, Value: b.String(), Quoting: SingleQuoted, Pos: open}, true
+			return Span{Kind: Literal, Value: b.String(), Quoting: SingleQuoted, Pos: open}
 		}
 		b.WriteByte(l.advance())
 	}
@@ -4319,9 +4313,7 @@ func (l *Lexer) scanDoubleEscaping(open Pos, closing bool, escapes escapeSet) []
 			// expansion inside real quotes writes the control character —
 			// which is one of the lines of the suite file this came from.
 			flush()
-			if s, ok := l.scanDollarSingle(); ok {
-				out = append(out, s)
-			}
+			out = append(out, l.scanDollarSingle())
 			litPos = l.pos()
 		case c == '$' && stopped == DollarBraces && l.dialect.DollarGoesWhenAContinuationStopsItAtABrace:
 			// Stopped at a `${`, and this dialect drops the `$` rather than
@@ -4386,7 +4378,7 @@ func (l *Lexer) scanDoubleEscaping(open Pos, closing bool, escapes escapeSet) []
 // escape — and interp's expandDollarSingle applies it. What this stage owes
 // the later ones is the span's *quoting*, since a decoded tab must not be
 // split on, and the raw text, so that decoding it later loses nothing.
-func (l *Lexer) scanDollarSingle() (Span, bool) {
+func (l *Lexer) scanDollarSingle() Span {
 	open := l.pos()
 	l.advance() // $
 	l.takeContinuationAfterADollar(Unquoted)
@@ -4402,7 +4394,7 @@ func (l *Lexer) scanDollarSingle() (Span, bool) {
 				// 2026-09-12, `-c` over `echo one` and `x=$'never closed`
 				// prints `one` at status 0 there — and it was left out of
 				// #1424 on purpose, being a loosening (#1468).
-				return Span{Kind: Literal, Value: b.String(), Quoting: DollarSingleQuoted, Pos: open}, true
+				return Span{Kind: Literal, Value: b.String(), Quoting: DollarSingleQuoted, Pos: open}
 			}
 			// Every shell in the panel that has the construct calls this a
 			// plain `'`: the `$` opens it and the quote is what never
@@ -4410,16 +4402,16 @@ func (l *Lexer) scanDollarSingle() (Span, bool) {
 			// falls out of the dialect, rather than the lexer writing one
 			// nobody in the panel says at a line nobody names.
 			l.failUnmatched(open, "'", "'", "unterminated single quote")
-			return Span{Kind: Literal, Value: b.String(), Quoting: DollarSingleQuoted, Pos: open}, true
+			return Span{Kind: Literal, Value: b.String(), Quoting: DollarSingleQuoted, Pos: open}
 		}
 		c := l.peek()
 		switch {
 		case c == '\n' && l.dialect.QuotedNewlineIsUnmatched:
 			l.failUnmatched(open, "'", "'", "unterminated single quote")
-			return Span{Kind: Literal, Value: b.String(), Quoting: DollarSingleQuoted, Pos: open}, true
+			return Span{Kind: Literal, Value: b.String(), Quoting: DollarSingleQuoted, Pos: open}
 		case c == '\'':
 			l.advance()
-			return Span{Kind: Literal, Value: b.String(), Quoting: DollarSingleQuoted, Pos: open}, true
+			return Span{Kind: Literal, Value: b.String(), Quoting: DollarSingleQuoted, Pos: open}
 		case c == '\\' && !l.eofAt(1):
 			// A backslash consumes the next character whatever it is, so an
 			// escaped quote does not end the span. Both bytes are kept.
@@ -6207,20 +6199,15 @@ func (l *Lexer) carryHeredocsOut(kind SpanKind, open Pos) {
 
 // takeHeredocOutside raises what noteHeredocOutside recorded, if anything, now
 // that the read it came from has been taken.
-//
-// It returns whether it raised, because the two scanners that call it have
-// already moved their cursor over text they can no longer un-read: a refused
-// span is nobody's to go on reading.
-func (l *Lexer) takeHeredocOutside() bool {
+func (l *Lexer) takeHeredocOutside() {
 	e := l.heredocOutside
 	l.heredocOutside = nil
 	if e == nil {
-		return false
+		return
 	}
 	if l.err == nil {
 		l.err = e
 	}
-	return true
 }
 
 // noteHeredocInsideASkippedSubstitution asks a `$( )` the skippers step over

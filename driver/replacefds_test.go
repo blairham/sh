@@ -292,7 +292,7 @@ func TestAClosedStandardStreamIsClosedForAReplacement(t *testing.T) {
 func TestAClosedInheritedDescriptorIsClosedForAReplacementToo(t *testing.T) {
 	beTheShell()
 	out := runAsShellWithADescriptor(t, "TestAClosedInheritedDescriptorIsClosedForAReplacementToo",
-		"hello\n", "exec 3<&-\nexec /bin/sh -c 'read y <&3; echo \"replacement:[$y]\"' 2>/dev/null\n")
+		"exec 3<&-\nexec /bin/sh -c 'read y <&3; echo \"replacement:[$y]\"' 2>/dev/null\n")
 	if strings.Contains(out, "hello") {
 		t.Errorf("a closed descriptor still reached the replacement: %q", out)
 	}
@@ -306,7 +306,7 @@ func TestAClosedInheritedDescriptorIsClosedForAReplacementToo(t *testing.T) {
 func TestAnInheritedDescriptorReachesAReplacement(t *testing.T) {
 	beTheShell()
 	out := runAsShellWithADescriptor(t, "TestAnInheritedDescriptorReachesAReplacement",
-		"hello\n", "exec /bin/sh -c 'read y <&3; echo \"replacement:[$y]\"'\n")
+		"exec /bin/sh -c 'read y <&3; echo \"replacement:[$y]\"'\n")
 	if !strings.Contains(out, "replacement:[hello]") {
 		t.Errorf("the replacement did not read the caller's descriptor: %q", out)
 	}

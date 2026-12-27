@@ -35,7 +35,7 @@ func TestANoticeNamesThePIDWhereTheAxisSaysSo(t *testing.T) {
 			// The notice a stopped job gets, which is the shape the
 			// asynchronous ones share.
 			name:  "a notice",
-			line:  func(r *Runner, j *Job) string { return r.jobNoticeLine(1, j, true, false) },
+			line:  func(r *Runner, j *Job) string { return r.jobNoticeLine(1, j, false) },
 			short: "[1]+  Stopped                 sleep 30",
 			long:  "[1]+ 4711 Stopped                 sleep 30",
 		},
@@ -121,7 +121,7 @@ func TestTheLongNoticeStillNamesTheStoppingSignal(t *testing.T) {
 	dg := Diagnostics{JobStopped: "Suspended: %[1]d"}
 	r := newTestRunner(t, &Runner{Semantics: &sem, Diagnostics: &dg})
 	r.addStoppedJob(4711, []string{"sleep", "30"}, syscall.SIGTSTP)
-	line := r.jobNoticeLine(1, r.jobs[0], true, false)
+	line := r.jobNoticeLine(1, r.jobs[0], false)
 	want := "Suspended: " + strconv.Itoa(int(syscall.SIGTSTP))
 	if !strings.Contains(line, want) {
 		t.Errorf("line = %q, want it to contain %q", line, want)

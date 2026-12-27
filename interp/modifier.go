@@ -342,7 +342,7 @@ func (r *Runner) applyModifierSegment(value, seg string, e *syntax.ParamExpr) (s
 		if letter == '&' {
 			return r.repeatSubstitution(value, global, e)
 		}
-		return r.applyModifier(value, letter, e)
+		return r.applyModifier(value, letter)
 	case syntax.ModifierCount:
 		n, ok := modifierCountOf(rest)
 		if !ok {
@@ -468,7 +468,7 @@ func (r *Runner) refuseModifier(e *syntax.ParamExpr, name string) {
 // answer those from the value alone. It reports rather than returning the
 // value untouched, because handing back a value that was never computed is
 // the silent kind of wrong.
-func (r *Runner) applyModifier(value string, letter byte, e *syntax.ParamExpr) (string, bool) {
+func (r *Runner) applyModifier(value string, letter byte) (string, bool) {
 	if r.liveMarksRead(value) {
 		// A `:s` replacement's live characters: `:q` quotes around them and
 		// leaves them live, and the three below that make new text of the

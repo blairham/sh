@@ -32,7 +32,7 @@ func TestADashPromptLosesTheRestOfTheBlockAfterAnError(t *testing.T) {
 			t.Errorf("%q: stdout %q, want %q (stderr %q)", c.typed, out, c.want, errs)
 		}
 	}
-	if out, errs, _ := promptALineAtATime(t, "fi\necho A\n", "dash", "-i"); out != "A\n" {
+	if out, errs := promptALineAtATime(t, "fi\necho A\n", "dash", "-i"); out != "A\n" {
 		t.Errorf("a line at a time: stdout %q, want A (stderr %q)", out, errs)
 	}
 }
@@ -57,13 +57,13 @@ func (l *aLineAtATime) Read(p []byte) (int, error) {
 // promptALineAtATime is prompt with the input read a line per read, for a
 // test about what happens to the lines after a refused one rather than about
 // how many of them one read took.
-func promptALineAtATime(t *testing.T, typed string, argv ...string) (out, errs string, code int) {
+func promptALineAtATime(t *testing.T, typed string, argv ...string) (out, errs string) {
 	t.Helper()
 	var o, e bytes.Buffer
 	sh := shell()
 	sh.SystemStartupDirectory = t.TempDir()
 	sh.Stdout, sh.Stderr = &o, &e
 	sh.Stdin = &aLineAtATime{typed}
-	code = driver.MainArgs(sh, argv)
-	return o.String(), e.String(), code
+	driver.MainArgs(sh, argv)
+	return o.String(), e.String()
 }

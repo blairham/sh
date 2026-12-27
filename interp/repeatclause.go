@@ -79,7 +79,7 @@ func (r *Runner) repeatCount(w *syntax.Word) (int64, bool) {
 	if len(fields) == 0 || fields[0] == "" {
 		return 0, false
 	}
-	tree, perr := r.arithTree(nil, fields[0])
+	tree, perr := r.arithTree(fields[0])
 	if perr != nil {
 		// A count that is not a *number* is not an error — `repeat x` is a
 		// variable that is unset, which is zero — but a count that is not an

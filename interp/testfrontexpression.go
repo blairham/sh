@@ -43,7 +43,7 @@ func (r *Runner) frontExpr(form testForm, args []string) (bool, error) {
 	case 1:
 		return r.testOneOperand(args[0])
 	case 2:
-		return r.frontTwoOperands(form, args[0], args[1])
+		return r.frontTwoOperands(args[0], args[1])
 	case 3:
 		return r.frontThreeOperands(form, args)
 	case 4:
@@ -57,7 +57,7 @@ func (r *Runner) frontExpr(form testForm, args []string) (bool, error) {
 		// ""`, where negating the three-word reading of `x -a ""` would have
 		// been 0. `!` is read by the grammar below like any other word.
 		if args[0] == "(" && args[3] == ")" {
-			return r.frontTwoOperands(form, args[1], args[2])
+			return r.frontTwoOperands(args[1], args[2])
 		}
 	}
 	p := &frontParser{r: r, form: form, args: args}
@@ -87,7 +87,7 @@ func (r *Runner) frontExpr(form testForm, args []string) (bool, error) {
 // one leaves the shell with nothing to name and it says the form ran out
 // instead: `test x junk`, `test -QQ x` and `test !! x` are all `argument
 // expected`.
-func (r *Runner) frontTwoOperands(form testForm, op, operand string) (bool, error) {
+func (r *Runner) frontTwoOperands(op, operand string) (bool, error) {
 	if op == "!" {
 		if operand == "-t" && r.bareTerminalTest() {
 			on, err := r.unaryTest("-t", "1")

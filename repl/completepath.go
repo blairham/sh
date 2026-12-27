@@ -104,7 +104,7 @@ func (s shellCompleter) pathCandidates(word string, keep func(dir string, e os.D
 			c.Word += "/"
 		}
 		if s.listTypes != nil {
-			c.Display = s.markedRow(dir, e, escapeName(e.Name(), quote, atStart))
+			c.Display = s.markedRow(e, escapeName(e.Name(), quote, atStart))
 		}
 		out = append(out, c)
 	}
@@ -124,7 +124,7 @@ func (s shellCompleter) pathCandidates(word string, keep func(dir string, e os.D
 // `plain`, takes its own width and two either way. The same rule
 // dialect/zsh's `compadd -f` draws by (#6157), with the same table: see
 // FileTypeMark.
-func (s shellCompleter) markedRow(dir string, e os.DirEntry, name string) string {
+func (s shellCompleter) markedRow(e os.DirEntry, name string) string {
 	info, err := e.Info()
 	if err != nil {
 		return name

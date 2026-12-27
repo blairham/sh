@@ -226,11 +226,11 @@ func TestASourcedFilesFrameCarriesBothTheOperandAndTheFile(t *testing.T) {
 	write(t, sub, "bad.sh", "nosuchcmd-xyz\n")
 	dg := Diagnostics{Location: LocationTightLine, LocationNamesTheCurrentFile: true}
 
-	out, _ := sourceRunOnPath(t, dir, "sub", ". inc.sh", zeroSemantics(DollarZeroIsTheInnermostCall), dg)
+	out := sourceRunOnPath(t, dir, "sub", ". inc.sh", zeroSemantics(DollarZeroIsTheInnermostCall), dg)
 	if out != "in=[inc.sh]\n" {
 		t.Errorf("got %q, want the operand the script wrote", out)
 	}
-	out, _ = sourceRunOnPath(t, dir, "sub", ". bad.sh", zeroSemantics(DollarZeroIsTheInnermostCall), dg)
+	out = sourceRunOnPath(t, dir, "sub", ". bad.sh", zeroSemantics(DollarZeroIsTheInnermostCall), dg)
 	if !strings.HasPrefix(out, "sub/bad.sh:1: ") {
 		t.Errorf("got %q, want the location to name the joined path", out)
 	}
@@ -239,7 +239,7 @@ func TestASourcedFilesFrameCarriesBothTheOperandAndTheFile(t *testing.T) {
 // sourceRunOnPath is sourceRun with PATH pointed somewhere other than the
 // directory the script runs in, which is what separates the operand `.` was
 // given from the file the search finds.
-func sourceRunOnPath(t *testing.T, dir, path, src string, sem Semantics, dg Diagnostics) (string, int) {
+func sourceRunOnPath(t *testing.T, dir, path, src string, sem Semantics, dg Diagnostics) string {
 	t.Helper()
 	f, err := syntax.Parse(src, syntax.Core())
 	if err != nil {
@@ -252,11 +252,10 @@ func sourceRunOnPath(t *testing.T, dir, path, src string, sem Semantics, dg Diag
 		Dir: dir, Name: "testsh",
 	})
 	r.SeedVars(map[string]string{"PATH": path})
-	st, rerr := r.Run(context.Background(), f)
-	if rerr != nil {
-		return buf.String() + "unsupported: " + rerr.Error(), -1
+	if _, rerr := r.Run(context.Background(), f); rerr != nil {
+		return buf.String() + "unsupported: " + rerr.Error()
 	}
-	return buf.String(), st
+	return buf.String()
 }
 
 // TestADigitRunWorthZeroIsDollarZero. `${00}` and `${000}` are the shell's own

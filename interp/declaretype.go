@@ -138,7 +138,7 @@ func (r *Runner) declareType(builtin string, operands []string, f declareFlags) 
 			return r.refuseTypeLetter(builtin)
 		}
 		if variable, _, valued, _ := r.declarationOperand(operand); valued {
-			return r.refuseTypeNeedsACompound(builtin, variable)
+			return r.refuseTypeNeedsACompound(variable)
 		}
 		if _, takes := r.nameRules(builtin); r.isBuiltinName(builtin, operand, takes) {
 			continue
@@ -221,13 +221,13 @@ func (r *Runner) refuseTypeLetter(builtin string) int {
 // compound assignment` where `typeset -T TS ':'` two characters away is
 // `<shell>: typeset: :: invalid variable name`. One word, two shapes, and
 // badBuiltinName already does the same thing for the same reason.
-func (r *Runner) refuseTypeNeedsACompound(builtin, name string) int {
+func (r *Runner) refuseTypeNeedsACompound(name string) int {
 	outer := r.inBuiltin
 	r.inBuiltin = ""
 	r.diagf("%s\n", Wording(r.diag().DeclareTypeNeedsACompoundAssignment,
 		"%[1]s: type definition requires compound assignment", name))
 	r.inBuiltin = outer
-	return r.endDeclarationAfterARefusal(1)
+	return r.endDeclarationAfterARefusal()
 }
 
 // refuseTypeNameHasNoParent is the refusal of a first operand that is not an
@@ -237,5 +237,5 @@ func (r *Runner) refuseTypeNameHasNoParent(builtin, operand string) int {
 	r.diagf("%s\n", Wording(r.diag().DeclareTypeNameHasNoParent,
 		"%[1]s: .sh.type.%[2]s: no parent",
 		r.builtinComplaintName(builtin), operand))
-	return r.endDeclarationAfterARefusal(1)
+	return r.endDeclarationAfterARefusal()
 }

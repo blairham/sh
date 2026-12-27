@@ -77,11 +77,12 @@ func roundTrip(t *testing.T, src string, d syntax.Dialect) (parsed, got *syntax.
 	return parsed, got
 }
 
-func decl(t *testing.T, f *syntax.File, i int) *syntax.FuncDecl {
+// decl is the definition the file's first statement makes.
+func decl(t *testing.T, f *syntax.File) *syntax.FuncDecl {
 	t.Helper()
-	fd, ok := f.Stmts[i].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.FuncDecl)
+	fd, ok := f.Stmts[0].Expr.(*syntax.Pipeline).Cmds[0].(*syntax.FuncDecl)
 	if !ok {
-		t.Fatalf("statement %d is not a definition", i)
+		t.Fatal("the first statement is not a definition")
 	}
 	return fd
 }
@@ -97,7 +98,7 @@ var big = "big() {\n" + strings.Repeat("  print -r -- \"$1 ${(j:,:)@} $(( x + 1 
 func TestABodyIsReadWhenItIsAskedFor(t *testing.T) {
 	src := big + "small() { :; }\nbig\n"
 	parsed, got := roundTrip(t, src, zsh.Dialect())
-	fd, want := decl(t, got, 0), decl(t, parsed, 0)
+	fd, want := decl(t, got), decl(t, parsed)
 	if !fd.Deferred() {
 		t.Fatal("a body of a kilobyte was read with the tree")
 	}
@@ -133,7 +134,7 @@ func TestABodyIsReadWhenItIsAskedFor(t *testing.T) {
 // more than the decode, so the body is where it stands.
 func TestASmallBodyIsReadWithTheTree(t *testing.T) {
 	_, got := roundTrip(t, "small() { :; }\n", zsh.Dialect())
-	fd := decl(t, got, 0)
+	fd := decl(t, got)
 	if fd.Deferred() || fd.BodyCommand == nil {
 		t.Fatal("a body of a few bytes was deferred")
 	}
@@ -154,7 +155,7 @@ func TestABodyTheSideListsReachIsReadWithTheTree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pe := firstParam(reflect.ValueOf(decl(t, parsed, 0).Body()))
+	pe := firstParam(reflect.ValueOf(decl(t, parsed).Body()))
 	if pe == nil {
 		t.Fatal("the body holds no parameter expansion, so it tests nothing")
 	}
@@ -167,13 +168,13 @@ func TestABodyTheSideListsReachIsReadWithTheTree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if decl(t, got, 0).Deferred() {
+	if decl(t, got).Deferred() {
 		t.Fatal("a body the side lists point into was deferred")
 	}
 	if !sameSharing(parsed, got) || len(pointerPaths(got)) == 0 {
 		t.Fatal("the tree came back sharing differently")
 	}
-	if firstParam(reflect.ValueOf(decl(t, got, 0).Body())) != got.Substitutions[len(got.Substitutions)-1].Param {
+	if firstParam(reflect.ValueOf(decl(t, got).Body())) != got.Substitutions[len(got.Substitutions)-1].Param {
 		t.Fatal("the side list's node is not the body's")
 	}
 }
@@ -216,7 +217,7 @@ func firstParam(v reflect.Value) *syntax.ParamExpr {
 // get the one body.
 func TestABodyIsReadOnceWhoeverAsks(t *testing.T) {
 	_, got := roundTrip(t, big, zsh.Dialect())
-	fd := decl(t, got, 0)
+	fd := decl(t, got)
 	var wg sync.WaitGroup
 	bodies := make([]syntax.Command, 16)
 	for i := range bodies {

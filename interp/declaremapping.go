@@ -92,7 +92,7 @@ func (r *Runner) declareMapping(name string, operands []string, f declareFlags) 
 			r.diagf("%s\n", Wording(r.diag().DeclareMappingNeedsAName,
 				"%[1]s: -M requires argument when operands are specified",
 				r.builtinComplaintName(name)))
-			return r.endDeclarationAfterARefusal(1)
+			return r.endDeclarationAfterARefusal()
 		default:
 			// A bare `-M` is a listing of the mapped names, and this engine
 			// records no mapping apart from the attribute it stands for, so
@@ -105,7 +105,7 @@ func (r *Runner) declareMapping(name string, operands []string, f declareFlags) 
 		r.diagf("%s\n", Wording(r.diag().DeclareUnknownMapping,
 			"%[1]s: %[2]s: unknown mapping name",
 			r.builtinComplaintName(name), mapping))
-		return r.endDeclarationAfterARefusal(1)
+		return r.endDeclarationAfterARefusal()
 	}
 	if f.function || f.funcNames {
 		// A mapping is a property of a parameter, and this line asked for
@@ -132,11 +132,11 @@ func (r *Runner) declareMapping(name string, operands []string, f declareFlags) 
 // endDeclarationAfterARefusal is the status and the give-up a refused
 // declaration leaves behind, where the dialect counts the builtin among its
 // special ones — the same rule a bad name gets, since these refusals are a
-// bad operand under another word.
-func (r *Runner) endDeclarationAfterARefusal(status int) int {
+// bad operand under another word. The status is always 1.
+func (r *Runner) endDeclarationAfterARefusal() int {
 	if r.ask(r.sem().BadNameToDeclarationFatal, "a bad name to a special builtin ending the script") {
-		r.status = status
+		r.status = 1
 		r.fatalUsageQuiet()
 	}
-	return status
+	return 1
 }

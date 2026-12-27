@@ -628,7 +628,7 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 				// never split at the NUL zsh's default IFS holds, and an
 				// IFS of a backslash split at the NUL instead (#5263).
 				ifs, set := r.ifs()
-				split = append(split, r.splitFieldsAsking(w, nil, ifs, set, quoted, false)...)
+				split = append(split, r.splitFieldsAsking(w, ifs, set, quoted, false)...)
 			} else {
 				split = append(split, r.splitFlagged(w, e)...)
 			}

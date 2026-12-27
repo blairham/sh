@@ -836,7 +836,7 @@ func autoloadKshStyle(
 		return 1
 	}
 	installed, _ := r.FunctionText(name)
-	if _, err := autoloadKshRun(r, ctx, name, stub, interp.EvalContextAutoloadedFile); err != nil {
+	if err := autoloadKshRun(r, ctx, name, stub, interp.EvalContextAutoloadedFile); err != nil {
 		r.Diagnosef("%s: %v\n", name, err)
 		return 1
 	}
@@ -849,7 +849,7 @@ func autoloadKshStyle(
 		})
 		return 1
 	}
-	if _, err := autoloadKshRun(r, ctx, name, stub, interp.EvalContextAutoloadedBody); err != nil {
+	if err := autoloadKshRun(r, ctx, name, stub, interp.EvalContextAutoloadedBody); err != nil {
 		r.Diagnosef("%s: %v\n", name, err)
 		return 1
 	}
@@ -870,13 +870,15 @@ func autoloadKshRun(
 	name string,
 	stub bool,
 	inside interp.EvalContext,
-) (bool, error) {
+) error {
 	if stub {
 		defer r.EnterEvalContext(inside)()
-		return r.RunFunctionBodyInPlace(ctx, name)
+		_, err := r.RunFunctionBodyInPlace(ctx, name)
+		return err
 	}
 	args := append([]string(nil), r.Params...)
-	return r.CallFunction(ctx, name, args...)
+	_, err := r.CallFunction(ctx, name, args...)
+	return err
 }
 
 // autoloadKshWrapper is `+X` on a name declared with `-k`: the function is

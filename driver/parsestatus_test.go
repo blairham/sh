@@ -25,7 +25,7 @@ func TestTheFrontEndCarriesTheDialectsParseFailureStatus(t *testing.T) {
 		Name:        "testsh",
 		Diagnostics: interp.Diagnostics{SyntaxErrorStatus: 5, ForNameStatus: 6},
 	}.withDefaults([]string{"testsh"})
-	r := sh.newRunner("testsh", nil, &sh.Diagnostics, interp.RouteCommandString)
+	r := sh.newRunner("testsh", &sh.Diagnostics)
 
 	front := sh.frontEnd(r, "testsh", &sh.Diagnostics)
 	if front.ParseFailureStatus == nil {

@@ -322,7 +322,7 @@ func emulateBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
 			// emulation resets every option to that emulation's default and
 			// both of these default off — which is exactly why a bare
 			// `emulate sh` in a function does *not* localize, measured.
-			setLocalOptions(r, true)
+			turnOnLocalOptions(r)
 			setLocalPatterns(r, true)
 			setLocalTraps(r, true)
 		}

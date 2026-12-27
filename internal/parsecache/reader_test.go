@@ -81,7 +81,9 @@ func (s *shell) AliasSnapshot(k parsecache.AliasKind) func(string) (string, bool
 	}
 }
 
-func (s *shell) set(k parsecache.AliasKind, name, value string) {
+// set defines a plain alias, the only kind these cases assign.
+func (s *shell) set(name, value string) {
+	const k = parsecache.AliasPlain
 	if s.tables[k] == nil {
 		s.tables[k] = map[string]string{}
 	}
@@ -178,9 +180,9 @@ func cached(c parsecache.Cache, path, src string, d syntax.Dialect, sh *shell, s
 func fresh(aliases bool) *shell {
 	sh := &shell{}
 	if aliases {
-		sh.set(parsecache.AliasPlain, "ll", "ls -l")
-		sh.set(parsecache.AliasPlain, "e", "echo")
-		sh.set(parsecache.AliasPlain, "x", "y=1;")
+		sh.set("ll", "ls -l")
+		sh.set("e", "echo")
+		sh.set("x", "y=1;")
 	}
 	return sh
 }
@@ -390,18 +392,18 @@ func padded(body string) string {
 func TestAnAliasChangeIsSeen(t *testing.T) {
 	src := padded("greet hello\n")
 	recorded := fresh(false)
-	recorded.set(parsecache.AliasPlain, "greet", "echo")
+	recorded.set("greet", "echo")
 	mem := newMem()
 	cached(mem, "/t/a", src, zsh.Dialect(), recorded, schedule{})
 
 	now := fresh(false)
-	now.set(parsecache.AliasPlain, "greet", "printf %s")
+	now.set("greet", "printf %s")
 	got, served := cached(mem, "/t/a", src, zsh.Dialect(), now, schedule{})
 	if served != 0 {
 		t.Fatalf("%d reads were served from an entry recorded under another alias table", served)
 	}
 	again := fresh(false)
-	again.set(parsecache.AliasPlain, "greet", "printf %s")
+	again.set("greet", "printf %s")
 	want := read(plain(src, zsh.Dialect(), again), again, schedule{})
 	if !reflect.DeepEqual(got, want) {
 		t.Fatal("the line did not read with the alias as it is now")
@@ -417,7 +419,7 @@ func TestALineDefinesWhatTheNextReads(t *testing.T) {
 	src := padded("echo one\necho two\nhi there\necho three\nhi again\n")
 	define := func(at int) schedule {
 		return schedule{aliasBefore: map[int]func(*shell){at: func(s *shell) {
-			s.set(parsecache.AliasPlain, "hi", "echo hi:")
+			s.set("hi", "echo hi:")
 		}}}
 	}
 	mem := newMem()
@@ -450,10 +452,10 @@ func TestALineDefinesWhatTheNextReads(t *testing.T) {
 // quote, the parser stops a line short, and every line after reads wrong.
 func TestAWalkUsesTheAnswersItWasGiven(t *testing.T) {
 	src := padded("echo zero\nq\nrest'\necho three\necho four\n")
-	open := func(s *shell) { s.set(parsecache.AliasPlain, "q", "echo '") }
+	open := func(s *shell) { s.set("q", "echo '") }
 	recorded := schedule{aliasBefore: map[int]func(*shell){1: open}}
 	parted := schedule{aliasBefore: map[int]func(*shell){1: open, 2: func(s *shell) {
-		s.set(parsecache.AliasPlain, "q", "echo plain")
+		s.set("q", "echo plain")
 	}}}
 	mem := newMem()
 	cached(mem, "/t/w", src, zsh.Dialect(), fresh(false), recorded)

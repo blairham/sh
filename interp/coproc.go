@@ -40,11 +40,11 @@ func (r *Runner) coprocClause(ctx context.Context, c *syntax.CoprocClause) error
 	// concurrentcommand.go, which ends every command run beside the shell in
 	// one place rather than once per caller.
 	_, simple := c.Cmd.(*syntax.SimpleCmd)
-	job, err := r.startCoproc(ctx, name, simple, func(sub *Runner) error {
+	job := r.startCoproc(ctx, name, simple, func(sub *Runner) error {
 		return sub.command(ctx, c.Cmd)
 	})
-	if err != nil || job == nil {
-		return err
+	if job == nil {
+		return nil
 	}
 	if r.ask(r.sem().CoprocEndsInAnArray, "a coprocess putting its ends in an array") {
 		// The ends are an array, so the name answers the array literal's
@@ -273,13 +273,11 @@ func (r *Runner) coprocStmt(ctx context.Context, st *syntax.Stmt) error {
 		r.fatal("%s\n", Wording(r.diag().CoprocessAlreadyRunning, "process already exists"))
 		return nil
 	}
-	if _, err := r.startCoproc(ctx, st.Text, false, func(sub *Runner) error {
+	r.startCoproc(ctx, st.Text, false, func(sub *Runner) error {
 		// A whole statement, so it fires for its own `&&`/`||` list — see
 		// Semantics.DebugTrapSublists and the same call in interp/jobs.go.
 		return sub.sublistExpr(ctx, st.Expr)
-	}); err != nil {
-		return err
-	}
+	})
 	r.status = 0
 	return nil
 }
@@ -297,16 +295,16 @@ func (r *Runner) coprocStmt(ctx context.Context, st *syntax.Stmt) error {
 // `jobs` empty and `$!` at 0.
 //
 // It returns the job so the caller that has a name to publish can read its
-// process, and a nil job with a nil error when the pipes could not be made —
-// which is already reported and already status 1.
-func (r *Runner) startCoproc(ctx context.Context, name string, simpleBody bool, run func(*Runner) error) (*Job, error) {
+// process, and a nil job when the pipes could not be made — which is already
+// reported and already status 1, so there is no error left to return.
+func (r *Runner) startCoproc(ctx context.Context, name string, simpleBody bool, run func(*Runner) error) *Job {
 	// What the command reads: the shell writes shellW, the command reads
 	// childIn. And the reverse for what it writes.
 	childIn, shellW, err := os.Pipe()
 	if err != nil {
 		r.diagf("%v\n", err)
 		r.status = 1
-		return nil, nil //nolint:nilnil // Already reported and status 1; see the doc comment.
+		return nil
 	}
 	shellR, childOut, err := os.Pipe()
 	if err != nil {
@@ -314,7 +312,7 @@ func (r *Runner) startCoproc(ctx context.Context, name string, simpleBody bool, 
 		_ = shellW.Close()
 		r.diagf("%v\n", err)
 		r.status = 1
-		return nil, nil //nolint:nilnil // Already reported and status 1; see the doc comment.
+		return nil
 	}
 
 	// Only the two named streams go through the pipes; complaints still reach
@@ -370,7 +368,7 @@ func (r *Runner) startCoproc(ctx context.Context, name string, simpleBody bool, 
 	// which is what the shell with the letters does — measured, the second
 	// one is the one `print -p` reaches.
 	r.coproc = &coprocEnds{read: rfd, write: wfd, job: job, owner: r}
-	return job, nil
+	return job
 }
 
 // coprocEndNumbers picks the two numbers the shell's own ends are kept at.

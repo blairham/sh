@@ -332,7 +332,7 @@ func TestDenyingEveryOpenDoesNotStopASubstitutionsOwnPipe(t *testing.T) {
 // at all.
 func TestADeniedSignalDoesNotReachTheProcess(t *testing.T) {
 	t.Parallel()
-	runKill := func(t *testing.T, pid int, gate Gate) (string, string, int) {
+	runKill := func(t *testing.T, pid int, gate Gate) (string, string) {
 		t.Helper()
 		var out, errs strings.Builder
 		sem := PosixSemantics()
@@ -341,11 +341,10 @@ func TestADeniedSignalDoesNotReachTheProcess(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		status, err := r.Run(context.Background(), f)
-		if err != nil {
+		if _, err := r.Run(context.Background(), f); err != nil {
 			t.Fatal(err)
 		}
-		return out.String(), errs.String(), status
+		return out.String(), errs.String()
 	}
 	denySignals := GateFunc(func(_ context.Context, a Action) Decision {
 		if a.Kind == ActionSignal {
@@ -356,7 +355,7 @@ func TestADeniedSignalDoesNotReachTheProcess(t *testing.T) {
 
 	t.Run("the target survives and the refusal is reported", func(t *testing.T) {
 		pid, ended := aLiveProcess(t)
-		out, errs, _ := runKill(t, pid, denySignals)
+		out, errs := runKill(t, pid, denySignals)
 
 		select {
 		case <-ended:
@@ -379,7 +378,7 @@ func TestADeniedSignalDoesNotReachTheProcess(t *testing.T) {
 
 	t.Run("the same signal allowed does reach it", func(t *testing.T) {
 		pid, ended := aLiveProcess(t)
-		out, errs, _ := runKill(t, pid, GateFunc(func(context.Context, Action) Decision { return Allow }))
+		out, errs := runKill(t, pid, GateFunc(func(context.Context, Action) Decision { return Allow }))
 		select {
 		case <-ended:
 		case <-time.After(10 * time.Second):

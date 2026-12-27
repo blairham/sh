@@ -126,7 +126,7 @@ unset s
 T=x:y
 echo "3 other way T=[$T] n=${#t[@]} t=[${t[*]}]"
 t=(p q)
-echo "4 rejoined T=[$T]"`, withTies, Diagnostics{}, [2]string{"S", "s"}, [2]string{"T", "t"})
+echo "4 rejoined T=[$T]"`, withTies, [2]string{"S", "s"}, [2]string{"T", "t"})
 	want := "1 gone n=0 S=[UNSET]\n2 back n=2 s=[c d]\n3 other way T=[x:y] n=2 t=[x y]\n4 rejoined T=[p:q]\n"
 	if out != want || st != 0 || errs != "" {
 		t.Errorf("unsetting a shell's own tie = %q (stderr %q, status %d), want %q", out, errs, st, want)

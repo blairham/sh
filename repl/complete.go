@@ -29,20 +29,16 @@ import (
 //
 // Returning the matches rather than printing them: the editor owns the screen,
 // and deciding *when* to list is its business — see completeKey, which is
-// where the dialect's answer to that is read.
-//
-// The second result is what the keystroke did, which is a **third** thing
-// beyond the line and the matches: the two shells with a line editor ask
-// different questions about it, so neither "the line was written to" nor
-// "there were matches" is enough on its own. See completionOutcome.
-func (e *editor) complete(c Completer) (matches []Candidate, did completionOutcome) {
-	matches, did = e.completeAs(c, MenuNotStarted, +1)
+// where the dialect's answer to that is read. What the keystroke did — see
+// completionOutcome — is completeAs's to report; nothing calling this reads it.
+func (e *editor) complete(c Completer) []Candidate {
+	matches, did := e.completeAs(c, MenuNotStarted, +1)
 	if did == completionFilledInWhatTheyAgreeOn {
 		// A fill is listed only where the key's dialect says so, which is
 		// completeKey's to decide. See fillRule.
-		matches = nil
+		return nil
 	}
-	return matches, did
+	return matches
 }
 
 // completeAs is complete for a key that may start a menu completion: menu is

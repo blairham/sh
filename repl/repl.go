@@ -748,7 +748,7 @@ func (s Shell) Run(ctx context.Context) (int, error) {
 		// the lines — it only says that job control is off. For these three
 		// the *editor* is what goes away, and runPlain reads the lines and
 		// echoes them where the dialect says to.
-		return s.runPlain(ctx, store, capture, hist, earlier)
+		return s.runPlain(ctx, store, capture, earlier)
 	}
 	// So the terminal question below is about the *mode* alone. A nil state is
 	// a session that never made one, and restore takes nil.
@@ -1916,7 +1916,7 @@ func (s Shell) reportFinishedJobs(continuing bool) {
 // its rows before each continued line and this wrote `B2> `.
 func (s Shell) runPlain(
 	ctx context.Context, store *blocks.Store, capture *outputCapture,
-	hist historyFile, earlier []string,
+	earlier []string,
 ) (int, error) {
 	withheld := false
 	defer func() {

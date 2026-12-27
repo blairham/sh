@@ -633,7 +633,10 @@ func (r *Runner) jobLineAs(i int, j *Job, showBg, noticing bool) string {
 // own row where it does not. See Semantics.JobNoticeNamesThePID: one dialect
 // has an option that moves it between one job and the next, so both renderings
 // have to be reachable from one vector rather than chosen when it is built.
-func (r *Runner) jobNoticeLine(i int, j *Job, showBg, noticing bool) string {
+//
+// A notice always shows a background job's `&`.
+func (r *Runner) jobNoticeLine(i int, j *Job, noticing bool) string {
+	const showBg = true
 	if r.namesThePIDInANotice() {
 		return r.jobLineLongAs(i, j, showBg, noticing)
 	}

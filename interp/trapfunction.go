@@ -117,7 +117,7 @@ func namesATrapCondition(word string) bool {
 }
 
 // bindTrapFunction makes a freshly defined function the handler for the
-// condition its name carries, and reports whether it did.
+// condition its name carries, where the name carries one.
 //
 // The action stored is a *call* of the function rather than a copy of its
 // body, which is what makes the handler behave like the function it is: the
@@ -128,10 +128,10 @@ func namesATrapCondition(word string) bool {
 // displaced is the definition the name held before this one, which is what a
 // call scoping its traps keeps for the return when the name was already the
 // handler: the table holds the new body by the time this is asked.
-func (r *Runner) bindTrapFunction(fname string, displaced *syntax.FuncDecl) bool {
+func (r *Runner) bindTrapFunction(fname string, displaced *syntax.FuncDecl) {
 	cond, sig, ok := r.trapFunctionCondition(fname)
 	if !ok {
-		return false
+		return
 	}
 	// Setting a handler is a modification like any other, so a listing this
 	// subshell inherited stops standing in for its own state.
@@ -159,7 +159,6 @@ func (r *Runner) bindTrapFunction(fname string, displaced *syntax.FuncDecl) bool
 		r.removeFunctionQuietly(was)
 	}
 	r.trapFuncs[cond] = fname
-	return true
 }
 
 // releaseTrapFunction takes the function bound to a condition out, for a

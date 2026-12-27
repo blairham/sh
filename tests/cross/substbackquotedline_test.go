@@ -87,7 +87,7 @@ func TestABackquotedRefusalIsPlacedAtItsFailuresLine(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			for preset, want := range c.want {
 				t.Run(preset, func(t *testing.T) {
-					_, errs, _ := splitRunWithText(t, presets[preset], c.src)
+					errs := splitRunWithText(t, presets[preset], c.src)
 					if errs != want {
 						t.Errorf("wrote %q, want %q", errs, want)
 					}

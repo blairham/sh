@@ -27,7 +27,7 @@ import (
 // stoppedThenHeld is a WaitForCommand that reports one stop and then does not
 // come back, which is what a process stopped by SIGSTOP really does. The
 // channel is how the test lets the goroutine go at the end.
-func stoppedThenHeld(t *testing.T) (func(int) (Wait, error), chan struct{}) {
+func stoppedThenHeld(t *testing.T) func(int) (Wait, error) {
 	t.Helper()
 	held := make(chan struct{})
 	t.Cleanup(func() { close(held) })
@@ -40,7 +40,7 @@ func stoppedThenHeld(t *testing.T) (func(int) (Wait, error), chan struct{}) {
 		}
 		<-held
 		return Wait{}, nil
-	}, held
+	}
 }
 
 // reapForTest collects the child this stand-in is about to lie about, because
@@ -85,7 +85,7 @@ func stoppedWaitRunner(
 // TestWaitGivesUpOnAStoppedJob is the dialect that does not go on waiting: the
 // status is a command killed by the stop signal, which is what bash answers.
 func TestWaitGivesUpOnAStoppedJob(t *testing.T) {
-	wait, _ := stoppedThenHeld(t)
+	wait := stoppedThenHeld(t)
 	r, file, _ := stoppedWaitRunner(t, Yes, true, wait)
 	if _, err := r.Run(context.Background(), file); err != nil {
 		t.Fatal(err)
@@ -148,7 +148,7 @@ func TestTheMonitorIsWhatAsksAboutAStoppedJob(t *testing.T) {
 // TestAStoppedJobIsRefusedWhenUnanswered is the same axis where it *is* the
 // question, so an unanswered one is refused rather than guessed.
 func TestAStoppedJobIsRefusedWhenUnanswered(t *testing.T) {
-	wait, _ := stoppedThenHeld(t)
+	wait := stoppedThenHeld(t)
 	r, file, read := stoppedWaitRunner(t, Unspecified, true, wait)
 	if _, err := r.Run(context.Background(), file); err != nil {
 		t.Fatal(err)

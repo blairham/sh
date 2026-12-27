@@ -2181,8 +2181,8 @@ func (r *Runner) evalBinary(x *syntax.ArithBinary) (arithNum, error) {
 // 1.5. A comparison is the exception in the other direction: it answers 0 or 1
 // whatever it compared.
 func (sh *Runner) apply(op string, l, r arithNum) (arithNum, error) {
-	if v, ok, err := sh.compare(op, l, r); ok {
-		return v, err
+	if v, ok := sh.compare(op, l, r); ok {
+		return v, nil
 	}
 	if op == "^^" || op == "^^=" {
 		// The logical exclusive-or: 1 where exactly one operand is true, the
@@ -2350,40 +2350,40 @@ func (sh *Runner) intPow(base, exp int) (arithNum, error) {
 // are separated because their answer is an integer whatever they compared,
 // which is measured: `1.5 < 2` is 1 and not 1. in the shell that prints a
 // point after a whole float.
-func (sh *Runner) compare(op string, l, r arithNum) (arithNum, bool, error) {
+func (sh *Runner) compare(op string, l, r arithNum) (arithNum, bool) {
 	if !l.float && !r.float {
 		switch op {
 		case "<":
-			return intNum(boolInt(l.i < r.i)), true, nil
+			return intNum(boolInt(l.i < r.i)), true
 		case "<=":
-			return intNum(boolInt(l.i <= r.i)), true, nil
+			return intNum(boolInt(l.i <= r.i)), true
 		case ">":
-			return intNum(boolInt(l.i > r.i)), true, nil
+			return intNum(boolInt(l.i > r.i)), true
 		case ">=":
-			return intNum(boolInt(l.i >= r.i)), true, nil
+			return intNum(boolInt(l.i >= r.i)), true
 		case "==":
-			return intNum(boolInt(l.i == r.i)), true, nil
+			return intNum(boolInt(l.i == r.i)), true
 		case "!=":
-			return intNum(boolInt(l.i != r.i)), true, nil
+			return intNum(boolInt(l.i != r.i)), true
 		}
-		return intNum(0), false, nil
+		return intNum(0), false
 	}
 	a, b := l.asFloat(), r.asFloat()
 	switch op {
 	case "<":
-		return intNum(boolInt(a < b)), true, nil
+		return intNum(boolInt(a < b)), true
 	case "<=":
-		return intNum(boolInt(a <= b)), true, nil
+		return intNum(boolInt(a <= b)), true
 	case ">":
-		return intNum(boolInt(a > b)), true, nil
+		return intNum(boolInt(a > b)), true
 	case ">=":
-		return intNum(boolInt(a >= b)), true, nil
+		return intNum(boolInt(a >= b)), true
 	case "==":
-		return intNum(boolInt(a == b)), true, nil
+		return intNum(boolInt(a == b)), true
 	case "!=":
-		return intNum(boolInt(a != b)), true, nil
+		return intNum(boolInt(a != b)), true
 	}
-	return intNum(0), false, nil
+	return intNum(0), false
 }
 
 // applyFloat is apply where at least one operand is a float.
@@ -3404,8 +3404,7 @@ func (r *Runner) parseNum(s string) (int, error) {
 			// the panel and one of them is keyed on the base, so this is a
 			// policy rather than a yes-or-no. See
 			// Semantics.ArithEmptyBaseDigits.
-			v, refuse := r.emptyBaseDigits(b)
-			if refuse {
+			if r.emptyBaseDigits(b) {
 				// Worded through the dialect, and **not** `complete` — the
 				// flag suppresses the token wrapper, which is what puts
 				// `8# : ` in front of ksh93's sentence and `(error token is
@@ -3418,7 +3417,7 @@ func (r *Runner) parseNum(s string) (int, error) {
 				}
 				return 0, arithError{msg: w, token: s, badNumeral: true}
 			}
-			return v, nil
+			return 0, nil
 		}
 		digits, base = rest, b
 		var bad bool
@@ -3578,21 +3577,21 @@ func allDecimalDigits(s string) bool {
 	return true
 }
 
-// emptyBaseDigits resolves what `<base>#` with nothing after it comes to,
-// and reports whether the numeral is refused instead.
+// emptyBaseDigits reports whether `<base>#` with nothing after it is refused.
+// Where it is not, every reading on the panel makes it zero.
 //
 // The base is passed in because one column's answer depends on it: ksh93 is
 // zero at ten or above and a refusal below that, which is the reading the
 // `010#` probe in the axis's own comment pins. Nothing else on the panel
 // looks at the base at all.
-func (r *Runner) emptyBaseDigits(base int) (int, bool) {
+func (r *Runner) emptyBaseDigits(base int) bool {
 	switch r.sem().ArithEmptyBaseDigits {
 	case ArithEmptyBaseDigitsZero:
-		return 0, false
+		return false
 	case ArithEmptyBaseDigitsRefused:
-		return 0, true
+		return true
 	case ArithEmptyBaseDigitsZeroAtTenOrAbove:
-		return 0, base < 10
+		return base < 10
 	}
 	// Unanswered, which is refused like any other unanswered axis — and
 	// asked here rather than at the top so that a dialect which never meets
@@ -3601,7 +3600,7 @@ func (r *Runner) emptyBaseDigits(base int) (int, bool) {
 		r.unanswered("a named base with no digits after it")))
 	r.status = 2
 	r.unspecified = true
-	return 0, true
+	return true
 }
 
 // parseRadixDigits reads the digits after a radix prefix, where an empty run
@@ -3900,16 +3899,14 @@ func (r *Runner) wordInvalidNumber(text string) string {
 	return Wording(r.diag().InvalidNumber, "invalid number: %s", text)
 }
 
-// arithTree is the expression to evaluate, given what the parser managed and
-// the text it came from.
-//
-// A tree the parser built is used as it stands. A nil one means the text had
-// an expansion in it, so it is not an expression until that has happened —
-// substituted first, read second, which is the order every shell in the panel
-// uses and the only order that makes `$(( $x$y ))` with x=`1+` and y=`2`
-// come to 3.
-func (r *Runner) arithTree(tree syntax.ArithExpr, text string) (syntax.ArithExpr, error) {
-	out, _, err := r.arithTreeOver(tree, text, arithTextArrived)
+// arithTree is the expression to evaluate in text, which every caller holds
+// with no tree the parser built: the text is not an expression until its
+// expansions have happened — substituted first, read second, which is the
+// order every shell in the panel uses and the only order that makes
+// `$(( $x$y ))` with x=`1+` and y=`2` come to 3. arithTreeOver is the one
+// that also takes a tree.
+func (r *Runner) arithTree(text string) (syntax.ArithExpr, error) {
+	out, _, err := r.arithTreeOver(nil, text, arithTextArrived)
 	return out, err
 }
 

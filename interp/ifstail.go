@@ -16,11 +16,12 @@ import "strings"
 
 // splitFieldsAsking is the field-splitting stage with that question asked:
 // splitFieldsEdges, and then the field a trailing non-whitespace separator
-// opens where the dialect says it opens one.
-func (r *Runner) splitFieldsAsking(s string, literal []bool, ifs string, ifsSet, keepEdges, escaped bool) []string {
+// opens where the dialect says it opens one. No caller carries a literal mask,
+// so every byte of s is a candidate separator.
+func (r *Runner) splitFieldsAsking(s, ifs string, ifsSet, keepEdges, escaped bool) []string {
 	space := r.ifsSpace(ifs)
-	out := splitFieldsEdges(s, literal, ifs, space, ifsSet, keepEdges, escaped, r.countsTheLocalesWideUnits)
-	return r.trailingSeparatorField(out, s, literal, ifs, ifsSet, keepEdges, escaped)
+	out := splitFieldsEdges(s, nil, ifs, space, ifsSet, keepEdges, escaped, r.countsTheLocalesWideUnits)
+	return r.trailingSeparatorField(out, s, nil, ifs, ifsSet, keepEdges, escaped)
 }
 
 // splitFieldsAsk is splitFieldsAsking for the callers that have no escape
@@ -74,7 +75,7 @@ func (r *Runner) splitFieldsAskEdge(
 // `B` for `${*@U}` over `a\:b` under `IFS=:`, and so do we — and reading
 // their backslashes as marks would take a character off each.
 func (r *Runner) splitFieldsAskPlain(s, ifs string, ifsSet bool) []string {
-	return r.splitFieldsAsking(s, nil, ifs, ifsSet, false, false)
+	return r.splitFieldsAsking(s, ifs, ifsSet, false, false)
 }
 
 // trailingSeparatorField adds the field the closing separator opens, to a
@@ -133,7 +134,7 @@ func (r *Runner) readFieldsTail(fields []string, s string, literal []bool, ifs s
 	if out := r.trailingSeparatorField(fields, s, literal, ifs, ifsSet, false, false); len(out) != len(fields) {
 		return out
 	}
-	if r.unspecified || !trailingRunIsWhitespace(s, literal, ifs, r.ifsSpace(ifs), ifsSet) {
+	if r.unspecified || !trailingRunIsWhitespace(s, literal, ifs, r.ifsSpace(ifs)) {
 		return fields
 	}
 	if !r.ask(r.sem().ReadTrailingWhitespaceEndsAField,
@@ -156,7 +157,7 @@ func (r *Runner) readFieldsTail(fields []string, s string, literal []bool, ifs s
 // the end can never succeed, and Runner.ifs already hands an unset IFS back as
 // the default three characters. Either as a line of its own was a branch no
 // mutation could kill.
-func trailingRunIsWhitespace(w string, literal []bool, ifs, space string, ifsSet bool) bool {
+func trailingRunIsWhitespace(w string, literal []bool, ifs, space string) bool {
 	i := len(w) - 1
 	if i < 0 || (literal != nil && literal[i]) {
 		return false

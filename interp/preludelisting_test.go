@@ -19,12 +19,13 @@ import (
 // declaration: nothing here sets a second mark, and every case below is the
 // consequence of the one that was already there.
 
-// preludeRun installs pre as the dialect's own text and then runs src on the
-// same runner, the way a front end does — two runs, not one concatenation,
-// because a prelude prepended to the snippet arrives as the script's own and
-// the whole question here is whose a function is.
-func preludeListingRun(t *testing.T, pre, src string, set func(*Semantics)) (string, string, int) {
+// preludeListingRun installs listingPrelude as the dialect's own text and then
+// runs src on the same runner, the way a front end does — two runs, not one
+// concatenation, because a prelude prepended to the snippet arrives as the
+// script's own and the whole question here is whose a function is.
+func preludeListingRun(t *testing.T, src string, set func(*Semantics)) (string, string, int) {
 	t.Helper()
+	const pre = listingPrelude
 	sem := permissive()
 	sem.DeclareOptions = "aAfFgiprx"
 	sem.DeclareListing = DeclareListingClustered
@@ -75,7 +76,7 @@ const listingPrelude = "__helper() { echo helper; }\np() { __helper; }\nq() { ec
 // script's own functions and nothing else, in both of `-F`'s shapes.
 func TestAPreludeFunctionIsNotInAFunctionListing(t *testing.T) {
 	t.Parallel()
-	out, errs, st := preludeListingRun(t, listingPrelude, "f() { echo f; }\ntypeset -F", nil)
+	out, errs, st := preludeListingRun(t, "f() { echo f; }\ntypeset -F", nil)
 	if want := "declare -f f\n"; out != want {
 		t.Errorf("stdout = %q, want exactly %q — the prelude's three are the shell's", out, want)
 	}
@@ -85,7 +86,7 @@ func TestAPreludeFunctionIsNotInAFunctionListing(t *testing.T) {
 
 	// `-f` writes bodies, and the body is where a leaked name does its
 	// damage: a capture sourced back defines it.
-	out, errs, st = preludeListingRun(t, listingPrelude, "f() { echo f; }\ntypeset -f", nil)
+	out, errs, st = preludeListingRun(t, "f() { echo f; }\ntypeset -f", nil)
 	if want := "f () \n{ \n  echo f\n}\n"; out != want {
 		t.Errorf("stdout = %q, want exactly %q", out, want)
 	}
@@ -104,7 +105,7 @@ func TestAPreludeFunctionIsNotInAFunctionListing(t *testing.T) {
 // function answers, and not the prelude said back.
 func TestAnEmptyFunctionListingIsStillZero(t *testing.T) {
 	t.Parallel()
-	out, errs, st := preludeListingRun(t, listingPrelude, "typeset -F", nil)
+	out, errs, st := preludeListingRun(t, "typeset -F", nil)
 	if out != "" || errs != "" || st != 0 {
 		t.Errorf("stdout %q stderr %q status %d, want nothing written and 0", out, errs, st)
 	}
@@ -119,7 +120,7 @@ func TestAnEmptyFunctionListingIsStillZero(t *testing.T) {
 func TestAPreludeFunctionIsNoFunctionWhenItIsNamed(t *testing.T) {
 	t.Parallel()
 	for _, src := range []string{"typeset -F p", "typeset -f q"} {
-		out, errs, st := preludeListingRun(t, listingPrelude, src, nil)
+		out, errs, st := preludeListingRun(t, src, nil)
 		if out != "" || errs != "" {
 			t.Errorf("%q wrote %q / %q, want nothing", src, out, errs)
 		}
@@ -134,7 +135,7 @@ func TestAPreludeFunctionIsNoFunctionWhenItIsNamed(t *testing.T) {
 // the name from that moment — in the listing, and speaking for itself.
 func TestRedefiningAPreludeFunctionPutsItInTheListing(t *testing.T) {
 	t.Parallel()
-	out, errs, st := preludeListingRun(t, listingPrelude, "p() { echo mine; }\ntypeset -F", nil)
+	out, errs, st := preludeListingRun(t, "p() { echo mine; }\ntypeset -F", nil)
 	if want := "declare -f p\n"; out != want {
 		t.Errorf("stdout = %q, want exactly %q — a redefinition is the script's own", out, want)
 	}
@@ -148,7 +149,7 @@ func TestRedefiningAPreludeFunctionPutsItInTheListing(t *testing.T) {
 // its variables asks the same question and had the same leak.
 func TestABareSetListingLeavesThePreludeOut(t *testing.T) {
 	t.Parallel()
-	out, errs, st := preludeListingRun(t, listingPrelude, "f() { echo f; }\nset", func(s *Semantics) {
+	out, errs, st := preludeListingRun(t, "f() { echo f; }\nset", func(s *Semantics) {
 		s.SetListing = SetListingAssignmentsThenFunctions
 	})
 	if errs != "" || st != 0 {

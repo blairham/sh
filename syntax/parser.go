@@ -1685,8 +1685,9 @@ func tokenClass(tok Token, plain bool) TokenClass {
 	return ClassWord
 }
 
-func (p *Parser) fail(format string, args ...any) {
-	p.failKind(ErrSyntax, format, args...)
+// fail records a syntax error whose message is msg as written.
+func (p *Parser) fail(msg string) {
+	p.failKind(ErrSyntax, "%s", msg)
 }
 
 // failKind records a parse failure with a classification, so a dialect can
@@ -1703,8 +1704,7 @@ func (p *Parser) failKind(kind ErrorKind, format string, args ...any) {
 }
 
 // expectWord consumes a reserved word or records what was missing.
-func (p *Parser) expectWord(s string) Pos {
-	pos := p.tok.Pos
+func (p *Parser) expectWord(s string) {
 	if !p.atWord(s) {
 		if p.at(TokEOF) {
 			// The input ended with something still open, which every shell in
@@ -1714,13 +1714,12 @@ func (p *Parser) expectWord(s string) Pos {
 			if p.err == nil {
 				p.err = p.unterminated(s)
 			}
-			return pos
+			return
 		}
 		p.failUnexpected(s)
-		return pos
+		return
 	}
 	p.next()
-	return pos
 }
 
 // Parse reads the whole input.

@@ -467,10 +467,10 @@ func (r *Runner) restrictedRefusal(what string) int {
 // The operand is named because it is what the script has to change: `command
 // -p ls` is refused over the letter and not over `ls`, and `. /etc/profile`
 // over the slash and not over the file being unreadable. A sentence without
-// it would send a script looking at the wrong word.
-func (r *Runner) restrictedOperandRefusal(name, operand string) int {
+// it would send a script looking at the wrong word. The status is the
+// caller's to set, since each ends the command its own way.
+func (r *Runner) restrictedOperandRefusal(name, operand string) {
 	r.diagf("%s\n", Wording(r.diag().RestrictedOperand, "%[1]s: %[2]s: restricted", name, operand))
-	return restrictedStatus
 }
 
 // endAfterRestrictedBuiltinRefusal ends the script where the dialect says one

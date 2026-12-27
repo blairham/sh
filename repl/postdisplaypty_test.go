@@ -36,8 +36,9 @@ const suggestion = " --sugg"
 // newSuggestingSession is a session whose `w` action sets a postdisplay and
 // asks for it to be colored, which is what zsh-autosuggestions does with
 // `POSTDISPLAY` and `region_highlight` between them.
-func newSuggestingSession(t *testing.T, style string) *session {
+func newSuggestingSession(t *testing.T) *session {
 	t.Helper()
+	const style = "\x1b[38;5;8m"
 	drawn := 0
 	return newSessionWith(t, func(sh *Shell) {
 		sh.Theme = PromptThemeFunc(func(info PromptInfo) (ThemedPrompt, bool) {
@@ -73,7 +74,7 @@ func newSuggestingSession(t *testing.T, style string) *session {
 // for — and the cursor is where the line ends, not where the suggestion does.
 func TestAPostdisplayIsDrawnAfterTheLine(t *testing.T) {
 	const style = "\x1b[38;5;8m"
-	s := newSuggestingSession(t, style)
+	s := newSuggestingSession(t)
 	s.typeLine("echo hi")
 	waitForLine(t, s.screen, "[1] echo hi", "the line typed")
 	s.typeKeys("\a")
@@ -103,7 +104,7 @@ func TestAPostdisplayIsDrawnAfterTheLine(t *testing.T) {
 // And it never reaches the shell: the line that runs is the line that was
 // typed.
 func TestAPostdisplayIsNotPartOfTheCommand(t *testing.T) {
-	s := newSuggestingSession(t, "\x1b[38;5;8m")
+	s := newSuggestingSession(t)
 	s.typeLine("echo hi")
 	s.typeKeys("\a")
 	waitForLine(t, s.screen, "[1] echo hi"+suggestion, "the suggestion drawn")
@@ -118,7 +119,7 @@ func TestAPostdisplayIsNotPartOfTheCommand(t *testing.T) {
 // still the line: measured, typing another character in that shell draws the
 // character and the suggestion after it.
 func TestAPostdisplaySurvivesTheNextKeystroke(t *testing.T) {
-	s := newSuggestingSession(t, "\x1b[38;5;8m")
+	s := newSuggestingSession(t)
 	s.typeLine("echo hi")
 	s.typeKeys("\a")
 	waitForLine(t, s.screen, "[1] echo hi"+suggestion, "the suggestion drawn")
@@ -134,7 +135,7 @@ func TestAPostdisplaySurvivesTheNextKeystroke(t *testing.T) {
 // And the next line starts without one, which is measured: the widget asked
 // about it at the following prompt found it empty.
 func TestAPostdisplayDoesNotOutliveTheLine(t *testing.T) {
-	s := newSuggestingSession(t, "\x1b[38;5;8m")
+	s := newSuggestingSession(t)
 	s.typeLine("echo one")
 	s.typeKeys("\a")
 	waitForLine(t, s.screen, "[1] echo one"+suggestion, "the suggestion drawn")
@@ -162,7 +163,7 @@ func TestAPostdisplayDoesNotOutliveTheLine(t *testing.T) {
 // 74 characters at 80 columns behind a four-cell prompt fills the row to 78, so
 // the seven-cell suggestion wraps with two cells to spare.
 func TestAPostdisplayThatWrapsLeavesTheCursorOnTheLinesRow(t *testing.T) {
-	s := newSuggestingSession(t, "\x1b[38;5;8m")
+	s := newSuggestingSession(t)
 	line := strings.Repeat("a", 74)
 	s.typeLine(line)
 	waitForLine(t, s.screen, "[1] "+line, "the long line")

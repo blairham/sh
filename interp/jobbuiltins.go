@@ -1252,6 +1252,18 @@ const (
 // findJobQuietly is findJob without the complaint, for a caller that words its
 // own — `kill %9` is `kill`'s error to report, not this one's.
 func (r *Runner) findJobQuietly(spec string) (*Job, int) {
+	j, found := r.findJobInTheTable(spec)
+	if found == jobFound && j.leftByItsPipeline {
+		// A row a foreground pipeline left is listed and named by nothing.
+		// See Runner.listAnElementLeftRunning.
+		return nil, jobMissing
+	}
+	return j, found
+}
+
+// findJobInTheTable is findJobQuietly before it passes over the rows no spec
+// names.
+func (r *Runner) findJobInTheTable(spec string) (*Job, int) {
 	r.dropFinishedJobs()
 	if r.unspecified {
 		return nil, jobSpecUnanswered

@@ -13746,8 +13746,11 @@ type Semantics struct {
 	// `{ sleep 0.3; exit 3; } | :; echo $?` is 0. A bare `wait` waits for the
 	// elements still running and returns 0. ksh93 also lists each of them as
 	// a job, `[1] + Running <command unknown>`, still listed as running once
-	// they have ended, and `wait %1` returns 0 at once without waiting. This
-	// shell does not list them; that half is not modeled (#7235). The shell
+	// they have ended, and `wait %1` returns 0 at once without waiting. So
+	// does this shell: a row no job spec names, which otherwise follows the
+	// table's rules for an unreported `&` job. See
+	// Runner.listAnElementLeftRunning; pinned by
+	// TestAnElementAForegroundPipelineLeavesRunningIsAJobRow (#7235). The shell
 	// exits without waiting for them, and an element still running writes
 	// after the shell has gone. Here an element is a goroutine and not a
 	// process, so it would end with the process: the shell at the top waits

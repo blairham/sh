@@ -51,8 +51,8 @@ import (
 // **A bare `wait` waits for it.** ksh93 makes the elements it left running
 // children the shell can wait for: `{ sleep 0.3; echo first >&2; } | :; wait;
 // echo after` writes `first` before `after`. A `wait` with operands does not
-// reach them, and nor does a `jobs` listing; see the axis for what ksh93 does
-// there.
+// reach them. A `jobs` listing shows each as a row of its own, in the
+// foreground: see listAnElementLeftRunning.
 //
 // **The shell at the top waits for it when it ends.** ksh93 exits without
 // waiting, and the element, a process, writes after the shell has gone. Here
@@ -238,6 +238,10 @@ type pipelineTail struct {
 	// lastEnded is closed when the last element ends, where it runs on a
 	// goroutine rather than on the shell. nil where the shell runs it.
 	lastEnded chan struct{}
+	// rows is the job row each element left running is listed as, by
+	// element, and nil for one that had ended. Written by leave and read by
+	// handedOver, both under mu. See Runner.listAnElementLeftRunning.
+	rows []*Job
 }
 
 func newPipelineTail(n int, lastOnAGoroutine bool) *pipelineTail {
@@ -267,9 +271,16 @@ func (t *pipelineTail) handedOver(i int, sub *Runner, err error) {
 	t.ended[i] = true
 	t.running--
 	detached, last := t.detached, t.running == 0
+	var row *Job
+	if detached && t.rows != nil {
+		row = t.rows[i]
+	}
 	t.mu.Unlock()
 	if !detached {
 		return
+	}
+	if row != nil {
+		row.finishKilled(sub.status, sub.diedOfSig)
 	}
 	if err != nil {
 		sub.diagf("%v\n", err)
@@ -289,11 +300,18 @@ func (t *pipelineTail) handedOver(i int, sub *Runner, err error) {
 // elements write: an element left running has no status yet and is recorded
 // as 0, which nothing can read in the one dialect that leaves one — ksh93 has
 // no name for the record.
+//
+// listed says each element left running becomes a row of the job table, as
+// it does for a pipeline in the foreground; a backgrounded one is its last
+// element's job instead (jobOfItsLastElement). The rows are made here, under
+// the lock, so an element cannot end between being left and being listed and
+// so leave a row that never finishes.
 func (t *pipelineTail) leave(
 	r *Runner,
 	statuses []int,
 	signals []syscall.Signal,
 	errs []error,
+	listed bool,
 ) ([]int, []syscall.Signal, []error, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -301,6 +319,14 @@ func (t *pipelineTail) leave(
 		return nil, nil, nil, false
 	}
 	t.detached = true
+	if listed {
+		t.rows = make([]*Job, len(t.ended))
+		for i, ended := range t.ended {
+			if !ended {
+				t.rows[i] = r.listAnElementLeftRunning()
+			}
+		}
+	}
 	n := len(statuses)
 	st, sigs, es := make([]int, n), make([]syscall.Signal, n), make([]error, n)
 	for i := range n {
@@ -322,4 +348,52 @@ func (t *pipelineTail) leave(
 func (r *Runner) jobOfItsLastElement() {
 	r.part = nil
 	r.inJob = nil
+}
+
+// listAnElementLeftRunning puts an element a foreground pipeline has left
+// running into the job table, and hands back its row. In ksh93 the element
+// is a child the shell has not reaped, and it is listed as one.
+//
+// Measured 2026-12-26 from -c on ksh93u+ 2012-08-01, three runs a row, every
+// run the same. E is an element that runs until the shell creates a file:
+//
+//	E | :; jobs                       [1] + Running <command unknown>
+//	E | E | :; jobs                   [2] + …, [1] - …: a row per element
+//	E | :; : & jobs                   [2] + and [1] -: numbered in turn
+//	E | :; jobs -l; jobs -p           a row with a number, as for any job
+//	E | :; jobs %1; jobs %+           no such job, 1, each
+//	E | :; wait %1                    0 at once; the element runs on
+//	E | :; echo "[$!]"                []
+//	E | :; (end it); wait; jobs; jobs listed once more, then gone
+//	E | :; (end it); wait; /usr/bin/true; jobs    nothing
+//
+// So once it is in the table the row is an unreported `&` job of the same
+// dialect in everything but its name: a listing writes it as Running
+// whether or not it has ended, the listing that shows it ended forgets it,
+// a program the shell waits for lets it go, and a bare `wait` waits for it
+// and leaves it for one listing. Every one of those is the table's own rule
+// and is not repeated here. What is the row's own is that no spec names it,
+// which findJobQuietly reads, and that `$!` is not its, which it never sets.
+//
+// Not modeled: ksh93 also lists a forked element that had already ended,
+// where nothing has reaped it yet. `: | :; jobs` writes a row there, and
+// `: | /bin/sleep .1; jobs` does not, because the shell reaps the first
+// element while it waits for the second. Here an element that has ended is
+// not left, and so is not listed. In ksh93 `kill %1` on the row takes the
+// shell down (status 139); here the spec names nothing, and `kill` says so.
+func (r *Runner) listAnElementLeftRunning() *Job {
+	j := &Job{
+		done:                  make(chan struct{}),
+		ready:                 make(chan struct{}),
+		stopNote:              make(chan struct{}),
+		ident:                 r.inventJobIdent(),
+		startedWithoutMonitor: true,
+		leftByItsPipeline:     true,
+	}
+	j.settleNoPID()
+	r.addJob(j)
+	// And it takes the `+` a listing writes, as a new `&` job does, though
+	// `%+` then names nothing: see findJobQuietly.
+	r.becomeCurrentJob(j)
+	return j
 }

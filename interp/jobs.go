@@ -174,6 +174,10 @@ type Job struct {
 	fgPipeline   bool
 	elemsRunning int
 	elemsEnded   chan struct{}
+	// leftByItsPipeline says this job is an element a foreground pipeline
+	// left running when its last element ended: a row a listing shows and
+	// no job spec names. See Runner.listAnElementLeftRunning.
+	leftByItsPipeline bool
 
 	// oneProgram says the job's whole body is one simple command, so the
 	// program it runs ending is the job ending: once programReaped is closed

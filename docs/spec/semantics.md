@@ -5351,9 +5351,18 @@ What comes after it:
 - `$?` is the last element's status.
 - A bare `wait` waits for the elements still running, and returns 0.
 - ksh93 lists each of them as a job, `[1] + Running <command unknown>`, still
-  `Running` after they have ended, and numbers a later `&` job after them;
-  `wait %1` returns 0 at once. Not modeled: this shell lists none of them
-  (#7235).
+  `Running` after they have ended, and numbers a later `&` job after them.
+  `jobs -l` and `jobs -p` give each row a number. No job spec names a row:
+  `jobs %1` and `jobs %+` are `no such job` at 1, and `wait %1` returns 0
+  at once. `$!` is not the row's. Once the element has ended, the listing
+  that shows it forgets it, and so does the next program the shell waits
+  for, as for an unreported `&` job. A bare `wait` waits for it and leaves it
+  for one more listing. Measured 2026-12-26 on ksh93u+, three runs a row.
+  This shell does the same (#7235). Not modeled: ksh93 also lists an element
+  that has ended but has not been reaped yet, so `: | :; jobs` writes a row.
+  `: | /bin/sleep .1; jobs` writes none, because the shell reaps while it
+  waits for the last element. In ksh93 `kill %1` on a row takes the shell
+  down, at status 139.
 - A backgrounded pipeline that is its job's whole body ends the same way,
   and its job is its last element alone. With E `{ sleep 0.4; echo first
   >&2; }`: `E | : & wait; echo after` writes `after` before `first`;

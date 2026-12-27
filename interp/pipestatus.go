@@ -39,7 +39,7 @@ func (r *Runner) SetPipelineStatus(name string) { r.pipeStatusName = name }
 // `$?` and left bash's PIPESTATUS holding the pipeline before it.
 func (r *Runner) SetPromptStatus(status int) {
 	r.status = status
-	if r.pipeStatusName != "" && r.sem().PromptStatusWritesThePipelineRecord {
+	if (r.pipeStatusName != "" || r.pipeStatusLocal != "") && r.sem().PromptStatusWritesThePipelineRecord {
 		r.recordPipeStatus([]int{status})
 	}
 }
@@ -90,6 +90,9 @@ func (r *Runner) WritePipelineStatus(values []string) {
 }
 
 func (r *Runner) recordPipeStatus(statuses []int) {
+	if r.pipeStatusLocal != "" {
+		r.recordIntoAPipeStatusLocal(statuses)
+	}
 	// A fresh slice rather than the old one refilled. A subshell clones the
 	// runner by value, which copies the slice header and leaves both sharing
 	// one backing array — so two subshells in the same pipeline, running at
@@ -105,6 +108,31 @@ func (r *Runner) recordPipeStatus(statuses []int) {
 		return
 	}
 	r.pipeStatus = append([]int(nil), statuses...)
+}
+
+// recordIntoAPipeStatusLocal writes a record into the local standing over the
+// record's name, where that local is an indexed array — see
+// ProducedDeclaration.LocalArrayTakesTheRecord for the measurement. A
+// valueless `local -a` holds no array yet and is not written; neither is a
+// scalar or a table.
+func (r *Runner) recordIntoAPipeStatusLocal(statuses []int) {
+	held, ok := r.arraysLookup(r.pipeStatusLocal)
+	if !ok || r.assocDeclared(r.pipeStatusLocal) {
+		return
+	}
+	out := NewArray(len(statuses))
+	i := 0
+	for pos := range held.All() {
+		if i == len(statuses) {
+			break
+		}
+		out.Set(pos, Scalar(itoa(statuses[i])))
+		i++
+	}
+	for ; i < len(statuses); i++ {
+		out.Set(i, Scalar(itoa(statuses[i])))
+	}
+	r.arraysPut(r.pipeStatusLocal, out)
 }
 
 // singleStatusRecords is the record of a pipeline of one, for every status a
@@ -135,7 +163,7 @@ var singleStatusRecords = func() (t [256][1]int) {
 // `[[ … ]]` helper would come to know about `!` while the assignment it was
 // copied from did not.
 func (r *Runner) recordSingleStatus(p *syntax.Pipeline) {
-	if r.pipeStatusName == "" {
+	if r.pipeStatusName == "" && r.pipeStatusLocal == "" {
 		return
 	}
 	if !p.Negated && !r.countsForPipelineStatus(p.Cmds[0]) {

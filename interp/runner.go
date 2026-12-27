@@ -5930,6 +5930,10 @@ type Runner struct {
 	// when a dialect has named it, because nothing else can read it.
 	pipeStatus     []int
 	pipeStatusName string
+	// pipeStatusLocal is the record's name while a local of it stands with
+	// the producer aside, where the dialect says such a local is written —
+	// see ProducedDeclaration.LocalArrayTakesTheRecord.
+	pipeStatusLocal string
 	// bound is this runner's methods as function values, made once. See
 	// boundMethods.
 	bound boundMethods

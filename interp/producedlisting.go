@@ -146,6 +146,24 @@ type ProducedDeclaration struct {
 	// `declare -g`, `export` and `readonly` inside the function declare no
 	// local and are not refused.
 	LocalIsRefused bool
+	// LocalArrayTakesTheRecord is for the pipeline record's name alone: while
+	// a plain local of it stands, every record is written into the local
+	// where the local holds an indexed array that was given a value, and
+	// nowhere else. The record's statuses overwrite the elements standing in
+	// order of their subscripts, the rest go in at their own position, and
+	// elements past the record's length go. Measured 2026-12-27 on bash
+	// 5.3.20, `-c`, two runs a row (#7884):
+	//
+	//	f(){ local PIPESTATUS=(x); true|false; declare -p PIPESTATUS; }; f   ([0]="0" [1]="1")
+	//	f(){ local PIPESTATUS=(); true|false; …                              ([0]="0" [1]="1")
+	//	f(){ local PIPESTATUS=([5]=x); true|false; …                         ([1]="1" [5]="0")
+	//	f(){ local -a PIPESTATUS; true|false; …                              declare -a PIPESTATUS
+	//	f(){ local PIPESTATUS=7; true|false; …                               declare -- PIPESTATUS="7"
+	//	f(){ local -A PIPESTATUS=([k]=v); true|false; …                      ([k]="v" )
+	//
+	// Meaningful only beside LocalIsPlain, on the name Runner.SetPipelineStatus
+	// named.
+	LocalArrayTakesTheRecord bool
 	// LocalDraws is how many values the producer is asked for when a
 	// LocalIsPlain local takes it aside, which is invisible for a clock and
 	// is the next number of a seeded sequence for a generator. Measured

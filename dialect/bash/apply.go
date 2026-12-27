@@ -109,8 +109,12 @@ func Apply(r *interp.Runner) {
 	// A function's own declaration is an ordinary local: measured 2026-12-27
 	// on bash 5.3.20 and 3.2.57, `f(){ local PIPESTATUS=7; false; echo
 	// $PIPESTATUS; }; f` prints 7, where this read the live record (#7881).
+	// A local holding an array is written with every record, though: the
+	// same shell's `f(){ local PIPESTATUS=(x); true|false; declare -p
+	// PIPESTATUS; }; f` writes `([0]="0" [1]="1")` (#7884).
 	r.SetDynamicDeclaration("PIPESTATUS", interp.ProducedDeclaration{
 		Array: true, ListsItsElements: true, LocalIsPlain: true,
+		LocalArrayTakesTheRecord: true,
 	})
 	// And an assignment to it is discarded, as the call-stack arrays' are:
 	// measured 2026-10-05 on bash 5.3.20, `PIPESTATUS=(z); declare -p

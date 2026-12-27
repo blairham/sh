@@ -882,6 +882,10 @@ func Semantics() interp.Semantics {
 	s.SelectEofEndsPromptLine = interp.No
 	s.SelectEofIsSuccess = interp.No
 	s.SelectTakesUnterminatedReply = interp.No
+	// Asked only under POSIX mode, where the assignment is fatal: measured
+	// 2026-12-27 on 5.3.20, `set -o posix; readonly a; select a in c; do :;
+	// done <<< 1` ends a `-c` string at 127 as `a=2` does (#7913).
+	s.SelectRefusedStoreEndsOnlyTheLoop = interp.No
 	s.SelectEofPrintsNewline = interp.Yes
 	s.AssignmentPrefixPersistsOnSpecialBuiltin = interp.No
 	// And `command` in front of one takes the persistence away where the

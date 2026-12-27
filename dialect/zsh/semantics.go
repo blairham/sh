@@ -1140,6 +1140,11 @@ func Semantics() interp.Semantics {
 	s.SelectEofEndsPromptLine = interp.Yes
 	s.SelectEofIsSuccess = interp.Yes
 	s.SelectTakesUnterminatedReply = interp.Yes
+	// A refused `select` store ends the shell as `a=2` does: measured
+	// 2026-12-27 on 5.9.2 from a script file, `readonly a; select a in c;
+	// do :; done <<< 1; echo "end $?"` writes the refusal and nothing after
+	// it, at 1 (#7913).
+	s.SelectRefusedStoreEndsOnlyTheLoop = interp.No
 	s.SelectEofPrintsNewline = interp.No
 	// A declaration may shadow a frozen name here: `typeset -r x=1; f() {
 	// local x=2; echo $x; }` prints 2, the function runs on, and the outer

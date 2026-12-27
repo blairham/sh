@@ -486,6 +486,36 @@ func (r *Runner) setLoopNameOrStop(name, value string) bool {
 	return !refused
 }
 
+// storeTheSelectName is the `select` loop's store of the item a reply chose,
+// reporting false where a refusal that ends nothing more than the loop met
+// it — **the route decides the cost**, and `select`'s store takes the `for`
+// loop's rather than a bare assignment's. Measured 2026-12-27 on bash 5.3.20,
+// `-c` with `X` as `$0`, five runs a row, every run identical, `readonly a`
+// in front (#7913):
+//
+//	select a in c; do echo body; done <<< 1; echo "end $?"
+//	                              the menu, the prompt, the refusal, `end 1`
+//	… done <<< 1 && echo and; echo "end $?"         `end 1`, no `and`
+//	f(){ select …; echo "inf $?"; }; f; echo "end $?"  `inf 1`, `end 0`
+//	(select …; echo "in $?"); echo "sub $?"           `in 1`, `sub 0`
+//	the same line in a script file    `end 1`, and the next line at 0
+//	for a in 1; do :; done; echo "end $?"             `end 1`, the control
+//
+// bash 3.2.57 and ksh93u+ answer `end 1` too. Before this the refusal gave
+// up the rest of the line as a bare `a=c` does, which ended a `-c` string at
+// 1 and skipped `echo` from a file. Under `set -o posix` the refusal is fatal
+// either way, which is the readonly answer's and never reaches here — except
+// in the dialect whose `select` is forgiven where its assignment is not; see
+// Semantics.SelectRefusedStoreEndsOnlyTheLoop.
+func (r *Runner) storeTheSelectName(name, value string) bool {
+	r.storingTheLoopName, r.storingTheSelectName, r.loopNameRefused = true, true, false
+	r.setVar(name, value)
+	r.storingTheLoopName, r.storingTheSelectName = false, false
+	refused := r.loopNameRefused
+	r.loopNameRefused = false
+	return !refused
+}
+
 // warnATruncatedPositionRead is warnATruncatedPosition for a read: the same
 // count, and what is quoted back is the rest of the word as it was written,
 // from the first digit — a closing brace or quote and whatever follows the

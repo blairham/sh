@@ -1243,9 +1243,9 @@ func promptSubstitutionRun(runes []rune, i int) int {
 	if i+1 >= len(runes) {
 		return 1
 	}
-	open, close := '(', ')'
+	open, closing := '(', ')'
 	if runes[i+1] == '{' {
-		open, close = '{', '}'
+		open, closing = '{', '}'
 	} else if runes[i+1] != '(' {
 		// `$name`, `$1`, `$?` and the rest: one rune of name at least, and
 		// a run of them where the name is a word. Nothing in here can hold
@@ -1265,7 +1265,7 @@ func promptSubstitutionRun(runes []rune, i int) int {
 		switch runes[n] {
 		case open:
 			depth++
-		case close:
+		case closing:
 			depth--
 			if depth == 0 {
 				return n - i + 1

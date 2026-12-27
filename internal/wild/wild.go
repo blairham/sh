@@ -304,17 +304,17 @@ func Find(scope Scope) (paths []string, skipped map[string]int) {
 			if err != nil {
 				continue
 			}
-			real, err := filepath.EvalSymlinks(path)
+			realPath, err := filepath.EvalSymlinks(path)
 			if err != nil {
 				continue
 			}
-			if visited[real] {
+			if visited[realPath] {
 				continue
 			}
-			visited[real] = true
+			visited[realPath] = true
 			if info.IsDir() {
-				if reason := either(DeniedDir, path, real, own); reason != "" {
-					skipped[reason] += countRegular(real)
+				if reason := either(DeniedDir, path, realPath, own); reason != "" {
+					skipped[reason] += countRegular(realPath)
 					continue
 				}
 				if left > 0 {
@@ -325,7 +325,7 @@ func Find(scope Scope) (paths []string, skipped map[string]int) {
 			if !info.Mode().IsRegular() {
 				continue
 			}
-			if reason := either(Denied, path, real, own); reason != "" {
+			if reason := either(Denied, path, realPath, own); reason != "" {
 				skipped[reason]++
 				continue
 			}
@@ -338,12 +338,12 @@ func Find(scope Scope) (paths []string, skipped map[string]int) {
 		// A root is judged by the same rule as anything the walk reaches.
 		// Naming a denied tree on the command line is still naming a denied
 		// tree, and the sweep may not read it because it was asked to.
-		real, err := filepath.EvalSymlinks(dir)
+		realPath, err := filepath.EvalSymlinks(dir)
 		if err != nil {
 			continue
 		}
-		if reason := either(DeniedDir, dir, real, own); reason != "" {
-			skipped[reason] += countRegular(real)
+		if reason := either(DeniedDir, dir, realPath, own); reason != "" {
+			skipped[reason] += countRegular(realPath)
 			continue
 		}
 		walk(dir, scope.depth())
@@ -359,11 +359,11 @@ func Find(scope Scope) (paths []string, skipped map[string]int) {
 // /opt/homebrew/bin/bashbug is an innocent-looking name in a directory the
 // sweep is meant to read, and it points into a shell's own distribution. The
 // rule reads paths and never contents, so asking it twice costs nothing.
-func either(rule func(path, own string) string, path, real, own string) string {
+func either(rule func(path, own string) string, path, realPath, own string) string {
 	if reason := rule(path, own); reason != "" {
 		return reason
 	}
-	return rule(real, own)
+	return rule(realPath, own)
 }
 
 // countRegular is how many regular files a denied path stands for: one when it

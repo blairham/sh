@@ -46,7 +46,7 @@ import "github.com/blairham/sh/syntax"
 // What the count then *means* is not asked here. A brace whose contents are
 // not a count is suppressed exactly as one whose contents are, and the
 // matcher is where the two part.
-func (r *Runner) braceIsAGroupsCount(spans []syntax.Span, open, close cursor) bool {
+func (r *Runner) braceIsAGroupsCount(spans []syntax.Span, open, closing cursor) bool {
 	if !r.lang().CountedPatternGroup {
 		return false
 	}
@@ -61,10 +61,10 @@ func (r *Runner) braceIsAGroupsCount(spans []syntax.Span, open, close cursor) bo
 	// never reaches here at all — the lexer refused the parenthesis. The
 	// test is kept so that this side and the lexer's cannot disagree about
 	// which braces the word could hold.
-	if !before(next(open), close) {
+	if !before(next(open), closing) {
 		return false
 	}
-	return liveParenAt(spans, next(close))
+	return liveParenAt(spans, next(closing))
 }
 
 // groupEndAfter is the cursor just past the `)` closing the group that opens

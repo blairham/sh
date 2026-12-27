@@ -260,14 +260,14 @@ func (r *Runner) ulimitListing(hard bool) int {
 		if unit == 0 {
 			unit = blockUnit
 		}
-		soft, max, err := r.GetRlimit(row.Res)
+		soft, maxLimit, err := r.GetRlimit(row.Res)
 		if err != nil {
 			r.diagf("ulimit: %v\n", err)
 			return 1
 		}
 		v := soft
 		if hard {
-			v = max
+			v = maxLimit
 		}
 		if v == RlimitInfinity {
 			r.printf("%sunlimited\n", row.Prefix)
@@ -456,14 +456,14 @@ func biUlimit(r *Runner, _ context.Context, args []string) int {
 
 // reportLimit prints one limit, or the word every shell uses for no limit.
 func (r *Runner) reportLimit(res Resource, hard bool, unit int64) int {
-	soft, max, err := r.GetRlimit(res)
+	soft, maxLimit, err := r.GetRlimit(res)
 	if err != nil {
 		r.diagf("ulimit: %v\n", err)
 		return 1
 	}
 	v := soft
 	if hard {
-		v = max
+		v = maxLimit
 	}
 	if v == RlimitInfinity {
 		r.printf("unlimited\n")

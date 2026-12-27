@@ -275,12 +275,12 @@ func (s *ptySession) settle(deadline time.Duration) error {
 	quietSince := time.Now()
 	for time.Now().Before(end) {
 		s.mu.Lock()
-		drawn, any := s.drawn, len(s.bytes) > 0
+		drawn, some := s.drawn, len(s.bytes) > 0
 		s.mu.Unlock()
 		if drawn != last {
 			last, quietSince = drawn, time.Now()
 		}
-		if any && time.Since(quietSince) >= settleFor {
+		if some && time.Since(quietSince) >= settleFor {
 			return nil
 		}
 		select {

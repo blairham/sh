@@ -1862,11 +1862,11 @@ func (r *Runner) substOpenPath(path string) string {
 		}
 		return ""
 	}
-	if real := find(r.procSubs); real != "" {
-		return real
+	if realPath := find(r.procSubs); realPath != "" {
+		return realPath
 	}
-	if real := find(r.enclosingProcSubs); real != "" {
-		return real
+	if realPath := find(r.enclosingProcSubs); realPath != "" {
+		return realPath
 	}
 	return path
 }

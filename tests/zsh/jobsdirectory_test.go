@@ -46,8 +46,8 @@ func jobsDirTree(t *testing.T) (start, second, third string) {
 	base := t.TempDir()
 	// A temporary directory on a Mac is reached through a symlink, and the
 	// shell prints the path it was handed rather than the link's target.
-	if real, err := filepath.EvalSymlinks(base); err == nil {
-		base = real
+	if realPath, err := filepath.EvalSymlinks(base); err == nil {
+		base = realPath
 	}
 	a, b, c := filepath.Join(base, "a"), filepath.Join(base, "b"), filepath.Join(base, "c")
 	for _, d := range []string{a, b, c} {

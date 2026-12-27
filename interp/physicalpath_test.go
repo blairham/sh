@@ -127,8 +127,8 @@ func TestThePhysicalWalkPassesTheGateAtEveryComponent(t *testing.T) {
 	t.Parallel()
 	root := physicalTree(t)
 	link := filepath.Join(root, "link")
-	real := filepath.Join(root, "real")
-	sub := filepath.Join(real, "sub")
+	realPath := filepath.Join(root, "real")
+	sub := filepath.Join(realPath, "sub")
 
 	for _, tc := range []struct{ name, src string }{
 		{"cd -P", "cd -P " + filepath.Join(link, "sub")},
@@ -144,7 +144,7 @@ func TestThePhysicalWalkPassesTheGateAtEveryComponent(t *testing.T) {
 			_, _, _, asked := physicalRun(t, dir, tc.src, nil)
 			// The link itself, what it pointed at, and what was left of the
 			// path afterwards — the three steps the library call swallowed.
-			for _, want := range []string{link, real, sub} {
+			for _, want := range []string{link, realPath, sub} {
 				if !askedAbout(asked, want) {
 					t.Errorf("the gate was never asked about %s; it saw %v", want, asked)
 				}

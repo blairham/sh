@@ -80,7 +80,7 @@ func Pairs(dir string) []Pair {
 	ours := func(bin string) Subject {
 		return Subject{Path: filepath.Join(dir, bin), CommandArgs: []string{"-c"}}
 	}
-	real := func(candidates ...string) Subject {
+	realSubject := func(candidates ...string) Subject {
 		return Subject{Path: firstPath(candidates...), CommandArgs: []string{"-c"}}
 	}
 	// The candidate lists are the oracle panel's, verbatim, and zsh's order
@@ -90,22 +90,22 @@ func Pairs(dir string) []Pair {
 		{
 			Name: "bash",
 			Ours: ours("our-bash"),
-			Real: real("/opt/homebrew/bin/bash", "/usr/local/bin/bash", "/bin/bash", "/usr/bin/bash"),
+			Real: realSubject("/opt/homebrew/bin/bash", "/usr/local/bin/bash", "/bin/bash", "/usr/bin/bash"),
 		},
 		{
 			Name: "zsh",
 			Ours: ours("our-zsh"),
-			Real: real("/opt/homebrew/bin/zsh", "/usr/local/bin/zsh", "/bin/zsh", "/usr/bin/zsh"),
+			Real: realSubject("/opt/homebrew/bin/zsh", "/usr/local/bin/zsh", "/bin/zsh", "/usr/bin/zsh"),
 		},
 		{
 			Name: "ksh",
 			Ours: ours("our-ksh"),
-			Real: real("/bin/ksh", "/usr/bin/ksh", "/opt/homebrew/bin/ksh93"),
+			Real: realSubject("/bin/ksh", "/usr/bin/ksh", "/opt/homebrew/bin/ksh93"),
 		},
 		{
 			Name: "dash",
 			Ours: ours("our-dash"),
-			Real: real("/bin/dash", "/usr/bin/dash"),
+			Real: realSubject("/bin/dash", "/usr/bin/dash"),
 		},
 	}
 }
@@ -403,7 +403,7 @@ func (c Comparison) Ratio() float64 { return ratio(c.Ours.Best.Wall, c.Real.Best
 // Unmeasured is what refuses it. A CPU half is zero wherever any of the four
 // CPU figures it is made from is, because a run the kernel gave no
 // accounting for is not a run that cost nothing (see Measure).
-func (c Comparison) Net() (ours, real Timing, ok bool) {
+func (c Comparison) Net() (ours, theirs Timing, ok bool) {
 	if c.Case.NetOf == "" || c.Start == nil {
 		return Timing{}, Timing{}, false
 	}
@@ -421,21 +421,21 @@ func (c Comparison) Net() (ours, real Timing, ok bool) {
 // subtracted. It is what Passed consults for a case graded net of its start,
 // and zero for a case that is not.
 func (c Comparison) NetRatio() float64 {
-	ours, real, ok := c.Net()
+	ours, theirs, ok := c.Net()
 	if !ok || ours.Wall <= 0 {
 		return 0
 	}
-	return ratio(ours.Wall, real.Wall)
+	return ratio(ours.Wall, theirs.Wall)
 }
 
 // NetCPURatio is NetRatio on the work done rather than the time taken, and is
 // reported beside it for the reason CPURatio is reported beside Ratio.
 func (c Comparison) NetCPURatio() float64 {
-	ours, real, ok := c.Net()
+	ours, theirs, ok := c.Net()
 	if !ok || ours.CPU <= 0 {
 		return 0
 	}
-	return ratio(ours.CPU, real.CPU)
+	return ratio(ours.CPU, theirs.CPU)
 }
 
 // Unmeasured says why this comparison could not honestly be graded, and is
@@ -460,13 +460,13 @@ func (c Comparison) Unmeasured() error {
 	if c.Start.Err != nil {
 		return fmt.Errorf("graded net of the %s case, which could not be measured: %w", c.Case.NetOf, c.Start.Err)
 	}
-	ours, real, _ := c.Net()
-	if ours.Wall <= 0 || real.Wall <= 0 {
+	ours, theirs, _ := c.Net()
+	if ours.Wall <= 0 || theirs.Wall <= 0 {
 		return fmt.Errorf(
 			"graded net of the %s case, and a whole run took no longer than its own start (ours %.2fms, original %.2fms left)",
 			c.Case.NetOf,
 			ms(ours.Wall),
-			ms(real.Wall),
+			ms(theirs.Wall),
 		)
 	}
 	return nil
@@ -482,11 +482,11 @@ func (c Comparison) Unmeasured() error {
 // and that is the question every reader of a red gate has asked so far.
 func (c Comparison) CPURatio() float64 { return ratio(c.Ours.Best.CPU, c.Real.Best.CPU) }
 
-func ratio(ours, real time.Duration) float64 {
-	if real <= 0 {
+func ratio(ours, theirs time.Duration) float64 {
+	if theirs <= 0 {
 		return 0
 	}
-	return float64(ours) / float64(real)
+	return float64(ours) / float64(theirs)
 }
 
 // Passed reports whether this comparison meets the requirement.
@@ -508,8 +508,8 @@ func (c Comparison) Passed() bool {
 	if c.Unmeasured() != nil {
 		return false
 	}
-	if ours, real, ok := c.Net(); ok {
-		return ours.Wall < real.Wall
+	if ours, theirs, ok := c.Net(); ok {
+		return ours.Wall < theirs.Wall
 	}
 	return c.Ours.Best.Wall < c.Real.Best.Wall
 }
@@ -832,11 +832,11 @@ func Report(cs []Comparison) string {
 // netColumns is the four net columns of a report row, or dashes where the row
 // is graded on its whole time or has no start to subtract.
 func netColumns(c Comparison) string {
-	ours, real, ok := c.Net()
+	ours, theirs, ok := c.Net()
 	if !ok {
 		return fmt.Sprintf("%10s %10s %8s %8s", "-", "-", "-", "-")
 	}
-	return fmt.Sprintf("%8.2fms %8.2fms %7.2fx %7.2fx", ms(ours.Wall), ms(real.Wall), c.NetRatio(), c.NetCPURatio())
+	return fmt.Sprintf("%8.2fms %8.2fms %7.2fx %7.2fx", ms(ours.Wall), ms(theirs.Wall), c.NetRatio(), c.NetCPURatio())
 }
 
 func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }

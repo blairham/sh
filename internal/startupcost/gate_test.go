@@ -312,19 +312,19 @@ func TestAnUnmeasuredBareRowStillFails(t *testing.T) {
 // being checked. What is slow here has to be the subject.
 func TestTheGateCatchesADialectThatIsSlower(t *testing.T) {
 	t.Parallel()
-	real, ok := anyReference()
+	reference, ok := anyReference()
 	if !ok {
 		t.Skip("no reference shell here to compare against itself")
 	}
 	workload := caseNetOfAStart(t)
 	start := caseNamed(t, workload.NetOf)
-	slow := real
-	slow.Path = slowWrapper(t, real.Path, start.Program)
-	pair := startupcost.Pair{Name: "deliberately-slow", Ours: slow, Real: real}
+	slow := reference
+	slow.Path = slowWrapper(t, reference.Path, start.Program)
+	pair := startupcost.Pair{Name: "deliberately-slow", Ours: slow, Real: reference}
 	// A second pair, the reference against itself, and only so that there is
 	// a second start in the run: a row handed the wrong pair's start would be
 	// graded on a subtraction from somebody else's run.
-	level := startupcost.Pair{Name: "level", Ours: real, Real: real}
+	level := startupcost.Pair{Name: "level", Ours: reference, Real: reference}
 	// And a third case ahead of the start, running the same program under
 	// another name, so that a row handed the wrong case of its own pair is
 	// seen too: with only two cases, "any other case" and "the start" are
@@ -384,14 +384,14 @@ func TestTheGateCatchesADialectThatIsSlower(t *testing.T) {
 // It ends in `exec`, so the process the gate times really is the reference
 // shell answering the reference shell's answer; nothing about the output can
 // differ. The program is the wrapper's second argument, after `-c`.
-func slowWrapper(t *testing.T, real, spare string) string {
+func slowWrapper(t *testing.T, realPath, spare string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "slow-shell")
 	body := "#!/bin/sh\n" +
 		"if [ \"$2\" != '" + spare + "' ]; then\n" +
 		"\ti=0\n\twhile [ $i -lt 40000 ]; do i=$((i + 1)); done\n" +
 		"fi\n" +
-		"exec " + real + " \"$@\"\n"
+		"exec " + realPath + " \"$@\"\n"
 	if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -620,12 +620,12 @@ func TestAComparisonThatCouldNotBeMeasuredNeverPasses(t *testing.T) {
 // reported as a tie rather than claimed.
 func TestATieIsNotAPass(t *testing.T) {
 	t.Parallel()
-	tie := func(ours, real time.Duration) startupcost.Comparison {
+	tie := func(ours, theirs time.Duration) startupcost.Comparison {
 		return startupcost.Comparison{
 			Pair: startupcost.Pair{Name: "level"},
 			Case: startupcost.Case{Name: "bare"},
 			Ours: startupcost.Result{Best: at(ours), Samples: 4},
-			Real: startupcost.Result{Best: at(real), Samples: 4},
+			Real: startupcost.Result{Best: at(theirs), Samples: 4},
 		}
 	}
 	if tie(3*time.Millisecond, 3*time.Millisecond).Passed() {
@@ -668,12 +668,12 @@ func at(d time.Duration) startupcost.Timing { return startupcost.Timing{Wall: d,
 // ratio, so the assertion is that the report carries it.
 func TestTheReportSaysWhetherARedRowIsWorkOrLoad(t *testing.T) {
 	t.Parallel()
-	row := func(name string, ours, real startupcost.Timing) startupcost.Comparison {
+	row := func(name string, ours, theirs startupcost.Timing) startupcost.Comparison {
 		return startupcost.Comparison{
 			Pair: startupcost.Pair{Name: name},
 			Case: startupcost.Case{Name: "bare"},
 			Ours: startupcost.Result{Best: ours, Samples: 4},
-			Real: startupcost.Result{Best: real, Samples: 4},
+			Real: startupcost.Result{Best: theirs, Samples: 4},
 		}
 	}
 	doesMoreWork := row("works-harder",
@@ -741,7 +741,7 @@ func TestAMissingCPUAccountingIsNotTheFastestShellInTheTable(t *testing.T) {
 // whatever the times say.
 func TestTheGateRefusesAShellThatWillNotDoTheWork(t *testing.T) {
 	t.Parallel()
-	real, ok := anyReference()
+	reference, ok := anyReference()
 	if !ok {
 		t.Skip("no reference shell here to compare against")
 	}
@@ -751,7 +751,7 @@ func TestTheGateRefusesAShellThatWillNotDoTheWork(t *testing.T) {
 	// `true` takes the arguments and ignores them, which is a shell that
 	// accepted `-c` and ran nothing — and it starts faster than any shell.
 	refusing := startupcost.Subject{Path: "/usr/bin/true", CommandArgs: []string{"-c"}}
-	pair := startupcost.Pair{Name: "will-not-work", Ours: refusing, Real: real}
+	pair := startupcost.Pair{Name: "will-not-work", Ours: refusing, Real: reference}
 	got := startupcost.Measure([]startupcost.Pair{pair}, []startupcost.Case{{
 		Name:    "workload",
 		Program: workloadProgramFor(t),

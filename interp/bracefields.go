@@ -132,8 +132,8 @@ func braceGroupCouldExpand(spans []syntax.Span) bool {
 		if !ok {
 			return false
 		}
-		if close, matched := matchBraceAcross(spans, open); matched {
-			body := sliceSpans(spans, next(open), close)
+		if closing, matched := matchBraceAcross(spans, open); matched {
+			body := sliceSpans(spans, next(open), closing)
 			if _, literal := literalBody(body); !literal {
 				return true
 			}
@@ -341,8 +341,8 @@ func (r *Runner) braceRangeReads() func(syntax.Span) bool {
 // is `[a] [{b}c]` there, the written `}` closing the produced `{` inside a
 // group the written `}` behind it closes. Measured 2026-09-27, in a
 // directory of its own with a field counter.
-func (r *Runner) fieldAlternatives(w *syntax.Word, open, close cursor) ([][]syntax.Span, bool, bool) {
-	body := sliceSpansRead(w.Spans, next(open), close, r.braceScanReads())
+func (r *Runner) fieldAlternatives(w *syntax.Word, open, closing cursor) ([][]syntax.Span, bool, bool) {
+	body := sliceSpansRead(w.Spans, next(open), closing, r.braceScanReads())
 	if r.sem().BraceBodyReadAfterExpansion == Yes {
 		resolved, deep := resolvedFieldBody(body)
 		return r.braceBodyAlternatives(w, open, resolved, deep)
@@ -350,7 +350,7 @@ func (r *Runner) fieldAlternatives(w *syntax.Word, open, close cursor) ([][]synt
 	if alts, ok := alternativesInBody(body); ok {
 		return alts, true, false
 	}
-	if alts, ok := r.rangeAcross(w, open, close, true); ok {
+	if alts, ok := r.rangeAcross(w, open, closing, true); ok {
 		return alts, true, false
 	}
 	return nil, false, false

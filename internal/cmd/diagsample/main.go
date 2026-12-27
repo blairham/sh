@@ -83,22 +83,22 @@ var pids = regexp.MustCompile(`\b[0-9]{4,}\b`)
 const work = "/tmp/diagsample"
 
 func main() {
-	real := flag.String("real", "", "the reference shell on this machine")
+	realShell := flag.String("real", "", "the reference shell on this machine")
 	image := flag.String("image", "", "run the reference inside this container image instead, at /bin/<name>")
 	ours := flag.String("ours", "", "our dialect binary")
 	name := flag.String("name", "", "the dialect, and the argv[0] both sides are given")
 	flag.Parse()
-	if *ours == "" || *name == "" || (*real == "" && *image == "") {
+	if *ours == "" || *name == "" || (*realShell == "" && *image == "") {
 		fmt.Fprintln(os.Stderr, "diagsample: -ours, -name and one of -real/-image are required")
 		os.Exit(2)
 	}
-	if err := sample(*real, *image, *ours, *name); err != nil {
+	if err := sample(*realShell, *image, *ours, *name); err != nil {
 		fmt.Fprintln(os.Stderr, "diagsample:", err)
 		os.Exit(1)
 	}
 }
 
-func sample(real, image, ours, name string) error {
+func sample(realShell, image, ours, name string) error {
 	path, err := filepath.Abs(ours)
 	if err != nil {
 		return err
@@ -108,7 +108,7 @@ func sample(real, image, ours, name string) error {
 	}
 	var same int
 	for i, c := range cases {
-		want, err := reference(real, image, name, c)
+		want, err := reference(realShell, image, name, c)
 		if err != nil {
 			return err
 		}
@@ -134,9 +134,9 @@ func scratch() error {
 }
 
 // reference runs one case through the real shell, here or in a container.
-func reference(real, image, name, c string) (string, error) {
+func reference(realShell, image, name, c string) (string, error) {
 	if image == "" {
-		return normalize(runAs(real, name, c), real, name), nil
+		return normalize(runAs(realShell, name, c), realShell, name), nil
 	}
 	script := "mkdir -p " + work + "/adir; : > " + work + "/plain; " +
 		"/bin/" + name + " -c " + single(strings.ReplaceAll(c, "$WORK", work)) + " 2>&1; echo \"[status $?]\""

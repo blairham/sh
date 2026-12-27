@@ -141,9 +141,9 @@ func TestTheNameListIsGreedyAndStopsAtTheBody(t *testing.T) {
 // say what a name may be apply to all of them rather than to the first.
 func TestEveryNameInTheListIsReadTheSameWay(t *testing.T) {
 	t.Parallel()
-	any := manyFuncNames()
-	any.FunctionKeywordNameIsAnyWord = true
-	fn := decl(t, `function a "b c" d { :; }`, any)
+	some := manyFuncNames()
+	some.FunctionKeywordNameIsAnyWord = true
+	fn := decl(t, `function a "b c" d { :; }`, some)
 	if len(fn.AlsoNamed) != 2 || fn.AlsoNamed[0].Name != "b c" {
 		t.Errorf(`function a "b c" d: extra names %v`, fn.AlsoNamed)
 	}
@@ -173,7 +173,7 @@ func TestEveryNameInTheListIsReadTheSameWay(t *testing.T) {
 	// rather than refused it is kept as a word instead — see
 	// [Dialect.FunctionNameIsFilenameGenerated], which this dialect has not
 	// got, so this is that flag's off answer.
-	mustFail(t, `function a b*c { :; }`, any, "a bare pattern character in a later name")
+	mustFail(t, `function a b*c { :; }`, some, "a bare pattern character in a later name")
 }
 
 // A printed definition has to be the same program, which is exactly where it

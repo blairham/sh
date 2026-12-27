@@ -164,15 +164,15 @@ func jobRowsOf(out string) string {
 		if !strings.HasPrefix(line, "[") {
 			continue
 		}
-		close := strings.IndexByte(line, ']')
-		if close < 0 {
+		closing := strings.IndexByte(line, ']')
+		if closing < 0 {
 			continue
 		}
 		mark := ""
-		if rest := strings.TrimPrefix(line[close+1:], " "); strings.HasPrefix(rest, "+") || strings.HasPrefix(rest, "-") {
+		if rest := strings.TrimPrefix(line[closing+1:], " "); strings.HasPrefix(rest, "+") || strings.HasPrefix(rest, "-") {
 			mark = rest[:1]
 		}
-		rows = append(rows, fmt.Sprintf("%s:%s", line[1:close], mark))
+		rows = append(rows, fmt.Sprintf("%s:%s", line[1:closing], mark))
 	}
 	return strings.Join(rows, " ")
 }

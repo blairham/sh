@@ -2656,9 +2656,9 @@ func charCodeOperandLen(s string, escapes bool, caret ArithCharacterEscapes) int
 }
 
 // baseDigits counts how many of the first max bytes are digits in the base.
-func baseDigits(s string, base, max int) int {
+func baseDigits(s string, base, limit int) int {
 	n := 0
-	for n < len(s) && n < max {
+	for n < len(s) && n < limit {
 		c := s[n]
 		var v int
 		switch {

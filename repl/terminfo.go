@@ -187,16 +187,16 @@ func terminalIsUsable(caps []TerminalCapability) bool {
 	if len(caps) == 0 {
 		return false
 	}
-	var generic, clear, cup bool
+	var generic, hasClear, cup bool
 	for _, c := range caps {
 		switch c.Terminfo {
 		case "gn":
 			generic = c.Value == "yes"
 		case "clear":
-			clear = c.Kind == StringCapability
+			hasClear = c.Kind == StringCapability
 		case "cup":
 			cup = c.Kind == StringCapability
 		}
 	}
-	return !generic || (clear && cup)
+	return !generic || (hasClear && cup)
 }

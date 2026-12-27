@@ -98,13 +98,13 @@ type ptyConduit struct {
 // every byte on the way past, and is what the block records. The order is
 // deliberate and is the same one Capture.Stream already keeps: the terminal is
 // what the person is looking at, and the copy is the addition.
-func newPtyConduit(real *os.File, out io.Writer, keep func(io.Writer) io.Writer) (*ptyConduit, error) {
+func newPtyConduit(realFile *os.File, out io.Writer, keep func(io.Writer) io.Writer) (*ptyConduit, error) {
 	master, slave, err := pty.Open()
 	if err != nil {
 		return nil, err
 	}
 	c := &ptyConduit{
-		master: master, slave: slave, real: real,
+		master: master, slave: slave, real: realFile,
 		reached: make(chan struct{}, 1),
 		done:    make(chan struct{}),
 	}
@@ -116,7 +116,7 @@ func newPtyConduit(real *os.File, out io.Writer, keep func(io.Writer) io.Writer)
 	c.mark = newConduitMark()
 	c.resize()
 	c.watchResize()
-	go c.pump(keep(&conduitOut{w: out, real: real}))
+	go c.pump(keep(&conduitOut{w: out, real: realFile}))
 	return c, nil
 }
 

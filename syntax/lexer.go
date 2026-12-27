@@ -728,7 +728,7 @@ func (l *Lexer) queueHeredoc(r *Redirect, quoted bool) {
 	if l.noHeredocBodies {
 		return
 	}
-	if max := l.dialect.HeredocMax; max > 0 && len(l.pending) >= max && l.err == nil {
+	if limit := l.dialect.HeredocMax; limit > 0 && len(l.pending) >= limit && l.err == nil {
 		// One more than this dialect will carry. The list is what the bound is
 		// about — it holds the operators still waiting for a body and is drained
 		// at every newline — which is why two commands of the bound each are

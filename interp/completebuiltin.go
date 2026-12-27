@@ -143,14 +143,14 @@ func biComplete(r *Runner, _ context.Context, args []string) int {
 	// -D/-E/-I name a spec that is not a command's. They come first in every
 	// use bash's own manual shows, and bash reads them anywhere; reading
 	// them anywhere costs nothing.
-	var print, remove bool
+	var doPrint, remove bool
 	spec := completionSpec{}
 	var names []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
 		case a == "-p":
-			print = true
+			doPrint = true
 		case a == "-r":
 			remove = true
 		case a == "-o" || a == "+o":
@@ -203,7 +203,7 @@ func biComplete(r *Runner, _ context.Context, args []string) int {
 			delete(r.completions, name)
 		}
 		return status
-	case print || (len(spec.options) == 0 && len(spec.words) == 0 && len(names) == 0):
+	case doPrint || (len(spec.options) == 0 && len(spec.words) == 0 && len(names) == 0):
 		// `-p`, and a bare `complete`, print what is registered — sorted,
 		// because bash's own order is its hash table's and no script can
 		// rely on it.

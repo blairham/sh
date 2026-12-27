@@ -91,8 +91,8 @@ pick`)
 func TestAutoloadWalksPastADirectoryWithoutTheFile(t *testing.T) {
 	t.Parallel()
 	empty := t.TempDir()
-	real := fpathDir(t, map[string]string{"later": `print -r -- FOUND`})
-	out, st := runZsh(t, t.TempDir(), `fpath=(`+empty+` /nonexistent-dir `+real+`)
+	realPath := fpathDir(t, map[string]string{"later": `print -r -- FOUND`})
+	out, st := runZsh(t, t.TempDir(), `fpath=(`+empty+` /nonexistent-dir `+realPath+`)
 autoload -Uz later
 later`)
 	if out != "FOUND\n" || st != 0 {

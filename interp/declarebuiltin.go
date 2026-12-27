@@ -438,7 +438,7 @@ func (f declareFlags) lettersOff(set string) bool {
 // letter it was written against: `typeset +r -i n` takes the freeze off and
 // adds the integer attribute, and that line does name one.
 func (f declareFlags) leavesAnAttribute() bool {
-	var any bool
+	var some bool
 	for i, c := range f.letters {
 		// The scope and listing letters are not attributes and say nothing
 		// about what the name carries — the same reading withoutMatching
@@ -452,9 +452,9 @@ func (f declareFlags) leavesAnAttribute() bool {
 		if i < len(f.letterSigns) && f.letterSigns[i] == '+' {
 			continue
 		}
-		any = true
+		some = true
 	}
-	return any
+	return some
 }
 
 // letterMissingOnAFunctionLine reports the first letter of `refused` this
@@ -5011,7 +5011,7 @@ func withoutListingLetters(f declareFlags) declareFlags {
 // name, and it is the caller's to decide rather than read here because the
 // same option is off for the shape `-p` asks for — see LocatesFunctions and
 // the call in declareBuiltin.
-func (r *Runner) declareFunctions(names []string, narrowed, namesOnly, asDeclarations, locates, print bool) int {
+func (r *Runner) declareFunctions(names []string, narrowed, namesOnly, asDeclarations, locates, doPrint bool) int {
 	named := len(names) > 0 || narrowed
 	// Whether a *name* asked, which is not the same question and decides two
 	// other things: `declare -F f` is the bare name where `declare -F` is a
@@ -5045,7 +5045,7 @@ func (r *Runner) declareFunctions(names []string, narrowed, namesOnly, asDeclara
 			// Asked only for a name an operand named, because that is where
 			// the two readings differ: a whole-table listing collected the
 			// names itself and has nobody's operand to report.
-			if print && byOperand && r.ask(r.sem().DeclarePrintReportsAMissingFunctionName,
+			if doPrint && byOperand && r.ask(r.sem().DeclarePrintReportsAMissingFunctionName,
 				"`-p` reporting a name that is not there beside the function letter") {
 				// The variable spelling's sentence and deliberately the same
 				// one, with this builtin's own word in front of it: measured,
@@ -5063,7 +5063,7 @@ func (r *Runner) declareFunctions(names []string, narrowed, namesOnly, asDeclara
 		switch {
 		case !namesOnly:
 			r.printf("%s", r.listedFunctionLine(name, fn))
-			if !byOperand || print {
+			if !byOperand || doPrint {
 				// And the attributes under the body, where this dialect has
 				// them and this function holds some.
 				//
@@ -5085,7 +5085,7 @@ func (r *Runner) declareFunctions(names []string, narrowed, namesOnly, asDeclara
 			// anywhere, and this shell already kept both halves.
 			r.printf("%s %d %s\n", name, r.functionDefinitionLine(name, fn),
 				r.functionDefinitionFile(name))
-		case (byOperand && !print) || !asDeclarations:
+		case (byOperand && !doPrint) || !asDeclarations:
 			// The bare name, which is what a names-only listing writes for a
 			// name an operand asked about — and the `-p` word takes that
 			// back, because it asks for the shape the line could be reissued

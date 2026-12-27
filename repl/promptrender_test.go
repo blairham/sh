@@ -10,10 +10,10 @@ import (
 	"github.com/blairham/sh/interp"
 )
 
-func at(t *testing.T, hour, min, sec int) func() time.Time {
+func at(t *testing.T, hour, minute, sec int) func() time.Time {
 	t.Helper()
 	return func() time.Time {
-		return time.Date(2026, time.September, 2, hour, min, sec, 0, time.UTC)
+		return time.Date(2026, time.September, 2, hour, minute, sec, 0, time.UTC)
 	}
 }
 

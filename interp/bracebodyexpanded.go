@@ -36,7 +36,7 @@ import (
 // argument and not a target.
 func (r *Runner) alternativesAfterExpansion(
 	w *syntax.Word,
-	open, close cursor,
+	open, closing cursor,
 	endpoints bool,
 ) ([][]syntax.Span, bool, bool) {
 	if !endpoints || r.sem().BraceExpansion != Yes || r.noBraceExpand {
@@ -49,7 +49,7 @@ func (r *Runner) alternativesAfterExpansion(
 		// cut, and dash and BusyBox ash have no braces to find.
 		return nil, false, false
 	}
-	body := sliceSpans(w.Spans, next(open), close)
+	body := sliceSpans(w.Spans, next(open), closing)
 	if !bodyHoldsAnExpansion(body) {
 		return nil, false, false
 	}

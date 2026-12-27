@@ -364,8 +364,8 @@ func (r *Runner) nestedListing(a Array) string {
 //
 // No axis: only the dialect that nests can produce an element this answers
 // for, so no other column can reach it.
-func nestTrailingSpace(last Element, any bool) string {
-	if any && (last.Nested.Len() > 0 || len(last.Table) > 0) {
+func nestTrailingSpace(last Element, some bool) string {
+	if some && (last.Nested.Len() > 0 || len(last.Table) > 0) {
 		return " "
 	}
 	return ""

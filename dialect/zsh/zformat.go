@@ -306,7 +306,7 @@ func zformatNumber(format string, at int) (n int, negative bool, next int, has b
 //     literally by the reference, so the run read here is unsigned. The
 //     minimum is not: `%-5s` is valid and pads on the left, so the signed
 //     reader stays in use there and must not be shared with this half.
-func zformatMaxWidth(format string, at int) (max, next int, has bool) {
+func zformatMaxWidth(format string, at int) (maxWidth, next int, has bool) {
 	if at >= len(format) || format[at] != '.' {
 		return 0, at, false
 	}
@@ -318,8 +318,8 @@ func zformatMaxWidth(format string, at int) (max, next int, has bool) {
 	if i == start {
 		return 0, at + 1, false
 	}
-	max, _ = strconv.Atoi(format[start:i])
-	return max, i, true
+	maxWidth, _ = strconv.Atoi(format[start:i])
+	return maxWidth, i, true
 }
 
 // zformatPad applies a field width. A minimum pads — to the right, or to the

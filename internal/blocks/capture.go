@@ -59,11 +59,11 @@ type Capture struct {
 //
 // A max below two is raised to two, so that each end gets at least one byte and
 // the halving cannot produce a capture that keeps nothing while claiming to.
-func NewCapture(max int) *Capture {
-	if max < 2 {
-		max = 2
+func NewCapture(limit int) *Capture {
+	if limit < 2 {
+		limit = 2
 	}
-	return &Capture{half: max / 2}
+	return &Capture{half: limit / 2}
 }
 
 // Stream wraps one of a command's streams so that what goes to it is also kept.

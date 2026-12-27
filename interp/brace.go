@@ -82,8 +82,8 @@ func (r *Runner) braceRangeShaped(w *syntax.Word) bool {
 		if !ok {
 			return false
 		}
-		if close, matched := matchBraceAcross(w.Spans, open); matched {
-			body := sliceSpans(w.Spans, next(open), close)
+		if closing, matched := matchBraceAcross(w.Spans, open); matched {
+			body := sliceSpans(w.Spans, next(open), closing)
 			if _, literal := literalBody(body); !literal && rangeShaped(body) {
 				return true
 			}
@@ -111,23 +111,23 @@ func (r *Runner) braceWords(w *syntax.Word, endpoints bool) []*syntax.Word {
 		if !ok {
 			return []*syntax.Word{w}
 		}
-		close, matched := matchBraceAcrossRead(w.Spans, open, scan, braceClassOf(w.Spans[open.span], scan))
-		if matched && r.braceIsAGroupsCount(w.Spans, open, close) {
+		closing, matched := matchBraceAcrossRead(w.Spans, open, scan, braceClassOf(w.Spans[open.span], scan))
+		if matched && r.braceIsAGroupsCount(w.Spans, open, closing) {
 			// The brace is a pattern group's repetition count, so it is not
 			// a list and does not expand. The scan carries on behind the
 			// *group*: the count binds to the one group in front of it and
 			// a second brace further along the word is a list as usual,
 			// while a brace inside the group's body is not one at all. See
 			// braceIsAGroupsCount and groupEndAfter.
-			from = groupEndAfter(w.Spans, next(close))
-			if !before(close, from) {
+			from = groupEndAfter(w.Spans, next(closing))
+			if !before(closing, from) {
 				// A group nothing closes, so there is nowhere to resume.
 				return []*syntax.Word{w}
 			}
 			continue
 		}
 		if matched {
-			alts, ok, abandoned := r.alternativesAcross(w, open, close, endpoints)
+			alts, ok, abandoned := r.alternativesAcross(w, open, closing, endpoints)
 			if abandoned {
 				// The group was read after its expansions ran and what they
 				// produced holds a brace of its own, which is the one thing
@@ -136,7 +136,7 @@ func (r *Runner) braceWords(w *syntax.Word, endpoints bool) []*syntax.Word {
 				return []*syntax.Word{w}
 			}
 			if ok {
-				return r.braceProduct(w, open, close, alts, endpoints)
+				return r.braceProduct(w, open, closing, alts, endpoints)
 			}
 		}
 		// The two readings only part where there is a brace *inside* the
@@ -147,7 +147,7 @@ func (r *Runner) braceWords(w *syntax.Word, endpoints bool) []*syntax.Word {
 		// whose two answers are the same answer must not be the thing that
 		// refuses a script no shell disagrees about.
 		inner, hasInner := findBraceFromRead(w.Spans, next(open), '{', scan)
-		diverges := hasInner && (!matched || before(inner, close))
+		diverges := hasInner && (!matched || before(inner, closing))
 		if diverges && r.askBrace(r.sem().BraceRescanEntersFailedGroup,
 			"the scan entering a brace group that did not expand") {
 			// bash and zsh resume one byte past the open brace, so a list
@@ -163,7 +163,7 @@ func (r *Runner) braceWords(w *syntax.Word, endpoints bool) []*syntax.Word {
 		if !matched {
 			return []*syntax.Word{w}
 		}
-		from = next(close)
+		from = next(closing)
 	}
 }
 
@@ -178,10 +178,10 @@ func (r *Runner) braceWords(w *syntax.Word, endpoints bool) []*syntax.Word {
 // the `{1..4}` they spell between them is not. Measured 2026-09-22, and the
 // same for `{6..{7,8,9}}` and `{{1,2,3}..{7,8,9}}` — this is not an axis, it
 // is one pass over the word in every shell that expands braces at all.
-func (r *Runner) braceProduct(w *syntax.Word, open, close cursor, alts [][]syntax.Span, endpoints bool) []*syntax.Word {
+func (r *Runner) braceProduct(w *syntax.Word, open, closing cursor, alts [][]syntax.Span, endpoints bool) []*syntax.Word {
 	scan := r.braceScanReads()
 	before := sliceSpansRead(w.Spans, cursor{0, 0}, open, scan)
-	after := sliceSpansRead(w.Spans, next(close), cursor{len(w.Spans), 0}, scan)
+	after := sliceSpansRead(w.Spans, next(closing), cursor{len(w.Spans), 0}, scan)
 
 	// The tail is read once rather than once per alternative: it is the same
 	// text every time, and `{a,b}{c,d}` is four words either way.
@@ -326,24 +326,24 @@ func matchBraceAcrossRead(spans []syntax.Span, open cursor, scan, closes func(sy
 // alternatives" nor "this group is not a list": a group whose body was read
 // *after* its expansions ran, and whose produced text holds a brace. See
 // Runner.alternativesAfterExpansion.
-func (r *Runner) alternativesAcross(w *syntax.Word, open, close cursor, endpoints bool) ([][]syntax.Span, bool, bool) {
+func (r *Runner) alternativesAcross(w *syntax.Word, open, closing cursor, endpoints bool) ([][]syntax.Span, bool, bool) {
 	spans := w.Spans
 	if r.braceFieldRoute {
 		// The word has already been expanded, so there is no body to
 		// resolve: what an expansion produced is text in the field, and
 		// whether it is *syntax* is read off the run it arrived in. See
 		// interp/bracefields.go.
-		return r.fieldAlternatives(w, open, close)
+		return r.fieldAlternatives(w, open, closing)
 	}
 	if !spans[open.span].PidBrace {
 		// Asked before the range, because a produced comma beats a produced
 		// range exactly as a written one beats a written range, and the body
 		// is expanded once for both readings rather than once for each.
-		if alts, ok, abandoned := r.alternativesAfterExpansion(w, open, close, endpoints); ok || abandoned {
+		if alts, ok, abandoned := r.alternativesAfterExpansion(w, open, closing, endpoints); ok || abandoned {
 			return alts, ok, abandoned
 		}
 	}
-	if alts, ok := r.rangeAcross(w, open, close, endpoints); ok {
+	if alts, ok := r.rangeAcross(w, open, closing, endpoints); ok {
 		return alts, true, false
 	}
 	if spans[open.span].PidBrace {
@@ -369,12 +369,12 @@ func (r *Runner) alternativesAcross(w *syntax.Word, open, close cursor, endpoint
 		// [syntax.Span.PidBrace].
 		return nil, false, false
 	}
-	alts, ok := alternativesInBody(sliceSpans(spans, next(open), close))
+	alts, ok := alternativesInBody(sliceSpans(spans, next(open), closing))
 	if !ok {
 		// Neither a comma list nor a range, which is the only shape the
 		// character-class reading is offered. See
 		// Semantics.BraceBodyIsACharacterClass.
-		if ccl, got := r.braceCharacterClass(w, open, close); got {
+		if ccl, got := r.braceCharacterClass(w, open, closing); got {
 			return ccl, true, false
 		}
 	}
@@ -387,8 +387,8 @@ func (r *Runner) alternativesAcross(w *syntax.Word, open, close cursor, endpoint
 // Reached only after the comma reading and the range reading have both
 // declined, which is what keeps `{a,b}` and `{1..3}` unchanged when the
 // option is on.
-func (r *Runner) braceCharacterClass(w *syntax.Word, open, close cursor) ([][]syntax.Span, bool) {
-	body := sliceSpansRead(w.Spans, next(open), close, r.braceScanReads())
+func (r *Runner) braceCharacterClass(w *syntax.Word, open, closing cursor) ([][]syntax.Span, bool) {
+	body := sliceSpansRead(w.Spans, next(open), closing, r.braceScanReads())
 	text, ok := r.characterClassBody(body)
 	if !ok {
 		// Nothing literal to read as characters.
@@ -591,8 +591,8 @@ func alternativesInBodyRead(
 // rangeAcross expands `{n..m}`, either from the literal text between the
 // braces or — where the endpoints are written as expansions and the dialect
 // says so — from what those expansions come to.
-func (r *Runner) rangeAcross(w *syntax.Word, open, close cursor, endpoints bool) ([][]syntax.Span, bool) {
-	body := sliceSpansRead(w.Spans, next(open), close, r.braceScanReads())
+func (r *Runner) rangeAcross(w *syntax.Word, open, closing cursor, endpoints bool) ([][]syntax.Span, bool) {
+	body := sliceSpansRead(w.Spans, next(open), closing, r.braceScanReads())
 	pos := w.Spans[open.span].Pos
 	if text, ok := r.braceRangeText(body); ok {
 		alts, outcome := r.braceRange(text)

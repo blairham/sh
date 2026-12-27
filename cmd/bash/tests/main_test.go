@@ -38,7 +38,7 @@ func TestPrimitivesDoWhatShellCannot(t *testing.T) {
 	// can say — the whole reason it is registered in Go rather than written
 	// into the prelude.
 	dir := t.TempDir()
-	real, err := filepath.EvalSymlinks(dir)
+	realPath, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,8 +46,8 @@ func TestPrimitivesDoWhatShellCannot(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("status %d", code)
 	}
-	if got := filepath.Clean(out); got != real && got != filepath.Clean(dir) {
-		t.Errorf("pwd = %q, want %q", got, real)
+	if got := filepath.Clean(out); got != realPath && got != filepath.Clean(dir) {
+		t.Errorf("pwd = %q, want %q", got, realPath)
 	}
 }
 

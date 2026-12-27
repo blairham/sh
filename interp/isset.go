@@ -350,7 +350,7 @@ func writtenSubscript(w *syntax.Word) (base, sub *syntax.Word, ok bool) {
 	if w == nil {
 		return nil, nil, false
 	}
-	var open, close position
+	var open, closing position
 	depth := 0
 	for i, sp := range w.Spans {
 		if sp.Kind != syntax.Literal || sp.Quoting != syntax.Unquoted {
@@ -374,20 +374,20 @@ func writtenSubscript(w *syntax.Word) (base, sub *syntax.Word, ok bool) {
 				}
 				depth--
 				if depth == 0 {
-					close = position{i, j}
+					closing = position{i, j}
 				}
 			}
 		}
 	}
-	if depth != 0 || (close == position{}) {
+	if depth != 0 || (closing == position{}) {
 		return nil, nil, false
 	}
-	if close.span != len(w.Spans)-1 || close.off != len(w.Spans[close.span].Value)-1 {
+	if closing.span != len(w.Spans)-1 || closing.off != len(w.Spans[closing.span].Value)-1 {
 		// The subscript closed before the word ended, so what follows it is
 		// neither name nor subscript.
 		return nil, nil, false
 	}
-	return spansBefore(w, open), spansBetween(w, open, close), true
+	return spansBefore(w, open), spansBetween(w, open, closing), true
 }
 
 // position is one byte of one span: which span, and how far into its value.

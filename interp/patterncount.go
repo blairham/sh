@@ -80,7 +80,7 @@ func splitCountedGroup(p string, pp int, o *patternOpts) (countedGroup, bool) {
 		// pattern exactly as it would have.
 		return g, true
 	}
-	close, found := closingParenAt(o, p[end+1:], pp+end+1)
+	closing, found := closingParenAt(o, p[end+1:], pp+end+1)
 	if !found {
 		// A count in front of a parenthesis nothing closes. The same answer
 		// splitGroup gives a group that never closes: this is not one, and
@@ -88,8 +88,8 @@ func splitCountedGroup(p string, pp int, o *patternOpts) (countedGroup, bool) {
 		return countedGroup{}, false
 	}
 	g.counts, g.bound = true, b
-	g.body = p[end+2 : end+1+close]
-	g.rest = p[end+1+close+1:]
+	g.body = p[end+2 : end+1+closing]
+	g.rest = p[end+1+closing+1:]
 	return g, true
 }
 

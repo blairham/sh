@@ -2437,16 +2437,16 @@ func bareEmptyMarks(words []string, marks []bool) []bool {
 // emptiesAllBare reports whether every empty word is marked bare and there is
 // at least one, which is when the marks can be made again from the words.
 func emptiesAllBare(words []string, bare []bool) bool {
-	any := false
+	some := false
 	for i, w := range words {
 		if w == "" {
 			if !bare[i] {
 				return false
 			}
-			any = true
+			some = true
 		}
 	}
-	return any
+	return some
 }
 
 // nestedElementsAreBare reports whether the inner of a nested expansion hands

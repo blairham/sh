@@ -21,24 +21,24 @@ import (
 // one.
 
 // linkedDir is a directory and a link that reaches it by another name.
-func linkedDir(t *testing.T) (real, via string) {
+func linkedDir(t *testing.T) (realPath, via string) {
 	t.Helper()
 	base := t.TempDir()
-	real = filepath.Join(base, "real")
-	if err := os.Mkdir(real, 0o755); err != nil {
+	realPath = filepath.Join(base, "real")
+	if err := os.Mkdir(realPath, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	via = filepath.Join(base, "via")
-	if err := os.Symlink(real, via); err != nil {
+	if err := os.Symlink(realPath, via); err != nil {
 		t.Fatal(err)
 	}
-	return real, via
+	return realPath, via
 }
 
 func TestTheNameAShellGivesItsStartingDirectory(t *testing.T) {
 	t.Parallel()
-	real, via := linkedDir(t)
-	elsewhere := filepath.Dir(real)
+	realPath, via := linkedDir(t)
+	elsewhere := filepath.Dir(realPath)
 
 	for _, c := range []struct {
 		name   string
@@ -50,13 +50,13 @@ func TestTheNameAShellGivesItsStartingDirectory(t *testing.T) {
 			"from the kernel: a true handed name is still ignored",
 			StartupPwdNameFromTheKernel,
 			[]string{"PWD=" + via},
-			real,
+			realPath,
 		},
 		{
 			"from the kernel: HOME is ignored too",
 			StartupPwdNameFromTheKernel,
 			[]string{"HOME=" + via},
-			real,
+			realPath,
 		},
 
 		{
@@ -69,19 +69,19 @@ func TestTheNameAShellGivesItsStartingDirectory(t *testing.T) {
 			"when it fits: a name of somewhere else is dropped",
 			StartupPwdNameFromTheEnvironmentWhenItFits,
 			[]string{"PWD=" + elsewhere},
-			real,
+			realPath,
 		},
 		{
 			"when it fits: a relative name is dropped",
 			StartupPwdNameFromTheEnvironmentWhenItFits,
 			[]string{"PWD=relative"},
-			real,
+			realPath,
 		},
 		{
 			"when it fits: HOME is not consulted",
 			StartupPwdNameFromTheEnvironmentWhenItFits,
 			[]string{"HOME=" + via},
-			real,
+			realPath,
 		},
 
 		{
@@ -106,18 +106,18 @@ func TestTheNameAShellGivesItsStartingDirectory(t *testing.T) {
 			"or home: a HOME the directory is not under",
 			StartupPwdNameFromTheEnvironmentOrHome,
 			[]string{"HOME=/usr"},
-			real,
+			realPath,
 		},
 		{
 			"or home: nothing handed over at all",
-			StartupPwdNameFromTheEnvironmentOrHome, nil, real,
+			StartupPwdNameFromTheEnvironmentOrHome, nil, realPath,
 		},
 
 		{
 			"unanswered: the kernel's answer, as it was before the axis",
 			StartupPwdNameUnspecified,
 			[]string{"PWD=" + via},
-			real,
+			realPath,
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -125,7 +125,7 @@ func TestTheNameAShellGivesItsStartingDirectory(t *testing.T) {
 			sem := PosixSemantics()
 			sem.StartupPwdName = c.policy
 			r := newTestRunner(t, &Runner{
-				Semantics: &sem, Diagnostics: &Diagnostics{}, Name: "sh", Dir: real,
+				Semantics: &sem, Diagnostics: &Diagnostics{}, Name: "sh", Dir: realPath,
 				Env: c.env, Stdout: out, Stderr: &strings.Builder{},
 			})
 			runCd(t, r, `echo "[$PWD][$(pwd)]"`)
@@ -142,23 +142,23 @@ func TestTheNameAShellGivesItsStartingDirectory(t *testing.T) {
 // which is the control the pair is worth stating for.
 func TestAKeptNameThatSaysNowhereLeavesPwdAlone(t *testing.T) {
 	t.Parallel()
-	real, _ := linkedDir(t)
+	realPath, _ := linkedDir(t)
 	for _, c := range []struct {
 		policy    StartupPwdNamePolicy
 		handed    string
 		wantVar   string
 		wantBuilt string
 	}{
-		{StartupPwdNameFromTheEnvironmentOrHome, "/nonexistent-zz", "/nonexistent-zz", real},
-		{StartupPwdNameFromTheEnvironmentOrHome, "/usr", "/usr", real},
-		{StartupPwdNameFromTheEnvironmentWhenItFits, "/nonexistent-zz", real, real},
+		{StartupPwdNameFromTheEnvironmentOrHome, "/nonexistent-zz", "/nonexistent-zz", realPath},
+		{StartupPwdNameFromTheEnvironmentOrHome, "/usr", "/usr", realPath},
+		{StartupPwdNameFromTheEnvironmentWhenItFits, "/nonexistent-zz", realPath, realPath},
 	} {
 		t.Run(c.policy.String()+" "+c.handed, func(t *testing.T) {
 			out := &strings.Builder{}
 			sem := PosixSemantics()
 			sem.StartupPwdName = c.policy
 			r := newTestRunner(t, &Runner{
-				Semantics: &sem, Diagnostics: &Diagnostics{}, Name: "sh", Dir: real,
+				Semantics: &sem, Diagnostics: &Diagnostics{}, Name: "sh", Dir: realPath,
 				Env:    []string{"PWD=" + c.handed},
 				Stdout: out, Stderr: &strings.Builder{},
 			})
@@ -174,15 +174,15 @@ func TestAKeptNameThatSaysNowhereLeavesPwdAlone(t *testing.T) {
 // which is what says it became the shell's own and not only a parameter.
 func TestTheNameTakenAtStartupCarriesIntoALaterCd(t *testing.T) {
 	t.Parallel()
-	real, via := linkedDir(t)
-	if err := os.Mkdir(filepath.Join(real, "sub"), 0o755); err != nil {
+	realPath, via := linkedDir(t)
+	if err := os.Mkdir(filepath.Join(realPath, "sub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	out := &strings.Builder{}
 	sem := PosixSemantics()
 	sem.StartupPwdName = StartupPwdNameFromTheEnvironmentOrHome
 	r := newTestRunner(t, &Runner{
-		Semantics: &sem, Diagnostics: &Diagnostics{}, Name: "sh", Dir: real,
+		Semantics: &sem, Diagnostics: &Diagnostics{}, Name: "sh", Dir: realPath,
 		Env: []string{"PWD=" + via}, Stdout: out, Stderr: &strings.Builder{},
 	})
 	runCd(t, r, "cd sub")
@@ -202,7 +202,7 @@ func TestTheNameTakenAtStartupCarriesIntoALaterCd(t *testing.T) {
 // otherwise be passing only because an inherited name is exported anyway.
 func TestTheStartupPwdCarriesTheExportAttribute(t *testing.T) {
 	t.Parallel()
-	real, via := linkedDir(t)
+	realPath, via := linkedDir(t)
 	for _, c := range []struct {
 		name   string
 		policy StartupPwdNamePolicy
@@ -219,13 +219,13 @@ func TestTheStartupPwdCarriesTheExportAttribute(t *testing.T) {
 			sem := PosixSemantics()
 			sem.StartupPwdName = c.policy
 			r := newTestRunner(t, &Runner{
-				Semantics: &sem, Diagnostics: &Diagnostics{}, Name: "sh", Dir: real,
+				Semantics: &sem, Diagnostics: &Diagnostics{}, Name: "sh", Dir: realPath,
 				Env: c.env, Stdout: &strings.Builder{}, Stderr: &strings.Builder{},
 			})
 			runCd(t, r, `:`)
 			a, ok := r.ParameterAttributes("PWD")
 			if !ok {
-				t.Fatalf("PWD is not a parameter of a shell that has just started in %s", real)
+				t.Fatalf("PWD is not a parameter of a shell that has just started in %s", realPath)
 			}
 			if !a.Exported {
 				t.Errorf("PWD = %+v, want the export attribute on it", a)

@@ -5320,7 +5320,7 @@ func (p *Parser) giveUpOnTheArray(savedInArgument bool, opening Pos) bool {
 				p.err = &Error{
 					Pos: opening, Kind: ErrUnmatched,
 					Token: "(", Expected: ")", LastToken: p.lastText,
-					Msg: "unmatched (", EofLine: int(p.tok.Pos.Line),
+					Msg: "unmatched (", EOFLine: int(p.tok.Pos.Line),
 				}
 			} else {
 				// Nothing has recorded it yet, so the caller's own report is

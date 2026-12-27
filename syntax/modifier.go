@@ -22,17 +22,17 @@ package syntax
 type ModifierArg int
 
 const (
-	// ModifierNothing: the letter is the whole segment, and anything after
-	// it is the complaint that names nothing.
+	// ModifierNothing says the letter is the whole segment, and anything
+	// after it is the complaint that names nothing.
 	ModifierNothing ModifierArg = iota
-	// ModifierCount: an optional decimal count, which `h` and `t` alone
+	// ModifierCount is an optional decimal count, which `h` and `t` alone
 	// take. `${x:h2}` is the head twice over and `${x:h:2}` is a `2` that
 	// names no modifier — the digit belongs to the letter or to nothing.
 	//
 	// The **braced** spelling alone. A bare `$x:h2` is the head once with a
 	// literal `2` after it, measured; see Dialect.BareParamModifiers.
 	ModifierCount
-	// ModifierSubst: a delimited pattern and replacement, `s/l/r/`, whose
+	// ModifierSubst is a delimited pattern and replacement, `s/l/r/`, whose
 	// delimiter is whatever byte follows the letter.
 	ModifierSubst
 )

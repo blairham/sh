@@ -51,7 +51,6 @@ const (
 // agrees on rather than one shell's leniency.
 func (a ProgramRoutes) Has(route ProgramRoutes) bool { return a&route != 0 }
 
-// SeparatorSkip is how far a dialect will step over a `;` written where the
 // SubstitutionBodyRead says **when** a command substitution's body is parsed:
 // while the line that holds it is read, or when the substitution runs.
 //
@@ -105,6 +104,7 @@ const (
 	EverySubstitutionBodyReadWithItsLine
 )
 
+// SeparatorSkip is how far a dialect will step over a `;` written where the
 // grammar wants a command. See [Dialect.SeparatorWhereACommandBelongs].
 //
 // A count and a place rather than a bool, because the two shells that allow
@@ -9289,15 +9289,6 @@ func POSIX() Dialect {
 	}
 }
 
-// ArithPrecedencePolicy is the order the binary arithmetic operators bind in.
-//
-// Two orders, and the second is not a quirk to be worked around: one shell
-// documents both of them and ships an option — `c_precedences` — that picks
-// between them, which is as explicit as a disagreement gets.
-//
-// The two differ in where the shifts and the bitwise operators sit, and in
-// nothing else. Everything from `&&` down and everything from `*` up is the
-// same ladder either way.
 // ArithCharacterEscapes is how far the one character after a character-code
 // operator reaches when it is written as a `\C` or `\M` escape.
 //
@@ -9382,6 +9373,15 @@ func (l ArithConditionalBranchLevel) String() string {
 	return "sequence"
 }
 
+// ArithPrecedencePolicy is the order the binary arithmetic operators bind in.
+//
+// Two orders, and the second is not a quirk to be worked around: one shell
+// documents both of them and ships an option — `c_precedences` — that picks
+// between them, which is as explicit as a disagreement gets.
+//
+// The two differ in where the shifts and the bitwise operators sit, and in
+// nothing else. Everything from `&&` down and everything from `*` up is the
+// same ladder either way.
 type ArithPrecedencePolicy int
 
 const (
@@ -9598,6 +9598,8 @@ const (
 	// could only ever name one of the three readings would be recording the
 	// shell that happens to have it rather than the question.
 	BraceQuoteMovesToNothing
+	// BraceQuoteMovesToEveryOperand is the second of the two destinations
+	// described under BraceQuoteMovesToNothing.
 	BraceQuoteMovesToEveryOperand
 )
 
@@ -9803,13 +9805,6 @@ func (d Dialect) Reserves(name string) bool {
 	return d.reservesWord(name)
 }
 
-// reservesWord is [Dialect.Reserves] over the words the *lexer* classes as
-// reserved, which is the narrower question an alias expansion asks.
-//
-// The two part company on the three spellings above: they are constructs a
-// dialect has, so a report about what is runnable must name them, and they
-// are not words the lexer reserves, so the rule about which words an alias
-// may shadow has never been about them. See [Parser.reservedInDialect].
 // RedirectionBeforeACompoundPolicy says whether a redirection may stand in
 // **front** of a compound command, and before which of them.
 //
@@ -9897,6 +9892,14 @@ func (d Dialect) reservedAtACommandStart(name string) bool {
 	return d.reservesWord(name)
 }
 
+// reservesWord is [Dialect.Reserves] over the words the *lexer* classes as
+// reserved, which is the narrower question an alias expansion asks.
+//
+// The two part company on the three spellings in Reserves' switch: they are
+// constructs a dialect has, so a report about what is runnable must name
+// them, and they are not words the lexer reserves, so the rule about which
+// words an alias may shadow has never been about them. See
+// [Parser.reservedInDialect].
 func (d Dialect) reservesWord(name string) bool {
 	if d.ReservedWordsOff[name] {
 		return false

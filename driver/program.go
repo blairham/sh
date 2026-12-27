@@ -217,7 +217,7 @@ func (pr *program) verboseUpTo(err error) int {
 		return verboseUpTo(pr.text(), err)
 	}
 	shift := pr.physicalLine(se.Pos) - int(se.Pos.Line)
-	return min(max(int(se.Pos.Line), se.EndLine, se.EofLine)+shift, linesIn(pr.text()))
+	return min(max(int(se.Pos.Line), se.EndLine, se.EOFLine)+shift, linesIn(pr.text()))
 }
 
 // nextLine parses the next logical line, reading more input if it takes more

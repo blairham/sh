@@ -11349,12 +11349,12 @@ func (d *Diagnostics) parseFailureLineInTheInput(err error) int {
 		} else if d.UnmatchedReportedAtOpener {
 			return int(se.Pos.Line)
 		}
-		if se.EofLine > 0 {
+		if se.EOFLine > 0 {
 			if d.UnmatchedBraceSubstDropsTheNameNewline && se.Token == "${" &&
 				se.BraceNameStop == "newline" && !se.BraceNameStopFollowsAPrefix {
-				return max(se.EofLine-1, 1)
+				return max(se.EOFLine-1, 1)
 			}
-			return se.EofLine
+			return se.EOFLine
 		}
 		return int(se.Pos.Line)
 	}
@@ -12084,7 +12084,7 @@ func (d *Diagnostics) ParseFailure(err error) string {
 			form = d.UnmatchedArithSubst
 		}
 		return Wording(form, se.Msg,
-			se.Token, se.Expected, d.nearText(se.LastToken), se.Pos.Line, se.EofLine,
+			se.Token, se.Expected, d.nearText(se.LastToken), se.Pos.Line, se.EOFLine,
 			se.BraceNameStop)
 	case syntax.ErrUnterminated:
 		form := d.Unterminated

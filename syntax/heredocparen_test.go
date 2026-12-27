@@ -174,9 +174,9 @@ func TestTheRefusalIsLocatedWhereTheInputRanOut(t *testing.T) {
 			if e == nil {
 				t.Fatalf("%q: the refusal carries no line", c.src)
 			}
-			if e.EndLine != c.endLine || e.EofLine != c.eofLine {
-				t.Errorf("located at EndLine %d / EofLine %d, want %d / %d\n%s",
-					e.EndLine, e.EofLine, c.endLine, c.eofLine, c.why)
+			if e.EndLine != c.endLine || e.EOFLine != c.eofLine {
+				t.Errorf("located at EndLine %d / EOFLine %d, want %d / %d\n%s",
+					e.EndLine, e.EOFLine, c.endLine, c.eofLine, c.why)
 			}
 		})
 	}

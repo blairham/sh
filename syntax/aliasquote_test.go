@@ -182,8 +182,8 @@ func TestTheUnterminatedBodyIsBlamedAtTheAliasWordAndAtTheEnd(t *testing.T) {
 	if se.Pos.Line != 4 {
 		t.Errorf("opener at line %d, want 4 — the line the alias word is on", se.Pos.Line)
 	}
-	if se.EofLine != 6 {
-		t.Errorf("EofLine %d, want 6 — the line the input ran out on", se.EofLine)
+	if se.EOFLine != 6 {
+		t.Errorf("EOFLine %d, want 6 — the line the input ran out on", se.EOFLine)
 	}
 }
 

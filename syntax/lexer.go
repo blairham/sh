@@ -929,7 +929,7 @@ func (l *Lexer) adoptOpenConstruct(join *Lexer, split int, word Pos) {
 	if int(se.Pos.Offset) >= split {
 		e.Pos = l.posAt(len(l.src) - (len(join.src) - int(se.Pos.Offset)))
 	}
-	e.EofLine = l.line
+	e.EOFLine = l.line
 	e.EndLine = l.line
 	if l.src != "" && l.src[len(l.src)-1] != '\n' {
 		// The text stopped mid-line, so the end of it is the line after — the
@@ -1158,7 +1158,7 @@ func (l *Lexer) failUnmatched(open Pos, opener, closer, msg string) {
 		BodyRefusal: inner,
 		Pos:         open, Kind: ErrUnmatched, Msg: msg,
 		Token: opener, Expected: closer, LastToken: near,
-		EndLine: after, EofLine: l.line,
+		EndLine: after, EOFLine: l.line,
 		// Where the reader was rather than what it ran out on. See
 		// Error.RanOutInsideACommandSubstitution.
 		RanOutInsideACommandSubstitution: l.inCommandSubst > 0,
@@ -4885,11 +4885,11 @@ func (l *Lexer) settleBodyRefusal(open Pos, kind SpanKind, body *Error, refusesT
 // Only for the refusal that refuses the line. [Lexer.failUnmatched] counts
 // from the end of the *input*, which is what a construct that really did run
 // out ran out on, and every dialect reading a body with its line keeps that.
-// See Error.EndLine and Error.EofLine, which are what a dialect reads.
+// See Error.EndLine and Error.EOFLine, which are what a dialect reads.
 func (l *Lexer) numberSettledRefusalAtItsBody(e, body *Error) {
 	end := l.line + strings.Count(l.src[l.off:], "\n")
 	e.EndLine = min(int(body.Pos.Line)+1, end)
-	e.EofLine = e.EndLine
+	e.EOFLine = e.EndLine
 }
 
 // bodyRefusalRefusesTheLine reports whether the grammar's refusal of a
@@ -8166,7 +8166,7 @@ func (l *Lexer) readOneHeredoc(r *Redirect, quoted bool) {
 				moved := *se
 				moved.Pos = l.pos()
 				moved.Pos.Line += int32(strings.Count(l.src[l.off:], "\n")) - 1
-				moved.EndLine, moved.EofLine = 0, 0
+				moved.EndLine, moved.EOFLine = 0, 0
 				l.err = &moved
 			}
 		}

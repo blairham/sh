@@ -72,7 +72,7 @@ func TestAnUnterminatedArithmeticSubstitutionCarriesItsState(t *testing.T) {
 // This is what made #1086 a second measurement rather than a rider on #1023:
 // a dialect that reports an unmatched `$(` at the line after the input's last
 // reports `$((` at the opener's line. Both numbers have to be right in the
-// error for either dialect to be, so both are pinned here — EofLine, which is
+// error for either dialect to be, so both are pinned here — EOFLine, which is
 // the line the input ran out on, and Pos.Line, which is the opener's.
 //
 // A construct on line 1 of a one-line file makes the two numbers 1 and 2, so
@@ -100,8 +100,8 @@ func TestAnUnterminatedArithmeticSubstitutionCarriesBothLines(t *testing.T) {
 		if int(se.Pos.Line) != c.openerLine {
 			t.Errorf("%s: %q: opener on line %d, want %d", c.why, c.src, se.Pos.Line, c.openerLine)
 		}
-		if se.EofLine != c.eof {
-			t.Errorf("%s: %q: ran out on line %d, want %d", c.why, c.src, se.EofLine, c.eof)
+		if se.EOFLine != c.eof {
+			t.Errorf("%s: %q: ran out on line %d, want %d", c.why, c.src, se.EOFLine, c.eof)
 		}
 	}
 }

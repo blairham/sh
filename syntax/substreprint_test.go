@@ -128,7 +128,7 @@ func TestABodyTheHookRefusesIsWrittenBack(t *testing.T) {
 	}
 	asked := 0
 	l := keywordBodies()
-	l.CommandSubstitutionIsReprinted = func(body string) (string, bool) {
+	l.CommandSubstitutionIsReprinted = func(string) (string, bool) {
 		asked++
 		return "", false
 	}

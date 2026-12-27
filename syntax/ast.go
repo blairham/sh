@@ -108,12 +108,16 @@ type CarriedHeredoc struct {
 	Redirs []*Redirect
 }
 
+// Pos returns where the first statement starts, or Last for a file that
+// holds none.
 func (f *File) Pos() Pos {
 	if len(f.Stmts) == 0 {
 		return f.Last
 	}
 	return f.Stmts[0].Pos()
 }
+
+// End returns Last, where the input ended.
 func (f *File) End() Pos { return f.Last }
 
 // Stmt is one entry in a list: an and-or expression and how it was terminated.
@@ -204,7 +208,11 @@ const (
 	TerminatedByNewline
 )
 
+// Pos returns where the statement's expression starts.
 func (s *Stmt) Pos() Pos { return s.Expr.Pos() }
+
+// End returns Semi, the position of the statement's terminator, when one was
+// recorded, and where the expression ends otherwise.
 func (s *Stmt) End() Pos {
 	if s.Semi.IsValid() {
 		return s.Semi
@@ -232,7 +240,10 @@ type BinaryExpr struct {
 	Y     Expr
 }
 
-func (b *BinaryExpr) Pos() Pos  { return b.X.Pos() }
+// Pos returns where the left operand starts.
+func (b *BinaryExpr) Pos() Pos { return b.X.Pos() }
+
+// End returns where the right operand ends.
 func (b *BinaryExpr) End() Pos  { return b.Y.End() }
 func (b *BinaryExpr) exprNode() {}
 
@@ -259,6 +270,8 @@ type Pipeline struct {
 	Cmds []Command
 }
 
+// Pos returns the position of the `!` when the pipeline is negated or bare,
+// and where its first command starts otherwise.
 func (p *Pipeline) Pos() Pos {
 	if len(p.Cmds) == 0 || (p.Negated && p.Bang.IsValid()) {
 		return p.Bang
@@ -266,6 +279,7 @@ func (p *Pipeline) Pos() Pos {
 	return p.Cmds[0].Pos()
 }
 
+// End returns where the last command ends, or Stop for a bare negation.
 func (p *Pipeline) End() Pos {
 	if len(p.Cmds) == 0 {
 		return p.Stop
@@ -302,6 +316,8 @@ type TimeClause struct {
 	Stop Pos
 }
 
+// Pos returns the position of the `!` when one came first, and of the `time`
+// keyword otherwise.
 func (t *TimeClause) Pos() Pos {
 	if t.Negated {
 		return t.Bang
@@ -309,6 +325,7 @@ func (t *TimeClause) Pos() Pos {
 	return t.Time
 }
 
+// End returns where the timed pipeline ends, or Stop for a bare `time`.
 func (t *TimeClause) End() Pos {
 	if t.Pipeline != nil {
 		return t.Pipeline.End()
@@ -331,7 +348,10 @@ type Word struct {
 	Stop  Pos
 }
 
+// Pos returns where the word starts.
 func (w *Word) Pos() Pos { return w.Start }
+
+// End returns where the word ends.
 func (w *Word) End() Pos { return w.Stop }
 
 // IsQuoted reports whether any span of the word was quoted. A word can be
@@ -404,6 +424,7 @@ type ArrayElem struct {
 	Nested *Assign
 }
 
+// Pos returns where the element's word, or its nested list, starts.
 func (e *ArrayElem) Pos() Pos {
 	if e.Word != nil {
 		return e.Word.Pos()
@@ -411,6 +432,7 @@ func (e *ArrayElem) Pos() Pos {
 	return e.Nested.Pos()
 }
 
+// End returns where the element's word, or its nested list, ends.
 func (e *ArrayElem) End() Pos {
 	if e.Word != nil {
 		return e.Word.End()
@@ -552,7 +574,10 @@ type Assign struct {
 	Stop   Pos
 }
 
+// Pos returns where the assignment starts.
 func (a *Assign) Pos() Pos { return a.Start }
+
+// End returns where the assignment ends.
 func (a *Assign) End() Pos { return a.Stop }
 
 // Redirect is one redirection.
@@ -603,6 +628,8 @@ type Redirect struct {
 	PipeBoth bool
 }
 
+// Pos returns where the descriptor number starts when one was written, and
+// the operator's position otherwise.
 func (r *Redirect) Pos() Pos {
 	if r.N != nil {
 		return r.N.Pos()
@@ -610,6 +637,8 @@ func (r *Redirect) Pos() Pos {
 	return r.OpPos
 }
 
+// End returns where the target word ends, or the operator's position when
+// there is no word.
 func (r *Redirect) End() Pos {
 	if r.Word != nil {
 		return r.Word.End()
@@ -646,7 +675,10 @@ type SimpleCmd struct {
 	Stop                   Pos
 }
 
-func (c *SimpleCmd) Pos() Pos     { return c.Start }
+// Pos returns where the command starts.
+func (c *SimpleCmd) Pos() Pos { return c.Start }
+
+// End returns where the command ends.
 func (c *SimpleCmd) End() Pos     { return c.Stop }
 func (c *SimpleCmd) commandNode() {}
 
@@ -713,7 +745,10 @@ type Subshell struct {
 	redirs
 }
 
-func (c *Subshell) Pos() Pos     { return c.Start }
+// Pos returns where the subshell starts.
+func (c *Subshell) Pos() Pos { return c.Start }
+
+// End returns where the subshell ends.
 func (c *Subshell) End() Pos     { return c.Stop }
 func (c *Subshell) commandNode() {}
 
@@ -725,7 +760,10 @@ type Group struct {
 	redirs
 }
 
-func (c *Group) Pos() Pos     { return c.Start }
+// Pos returns where the group starts.
+func (c *Group) Pos() Pos { return c.Start }
+
+// End returns where the group ends.
 func (c *Group) End() Pos     { return c.Stop }
 func (c *Group) commandNode() {}
 
@@ -751,7 +789,10 @@ type TryClause struct {
 	redirs
 }
 
-func (c *TryClause) Pos() Pos     { return c.Start }
+// Pos returns where the clause starts.
+func (c *TryClause) Pos() Pos { return c.Start }
+
+// End returns where the clause ends.
 func (c *TryClause) End() Pos     { return c.Stop }
 func (c *TryClause) commandNode() {}
 
@@ -771,7 +812,10 @@ type IfClause struct {
 	redirs
 }
 
-func (c *IfClause) Pos() Pos     { return c.Start }
+// Pos returns where the `if` clause starts.
+func (c *IfClause) Pos() Pos { return c.Start }
+
+// End returns where the `if` clause ends.
 func (c *IfClause) End() Pos     { return c.Stop }
 func (c *IfClause) commandNode() {}
 
@@ -782,7 +826,11 @@ type Elif struct {
 	Start Pos
 }
 
+// Pos returns where the `elif` branch starts.
 func (e *Elif) Pos() Pos { return e.Start }
+
+// End returns where the branch's last `then` statement ends, or Start when
+// it has none.
 func (e *Elif) End() Pos {
 	if len(e.Then) > 0 {
 		return e.Then[len(e.Then)-1].End()
@@ -801,7 +849,10 @@ type LoopClause struct {
 	redirs
 }
 
-func (c *LoopClause) Pos() Pos     { return c.Start }
+// Pos returns where the loop starts.
+func (c *LoopClause) Pos() Pos { return c.Start }
+
+// End returns where the loop ends.
 func (c *LoopClause) End() Pos     { return c.Stop }
 func (c *LoopClause) commandNode() {}
 
@@ -845,7 +896,10 @@ type ForClause struct {
 	redirs
 }
 
-func (c *ForClause) Pos() Pos     { return c.Start }
+// Pos returns where the `for` loop starts.
+func (c *ForClause) Pos() Pos { return c.Start }
+
+// End returns where the `for` loop ends.
 func (c *ForClause) End() Pos     { return c.Stop }
 func (c *ForClause) commandNode() {}
 
@@ -874,7 +928,10 @@ type SelectClause struct {
 	redirs
 }
 
-func (c *SelectClause) Pos() Pos     { return c.Start }
+// Pos returns where the `select` loop starts.
+func (c *SelectClause) Pos() Pos { return c.Start }
+
+// End returns where the `select` loop ends.
 func (c *SelectClause) End() Pos     { return c.Stop }
 func (c *SelectClause) commandNode() {}
 
@@ -934,6 +991,7 @@ type AnonFunc struct {
 	redirs
 }
 
+// Pos returns where the anonymous function starts.
 func (c *AnonFunc) Pos() Pos { return c.Start }
 
 // End is the body's end, or the parentheses' own start where there is no
@@ -969,7 +1027,10 @@ type RepeatClause struct {
 	redirs
 }
 
-func (c *RepeatClause) Pos() Pos     { return c.Start }
+// Pos returns where the `repeat` loop starts.
+func (c *RepeatClause) Pos() Pos { return c.Start }
+
+// End returns where the `repeat` loop ends.
 func (c *RepeatClause) End() Pos     { return c.Stop }
 func (c *RepeatClause) commandNode() {}
 
@@ -1003,7 +1064,10 @@ type CoprocClause struct {
 	Stop     Pos
 }
 
-func (c *CoprocClause) Pos() Pos     { return c.Coproc }
+// Pos returns the position of the `coproc` keyword.
+func (c *CoprocClause) Pos() Pos { return c.Coproc }
+
+// End returns where the coprocess's command ends.
 func (c *CoprocClause) End() Pos     { return c.Stop }
 func (c *CoprocClause) commandNode() {}
 
@@ -1018,7 +1082,10 @@ type CaseClause struct {
 	redirs
 }
 
-func (c *CaseClause) Pos() Pos     { return c.Start }
+// Pos returns where the `case` clause starts.
+func (c *CaseClause) Pos() Pos { return c.Start }
+
+// End returns where the `case` clause ends.
 func (c *CaseClause) End() Pos     { return c.Stop }
 func (c *CaseClause) commandNode() {}
 
@@ -1043,7 +1110,10 @@ type CaseItem struct {
 	Grouped bool
 }
 
+// Pos returns where the item starts.
 func (i *CaseItem) Pos() Pos { return i.Start }
+
+// End returns TermPos, the position of the item's terminator.
 func (i *CaseItem) End() Pos { return i.TermPos }
 
 // ForArithClause is `for ((init; cond; post)) do … done`.
@@ -1063,7 +1133,10 @@ type ForArithClause struct {
 	redirs
 }
 
-func (c *ForArithClause) Pos() Pos     { return c.Start }
+// Pos returns where the arithmetic `for` loop starts.
+func (c *ForArithClause) Pos() Pos { return c.Start }
+
+// End returns where the arithmetic `for` loop ends.
 func (c *ForArithClause) End() Pos     { return c.Stop }
 func (c *ForArithClause) commandNode() {}
 
@@ -1081,7 +1154,10 @@ type ArithCmdClause struct {
 	redirs
 }
 
-func (c *ArithCmdClause) Pos() Pos     { return c.Start }
+// Pos returns where the `((` command starts.
+func (c *ArithCmdClause) Pos() Pos { return c.Start }
+
+// End returns where the `((` command ends.
 func (c *ArithCmdClause) End() Pos     { return c.Stop }
 func (c *ArithCmdClause) commandNode() {}
 
@@ -1173,6 +1249,7 @@ type FuncName struct {
 	Word *Word
 }
 
+// Pos returns where the declaration starts.
 func (c *FuncDecl) Pos() Pos { return c.Start }
 
 // End is the body's end, or the declaration's own start where there is no
@@ -1234,6 +1311,9 @@ type NamespaceClause struct {
 	redirs
 }
 
-func (c *NamespaceClause) Pos() Pos     { return c.Start }
+// Pos returns where the `namespace` clause starts.
+func (c *NamespaceClause) Pos() Pos { return c.Start }
+
+// End returns where the `namespace` clause ends.
 func (c *NamespaceClause) End() Pos     { return c.Stop }
 func (c *NamespaceClause) commandNode() {}

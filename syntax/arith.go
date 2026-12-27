@@ -18,6 +18,10 @@ import (
 // would be a second thing to keep in step for no gain.
 
 // ArithExpr is a node in an arithmetic expression.
+//
+// The arithmetic parser reads an expression's text as one string and places
+// every node it builds at the position the expression itself started, so Pos
+// and End of any node in one expression both report that same position.
 type ArithExpr interface {
 	Node
 	arithNode()
@@ -53,7 +57,11 @@ type ArithNum struct {
 	Stop  Pos
 }
 
-func (n *ArithNum) Pos() Pos   { return n.Start }
+// Pos returns the position of the expression the numeral is in; see
+// [ArithExpr].
+func (n *ArithNum) Pos() Pos { return n.Start }
+
+// End returns the same position as Pos; see [ArithExpr].
 func (n *ArithNum) End() Pos   { return n.Stop }
 func (n *ArithNum) arithNode() {}
 
@@ -69,7 +77,11 @@ type ArithVar struct {
 	Stop    Pos
 }
 
-func (n *ArithVar) Pos() Pos   { return n.Start }
+// Pos returns the position of the expression the name is in; see
+// [ArithExpr].
+func (n *ArithVar) Pos() Pos { return n.Start }
+
+// End returns the same position as Pos; see [ArithExpr].
 func (n *ArithVar) End() Pos   { return n.Stop }
 func (n *ArithVar) arithNode() {}
 
@@ -105,7 +117,11 @@ type ArithCharCode struct {
 	Stop        Pos
 }
 
-func (n *ArithCharCode) Pos() Pos   { return n.Start }
+// Pos returns the position of the expression the operator is in; see
+// [ArithExpr].
+func (n *ArithCharCode) Pos() Pos { return n.Start }
+
+// End returns the same position as Pos; see [ArithExpr].
 func (n *ArithCharCode) End() Pos   { return n.Stop }
 func (n *ArithCharCode) arithNode() {}
 
@@ -154,7 +170,11 @@ type ArithOutput struct {
 	Stop  Pos
 }
 
-func (n *ArithOutput) Pos() Pos   { return n.Start }
+// Pos returns the position of the expression the format was written in; see
+// [ArithExpr].
+func (n *ArithOutput) Pos() Pos { return n.Start }
+
+// End returns the same position as Pos; see [ArithExpr].
 func (n *ArithOutput) End() Pos   { return n.Stop }
 func (n *ArithOutput) arithNode() {}
 
@@ -168,7 +188,11 @@ type ArithUnary struct {
 	Start   Pos
 }
 
-func (n *ArithUnary) Pos() Pos   { return n.Start }
+// Pos returns the position of the expression the operator is in; see
+// [ArithExpr].
+func (n *ArithUnary) Pos() Pos { return n.Start }
+
+// End returns the operand's End, which is the same position; see [ArithExpr].
 func (n *ArithUnary) End() Pos   { return n.X.End() }
 func (n *ArithUnary) arithNode() {}
 
@@ -191,7 +215,10 @@ type ArithBinary struct {
 	YStart int
 }
 
-func (n *ArithBinary) Pos() Pos   { return n.X.Pos() }
+// Pos returns the left operand's Pos; see [ArithExpr].
+func (n *ArithBinary) Pos() Pos { return n.X.Pos() }
+
+// End returns the right operand's End; see [ArithExpr].
 func (n *ArithBinary) End() Pos   { return n.Y.End() }
 func (n *ArithBinary) arithNode() {}
 
@@ -200,15 +227,13 @@ type ArithCond struct {
 	Cond, Then, Else ArithExpr
 }
 
-func (n *ArithCond) Pos() Pos   { return n.Cond.Pos() }
+// Pos returns the condition's Pos; see [ArithExpr].
+func (n *ArithCond) Pos() Pos { return n.Cond.Pos() }
+
+// End returns the End of the expression after the `:`; see [ArithExpr].
 func (n *ArithCond) End() Pos   { return n.Else.End() }
 func (n *ArithCond) arithNode() {}
 
-// ArithAssign is `x = e` and its compound forms.
-//
-// It is a separate node rather than a binary operator because its effect
-// outlives the expression — `$((x=5))` leaves x set — which combined with
-// short-circuiting makes evaluation order part of the specification.
 // ArithIndex is `name[expr]` inside an arithmetic expression.
 //
 // The subscript is an expression of its own — `a[i+1]` — and neither the name
@@ -307,7 +332,11 @@ type ArithIndex struct {
 	Stop          Pos
 }
 
-func (n *ArithIndex) Pos() Pos   { return n.Start }
+// Pos returns the position of the expression the element is named in; see
+// [ArithExpr].
+func (n *ArithIndex) Pos() Pos { return n.Start }
+
+// End returns the same position as Pos; see [ArithExpr].
 func (n *ArithIndex) End() Pos   { return n.Stop }
 func (n *ArithIndex) arithNode() {}
 
@@ -399,10 +428,19 @@ type ArithCall struct {
 	Stop   Pos
 }
 
-func (n *ArithCall) Pos() Pos   { return n.Start }
+// Pos returns the position of the expression the call is in; see
+// [ArithExpr].
+func (n *ArithCall) Pos() Pos { return n.Start }
+
+// End returns the same position as Pos; see [ArithExpr].
 func (n *ArithCall) End() Pos   { return n.Stop }
 func (n *ArithCall) arithNode() {}
 
+// ArithAssign is `x = e` and its compound forms.
+//
+// It is a separate node rather than a binary operator because its effect
+// outlives the expression — `$((x=5))` leaves x set — which combined with
+// short-circuiting makes evaluation order part of the specification.
 type ArithAssign struct {
 	Name string
 	// Index is the subscript when the target is an array element, as in
@@ -443,7 +481,11 @@ type ArithAssign struct {
 	Start         Pos
 }
 
-func (n *ArithAssign) Pos() Pos   { return n.Start }
+// Pos returns the position of the expression the assignment is in; see
+// [ArithExpr].
+func (n *ArithAssign) Pos() Pos { return n.Start }
+
+// End returns the assigned expression's End; see [ArithExpr].
 func (n *ArithAssign) End() Pos   { return n.Value.End() }
 func (n *ArithAssign) arithNode() {}
 
@@ -2165,27 +2207,6 @@ type arithSubscript struct {
 	UnclosedQuote bool
 }
 
-// subscript reads `[…]` after a name.
-//
-// The inside is read as an expression, because on an indexed array that is
-// what it is: `a[i+1]` counts from the value of i. It is *not* refused when it
-// will not read as one, and that is the whole point of the record this
-// returns. A subscript is only an expression when the name is an indexed
-// array; on an associative one it is a key, read exactly as `${m[k]}` reads
-// it — and the parser cannot know which the name is, because the name need not
-// exist yet or at all. So the text is kept, the expression is left nil, and
-// the question is handed to whoever evaluates it, which is the only place the
-// answer is knowable.
-//
-// Refusing here is what `$(( m[.accept-line] ))` used to meet: a key that is
-// not an expression, on a name the parser had no way to know was associative.
-// Measured, bash 5.3 and zsh 5.9.2 both answer that with the element and not
-// with a complaint.
-//
-// emptyOK says the caller can carry a `[]` written with nothing between the
-// brackets. Where it is false the empty pair is the parse failure it has
-// always been; where it is true Empty says so and Index is nil, which is a
-// question for whoever evaluates it. See ArithIndex.Empty.
 // ArithValueMark stands in front of a byte that arrived in a **value** and
 // must not be read again as subscript syntax.
 //
@@ -2300,6 +2321,27 @@ func unmarkArithValue(s string) string {
 	return b.String()
 }
 
+// subscript reads `[…]` after a name.
+//
+// The inside is read as an expression, because on an indexed array that is
+// what it is: `a[i+1]` counts from the value of i. It is *not* refused when it
+// will not read as one, and that is the whole point of the record this
+// returns. A subscript is only an expression when the name is an indexed
+// array; on an associative one it is a key, read exactly as `${m[k]}` reads
+// it — and the parser cannot know which the name is, because the name need not
+// exist yet or at all. So the text is kept, the expression is left nil, and
+// the question is handed to whoever evaluates it, which is the only place the
+// answer is knowable.
+//
+// Refusing here is what `$(( m[.accept-line] ))` used to meet: a key that is
+// not an expression, on a name the parser had no way to know was associative.
+// Measured, bash 5.3 and zsh 5.9.2 both answer that with the element and not
+// with a complaint.
+//
+// emptyOK says the caller can carry a `[]` written with nothing between the
+// brackets. Where it is false the empty pair is the parse failure it has
+// always been; where it is true Empty says so and Index is nil, which is a
+// question for whoever evaluates it. See ArithIndex.Empty.
 func (a *arithParser) subscript(emptyOK bool) arithSubscript {
 	// The same flag that admits `${a[1]}`: one question about whether the
 	// dialect has subscripts at all, asked in the two places that need it.

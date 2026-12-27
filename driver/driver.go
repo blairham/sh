@@ -4419,7 +4419,7 @@ func verboseUpTo(text string, err error) int {
 	if !errors.As(err, &se) {
 		return end
 	}
-	return min(max(int(se.Pos.Line), se.EndLine, se.EofLine), end)
+	return min(max(int(se.Pos.Line), se.EndLine, se.EOFLine), end)
 }
 
 // linesIn counts the physical lines of text the way the echo walks them: the

@@ -11,6 +11,8 @@ import (
 // ParamOp is the operator inside `${ … }`.
 type ParamOp uint8
 
+// The ParamOp values. A comment that names two or more of them describes each
+// one it names.
 const (
 	// ParamNone is a plain reference, `${x}`.
 	ParamNone ParamOp = iota
@@ -757,7 +759,10 @@ type ParamExpr struct {
 	Stop  Pos
 }
 
+// Pos returns where the expansion starts.
 func (p *ParamExpr) Pos() Pos { return p.Start }
+
+// End returns where the expansion ends.
 func (p *ParamExpr) End() Pos { return p.Stop }
 
 // ParamPad is one padding flag's arguments: the width and the two optional
@@ -1701,32 +1706,6 @@ func scanParamName(s string, d *Dialect) (name, rest string) {
 	return s[:i], s[i:]
 }
 
-// closingBracket finds the `]` that closes the subscript s opens with, or -1.
-//
-// Matched rather than *last*, which is what this used to take. A colon-less
-// operator whose value holds another subscripted expansion —
-// `${tags[@]+${tags[@]}}`, the standard way to expand a possibly-empty array
-// under `set -u` — put a second `]` in the string, and taking the last one
-// swallowed everything between. The simple `${a[@]+x}` worked, which is why
-// it went unnoticed until a real script used the nested form.
-//
-// Depth counting, because a subscript may itself hold one: `${a[b[0]]}`.
-//
-// Quoting is stepped over where the dialect says it protects the bracket, so
-// `${m['a]b']}` reads the key back that `m['a]b']=v` wrote — the write side
-// has always quoted, being the lexer's word boundary, and the read side is a
-// different scanner that used to stop at the quoted `]` and hand the rest to
-// the operator scan, which called the whole expansion a bad substitution. See
-// Dialect.SubscriptQuoteProtectsTheClosingBracket for which constructs each
-// dialect counts.
-//
-// An unterminated quote returns -1 over **source**, the same as an unclosed
-// bracket: the run goes on past the end of this text and there is no closing
-// `]` in what is left, so the caller leaves the brackets alone.
-//
-// Over a builtin's **operand** it does not, which is the one place the two
-// scans part — see SubscriptClosingBracket.
-//
 // SubscriptClosingBracket is where the `]` that closes a subscript stands, counting from
 // the `[` the text starts with, or -1 where there is none.
 //
@@ -1757,6 +1736,31 @@ func SubscriptClosingBracket(s string, quoting SubscriptQuoting, looseQuotes boo
 	return closingBracketScan(s, quoting, looseQuotes)
 }
 
+// closingBracket finds the `]` that closes the subscript s opens with, or -1.
+//
+// Matched rather than *last*, which is what this used to take. A colon-less
+// operator whose value holds another subscripted expansion —
+// `${tags[@]+${tags[@]}}`, the standard way to expand a possibly-empty array
+// under `set -u` — put a second `]` in the string, and taking the last one
+// swallowed everything between. The simple `${a[@]+x}` worked, which is why
+// it went unnoticed until a real script used the nested form.
+//
+// Depth counting, because a subscript may itself hold one: `${a[b[0]]}`.
+//
+// Quoting is stepped over where the dialect says it protects the bracket, so
+// `${m['a]b']}` reads the key back that `m['a]b']=v` wrote — the write side
+// has always quoted, being the lexer's word boundary, and the read side is a
+// different scanner that used to stop at the quoted `]` and hand the rest to
+// the operator scan, which called the whole expansion a bad substitution. See
+// Dialect.SubscriptQuoteProtectsTheClosingBracket for which constructs each
+// dialect counts.
+//
+// An unterminated quote returns -1 over **source**, the same as an unclosed
+// bracket: the run goes on past the end of this text and there is no closing
+// `]` in what is left, so the caller leaves the brackets alone.
+//
+// Over a builtin's **operand** it does not, which is the one place the two
+// scans part — see SubscriptClosingBracket.
 func closingBracket(s string, quoting SubscriptQuoting) int {
 	return closingBracketScan(s, quoting, false)
 }

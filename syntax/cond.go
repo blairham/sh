@@ -28,7 +28,10 @@ type CondUnary struct {
 	Start Pos
 }
 
-func (c *CondUnary) Pos() Pos  { return c.Start }
+// Pos returns where the operator starts.
+func (c *CondUnary) Pos() Pos { return c.Start }
+
+// End returns where the operand ends.
 func (c *CondUnary) End() Pos  { return c.X.End() }
 func (c *CondUnary) condNode() {}
 
@@ -68,7 +71,10 @@ type CondUnknown struct {
 	Stop Pos
 }
 
+// Pos returns where the test starts.
 func (c *CondUnknown) Pos() Pos { return c.Start }
+
+// End returns where the last operand word ends, or Stop when there is none.
 func (c *CondUnknown) End() Pos {
 	if len(c.Words) == 0 {
 		return c.Stop
@@ -99,7 +105,10 @@ type CondCompletion struct {
 	Stop Pos
 }
 
+// Pos returns where the test starts.
 func (c *CondCompletion) Pos() Pos { return c.Start }
+
+// End returns where the last operand word ends, or Stop when there is none.
 func (c *CondCompletion) End() Pos {
 	if len(c.Words) == 0 {
 		return c.Stop
@@ -119,7 +128,10 @@ type CondBinary struct {
 	X, Y *Word
 }
 
-func (c *CondBinary) Pos() Pos  { return c.X.Pos() }
+// Pos returns where the left operand starts.
+func (c *CondBinary) Pos() Pos { return c.X.Pos() }
+
+// End returns where the right operand ends.
 func (c *CondBinary) End() Pos  { return c.Y.End() }
 func (c *CondBinary) condNode() {}
 
@@ -129,7 +141,10 @@ type CondLogic struct {
 	X, Y CondExpr
 }
 
-func (c *CondLogic) Pos() Pos  { return c.X.Pos() }
+// Pos returns where the left operand starts.
+func (c *CondLogic) Pos() Pos { return c.X.Pos() }
+
+// End returns where the right operand ends.
 func (c *CondLogic) End() Pos  { return c.Y.End() }
 func (c *CondLogic) condNode() {}
 
@@ -139,7 +154,10 @@ type CondNot struct {
 	Start Pos
 }
 
-func (c *CondNot) Pos() Pos  { return c.Start }
+// Pos returns the position of the `!`.
+func (c *CondNot) Pos() Pos { return c.Start }
+
+// End returns where the negated test ends.
 func (c *CondNot) End() Pos  { return c.X.End() }
 func (c *CondNot) condNode() {}
 
@@ -151,7 +169,10 @@ type CondGroup struct {
 	Stop  Pos
 }
 
-func (c *CondGroup) Pos() Pos  { return c.Start }
+// Pos returns the position of the opening parenthesis.
+func (c *CondGroup) Pos() Pos { return c.Start }
+
+// End returns where the group ends.
 func (c *CondGroup) End() Pos  { return c.Stop }
 func (c *CondGroup) condNode() {}
 
@@ -163,7 +184,10 @@ type TestClause struct {
 	redirs
 }
 
-func (c *TestClause) Pos() Pos     { return c.Start }
+// Pos returns where the `[[` command starts.
+func (c *TestClause) Pos() Pos { return c.Start }
+
+// End returns where the `[[` command ends.
 func (c *TestClause) End() Pos     { return c.Stop }
 func (c *TestClause) commandNode() {}
 

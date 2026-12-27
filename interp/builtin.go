@@ -4053,6 +4053,7 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 		// reference itself where it is not "", because setVarAs already
 		// resolves one to the element and storing the target's text would make
 		// a parameter literally called `a[1]`.
+		r.literalOperandOverACycle(name)
 		if r.declarationOverACycle(name, declareFlags{}, !strings.ContainsRune(opts, 'n')) {
 			// Nothing to export, and a value is a failed write. See
 			// Runner.declarationOverACycle.
@@ -9312,7 +9313,19 @@ func biReadonly(r *Runner, ctx context.Context, args []string) int {
 		// reason. This is the row of #3881 that costs a script something: the
 		// freeze landed on the whole array in a dialect that freezes nothing
 		// here, so the next ordinary write to any element was refused.
-		if r.declarationOverACycle(name, f, freezes) {
+		// Over a cycle, a container letter with a value makes the name the
+		// container and freezes it — measured, `readonly -a a=(1)` and
+		// `readonly -a a=x` are one warning, 0, and `declare -ar a=…` — while
+		// the valueless `readonly -a a` is the two warnings and nothing
+		// applied. See Runner.arrayWriteOverACycle.
+		// The literal of `readonly -a a=(1)` is stored by the command after
+		// this loop, so its operand reaches here with no value and is known
+		// by the literal mark instead.
+		if (hasValue || r.literalOperands[name]) && (f.array || f.assoc) {
+			r.arrayWriteOverACycle(name)
+		}
+		r.literalOperandOverACycle(name)
+		if r.declarationOverACycle(name, declareFlags{nameref: f.nameref, namerefOff: f.namerefOff}, freezes) {
 			// Nothing to freeze, and a value is a failed write. See
 			// Runner.declarationOverACycle.
 			if hasValue {

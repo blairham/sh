@@ -725,6 +725,9 @@ func (r *Runner) namerefArrayLiteralTarget(name string) (target string, write bo
 	if !r.isNameref(name) {
 		return name, true
 	}
+	if r.arrayWriteOverACycle(name) {
+		return name, true
+	}
 	aimed, is := r.namerefTarget(name)
 	if !is {
 		// Nothing to point at: the reference gives the attribute up and the
@@ -1657,6 +1660,58 @@ func (r *Runner) outputParameterIsACycle(name string) bool {
 	}
 	_, cycle, _ := r.namerefWalk(name)
 	return cycle
+}
+
+// arrayWriteOverACycle is a write that makes a container of a name that is a
+// reference into the shell's own cycle, and reports whether it was one. The
+// reference gives the attribute up and the name takes the array itself, as
+// it does with nothing to point at, but what is said is the cycle's warning
+// and not the attribute's. Measured 2026-12-27 on bash 5.3.20, `-c`, five
+// runs a row, every run identical, after `declare -n a=b b=a` (#7891):
+//
+//	a=(1 2), a+=(1 2), a=()      one warning, 0, `declare -a a=(…)`, and b
+//	                             still a reference to a
+//	declare -a a, declare -A a   one warning, 0, a plain array or table
+//	declare -a a=(1)             one warning, 0, `declare -a a=([0]="1")`
+//	read -a a, mapfile a         one warning, 0, the array filled
+//
+// A cycle of a function's own references is left where it was.
+func (r *Runner) arrayWriteOverACycle(name string) bool {
+	if !r.outputParameterIsACycle(name) {
+		return false
+	}
+	r.warnAboutACycle(name)
+	r.unsetNameref(name)
+	return true
+}
+
+// literalOperandOverACycle is an `export` or `readonly` operand written with
+// an array literal and no container letter, over a reference into the
+// shell's own cycle: the operand says the pair, the literal the third, and
+// the name becomes the array and takes the word's letter. Measured
+// 2026-12-27 on bash 5.3.20 after `declare -n a=b b=a`: `export a=(1)` is
+// three warnings, 0, and `declare -ax a=([0]="1")`, and `readonly a=(1)` the
+// same with `-ar` (#7891). With a container letter the operand says one; see
+// biReadonly.
+func (r *Runner) literalOperandOverACycle(name string) {
+	if !r.literalOperands[name] || !r.declarationNamesACycle(name, declareFlags{}) {
+		return
+	}
+	r.warnAboutACycle(name)
+	r.warnAboutACycle(name)
+	r.arrayWriteOverACycle(name)
+}
+
+// literalOperandsOverACycle is literalOperandOverACycle for the order that
+// stores a line's literals before its word runs, where the operand would
+// otherwise meet a name the literal had already made an array. See
+// Runner.literalOperandOverACycle.
+func (r *Runner) literalOperandsOverACycle(c *syntax.SimpleCmd) {
+	for _, a := range c.Assigns {
+		if a.Operand && a.IsArray {
+			r.literalOperandOverACycle(a.Name)
+		}
+	}
 }
 
 // cycleIsAFunctions reports whether some live function call has taken name

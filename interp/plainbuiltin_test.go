@@ -334,6 +334,10 @@ var theRoadToAPlainBuiltin = []string{
 	// ends: a plain builtin is no declaration utility, so no walk was started,
 	// the turn is nil and releaseTurn keeps nothing.
 	"spares",
+	// An array-literal operand over a nameref cycle (#7891): it reads the
+	// command's assignments, and plainBuiltinShape takes a command with
+	// none.
+	"literalOperandsOverACycle",
 }
 
 // TestThePlainBuiltinRoadIsTheOneItWasCheckedAgainst fails when what

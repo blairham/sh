@@ -11886,6 +11886,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		outerHeldListing := r.heldListing
 		r.heldListing = heldListing{}
 		if locks {
+			r.literalOperandsOverACycle(c)
 			r.assignOperands(ctx, c, false)
 		} else {
 			// `declare -ar A=(x y)` has the same problem `readonly` solves by
@@ -17853,6 +17854,15 @@ func (r *Runner) assign(ctx context.Context, a *syntax.Assign) {
 	// empty whatever the subscript was. assignedAlone is the cost bash gives
 	// it: measured, `ref[0]=foo; echo after` on one line writes the sentence
 	// and never reaches `after`, and the next line runs.
+	if a.Index != nil && r.outputParameterIsACycle(a.Name) {
+		// An element written over a reference into the shell's own cycle
+		// makes the name the array, saying the warning twice: measured
+		// 2026-12-27 on bash 5.3.20, `a[1]=x` and `a[1]+=x` over `declare
+		// -n a=b b=a` are two warnings, 0, and `declare -a a=([1]="x")`
+		// (#7891). See Runner.arrayWriteOverACycle.
+		r.warnAboutACycle(a.Name)
+		r.arrayWriteOverACycle(a.Name)
+	}
 	if a.Index != nil && r.isNameref(a.Name) {
 		if _, aimed := r.namerefTarget(a.Name); !aimed {
 			if aimless, unaimed := r.unaimedReferenceBase(a.Name); unaimed {

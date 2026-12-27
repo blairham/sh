@@ -445,19 +445,54 @@ func fcSizeAssigned(r *interp.Runner, value string) {
 	// store: writing the name sends this same message again, and the second
 	// time the value already is the floor, so it stops. A flag would have to
 	// be right about re-entry from a nested assignment as well.
-	if text := strconv.Itoa(n); value != text {
-		r.SetVar("HISTSIZE", text)
+	//
+	// It compares **numbers**, not text, because the text is the attribute's
+	// rendering: after `typeset -i 16 HISTSIZE=100` the stored value is
+	// `16#64`, and writing back `100` stores `16#64` again. A text compare
+	// never matched under a base other than ten, so every write sent the
+	// message again and the shell spun forever (#7793).
+	if m, ok := renderedInteger(value); !ok || m != n {
+		r.SetVar("HISTSIZE", strconv.Itoa(n))
 	}
+}
+
+// renderedInteger reads an integer the way the integer attribute writes one:
+// decimal, or `BASE#DIGITS` with an optional leading minus. Measured on zsh
+// 5.9.3, `typeset -i 16 HISTSIZE=100; echo $HISTSIZE` answers `16#64`, and
+// that text is what an assignment action is handed.
+func renderedInteger(value string) (int, bool) {
+	text := strings.TrimSpace(value)
+	if n, err := strconv.Atoi(text); err == nil {
+		return n, true
+	}
+	sign := 1
+	if rest, ok := strings.CutPrefix(text, "-"); ok {
+		sign, text = -1, rest
+	}
+	baseText, digits, ok := strings.Cut(text, "#")
+	if !ok {
+		return 0, false
+	}
+	base, err := strconv.Atoi(baseText)
+	if err != nil || base < 2 || base > 36 {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(digits, base, 0)
+	if err != nil {
+		return 0, false
+	}
+	return sign * int(n), true
 }
 
 // fcCountFloored is a HISTSIZE as a count of entries, with zsh's floor of one.
 //
 // The value arrives already evaluated — see fcSizeAssigned — so this is a
-// decimal integer in every reachable case; the scan is what answers for a
-// name something put a value on before the attribute was declared.
+// rendered integer in every reachable case — decimal, or `16#64` under a
+// declared base; the scan is what answers for a name something put a value
+// on before the attribute was declared.
 func fcCountFloored(value string) int {
-	n, err := strconv.Atoi(strings.TrimSpace(value))
-	if err != nil {
+	n, ok := renderedInteger(value)
+	if !ok {
 		return fcImportedSize(value)
 	}
 	return max(n, 1)

@@ -59,7 +59,11 @@ func (b dialectBins) Set(v string) error {
 	return nil
 }
 
-func main() {
+func main() { os.Exit(run()) }
+
+// run is the program, returning its exit status so that the deferred cleanup
+// runs before the process ends.
+func run() int {
 	var (
 		bin  = flag.String("bin", "", "the shell binary to grade")
 		root = flag.String("dir", "", "where to make the scratch directories")
@@ -72,7 +76,7 @@ func main() {
 
 	if *bin == "" {
 		fmt.Fprintln(os.Stderr, "sandboxcheck: name the binary to grade with -bin")
-		os.Exit(2)
+		return 2
 	}
 	// Absolute, because every route runs from a workspace of its own and a
 	// relative path names nothing from there — a failure that would read as
@@ -80,7 +84,7 @@ func main() {
 	shell, err := filepath.Abs(*bin)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sandboxcheck:", err)
-		os.Exit(2)
+		return 2
 	}
 	dir := *root
 	if dir == "" {
@@ -95,7 +99,7 @@ func main() {
 	// grader should look like rather than a green table.
 	if dir, err = filepath.Abs(dir); err != nil {
 		fmt.Fprintln(os.Stderr, "sandboxcheck:", err)
-		os.Exit(2)
+		return 2
 	}
 	// Beside the binary rather than in a temporary directory, and that is
 	// the one setting here worth arguing about. Anything that carves out
@@ -107,14 +111,14 @@ func main() {
 	// starts to.
 	if err := os.RemoveAll(dir); err != nil {
 		fmt.Fprintln(os.Stderr, "sandboxcheck:", err)
-		os.Exit(2)
+		return 2
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 
 	rep, err := sandboxcheck.Run(shell, dir, *only)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "sandboxcheck:", err)
-		os.Exit(2)
+		return 2
 	}
 	fmt.Print(rep.Text(*verb))
 	failed := rep.Failed()
@@ -136,19 +140,20 @@ func main() {
 		binDir := dir + "-bins"
 		if err := os.RemoveAll(binDir); err != nil {
 			fmt.Fprintln(os.Stderr, "sandboxcheck:", err)
-			os.Exit(2)
+			return 2
 		}
 		defer func() { _ = os.RemoveAll(binDir) }()
 		fmt.Println()
 		rep, err := sandboxcheck.RunBinaries(bins, binDir, *only)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "sandboxcheck:", err)
-			os.Exit(2)
+			return 2
 		}
 		fmt.Print(rep.Text(*verb))
 		failed = failed || rep.Failed()
 	}
 	if failed {
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }

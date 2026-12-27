@@ -1402,7 +1402,7 @@ func swapCase(c byte) byte {
 // periodHere reports that the matcher stands at a leading period only a
 // written period may consume. See patternOpts.period.
 func (o *patternOpts) periodHere(s string, at int) bool {
-	return o.period && at == 0 && len(s) > 0 && s[0] == '.'
+	return o.period && at == 0 && s != "" && s[0] == '.'
 }
 
 func matchPattern(pattern, s string, o patternOpts) bool {
@@ -1761,7 +1761,7 @@ var memoThreshold = 512
 // matchBranch is matchHere without the memo — the matching itself. Every
 // recursion goes back through matchHere so that it is memoized too.
 func matchBranch(p, s string, pp, at int, o patternOpts) bool {
-	for len(p) > 0 {
+	for p != "" {
 		if o.extended {
 			// The exclusion binds loosest, so it is read before anything
 			// else in the branch: every side is matched against the whole
@@ -1959,7 +1959,7 @@ func matchBranch(p, s string, pp, at int, o patternOpts) bool {
 			// declined before the switch, and a `*(` nothing closes would
 			// otherwise leave the pattern where it was and recur forever.
 			p, pp = p[1:], pp+1
-			for len(p) > 0 && p[0] == '*' && !quantifierOpensAGroup(p, o) {
+			for p != "" && p[0] == '*' && !quantifierOpensAGroup(p, o) {
 				p, pp = p[1:], pp+1
 			}
 			// A star may stand in front of a leading period and still not

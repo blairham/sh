@@ -234,7 +234,8 @@ func (r *Runner) printfOptions(args []string) (rest []string, assign string, cod
 		// as `-%` and not as `-%s\n`. Measured against bash and dash, which
 		// stop there. ksh93 goes on through the bundle and complains about
 		// each letter in turn, which this does not follow.
-		return nil, "", r.printfBadOption("-" + string([]rune(a[1:])[0]))
+		letter, _ := utf8.DecodeRuneInString(a[1:])
+		return nil, "", r.printfBadOption("-" + string(letter))
 	}
 	return args, assign, 0
 }
@@ -1845,17 +1846,18 @@ func (r *Runner) printfHexFloat(spec string, verb byte, f float64) (string, bool
 	i += printfFieldRun(spec, i)
 	width, _ := strconv.Atoi(spec[1+len(flags) : i])
 	prec := -1
-	if i < len(spec) && spec[i] == '.' {
+	switch {
+	case i < len(spec) && spec[i] == '.':
 		i++
 		prec, _ = strconv.Atoi(spec[i : i+printfFieldRun(spec, i)])
-	} else if r.ask(
+	case r.ask(
 		r.sem().PrintfHexFloatDefaultIsTwelveDigits,
 		"`printf '%a'` with no precision writing twelve digits of significand rather than the shortest run that names the value",
-	) {
+	):
 		// One column's default, and a precision rather than a minimum: the
 		// thirteenth digit of `0.1` is rounded away there.
 		prec = 12
-	} else if r.unspecified {
+	case r.unspecified:
 		return "", true
 	}
 
@@ -1946,7 +1948,8 @@ func printfHexFloatDigits(f float64, prec int) string {
 	}
 	frac := []byte(fmt.Sprintf("%0*x", fracDigits, mant))
 
-	if prec < 0 {
+	switch {
+	case prec < 0:
 		// The shortest run that names the value exactly, which is the digits
 		// with their trailing zeros taken off.
 		n := len(frac)
@@ -1954,12 +1957,12 @@ func printfHexFloatDigits(f float64, prec int) string {
 			n--
 		}
 		frac = frac[:n]
-	} else if prec < len(frac) {
+	case prec < len(frac):
 		if printfHexRoundsUp(frac, prec) {
 			lead = printfHexCarry(frac[:prec], lead)
 		}
 		frac = frac[:prec]
-	} else {
+	default:
 		frac = append(frac, bytes.Repeat([]byte("0"), prec-len(frac))...)
 	}
 

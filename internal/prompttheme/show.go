@@ -288,8 +288,9 @@ func (r Report) Lines() []string {
 		}
 	}
 	if r.Partial {
-		out = append(out, "a setting only the session set, and no file or preset mentions,")
-		out = append(out, "is not listed: no shell offers to enumerate its variables.")
+		out = append(out,
+			"a setting only the session set, and no file or preset mentions,",
+			"is not listed: no shell offers to enumerate its variables.")
 	}
 	return out
 }

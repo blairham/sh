@@ -231,7 +231,7 @@ func (r *Runner) restoreAttributes(name string, a nameAttributes) {
 }
 
 // setBool writes a name into a boolean attribute table, or takes it out.
-func setBool(table *map[string]bool, name string, on bool) {
+func setBool(table *map[string]bool, name string, on bool) { //nolint:gocritic // makes the map when nil
 	if !on {
 		delete(*table, name)
 		return
@@ -244,7 +244,7 @@ func setBool(table *map[string]bool, name string, on bool) {
 
 // setInt is setBool for the two tables whose value carries a number, where
 // presence in the table is the attribute and absence is its lack.
-func setInt(table *map[string]int, name string, v int, present bool) {
+func setInt(table *map[string]int, name string, v int, present bool) { //nolint:gocritic // makes the map when nil
 	if !present {
 		delete(*table, name)
 		return

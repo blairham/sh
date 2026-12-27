@@ -268,7 +268,7 @@ func (r *Runner) loopControlCount(name string, args []string) ([]string, int, in
 			// quoted: a count of one carries through to loopControlReach,
 			// which finds no loop and writes the place's complaint.
 			return args, 1, 0, false
-		case r.unspecified:
+		case r.unspecified: //nolint:gocritic // the ask above can set it, so it is asked again
 			return args, 0, r.status, true
 		}
 	}
@@ -1610,13 +1610,14 @@ func (r *Runner) setLetters(letters string, on bool) bool {
 				}
 				continue
 			}
-			if r.ask(r.sem().SetHLetterTracksCommands, "which option `set -h` abbreviates") {
+			switch {
+			case r.ask(r.sem().SetHLetterTracksCommands, "which option `set -h` abbreviates"):
 				// The same state the hashall and trackall table entries
 				// write, so the letter and the names cannot disagree.
 				r.setCommandTracking(on)
-			} else if r.unspecified {
+			case r.unspecified:
 				return false
-			} else {
+			default:
 				r.histIgnoreDups = on
 			}
 		case 'H':
@@ -4178,7 +4179,8 @@ func firstOptionLetter(operand string) string {
 	if letters == "" {
 		return operand
 	}
-	return string([]rune(letters)[0])
+	first, _ := utf8.DecodeRuneInString(letters)
+	return string(first)
 }
 
 // biShift drops the first n positional parameters.
@@ -6260,7 +6262,7 @@ func biPwd(r *Runner, _ context.Context, args []string) int {
 	for _, o := range opts {
 		physical = o == 'P'
 	}
-	if len(opts) == 0 {
+	if opts == "" {
 		// Neither letter, so the session switch decides — and it is read
 		// *here*, when `pwd` prints, rather than having been baked into
 		// $PWD by whatever `cd` got us here. Measured 2026-09-26 on zsh
@@ -7495,7 +7497,7 @@ func endsOnASeparator(text string, lits []bool, ifs string) bool {
 		return false
 	}
 	for i := len(text) - size; i < len(text); i++ {
-		if lits != nil && lits[i] {
+		if i < len(lits) && lits[i] {
 			return false
 		}
 	}
@@ -7602,7 +7604,7 @@ func readRemainder(text string, start int, literal []bool, ifs, space string) st
 	end := len(text)
 	for end > start {
 		i := end - 1
-		if literal != nil && literal[i] {
+		if i < len(literal) && literal[i] {
 			break
 		}
 		c := text[i]
@@ -9750,8 +9752,7 @@ func biTrap(r *Runner, _ context.Context, args []string) int {
 			return r.status
 		}
 		name, sig, kind := r.canonicalSignal(c)
-		switch kind {
-		case signalUnknown:
+		if kind == signalUnknown {
 			msg := Wording(r.diag().TrapBadSignal, "trap: %[1]s: bad trap", c)
 			if r.diag().TrapBadSignalUnprefixed {
 				r.errf("%s\n", msg)

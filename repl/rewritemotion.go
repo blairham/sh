@@ -3,7 +3,10 @@
 
 package repl
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 // Moving the way zsh's editor moves on a terminal's own sequences.
 //
@@ -217,7 +220,8 @@ func (m *terminalMotion) rewriteRight(b *strings.Builder, v *rowView, col, to in
 			s = " "
 		}
 		b.WriteString(s)
-		col += max(1, runeWidth([]rune(s)[0]))
+		first, _ := utf8.DecodeRuneInString(s)
+		col += max(1, runeWidth(first))
 	}
 }
 
@@ -266,7 +270,7 @@ func promptBytesFrom(text string, col int) int {
 			if at >= col {
 				return len(text) - i
 			}
-			r := []rune(text[i : i+size])[0]
+			r, _ := utf8.DecodeRuneInString(text[i : i+size])
 			at += max(1, runeWidth(r))
 		}
 		i += size

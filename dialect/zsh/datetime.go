@@ -619,7 +619,7 @@ var strptimeCompound = map[byte]string{
 func strptimeConversion(f *strptimeFields, conv byte, in string) (n int, ok bool, why string) {
 	switch conv {
 	case '%':
-		if len(in) > 0 && in[0] == '%' {
+		if in != "" && in[0] == '%' {
 			return 1, true, ""
 		}
 		return 0, false, ""

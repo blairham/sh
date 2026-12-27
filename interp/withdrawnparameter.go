@@ -199,7 +199,7 @@ func (r *Runner) restoreParameter(name string) {
 // call, which is a nil dereference at the first read rather than at the
 // restore, and was exactly the shape this seam produced before the checks
 // moved to the caller.
-func putBack[V any](table *map[string]V, name string, value V) {
+func putBack[V any](table *map[string]V, name string, value V) { //nolint:gocritic // makes the map when nil
 	if *table == nil {
 		*table = map[string]V{}
 	}

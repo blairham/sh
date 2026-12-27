@@ -123,13 +123,6 @@ func (r *Runner) lookupBuiltin(name string) (Builtin, bool) {
 	return fn, ok
 }
 
-// answers reports whether m is lookupBuiltin's answer for name in r as it
-// stands.
-func (m *builtinMemo) answers(r *Runner, name string) bool {
-	return m.valid && m.gen == r.builtinTablesGen && m.name == name &&
-		m.speaker == r.speaker && m.reserved == r.reservedCommand
-}
-
 // builtinMemo is one of lookupBuiltin's last two answers and everything it was
 // an answer for.
 //
@@ -155,6 +148,13 @@ type builtinMemo struct {
 	gen                     uint64
 	fn                      Builtin
 	ok, valid               bool
+}
+
+// answers reports whether m is lookupBuiltin's answer for name in r as it
+// stands.
+func (m *builtinMemo) answers(r *Runner, name string) bool {
+	return m.valid && m.gen == r.builtinTablesGen && m.name == name &&
+		m.speaker == r.speaker && m.reserved == r.reservedCommand
 }
 
 // builtinTablesChanged is called by every writer of a table lookupBuiltin
@@ -302,7 +302,7 @@ func (r *Runner) prefixRosterName(argv []string) string {
 // every command that has a prefix or a bad option, and the roster is empty in
 // three of the six presets: the common case is one length check.
 func nameInRoster(roster, name string) bool {
-	for len(roster) > 0 {
+	for roster != "" {
 		var field string
 		if i := strings.IndexByte(roster, ' '); i >= 0 {
 			field, roster = roster[:i], roster[i+1:]

@@ -48,7 +48,11 @@ const (
 	ready = "RDY> "
 )
 
-func main() {
+func main() { os.Exit(run()) }
+
+// run is the program, returning its exit status so that the deferred cleanup
+// runs before the process ends.
+func run() int {
 	bin := flag.String("bin", "", "shell binary")
 	name := flag.String("name", "bash", "argv[0]")
 	rc := flag.String("rc", "", "extra rc lines (\\n separated)")
@@ -57,13 +61,13 @@ func main() {
 	flag.Parse()
 	if *bin == "" || *lines == "" {
 		fmt.Fprintln(os.Stderr, "histprobe: -bin and -lines required")
-		os.Exit(2)
+		return 2
 	}
 
 	home, err := os.MkdirTemp("", "histprobe")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
 	defer func() { _ = os.RemoveAll(home) }()
 
@@ -77,17 +81,17 @@ func main() {
 	}
 	if err := os.WriteFile(home+"/"+rcName, []byte(rcText), 0o600); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
 
 	control, terminal, err := pty.Open()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
 	if err := pty.SetSize(terminal, 24, 100); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
 
 	cmd := exec.CommandContext(context.Background(), *bin)
@@ -104,14 +108,14 @@ func main() {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 	if err := cmd.Start(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
 	_ = terminal.Close()
 
 	screen := smoke.Watch(control)
 	if err := screen.Await(ready, 15*time.Second); err != nil {
 		fmt.Fprintf(os.Stderr, "no prompt: %v\nscreen:\n%s\n", err, smoke.Readable(screen.Text()))
-		os.Exit(1)
+		return 1
 	}
 
 	send := func(s string) { _, _ = control.WriteString(s) }
@@ -132,4 +136,5 @@ func main() {
 	_ = cmd.Wait()
 
 	fmt.Printf("%s\n", smoke.Readable(screen.Text()))
+	return 0
 }

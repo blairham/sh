@@ -9471,13 +9471,14 @@ func (r *Runner) pipelineRun(ctx context.Context, p *syntax.Pipeline) error {
 		outerTested--
 	}
 	r.pipefailRaised = false
-	if len(p.Cmds) == 0 {
+	switch {
+	case len(p.Cmds) == 0:
 		// A `!` written with no pipeline after it, which one grammar flag
 		// admits. Nothing runs, so the status the negation below inverts is
 		// a success — `true; !` and `false; !` both answer 1, measured, so
 		// what came before it is not carried through.
 		r.status = 0
-	} else if len(p.Cmds) == 1 {
+	case len(p.Cmds) == 1:
 		if p.Negated {
 			// See Runner.negatedSole. Restored rather than cleared: a
 			// negated pipeline of one can hold a body with another inside
@@ -9507,7 +9508,7 @@ func (r *Runner) pipelineRun(ctx context.Context, p *syntax.Pipeline) error {
 			}
 		}
 		r.recordSingleStatus(p)
-	} else {
+	default:
 		before, began := r.line, r.status
 		if err := r.runPipeline(ctx, p, timing, timed, quiet); err != nil {
 			return err
@@ -9541,7 +9542,8 @@ func (r *Runner) pipelineRun(ctx context.Context, p *syntax.Pipeline) error {
 	inverts := p.Negated && p != r.jobsOwnBang && r.negationInverts()
 	afterTheNegation := inverts && r.handlerSeesTheNegatedStatus(p)
 	if !afterTheNegation && r.ctl == controlNone {
-		if r.answerArrivalsAsThePipelineEnds(ctx); r.ctl != controlNone {
+		r.answerArrivalsAsThePipelineEnds(ctx)
+		if r.ctl != controlNone {
 			return nil
 		}
 	}
@@ -10810,36 +10812,37 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	// in source order so the shift is the whole of it.
 	wordsEnd, inserted := len(argv), 0
 	for _, a := range c.Assigns {
-		if a.Operand {
-			at := writtenOperandIndex(c.Args, argvBefore, wordsEnd, a) + inserted
-			if rejoins {
-				// Not a declaration this shell performs: the utility reads
-				// the assignment itself, so what it is handed is the text.
-				// See interp/rejoinedoperand.go.
-				r.operandWasRejoined = true
-				words := r.rejoinedArrayOperand(a)
-				argv = slices.Insert(argv, at, words...)
-				inserted += len(words)
-				continue
-			}
-			// Where the bare name lands is recorded with it, because `set -x`
-			// has to put something else in that position and the expanded
-			// word cannot say which operand it came from. See
-			// interp/xtracearrayoperand.go.
-			r.arrayOperands = append(r.arrayOperands, arrayOperand{
-				assign: a, at: at, expanded: turn.literal(a), traced: turn.wasTraced(a),
-				placed: turn.wasPlaced(a), refused: turn.wasRefused(a),
-			})
-			argv = slices.Insert(argv, at, r.arrayOperandName(a))
-			inserted++
-			// The scalar operands behind it move along with it, or the
-			// trace reads the wrong word as the assignment: `typeset a=(1
-			// 2) x=5` wrote `typeset a x=5` with the scalar's position
-			// still counting from before the name went in.
-			for k, pos := range r.declarationOperands {
-				if pos >= at {
-					r.declarationOperands[k] = pos + 1
-				}
+		if !a.Operand {
+			continue
+		}
+		at := writtenOperandIndex(c.Args, argvBefore, wordsEnd, a) + inserted
+		if rejoins {
+			// Not a declaration this shell performs: the utility reads
+			// the assignment itself, so what it is handed is the text.
+			// See interp/rejoinedoperand.go.
+			r.operandWasRejoined = true
+			words := r.rejoinedArrayOperand(a)
+			argv = slices.Insert(argv, at, words...)
+			inserted += len(words)
+			continue
+		}
+		// Where the bare name lands is recorded with it, because `set -x`
+		// has to put something else in that position and the expanded
+		// word cannot say which operand it came from. See
+		// interp/xtracearrayoperand.go.
+		r.arrayOperands = append(r.arrayOperands, arrayOperand{
+			assign: a, at: at, expanded: turn.literal(a), traced: turn.wasTraced(a),
+			placed: turn.wasPlaced(a), refused: turn.wasRefused(a),
+		})
+		argv = slices.Insert(argv, at, r.arrayOperandName(a))
+		inserted++
+		// The scalar operands behind it move along with it, or the
+		// trace reads the wrong word as the assignment: `typeset a=(1
+		// 2) x=5` wrote `typeset a x=5` with the scalar's position
+		// still counting from before the name went in.
+		for k, pos := range r.declarationOperands {
+			if pos >= at {
+				r.declarationOperands[k] = pos + 1
 			}
 		}
 	}
@@ -11193,7 +11196,8 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 			return nil
 		}
 	}
-	if tracedHere {
+	switch {
+	case tracedHere:
 		// The prefix's lines are written; the command's is all that is left,
 		// unless an entry with no parent stopped them. See
 		// Runner.walkThePrefixBeforeTheRedirections.
@@ -11201,7 +11205,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 			r.traceCommand(argv)
 		}
 		r.prefixTraceStoppedForNoParent = false
-	} else if tracesPrefix && !prefixFollows && traceLater && !early {
+	case tracesPrefix && !prefixFollows && traceLater && !early:
 		// After the redirections, with the prefix expanded there too. See
 		// Semantics.TraceLineFollowsTheRedirections.
 		failed := new(bool)
@@ -11228,7 +11232,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 			// without it (#6544).
 			*failed = r.prefixWalkFailed(lateWalk)
 		})
-	} else if asItGoes {
+	case asItGoes:
 		// A word at a time, and a value that would not expand gives the
 		// command up here. The trace's own expansions take the failure off
 		// the record before the route that would have read it, so without
@@ -11237,7 +11241,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		if r.givesUpForAFailedPrefix(walk, r.prefixCommandOf(argv)) {
 			return nil
 		}
-	} else if tracesPrefix && !prefixFollows {
+	case tracesPrefix && !prefixFollows:
 		// Ahead of the redirections, which is measured and not incidental:
 		// `z=1 cmd >/nope/f` writes `+ z=1` and `+ cmd` and *then* the
 		// complaint about the file in bash — where dash, BusyBox ash and zsh
@@ -12658,7 +12662,7 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 	r.needsBodyOutput()
 	// This runner's PATH, not the process's — see lookpath.go for why that
 	// distinction is the whole bug and not a detail.
-	path, spelled, written, lookErr := r.lookPathSpelled(argv[0])
+	resolved, spelled, written, lookErr := r.lookPathSpelled(argv[0])
 	if lookErr != nil {
 		// A word nothing would run may still be somewhere to go — see
 		// autoCdInstead, which answers false in every shell that has not
@@ -12670,7 +12674,7 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 			r.status = st
 			return nil
 		}
-		path = argv[0]
+		resolved = argv[0]
 	}
 	if lookErr == nil {
 		// The command hash: a bare name that PATH resolved, remembered at
@@ -12689,7 +12693,7 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 			r.hashCommandRun(argv[0], spelled, written)
 		}
 	}
-	action := r.act(Action{Kind: ActionExec, Path: path, Args: argv})
+	action := r.act(Action{Kind: ActionExec, Path: resolved, Args: argv})
 	if !r.allowed(ctx, action) {
 		return nil
 	}
@@ -12724,13 +12728,13 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 	// The last thing this shell runs, in the dialects that become it rather
 	// than fork it. Nothing after a successful replacement is this shell.
 	// See tailexec.go.
-	run := r.runSpelling(argv[0], path, spelled, written)
+	run := r.runSpelling(argv[0], resolved, spelled, written)
 	if r.replacesItselfHere() {
 		// Reached even where it is forked after all, as a file the kernel
 		// will not start is: a real shell runs that in its own place too.
 		// See Runner.TailReached.
 		r.tailReached = true
-		if r.becomeTheProgram(ctx, path, run, argv, env) {
+		if r.becomeTheProgram(ctx, resolved, run, argv, env) {
 			return nil
 		}
 	}
@@ -12748,8 +12752,8 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 	// below that fall back to running the file another way are handed the
 	// same environment this one is.
 	name, env, byEnv := r.namedByTheEnvironment(argv[0], env)
-	env = r.underscoreForAProgram(path, env, nil)
-	cmd := exec.CommandContext(ctx, path, argv[1:]...)
+	env = r.underscoreForAProgram(resolved, env, nil)
+	cmd := exec.CommandContext(ctx, resolved, argv[1:]...)
 	cmd.Args[0] = r.programName(name, byEnv)
 	// Started by the spelling and not by the path that was looked up, set
 	// after the construction so os/exec never searches its own PATH for a
@@ -12871,7 +12875,7 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 			// which is this shell's to run — see noexecscript.go. Asked at
 			// every door a start can fail at, because a door that did not ask
 			// would be the same bug in a different room.
-			if st, ran := r.imageAsScript(ctx, action, path, run, argv, env, err); ran {
+			if st, ran := r.imageAsScript(ctx, action, resolved, run, argv, env, err); ran {
 				r.status = st
 				return nil
 			}
@@ -12879,10 +12883,10 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 			// something it cannot resolve, which this shell may still be
 			// able to — the second question asked at every one of these
 			// doors, for the same reason as the first.
-			if ran, runErr := r.startViaNamedInterpreter(ctx, path, argv, env, err); ran {
+			if ran, runErr := r.startViaNamedInterpreter(ctx, resolved, argv, env, err); ran {
 				return runErr
 			}
-			r.status = r.reportStartFailure(ctx, action, argv, path, err)
+			r.status = r.reportStartFailure(ctx, action, argv, resolved, err)
 			return nil
 		}
 		// The pid is final now, so anything waiting to read `$!` may proceed
@@ -12941,14 +12945,14 @@ func (r *Runner) exec(ctx context.Context, argv, env []string) error {
 			r.reportKilled(sig, cmd.Process.Pid)
 		}
 	default:
-		if st, ran := r.imageAsScript(ctx, action, path, run, argv, env, err); ran {
+		if st, ran := r.imageAsScript(ctx, action, resolved, run, argv, env, err); ran {
 			r.status = st
 			return nil
 		}
-		if ran, runErr := r.startViaNamedInterpreter(ctx, path, argv, env, err); ran {
+		if ran, runErr := r.startViaNamedInterpreter(ctx, resolved, argv, env, err); ran {
 			return runErr
 		}
-		r.status = r.reportStartFailure(ctx, action, argv, path, err)
+		r.status = r.reportStartFailure(ctx, action, argv, resolved, err)
 		return nil
 	}
 	r.emit(ctx, Event{Kind: EventCommandEnd, Action: action, Status: r.status})
@@ -16093,8 +16097,7 @@ func (r *Runner) refuseAsAFreezeWould(name string, form assignForm, sentence str
 		return r.refuseReadonlyInACommand(name, sentence)
 	}
 	fatal := r.sem().ReadonlyReassignmentFatal
-	switch {
-	case form.declaresRatherThanAssigns():
+	if form.declaresRatherThanAssigns() {
 		// A second answer, and a different set of shells: `export x=2` stops
 		// dash, ksh93 and zsh, and bash reports it and carries on — by both
 		// invocation routes.
@@ -17768,7 +17771,8 @@ func (r *Runner) assign(ctx context.Context, a *syntax.Assign) {
 		r.assignPositional(a, n)
 		return
 	}
-	if r.frozenScalarRetyped(a) {
+	switch {
+	case r.frozenScalarRetyped(a):
 		// Exempt for the whole store and not just for this check. The
 		// literal reaches storeArray, which keeps the scalar view in step
 		// through setVarAs — so a name let past here met the same refusal one
@@ -17776,12 +17780,12 @@ func (r *Runner) assign(ctx context.Context, a *syntax.Assign) {
 		outer := r.retypingFrozen
 		r.retypingFrozen = a.Name
 		defer func() { r.retypingFrozen = outer }()
-	} else if r.frozenNameTakesACompoundBody(a) {
+	case r.frozenNameTakesACompoundBody(a):
 		// A freeze over a name holding no value does not refuse the compound
 		// body that would first give it one. See
 		// interp/frozencompoundbody.go, where the state the rows part on is
 		// the one `${c+word}` answers.
-	} else {
+	default:
 		// A frozen name is refused once what the dialect expands ahead of
 		// the refusal has been expanded — the value, a whole literal, or
 		// everything up to the store. See interp/frozenorder.go (#6674).

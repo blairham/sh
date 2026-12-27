@@ -805,7 +805,7 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		// snapshot, and never through a name the shell is reassigning.
 		elemStatuses, elemSignals, elemErrs := statuses, signals, errs
 		r.spawn(func() {
-			if skip != nil && skip[i] {
+			if i < len(skip) && skip[i] {
 				// A DEBUG action refused this element. The pipe is still
 				// plumbed and still closed below, so the element upstream
 				// of it sees an output nobody reads and the one downstream
@@ -981,7 +981,7 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 			if timing != nil {
 				r.elemCPU, r.timedElem = &timing.elems[i].cpu, &timing.elems[i]
 			}
-			if skip != nil && skip[i] {
+			if i < len(skip) && skip[i] {
 				// Refused by a DEBUG action, like any other element — and
 				// this is the one that would otherwise run on the shell
 				// itself, so a refusal that was not honored here would be

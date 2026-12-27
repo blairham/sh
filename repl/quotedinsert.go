@@ -31,7 +31,8 @@ func (e *editor) quotedInsert(prompt drawnPrompt) {
 		// A negative count is that many keys, each put in the line once and
 		// the cursor after it. See EditorStyle.NegativeCountTypesNothing.
 		for range -n {
-			if e.insertQuoted(prompt, false); e.interruptRequested {
+			e.insertQuoted(prompt, false)
+			if e.interruptRequested {
 				return
 			}
 		}

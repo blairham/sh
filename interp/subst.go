@@ -420,7 +420,7 @@ func (r *Runner) currentShellSubst(ctx context.Context, f *syntax.File, base int
 	// Invisible until the stop above was contained, because the shell used
 	// to leave before anything read the status.
 	saved := r.assignBookkeeping()
-	defer func() { saved() }()
+	defer saved()
 	// The body is a frame a `return` leaves, in both columns that have this
 	// spelling. See Runner.hasSomethingToReturnFrom.
 	r.currentShellSubstDepth++

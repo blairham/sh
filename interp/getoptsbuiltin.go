@@ -70,14 +70,15 @@ func getoptsBuiltin(r *Runner, _ context.Context, args []string) int {
 	// wrong. An ordinary `getopts ab o` reaches no question at all, which is
 	// what keeps this off the path every use of it takes.
 	if len(args) > 0 && len(args[0]) > 1 && args[0][0] == '-' {
-		if args[0] == "--" {
+		switch {
+		case args[0] == "--":
 			args = args[1:]
-		} else if r.ask(r.sem().GetoptsRejectsUnknownOption, "`getopts -q` refused as an option rather than read as the optstring") {
+		case r.ask(r.sem().GetoptsRejectsUnknownOption, "`getopts -q` refused as an option rather than read as the optstring"):
 			if r.unspecified {
 				return r.status
 			}
 			return r.refuseOption("getopts", args[0], "")
-		} else if r.unspecified {
+		case r.unspecified:
 			return r.status
 		}
 	}

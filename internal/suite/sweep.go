@@ -137,10 +137,6 @@ type Band struct {
 	Common, Longest int64
 }
 
-// StrictOnFailureRate is [Report.StrictOnFailure] over the strict count: the
-// share of this column's agreement that is two shells declining the same case.
-func (r Report) StrictOnFailureRate() float64 { return ratio(r.StrictOnFailure, r.Strict) }
-
 // driverVerdicts scores one file's driver verdict into the two counters that
 // read it, and exists as its own function so the difference between them can
 // be asserted without running a shell.
@@ -159,10 +155,6 @@ func driverVerdicts(verdict bool, res Result) (strictOnFailure, refFailed int) {
 	}
 	return 0, 1
 }
-
-// RefDriverFailedRate is [Report.RefDriverFailed] over the scored count — the
-// denominator StrictOnFailureRate cannot use.
-func (r Report) RefDriverFailedRate() float64 { return ratio(r.RefDriverFailed, r.Scored) }
 
 // StrictRate and LineRate are the band's two rates.
 func (b Band) StrictRate() float64 { return ratio(b.Strict, b.Scored) }
@@ -276,6 +268,14 @@ type Report struct {
 	// column's is a work list.
 	Cases []NamedResult
 }
+
+// StrictOnFailureRate is [Report.StrictOnFailure] over the strict count: the
+// share of this column's agreement that is two shells declining the same case.
+func (r Report) StrictOnFailureRate() float64 { return ratio(r.StrictOnFailure, r.Strict) }
+
+// RefDriverFailedRate is [Report.RefDriverFailed] over the scored count — the
+// denominator StrictOnFailureRate cannot use.
+func (r Report) RefDriverFailedRate() float64 { return ratio(r.RefDriverFailed, r.Scored) }
 
 // NotStrict is the cases that ran and disagreed, named.
 //

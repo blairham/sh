@@ -931,7 +931,7 @@ func (l *Lexer) adoptOpenConstruct(join *Lexer, split int, word Pos) {
 	}
 	e.EofLine = l.line
 	e.EndLine = l.line
-	if len(l.src) > 0 && l.src[len(l.src)-1] != '\n' {
+	if l.src != "" && l.src[len(l.src)-1] != '\n' {
 		// The text stopped mid-line, so the end of it is the line after — the
 		// same convention failUnmatched uses.
 		e.EndLine++
@@ -1143,7 +1143,7 @@ func (l *Lexer) failUnmatched(open Pos, opener, closer, msg string) {
 	}
 	near := firstLineOf(withoutContinuations(l.src[from:openEnd]) + l.src[openEnd:])
 	after := l.line
-	if len(l.src) > 0 && l.src[len(l.src)-1] != '\n' {
+	if l.src != "" && l.src[len(l.src)-1] != '\n' {
 		// The text stopped mid-line, so the end of it is the line after —
 		// the same convention the parser's unterminated() uses.
 		after++
@@ -2749,7 +2749,7 @@ func (l *Lexer) scanPatternGroup() string {
 // partner would otherwise take the rest of the input into the group, which
 // turns a typo on one line into a refusal pages away.
 func bracketExprAt(src string) (int, bool) {
-	if len(src) == 0 || src[0] != '[' {
+	if src == "" || src[0] != '[' {
 		return 0, false
 	}
 	i := 1
@@ -5699,7 +5699,7 @@ func (l *Lexer) writtenBraceEndsAt(i int) bool {
 				return false
 			}
 			j = k
-		case c == '$' && j+1 <= i && l.src[j+1] == '{':
+		case c == '$' && j < i && l.src[j+1] == '{':
 			open = append(open, -1)
 			j++
 		case c == '{':
@@ -8897,7 +8897,8 @@ func (l *Lexer) bareSubscript(name string, q Quoting) (Span, bool) {
 		case c == '[':
 			depth++
 		case c == ']':
-			if depth--; depth == 0 {
+			depth--
+			if depth == 0 {
 				if i < subEnd {
 					// The bracket that balanced it was written *inside* the
 					// substitution, so what stands between the brackets is
@@ -8937,7 +8938,8 @@ func bracedExpansionEnd(s string) int {
 		case '{':
 			depth++
 		case '}':
-			if depth--; depth == 0 {
+			depth--
+			if depth == 0 {
 				return i + 1
 			}
 		}
@@ -9033,7 +9035,8 @@ func bareSubscriptClose(s string, d Dialect, ends func(byte) bool) int {
 		case c == '[':
 			depth++
 		case c == ']':
-			if depth--; depth == 0 {
+			depth--
+			if depth == 0 {
 				return i
 			}
 		case ends != nil && ends(c):

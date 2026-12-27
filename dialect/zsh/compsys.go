@@ -350,7 +350,7 @@ func newCompletionState(c repl.Completion) *completionState {
 	// The opening quote, if the word is inside one, is QIPREFIX and not part
 	// of PREFIX — measured, `echo "fo` reports `PREFIX=fo QIPREFIX="`.
 	word := c.Word
-	if len(word) > 0 && (word[0] == '"' || word[0] == '\'') {
+	if word != "" && (word[0] == '"' || word[0] == '\'') {
 		cs.qiprefix, word = word[:1], word[1:]
 	}
 	switch cs.qiprefix {
@@ -478,7 +478,7 @@ func freshCompstate(c repl.Completion) map[string]string {
 // empty where it is inside none. The opening quote is part of the word and
 // stays where it was typed — see docs/spec/completion.md.
 func wordOpeningQuote(word string) string {
-	if len(word) > 0 && (word[0] == '"' || word[0] == '\'') {
+	if word != "" && (word[0] == '"' || word[0] == '\'') {
 		return word[:1]
 	}
 	return ""
@@ -518,7 +518,7 @@ func wordOpeningQuote(word string) string {
 // measured: `git ` reports `words=(git )` and `CURRENT=2`.
 func completionWords(c repl.Completion) ([]string, int) {
 	before := commandWordsBefore(c.Line[:c.Start])
-	words := append(before, c.Word)
+	words := append(before, c.Word) //nolint:gocritic // before is this call's own; len(before) is still read below
 	// Whatever is past the cursor is on the line too, and a completion
 	// function that looks at `$words[-1]` is looking at it — up to the end
 	// of this command.

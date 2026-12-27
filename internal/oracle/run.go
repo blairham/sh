@@ -678,7 +678,7 @@ func normalize(s string, sh Found, dir string) string {
 
 // digitRuns is the masking a snippet applies to its own output, spelled the
 // same way `sed -E "s/[0-9]+/N/g"` spells it.
-var digitRuns = regexp.MustCompile(`[0-9]+`)
+var digitRuns = regexp.MustCompile(`\d+`)
 
 // processGroupID matches the process group in a job-control complaint,
 // including the `-1` a shell that already leads its own group writes there.

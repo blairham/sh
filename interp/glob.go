@@ -1479,7 +1479,8 @@ func (r *Runner) glob(field string) ([]string, bool) {
 		// component after it, empty and written, and is level-crossing in
 		// all three shells that have the construct, where bare `**` is not.
 		slashed := i < len(parts)-1
-		if starstar && part == "**" && (slashed || starstarAlone) {
+		switch {
+		case starstar && part == "**" && (slashed || starstarAlone):
 			// The component is the directory itself and everything beneath
 			// it. Exactly `**`: anything more — `a**`, an escaped star — is
 			// an ordinary component, where adjacent stars collapse to one.
@@ -1533,7 +1534,7 @@ func (r *Runner) glob(field string) ([]string, bool) {
 			if !unsorted {
 				r.sortMatches(next)
 			}
-		} else if !r.describesRatherThanSpells(part) {
+		case !r.describesRatherThanSpells(part):
 			// A component that **spells a name out** rather than describing
 			// one, which is resolved by asking whether the path is there and
 			// never by listing the directory above it.
@@ -1587,7 +1588,7 @@ func (r *Runner) glob(field string) ([]string, bool) {
 				}
 				next = append(next, joined)
 			}
-		} else {
+		default:
 			// A pattern component in a field that holds a level-crossing
 			// `**` is read physically in the dialect that walks such a field
 			// rather than descending it, so a directory reached through a

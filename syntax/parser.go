@@ -1364,19 +1364,20 @@ func (p *Parser) unterminated(expected string) *Error {
 				e.Innermost = "then"
 			}
 		}
-		if p.redirectionOnlyStood != "" {
+		switch {
+		case p.redirectionOnlyStood != "":
 			// The token after a command of redirections alone, which the
 			// one shell naming an innermost keyword names instead. See
 			// Parser.redirectionOnlyStood.
 			e.Innermost = p.redirectionOnlyStood
-		} else if p.separatorStood.IsValid() {
+		case p.separatorStood.IsValid():
 			// A `;` this dialect stepped over is what the one shell naming
 			// an innermost keyword names instead, and it outlasts a clause:
 			// `if false || ; then` with the input ending there is
 			// `` `;' unmatched `` in ksh93u+ where `if :; then` is
 			// `` `then' unmatched ``. See Parser.separatorStood.
 			e.Innermost = ";"
-		} else if p.terminatorStood.IsValid() && !p.insideAnArmsList() {
+		case p.terminatorStood.IsValid() && !p.insideAnArmsList():
 			// And a `case` arm's terminator with a separator in front of it
 			// is what that same shell names — except from inside a later
 			// arm's command list, where the `case` is. See
@@ -3975,7 +3976,8 @@ func (p *Parser) subscriptedAssign(t Token, open int) (assignHead, bool) {
 			if s.Value[j] != ']' {
 				continue
 			}
-			if depth--; depth > 0 {
+			depth--
+			if depth > 0 {
 				// A `]` the subscript's own text holds: `a[x[y]]=v` closes at
 				// the second one, and the key is the four characters between
 				// the outer pair.
@@ -4125,7 +4127,7 @@ func spanRange(spans []Span, from, fromOff, to, toOff int) []Span {
 			hi = toOff
 		}
 		if lo >= hi {
-			if s.Quoting != Unquoted && len(s.Value) == 0 {
+			if s.Quoting != Unquoted && s.Value == "" {
 				// The written-quotes record, kept whole — see above. Only a
 				// span that *is* empty, never one this range clipped to
 				// nothing, which is text belonging to a neighbor.
@@ -6054,7 +6056,8 @@ func (p *Parser) parseFuncPosixNames(c *SimpleCmd) Command {
 	}
 	first := p.funcNameFromWord(c.Args[0])
 	fn.Name, fn.NameWord = first.Name, first.Word
-	fn.AlsoNamed = append(names, append(fn.AlsoNamed, last)...)
+	names = append(append(names, fn.AlsoNamed...), last)
+	fn.AlsoNamed = names
 	fn.Start = c.Start
 	// A redirection read before the names is the body's too, and it arrives
 	// the same way: `>out a b () { … }` writes the file in the shell that has
@@ -9125,19 +9128,20 @@ func (p *Parser) parseCase() Command {
 	}
 	p.lex.inCaseArm = false
 	c.Stop = p.tok.End
-	if atEnd() && p.atWord("}") {
+	switch {
+	case atEnd() && p.atWord("}"):
 		p.next()
-	} else if braced && p.dialect.CaseBraceBody == CaseBraceBodyPairsWithItsOpener {
+	case braced && p.dialect.CaseBraceBody == CaseBraceBodyPairsWithItsOpener:
 		// The opener was a `{` in a dialect that pairs them, so `esac` will
 		// not do: the shell that draws it this way answers `` `case'
 		// unmatched `` for `case x { … esac`, which is the unterminated
 		// shape rather than a word in the wrong place.
 		p.expectWord("}")
-	} else if p.at(TokEOF) && p.dialect.CaseRunsOutAtAPattern {
+	case p.at(TokEOF) && p.dialect.CaseRunsOutAtAPattern:
 		// The input ran out where an arm's pattern would begin. See
 		// Dialect.CaseRunsOutAtAPattern.
 		p.failUnexpected(")")
-	} else {
+	default:
 		p.expectWord("esac")
 	}
 	return c

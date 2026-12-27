@@ -297,7 +297,7 @@ func version(ctx context.Context, path string) string {
 // carries a release number or the date of one. Every build string any column
 // has ever reported does — `5.3.20`, `5.9.2`, `93u+ 2012-08-01`, `v1.37.0` —
 // and no refusal any of them prints does.
-var buildNumber = regexp.MustCompile(`[0-9]+\.[0-9]+|[0-9]{4}-[0-9]{2}-[0-9]{2}`)
+var buildNumber = regexp.MustCompile(`\d+\.\d+|\d{4}-\d{2}-\d{2}`)
 
 // LooksLikeABuild is the gate on [Version]: is this line an identification,
 // or is it the shell declining to give one?

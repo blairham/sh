@@ -579,5 +579,5 @@ func (sh *Shell) startupPath(r *interp.Runner, name string) string {
 // convention rather than a flag because there is nowhere else to put it: the
 // shell is exec'd with no arguments of its own.
 func LoginShell(argv []string) bool {
-	return len(argv) > 0 && len(argv[0]) > 0 && argv[0][0] == '-'
+	return len(argv) > 0 && argv[0] != "" && argv[0][0] == '-'
 }

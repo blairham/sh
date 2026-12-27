@@ -206,7 +206,7 @@ func (r *Runner) forgetCells() {
 // not one letter each, and a scan over a handful of them compares names of
 // the same length that differ, each a call into the runtime (#6373).
 func sameName(a, b string) bool {
-	return len(a) == len(b) && (len(a) == 0 || a[0] == b[0]) && a == b
+	return len(a) == len(b) && (a == "" || a[0] == b[0]) && a == b
 }
 
 // cellFor is the cell a write lands in, made if the name has none.

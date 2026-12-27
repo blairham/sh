@@ -223,7 +223,7 @@ func (c *prioCompiler) group(body string, quant byte, o patternOpts) bool {
 //	${q##*(baz|(#e))}            empty   the longest `*` an anchor allows
 //	${q##(#b)foo*(baz|qux)}      empty   and $match[1] is qux
 func (c *prioCompiler) seq(p string, o patternOpts) bool {
-	for len(p) > 0 {
+	for p != "" {
 		if o.extended {
 			if _, _, ok := splitExclusion(p, &o); ok {
 				return false
@@ -278,7 +278,7 @@ func (c *prioCompiler) seq(p string, o patternOpts) bool {
 		switch p[0] {
 		case '*':
 			p = p[1:]
-			for len(p) > 0 && p[0] == '*' && !quantifierOpensAGroup(p, o) {
+			for p != "" && p[0] == '*' && !quantifierOpensAGroup(p, o) {
 				p = p[1:]
 			}
 			c.repeat(0, unboundedRepeat, func() bool {

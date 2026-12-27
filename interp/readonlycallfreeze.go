@@ -66,11 +66,12 @@ func (r *Runner) readonlyLandsACallValue(name, value string, hasValue, appends, 
 		return false
 	}
 	if hasValue {
-		if subscripted {
+		switch {
+		case subscripted:
 			r.declareElement(base, subs[:len(subs)-1], subs[len(subs)-1], value, appends, declareFlags{}, false)
-		} else if appends {
+		case appends:
 			r.declarationAppend(base, value, false, false)
-		} else {
+		default:
 			r.setVarAs(base, value, assignedByDeclaration)
 		}
 		if r.unspecified || r.ctl == controlExit || r.operandGaveUpTheBuiltin() {

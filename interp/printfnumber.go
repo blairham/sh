@@ -816,7 +816,7 @@ func cFloatRun(s string) int {
 // exponent that is started and not finished is no exponent at all — C leaves
 // the letter behind, so `1e` reads as `1`.
 func exponentRun(s string, letter byte) int {
-	if len(s) == 0 || (s[0]|0x20) != letter {
+	if s == "" || (s[0]|0x20) != letter {
 		return 0
 	}
 	i := 1

@@ -247,7 +247,8 @@ func isSubsequence(query []rune, line string, fold bool) bool {
 			r = unicode.ToLower(r)
 		}
 		if query[q] == r {
-			if q++; q == len(query) {
+			q++
+			if q == len(query) {
 				return true
 			}
 		}

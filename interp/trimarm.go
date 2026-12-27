@@ -396,7 +396,7 @@ func (s armSearch) endsFor(n int, value string, stops []int) *reachEnds {
 	if r == nil {
 		// Made the first time the variant is asked about, which under the
 		// shortcut below is often never.
-		if s.autos == nil || s.autos[n] == nil {
+		if n >= len(s.autos) || s.autos[n] == nil {
 			return nil
 		}
 		r = newReachSetOn(s.autos[n], s.o)
@@ -444,7 +444,7 @@ func (s armSearch) onlyOneCanBegin(value string, stops []int, start int) bool {
 	}
 	open := 0
 	for n := range s.variants {
-		if s.autos != nil && s.autos[n] != nil && !s.autos[n].mayBegin(value, start) {
+		if n < len(s.autos) && s.autos[n] != nil && !s.autos[n].mayBegin(value, start) {
 			continue
 		}
 		if e := s.endsFor(n, value, stops); e == nil || e.from(start) {
@@ -542,6 +542,8 @@ func expandArms(p string, o patternOpts, out *[]string) bool {
 // pattern the script wrote, and this walks the rewritten ones too, where an
 // offset means something else. Scanning a pattern is cheap; reading a stale
 // closing parenthesis out of a table is a wrong answer.
+//
+//nolint:gocritic // named results, each one documented above, are clearer than a struct used once
 func firstArmedGroup(p string, o patternOpts) (start int, open, body, rest string, found, decidable bool) {
 	o.where = nil
 	for i := 0; i < len(p); i++ {

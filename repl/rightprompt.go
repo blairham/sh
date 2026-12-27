@@ -54,7 +54,7 @@ func rightFits(prompt drawnPrompt, lineCells, cols int) bool {
 		// frame ends up wrapped.
 		return false
 	}
-	return prompt.cells+lineCells+prompt.rightCells+prompt.rightIndent+1 <= cols
+	return prompt.cells+lineCells+prompt.rightCells+prompt.rightIndent < cols
 }
 
 // rightPromptAt is where a right prompt starts, counted in columns from the

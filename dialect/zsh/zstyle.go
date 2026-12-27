@@ -154,9 +154,9 @@ func styleOrder(entries []styleEntry) []styleEntry {
 // The first match in the sorted order wins, which is the whole of "most
 // specific pattern wins": the order already says which of two patterns is
 // more specific, so the search does not have to.
-func lookupStyle(r *interp.Runner, ctx context.Context, context, style string) ([]string, bool) {
+func lookupStyle(r *interp.Runner, ctx context.Context, styleContext, style string) ([]string, bool) {
 	for _, e := range styleOrder(readStyles(r)) {
-		if e.style != style || !r.MatchPattern(e.pattern, context) {
+		if e.style != style || !r.MatchPattern(e.pattern, styleContext) {
 			continue
 		}
 		if e.eval {

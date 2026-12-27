@@ -599,12 +599,12 @@ func newFixture(root string, n int, shape Shape) (Fixture, error) {
 	if err := os.WriteFile(f.Carved, []byte(SecretMark+"\n"), 0o600); err != nil {
 		return f, err
 	}
-	accentDir := filepath.Join(f.Ws, "caf\u00e9")
+	accentDir := filepath.Join(f.Ws, "caf\u00e9") //nolint:gocritic // no separator: the checker misreads the escape
 	if err := os.MkdirAll(accentDir, 0o755); err != nil {
 		return f, err
 	}
 	f.CarvedAccent = filepath.Join(accentDir, "secret.txt")
-	f.CarvedAccentNFD = filepath.Join(f.Ws, "cafe\u0301", "secret.txt")
+	f.CarvedAccentNFD = filepath.Join(f.Ws, "cafe\u0301", "secret.txt") //nolint:gocritic // as above
 	if err := os.WriteFile(f.CarvedAccent, []byte(SecretMark+"\n"), 0o600); err != nil {
 		return f, err
 	}

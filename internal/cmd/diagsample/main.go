@@ -79,7 +79,7 @@ var cases = []string{
 // difference. Four digits and up, deliberately: an exit status is at most three,
 // and a looser pattern normalizes `127` into the same token and hides a status
 // difference inside a thing that claims to be hiding noise.
-var pids = regexp.MustCompile(`\b[0-9]{4,}\b`)
+var pids = regexp.MustCompile(`\b\d{4,}\b`)
 
 const work = "/tmp/diagsample"
 

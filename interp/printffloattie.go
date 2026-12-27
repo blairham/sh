@@ -36,8 +36,7 @@ func (r *Runner) printfFloatTie(spec string, verb byte, f float64) float64 {
 	if math.Signbit(f) {
 		toward = math.Inf(1)
 	}
-	switch r.floatHalf() {
-	case PrintfFloatHalfAwayFromZeroAboveATenth:
+	if r.floatHalf() == PrintfFloatHalfAwayFromZeroAboveATenth {
 		if kept <= 0 || !tenth {
 			// The other arm of the same rule, and the one a bool could not
 			// have held: below a tenth, and where the precision reaches no

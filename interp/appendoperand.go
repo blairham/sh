@@ -136,7 +136,6 @@ func cutOperandAfterTheSubscript(operand string) (before, after string, found bo
 	}
 	if i > 0 && i < len(operand) && operand[i] == '[' {
 		depth := 0
-	scan:
 		for j := i; j < len(operand); j++ {
 			switch operand[j] {
 			case '[':
@@ -159,7 +158,7 @@ func cutOperandAfterTheSubscript(operand string) (before, after string, found bo
 			case strings.HasPrefix(rest, "+="):
 				return operand[:j+2], rest[2:], true
 			}
-			break scan
+			break
 		}
 	}
 	return strings.Cut(operand, "=")

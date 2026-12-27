@@ -3910,19 +3910,20 @@ func (r *Runner) applyLetters(name string, f declareFlags) {
 	}
 	if f.widthLetter != 0 {
 		if f.lettersOff("LRZ") {
-			if r.widthLettersAreSeparable() {
+			switch {
+			case r.widthLettersAreSeparable():
 				// Where the letters are two attributes rather than one, a
 				// plus form takes off the one it **names** and leaves the
 				// rest standing — see widthLettersTakenOff, where the rows
 				// are (#4828).
 				r.widthLettersTakenOff(name, widthLettersRemoved(f))
-			} else if r.sem().DeclareZeroFillLetter == DeclareZeroFillLetterRidesOnTheJustification {
+			case r.sem().DeclareZeroFillLetter == DeclareZeroFillLetterRidesOnTheJustification:
 				// And where the fill rides on a justification the letters are
 				// still not one attribute: they are three, and each plus
 				// form clears the ones its letter writes — see
 				// widthLettersTakenOffRiding, where the rows are (#4841).
 				r.widthLettersTakenOffRiding(name, widthLettersRemoved(f))
-			} else {
+			default:
 				// `typeset +L e` takes the attribute off and reveals the text
 				// the name was holding all along — measured, `typeset -L 3
 				// e=abcd; typeset +L e` reads `abcd` and lists as a plain

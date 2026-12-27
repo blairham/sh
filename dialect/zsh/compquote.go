@@ -82,7 +82,7 @@ func compquoteBuiltin(r *interp.Runner, ctx context.Context, args []string) int 
 // added exactly once.
 func (cs *completionState) quoteForLine(value string) string {
 	quoted := cs.c.Escape(value)
-	if cs.qiprefix != "" && len(quoted) > 0 && quoted[:1] == cs.qiprefix {
+	if cs.qiprefix != "" && quoted != "" && quoted[:1] == cs.qiprefix {
 		return quoted[1:]
 	}
 	return quoted

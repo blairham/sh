@@ -463,7 +463,8 @@ func subscriptSpan(s string) int {
 		case '[':
 			depth++
 		case ']':
-			if depth--; depth == 0 {
+			depth--
+			if depth == 0 {
 				return i + 1
 			}
 		}

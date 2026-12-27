@@ -224,7 +224,7 @@ func leadingNumber(value string, based bool) int {
 		switch {
 		case len(s) > 1 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X'):
 			base, s = 16, s[2:]
-		case len(s) > 0 && s[0] == '0':
+		case s != "" && s[0] == '0':
 			base = 8
 		}
 	}

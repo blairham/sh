@@ -630,7 +630,7 @@ func (r *Runner) assocKeyIn(w *syntax.Word, inDoubleQuotes bool) string {
 // whether single quotes are quoting at all, are the as-written reading's own
 // and stay where they are.
 func keyKeepsEscape(c string) bool {
-	return !strings.Contains("$`\\()[]{}", c)
+	return !strings.Contains("$`\\()[]{}", c) //nolint:gocritic // c is one character of this set
 }
 
 // expandSubscriptTilde is Semantics.SubscriptKeyExpandsALeadingTilde: the

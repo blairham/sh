@@ -310,7 +310,7 @@ func (r *Runner) parseSymbolicUmask(s string, current int) (mask int, fail maskF
 			// makes `umask g` deny the group everything; bash and dash
 			// refuse it, and zsh answers with its complaint about a number.
 			if r.ask(r.sem().SymbolicMaskWhoAloneSetsIt, "`umask g` reading as `umask g=`") {
-				allowed = allowed &^ who
+				allowed &^= who
 				continue
 			}
 			if r.unspecified {

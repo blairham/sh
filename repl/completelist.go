@@ -272,6 +272,12 @@ func packedArrangement(matches []string, width int, layout listLayout) (int, []i
 	return 0, nil, false
 }
 
+// block is one group's candidates, in the order they arrived.
+type block struct {
+	group      Group
+	candidates []Candidate
+}
+
 // arrangement is the layout this block is drawn with: the listing's, packed
 // where the block itself asked to be. See Group.Packed.
 func (b block) arrangement(layout listLayout) listLayout {
@@ -336,12 +342,6 @@ func placeCells(matches []string, nrows int, widths []int, rowsFirst bool) ([]st
 		last = append(last, upTo)
 	}
 	return out, last
-}
-
-// block is one group's candidates, in the order they arrived.
-type block struct {
-	group      Group
-	candidates []Candidate
 }
 
 // rows is what this block prints under its heading: each candidate's drawn

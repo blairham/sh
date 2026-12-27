@@ -47,7 +47,7 @@ func (r *Runner) wholeListColonFires(e *syntax.ParamExpr, value string, set bool
 	if !fields {
 		count = join
 	}
-	if join == first && join == count {
+	if join == first && first == count {
 		// The three readings agree, so there is nothing to ask. This is the
 		// common shape by a long way: every list of ordinary values, and
 		// every empty one.

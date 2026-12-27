@@ -998,20 +998,6 @@ func globPicked(names []string, pick globPick) []string {
 	return names[from-1 : to]
 }
 
-// now is the clock this file's tests are asked against, through the Runner so
-// that a test can pin it — see Runner.Clock, which exists for exactly this.
-//
-// Taken per file rather than once for the walk, which costs a clock read per
-// candidate and is the answer that cannot drift: a walk over a large tree
-// takes real time, and a file written *during* it is younger than the walk's
-// start, not older.
-func (f *globFile) now() time.Time {
-	if f == nil || f.r == nil {
-		return time.Time{}
-	}
-	return f.r.Now()
-}
-
 // globFile is one candidate path, and the two answers a qualifier list may
 // want about it: the link itself, and what it points at.
 //
@@ -1032,6 +1018,20 @@ type globFile struct {
 	link, target fs.FileInfo
 	askedLink    bool
 	askedTarget  bool
+}
+
+// now is the clock this file's tests are asked against, through the Runner so
+// that a test can pin it — see Runner.Clock, which exists for exactly this.
+//
+// Taken per file rather than once for the walk, which costs a clock read per
+// candidate and is the answer that cannot drift: a walk over a large tree
+// takes real time, and a file written *during* it is younger than the walk's
+// start, not older.
+func (f *globFile) now() time.Time {
+	if f == nil || f.r == nil {
+		return time.Time{}
+	}
+	return f.r.Now()
 }
 
 // info is the stat a test reads, following the link or not.

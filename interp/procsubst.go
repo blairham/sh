@@ -259,26 +259,6 @@ type capturedBody struct {
 	to  io.Writer
 }
 
-// waitAndFlush waits for this pipe's body and delivers what it wrote.
-//
-// One helper rather than a `<-p.body` at each join, because a body that was
-// captured has to be *delivered* wherever it is joined — and there are two
-// joins: the command's own, and the end of whichever scope owns the stream.
-// A second copy of the wait that forgot the flush would lose the output
-// silently, which is the failure this whole area keeps producing.
-func (p procSubPipe) waitAndFlush() {
-	if p.body == nil {
-		return
-	}
-	<-p.body
-	if p.captured == nil {
-		return
-	}
-	// The body has returned, so nothing is writing into the buffer any more
-	// and the channel is the happens-before edge that says so.
-	_, _ = io.Copy(p.captured.to, &p.captured.buf)
-}
-
 // substBody parses a substitution's inner source.
 //
 // One reader for all three spellings, because the body is a program in each
@@ -920,6 +900,26 @@ type procSubPipe struct {
 	// body's goroutine, after the entry was made — so the count, which has
 	// the lock, is what travels. Nil for `=(cmd)`, which has no pipe.
 	keep *substEnd
+}
+
+// waitAndFlush waits for this pipe's body and delivers what it wrote.
+//
+// One helper rather than a `<-p.body` at each join, because a body that was
+// captured has to be *delivered* wherever it is joined — and there are two
+// joins: the command's own, and the end of whichever scope owns the stream.
+// A second copy of the wait that forgot the flush would lose the output
+// silently, which is the failure this whole area keeps producing.
+func (p procSubPipe) waitAndFlush() {
+	if p.body == nil {
+		return
+	}
+	<-p.body
+	if p.captured == nil {
+		return
+	}
+	// The body has returned, so nothing is writing into the buffer any more
+	// and the channel is the happens-before edge that says so.
+	_, _ = io.Copy(p.captured.to, &p.captured.buf)
 }
 
 // scopeProcSubs sets apart the substitutions a command is about to make, and

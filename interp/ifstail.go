@@ -159,7 +159,7 @@ func (r *Runner) readFieldsTail(fields []string, s string, literal []bool, ifs s
 // mutation could kill.
 func trailingRunIsWhitespace(w string, literal []bool, ifs, space string) bool {
 	i := len(w) - 1
-	if i < 0 || (literal != nil && literal[i]) {
+	if i < 0 || (i < len(literal) && literal[i]) {
 		return false
 	}
 	c := w[i]

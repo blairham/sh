@@ -362,7 +362,7 @@ func (e *editor) replayCountedKey() {
 		// One press at a time, so that a press with nothing to act on can
 		// stop the rest — see ringUnless. And a counted `^T` stops at the end
 		// of the line. See EditorStyle.CountStopsWhereItCannotAct.
-		if string(e.keyBytes) == string([]byte{ctrlT}) && e.pos == len(e.line) {
+		if len(e.keyBytes) == 1 && e.keyBytes[0] == ctrlT && e.pos == len(e.line) {
 			e.countRunning, e.countActed = false, false
 			return
 		}

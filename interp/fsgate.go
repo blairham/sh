@@ -93,7 +93,8 @@ func (r *Runner) enterable(dir string) error {
 // embedded in other programs and two of them in one process must not fight
 // over one working directory. See biCd.
 func statEntering(dir string) error {
-	_, err := opened.AtHeld(dir+string(os.PathSeparator)+".", os.Stat)
+	// Join would clean the "/." away, and the entry is the whole question.
+	_, err := opened.AtHeld(dir+string(os.PathSeparator)+".", os.Stat) //nolint:gocritic // see above
 	return err
 }
 

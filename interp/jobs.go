@@ -3502,7 +3502,7 @@ func (r *Runner) becomeCurrentJob(j *Job) {
 	for i := len(kept); i < len(r.jobOrder); i++ {
 		r.jobOrder[i] = nil
 	}
-	r.jobOrder = append(kept, j)
+	r.jobOrder = append(kept, j) //nolint:gocritic // kept is r.jobOrder filtered in place
 	r.marksAfterANewCurrent(j)
 }
 
@@ -4253,7 +4253,7 @@ func (r *Runner) awaitExpectedStops() {
 		}
 		if timeout == nil {
 			t := time.NewTimer(stopNoticeWindow)
-			defer t.Stop()
+			defer t.Stop() //nolint:gocritic // once per call: the branch sets timeout
 			timeout = t.C
 		}
 		select {

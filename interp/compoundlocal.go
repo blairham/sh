@@ -74,14 +74,14 @@ func (r *Runner) noteMemberName(name string) {
 // isMemberName is whether a name is spelled as some other name's member: a
 // separator, with a parent in front of it that is not itself a namespace.
 func isMemberName(name string) bool {
-	return len(name) > 0 && name[0] != memberSep[0] && strings.Contains(name, memberSep)
+	return name != "" && name[0] != memberSep[0] && strings.Contains(name, memberSep)
 }
 
 // isMemberParent is whether a declaration of this name takes the names under
 // it along. Every name can, except one spelled as a namespace — see
 // noteMemberName for the measurement.
 func isMemberParent(name string) bool {
-	return len(name) > 0 && name[0] != memberSep[0]
+	return name != "" && name[0] != memberSep[0]
 }
 
 // shadowCompoundNamespace is the second half of Runner.shadow: the members

@@ -331,12 +331,13 @@ func autoloadMark(r *interp.Runner, names []string, opts autoloadOpts) int {
 		opts := opts
 		oldDir, waiting := autoloadMergeStub(r, name, &opts)
 		dir := ""
-		if waiting && oldDir != "" && !absolute {
+		switch {
+		case waiting && oldDir != "" && !absolute:
 			dir = oldDir
-		} else if absolute {
+		case absolute:
 			autoloadRecordPath(r, name, file)
 			dir = dirOfFile
-		} else if opts.fixPath {
+		case opts.fixPath:
 			code, path := autoloadFixPath(r, name, opts.strict)
 			if code != 0 {
 				// Carried rather than returned, because `autoload -R a b`
@@ -347,7 +348,7 @@ func autoloadMark(r *interp.Runner, names []string, opts autoloadOpts) int {
 				status = code
 			}
 			dir = path
-		} else {
+		default:
 			autoloadForgetPath(r, name)
 		}
 		stub := autoloadStub(opts, dir)

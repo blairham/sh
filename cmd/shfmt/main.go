@@ -117,7 +117,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		_, err = io.WriteString(os.Stdout, out)
+		_, err = os.Stdout.WriteString(out)
 		return err
 	}
 	var failed []error
@@ -164,7 +164,7 @@ func one(path string) error {
 			return os.WriteFile(path, []byte(out), mode)
 		}
 	default:
-		_, err = io.WriteString(os.Stdout, out)
+		_, err = os.Stdout.WriteString(out)
 		return err
 	}
 	return nil

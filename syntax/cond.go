@@ -542,7 +542,7 @@ func (p *Parser) condOperandAhead() bool {
 // the question is whether something stands behind the *next* word rather than
 // behind the token current.
 func condOperandIn(rest string) bool {
-	for len(rest) > 0 && isBlank(rest[0]) {
+	for rest != "" && isBlank(rest[0]) {
 		rest = rest[1:]
 	}
 	for _, end := range []string{"]]", "&&", "||", ")"} {
@@ -608,7 +608,7 @@ func (p *Parser) condBinaryOperatorAhead() bool {
 // condWordIn is the first blank-separated word of rest and what follows it,
 // which is the whole of the look this file makes at source it has not lexed.
 func condWordIn(rest string) (word, tail string) {
-	for len(rest) > 0 && isBlank(rest[0]) {
+	for rest != "" && isBlank(rest[0]) {
 		rest = rest[1:]
 	}
 	end := 0

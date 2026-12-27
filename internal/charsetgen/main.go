@@ -301,7 +301,7 @@ func write(path string, sets []charset) error {
 	for i := range sets {
 		b.WriteString("\n// " + ident(sets[i].name) + " is the high half of " + sets[i].name + ".\n")
 		b.WriteString("var " + ident(sets[i].name) + " = [128]rune{")
-		for j, r := range sets[i].high {
+		for j, r := range sets[i].high[:] {
 			if j%8 == 0 {
 				b.WriteString("\n\t")
 			} else {

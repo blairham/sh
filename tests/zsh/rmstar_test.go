@@ -15,6 +15,7 @@ import (
 
 	"github.com/blairham/sh/dialect/zsh"
 	"github.com/blairham/sh/internal/pty"
+	"github.com/blairham/sh/internal/tty"
 	"github.com/blairham/sh/interp"
 	"github.com/blairham/sh/syntax"
 )
@@ -44,6 +45,16 @@ func rmStarRun(t *testing.T, dir, src, answer string) string {
 		}
 		got <- out.String()
 	}()
+	// The terminal's own echo off before anything is typed, so that what the
+	// terminal shows is what the shell wrote. The answer goes in before the
+	// shell runs, and on Linux the line discipline takes a control-side write
+	// later, on a kernel worker. With echo on, the keys can show up after
+	// the question and before the shell takes raw mode, which reads as the
+	// shell having written them (#7921). macOS echoes inside the write, so
+	// there the echo always came first, which is why the race never showed.
+	if echoErr := tty.SetEcho(term, false); echoErr != nil {
+		t.Fatal(echoErr)
+	}
 	if _, writeErr := control.Write([]byte(answer)); writeErr != nil {
 		t.Fatal(writeErr)
 	}
@@ -88,9 +99,9 @@ func TestRmStarAsksFirst(t *testing.T) {
 		kept              bool
 		wants             []string
 	}{
-		{"no", "rm *; print after", "n", true, []string{"zsh: sure you want to delete all 3 files in DIR [yn]? \an"}},
-		{"yes", "rm *; print after", "y", false, []string{"\ay", "after"}},
-		{"another key rings again", "rm *", "xn", true, []string{"\a\an"}},
+		{"no", "rm *; print after", "n", true, []string{"zsh: sure you want to delete all 3 files in DIR [yn]? \an\r\n"}},
+		{"yes", "rm *; print after", "y", false, []string{"[yn]? \ay\r\nafter"}},
+		{"another key rings again", "rm *", "xn", true, []string{"[yn]? \a\an\r\n"}},
 		{"silent", "setopt rmstarsilent; rm *", "", false, nil},
 		{"not a star", "rm b*; print after", "", true, []string{"after"}},
 		{"a missing directory", "rm d/*", "n", true, []string{"all the files in DIR/d [yn]?"}},

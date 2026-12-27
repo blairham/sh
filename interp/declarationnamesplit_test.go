@@ -76,6 +76,8 @@ func TestDeclarationNameSplitAgreesWithTheByteWalk(t *testing.T) {
 		"a=1", "abc=", "abc+=x", "a[1]=v", "a[k=1]=v", "a[1]+=v", "a]b=1", "x+y=v",
 		"x++=v", "a[1][2]=v", "a[1]x=v", "LC_ALL=C", "1a=1", "a-b=1", "a", "a[", "=v",
 		"[1]=v", "a[[1]]=v", "é=1", "_=1", "a b=1", "aVeryLongNameIndeed_0123456789=value",
+		// No `=` at all, which is answered before the walk (#6423).
+		"extended_glob", "a[x]", "a+", "a[k]+",
 	}
 	lit := func(v string) syntax.Span {
 		return syntax.Span{Kind: syntax.Literal, Quoting: syntax.Unquoted, Value: v}
@@ -95,11 +97,16 @@ func TestDeclarationNameSplitAgreesWithTheByteWalk(t *testing.T) {
 		}
 	}
 	quoted := syntax.Span{Kind: syntax.Literal, Quoting: syntax.DoubleQuoted, Value: "k"}
+	quotedEquals := syntax.Span{Kind: syntax.Literal, Quoting: syntax.DoubleQuoted, Value: "=v"}
 	words = append(words,
 		&syntax.Word{Spans: []syntax.Span{quoted, lit("=1")}},
 		&syntax.Word{Spans: []syntax.Span{lit("m["), quoted, lit("]=v")}},
 		&syntax.Word{Spans: []syntax.Span{lit("ab"), quoted, lit("=v")}},
 		&syntax.Word{Spans: []syntax.Span{lit("a=b"), quoted}},
+		// An `=` only inside quotes is not one the walk can end a name at.
+		&syntax.Word{Spans: []syntax.Span{lit("a"), quotedEquals}},
+		&syntax.Word{Spans: []syntax.Span{lit("a["), quotedEquals, lit("]")}},
+		&syntax.Word{Spans: []syntax.Span{lit("a["), quotedEquals, lit("]+")}},
 	)
 	for _, w := range words {
 		var parts []string

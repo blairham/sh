@@ -10253,6 +10253,13 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	// for the same reason argvBefore is. See interp/pathnamestage.go.
 	var waiting0 [8]heldGlob
 	waiting := waiting0[:0]
+	if len(c.Args) > len(waiting0) {
+		// A longer command — a `setopt` of several names is the common one —
+		// is sized once for its words rather than outgrowing the frame's
+		// eight and being copied (#6423).
+		argvBefore = make([]int, 0, len(c.Args))
+		waiting = make([]heldGlob, 0, len(c.Args))
+	}
 	var lexedFrom0 [2]int
 	lexedFrom := lexedFrom0[:0]
 	endGlobUnit := r.beginGlobUnit()

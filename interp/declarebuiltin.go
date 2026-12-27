@@ -7328,6 +7328,14 @@ func (r *Runner) declarationNameSplit(w *syntax.Word) (span, off int, appends, o
 	if head.Kind != syntax.Literal || head.Quoting != syntax.Unquoted {
 		return 0, 0, false, false
 	}
+	// The walk below answers yes only at an unquoted literal `=`, so a word
+	// holding none is answered no before the walk. simpleCommand asks this of
+	// every word after the first, and on a line of option names, file names or
+	// plain arguments the byte-at-a-time walk was a measurable share of the
+	// command (#6423); a byte search over each literal is not.
+	if !holdsAnUnquotedLiteralEquals(w) {
+		return 0, 0, false, false
+	}
 	// The name is taken as slices of the spans rather than a byte at a time:
 	// it is asked of every operand of every declaration, and building it by
 	// concatenation allocated once per character (#5873). Within a span the
@@ -7399,6 +7407,18 @@ func (r *Runner) declarationNameSplit(w *syntax.Word) (span, off int, appends, o
 		}
 	}
 	return 0, 0, false, false
+}
+
+// holdsAnUnquotedLiteralEquals reports whether any unquoted literal span of
+// the word holds an `=`, the one byte declarationNameSplit can end a name at.
+func holdsAnUnquotedLiteralEquals(w *syntax.Word) bool {
+	for i := range w.Spans {
+		s := &w.Spans[i]
+		if s.Kind == syntax.Literal && s.Quoting == syntax.Unquoted && strings.IndexByte(s.Value, '=') >= 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // expandAssignArg expands `name=value` given to a declaration utility,

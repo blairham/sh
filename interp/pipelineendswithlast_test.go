@@ -141,7 +141,12 @@ func TestAnUnansweredPipelineEndWaitsAndAsksNothing(t *testing.T) {
 func TestAnElementEndingAsThePipelineLeavesItRacesNothing(t *testing.T) {
 	t.Parallel()
 	src := `i=0; while [ $i -lt 2000 ]; do : | :; i=$((i+1)); done; wait; echo "end $?"`
-	if out, st := runToAFile(t, src, endsWithLast(Yes)); out != "end 0\n" || st != 0 {
+	// An element the shell does leave is a job row (see
+	// Runner.listAnElementLeftRunning), so the next pipeline's elements
+	// have a job table to inherit or not, which this vector must answer.
+	sem := endsWithLast(Yes)
+	sem.SubshellJobTable = SubshellJobsKept
+	if out, st := runToAFile(t, src, sem); out != "end 0\n" || st != 0 {
 		t.Errorf("got %q at %d, want %q at 0", out, st, "end 0\n")
 	}
 }

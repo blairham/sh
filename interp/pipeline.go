@@ -1049,7 +1049,10 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		if tail.lastEnded != nil {
 			<-tail.lastEnded
 		}
-		if st, sigs, es, ok := tail.leave(r, statuses, signals, errs); ok {
+		// In the foreground each element left running is a job row; a
+		// backgrounded pipeline's job is its last element. See
+		// Runner.listAnElementLeftRunning.
+		if st, sigs, es, ok := tail.leave(r, statuses, signals, errs, !bgTail); ok {
 			// The pipeline ends here, and what it reports is read from what
 			// had ended by now rather than from the slices the elements left
 			// running still write.

@@ -789,10 +789,10 @@ type Error struct {
 	// interp.Diagnostics.NestedNameIsBlamedOnTheBang, which is what reads
 	// it; every other dialect leaves the token the character it really was.
 	NestedInTheNamePosition bool
-	// EOFLine is the line the input actually ran out on, in the lexer's
+	// EofLine is the line the input actually ran out on, in the lexer's
 	// own count — the same point EndLine names in the next-line
 	// convention. Two dialects report this one for an unmatched quote.
-	EOFLine int
+	EofLine int //nolint:revive // public API; rename to EOFLine deferred to #7895
 	// CommentRanOut says the input ended inside a comment with no newline
 	// of its own, in the dialect that counts that comment as ending a line —
 	// see [Dialect.CommentRunningOutCountsANewline]. Read where the refusal

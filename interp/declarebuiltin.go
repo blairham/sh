@@ -7114,7 +7114,7 @@ func (r *Runner) shadow(name string) (fresh, redeclared bool) {
 		hidden := r.shadowIsHidden(name)
 		rec.put(recHiddenShadow, hidden)
 		r.attrClear(name, attrHideInScope)
-		if hidden {
+		if hidden || r.localOfTheProducerIsPlain(name) {
 			// And the producer, which is what makes the shadow an ordinary
 			// parameter rather than a second view of the shell's own: the
 			// cell this declaration is about to write is where the value

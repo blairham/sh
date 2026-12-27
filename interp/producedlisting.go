@@ -110,6 +110,22 @@ type ProducedDeclaration struct {
 	// which writes nothing for it and reports 0. Without it the choice is
 	// between a row no shell writes and the `not found` this issue is about.
 	Silent bool
+	// LocalIsPlain makes a function's own declaration of the parameter an
+	// ordinary local: the producer stands aside for the length of the call,
+	// so the local holds what it is given and the shell's parameter is back
+	// at the return, untouched. Not a listing fact, but a fact about the
+	// name stated where the name's other facts are.
+	//
+	// Per parameter because the panel draws it per parameter. Measured
+	// 2026-12-27 on ksh93u+ 2012-08-01 under `-c` (#7829):
+	//
+	//	function f { typeset RANDOM=100; echo $RANDOM $RANDOM; }; f   100 100
+	//	function f { typeset SECONDS=5; sleep 1; echo $SECONDS; }; f  6.001
+	//	function f { typeset LINENO=50; echo $LINENO; }; f            49
+	//
+	// So RANDOM's local holds its value while SECONDS and LINENO go on
+	// producing from the value the local gave them.
+	LocalIsPlain bool
 
 	// LocalToScope, where it is not zero, is the depth of variable scopes at
 	// which the parameter is the innermost scope's own: `typeset -p` there
@@ -152,6 +168,13 @@ func (r *Runner) SetDynamicDeclaration(name string, d ProducedDeclaration) {
 		r.dynamicDeclarations = map[string]ProducedDeclaration{}
 	}
 	r.dynamicDeclarations[name] = d
+}
+
+// localOfTheProducerIsPlain reports whether a local declaration of name takes
+// the producer aside for the call — see ProducedDeclaration.LocalIsPlain.
+func (r *Runner) localOfTheProducerIsPlain(name string) bool {
+	d, ok := r.producedDeclaration(name)
+	return ok && d.LocalIsPlain && r.DynamicParameter(name)
 }
 
 // ScopeDepth is how many variable scopes are open: zero at the top level,

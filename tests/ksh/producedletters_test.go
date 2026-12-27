@@ -86,3 +86,36 @@ func TestADeclarationValueSeedsTheRandomItEnds(t *testing.T) {
 		}
 	}
 }
+
+// A `function` body's own declaration of RANDOM is an ordinary local: it
+// holds its value, draws nothing, and leaves the shell's RANDOM producing
+// from where it was after the call — on every route, the float one
+// included. SECONDS is the control: its local goes on producing (#7829).
+//
+// Measured 2026-12-27 on ksh93u+ 2012-08-01 under `-c`, five runs a row. The
+// "kept" rows compare against a draw from the same seed in the same shell.
+func TestAFunctionsOwnRandomIsAnOrdinaryLocal(t *testing.T) {
+	const kept = `RANDOM=7; s=$RANDOM; RANDOM=7; `
+	const check = `; [ "$RANDOM" = "$s" ] && echo kept`
+	for _, tc := range []struct{ src, want string }{
+		{`function f { typeset RANDOM=100; echo $RANDOM $RANDOM; RANDOM=5; echo $RANDOM; }; f`, "100 100\n5\n"},
+		{`function f { typeset RANDOM=100; typeset -p RANDOM; }; f`, "RANDOM=100\n"},
+		{`function f { typeset -i RANDOM=100; typeset -p RANDOM; }; f`, "typeset -i RANDOM=100\n"},
+		{`function f { typeset -F RANDOM=100; echo $RANDOM; }; f; [ -n "$RANDOM" ] && echo drawing`, "100.0000000000\ndrawing\n"},
+		{`function f { typeset -F RANDOM; echo "[$RANDOM]"; }; f; [ -n "$RANDOM" ] && echo drawing`, "[]\ndrawing\n"},
+		{kept + `function f { typeset RANDOM=100; }; f` + check, "kept\n"},
+		{kept + `function f { typeset -F RANDOM=1; }; f` + check, "kept\n"},
+		{kept + `function f { typeset -u RANDOM=1; unset RANDOM; }; f` + check, "kept\n"},
+		// The controls: a POSIX-form body makes no local, so the value
+		// seeds.
+		{`RANDOM=100; s=$RANDOM; f() { typeset RANDOM=100; [ "$RANDOM" = "$s" ] && echo seeded; }; f`, "seeded\n"},
+		// And SECONDS's local still lists as the shell's own, with
+		// its places, where a plain local would list as `SECONDS=5`.
+		{`function f { typeset SECONDS=5; l=$(typeset -p SECONDS); echo "${l%.*}"; }; f`, "typeset -F 3 SECONDS=5\n"},
+	} {
+		out, _ := runKsh(t, t.TempDir(), tc.src)
+		if out != tc.want {
+			t.Errorf("%s\n got %q\nwant %q", tc.src, out, tc.want)
+		}
+	}
+}

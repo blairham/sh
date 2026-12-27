@@ -7407,7 +7407,10 @@ func Apply(r *interp.Runner) {
 	// `RANDOM: not found` from a name it had just expanded a number for
 	// (#2451). `LINENO` lists the same way here and does not in bash 5.3,
 	// which is why the letters are per dialect rather than per parameter.
-	r.SetDynamicDeclaration("RANDOM", interp.ProducedDeclaration{Integer: true})
+	//
+	// And a `function` body's own `typeset RANDOM` is an ordinary local,
+	// where SECONDS and LINENO go on producing (#7829).
+	r.SetDynamicDeclaration("RANDOM", interp.ProducedDeclaration{Integer: true, LocalIsPlain: true})
 	r.SetDynamicDeclaration("LINENO", interp.ProducedDeclaration{Integer: true})
 	// Three decimal places, where the two other shells that have SECONDS
 	// report whole seconds.

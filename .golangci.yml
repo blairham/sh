@@ -38,7 +38,10 @@ linters:
     #   the interpreter touches process-global state (signals, file
     #   descriptors, the current directory); parallel tests would mostly add
     #   flakes.
-    #   gocyclo: It overlaps with gocognit, which sh runs.
+    #   sloglint: Approved by the maintainer 2026-12-27: sh does not use
+    #   log/slog, and sh's rule is that a linter arrives with the dependency it
+    #   checks; with zero findings it checks nothing. If sh adopts log/slog,
+    #   re-enable sloglint in that same pull request.
     #   sqlclosecheck: sh does not use database/sql.
     #   rowserrcheck: sh does not use database/sql; enabled in error by
     #   blairham/sh#7791 (blairham/.github#78) and turned off again.
@@ -74,7 +77,6 @@ linters:
 
     # Performance
     - prealloc # Finds slice declarations that could be preallocated
-    - sloglint # Ensure consistent code style when using log/slog
 
     # Security
     - gosec # Inspects source code for security problems
@@ -82,6 +84,9 @@ linters:
     # Code complexity
     - nestif # Reports deeply nested if statements
     - funlen # Reports overly long functions
+    # gocognit is the complexity linter; gocyclo is not run beside it: it
+    # counts branches, which gocognit measures better (it weights nesting and
+    # does not penalize a flat switch), so the two report the same functions.
     - gocognit # Reports high cognitive complexity
 
     # Testing
@@ -110,7 +115,6 @@ linters:
           - gocritic
           - funlen
           - gocognit
-          - gocyclo
           - nestif
           - goconst # test fixtures legitimately repeat literals (JSON, expected values)
           - noctx # httptest.NewRequest et al. are test-only, not real HTTP calls
@@ -172,9 +176,6 @@ linters:
         - G306
         - G602
         - G703
-
-    gocyclo:
-      min-complexity: 15
 
     gocognit:
       min-complexity: 75 # baseline 20; overrides/sh.yml

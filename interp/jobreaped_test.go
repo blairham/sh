@@ -247,7 +247,15 @@ wait %1 >/dev/null 2>&1; echo "spec=$?"
 // binary's group — which is still refused. It also makes `after` assert what
 // this comment already claimed: the invented number goes to the kernel, where
 // it is out above every process id one can issue and finds nothing.
+//
+// Since #7814 the hold is bounded the way the window is: a finished job stops
+// answering once the fork it never made would have died (see
+// TestAFinishedProcesslessJobStopsAnsweringKillOnceItsForkWouldHaveDied). The
+// window is widened to an hour here so that this test asks only about the
+// instant right after `&`, which is what it was written about, and a slow
+// runner cannot carry the job across.
 func TestAnEndedJobStillAnswersKillUntilItIsWaitedFor(t *testing.T) {
+	t.Cleanup(SetProcesslessJobForkCost(time.Hour))
 	const src = `( exit 0 ) & p=$!
 kill -0 "$p" 2>/dev/null; echo "byid=$?"
 kill -0 %1 2>/dev/null; echo "byspec=$?"
@@ -272,6 +280,91 @@ kill -0 "$p" 2>/dev/null; echo "after=$(( $? != 0 ))"
 	}
 	if !strings.Contains(out, "after=1") {
 		t.Errorf("out = %q, want the answer to stop once `wait` has collected the job; stderr %q", out, errOut)
+	}
+}
+
+// A `wait` that collected a job with no process of its own turns its number
+// away from `kill` even where the table goes on keeping the job.
+//
+// Measured 2026-12-26, five runs a row under `-c`: `: & p=$!; wait; kill $p`
+// and the same with `wait $p` are `no such process` at 1 on ksh93u+, bash
+// 5.3.20, bash 3.2.57, zsh 5.9.3 and dash 0.5.12, every run. Here the bash and
+// zsh dialects already said so, because their table drops the job; ksh and
+// dash keep it for the next listing — BareWaitLeavesJobsForTheListing, and in
+// dash WaitLeavesTheJobForTheListing too — and the number went on reaching it,
+// so `kill` sent nothing and answered 0 (#7814). Both axes set here, which is
+// the vector that answered 0, and the window is an hour so that only the
+// collecting can be what turns the number away.
+func TestAJobAWaitCollectedStopsAnsweringKillThoughTheTableKeepsIt(t *testing.T) {
+	t.Cleanup(SetProcesslessJobForkCost(time.Hour))
+	keep := func(s *Semantics) {
+		s.BareWaitLeavesJobsForTheListing = Yes
+		s.WaitLeavesTheJobForTheListing = Yes
+	}
+	for _, w := range []string{"wait", `wait "$p"`} {
+		src := "( exit 0 ) & p=$!\n" + w + "\nkill -0 \"$p\" 2>/dev/null; echo \"k=$?\"\n"
+		out, errOut := runGatedJobScript(t, src, keep, signalZeroOnlyGate())
+		if !strings.Contains(out, "k=1") {
+			t.Errorf("%s: out = %q, want `kill -0` refused once the job is collected; stderr %q", w, out, errOut)
+		}
+	}
+}
+
+// signalZeroOnlyGate refuses every real signal and lets signal 0 through, for
+// the reason TestAnEndedJobStillAnswersKillUntilItIsWaitedFor gives.
+func signalZeroOnlyGate() Gate {
+	return GateFunc(func(_ context.Context, a Action) Decision {
+		if a.Kind == ActionSignal && a.Signal != 0 {
+			return Deny
+		}
+		return Allow
+	})
+}
+
+// A finished job with no process of its own stops answering `kill` once the
+// fork it never made would have died, with no `wait` at all.
+//
+// Measured 2026-12-26, five runs a row under `-c` on ksh93u+, bash 5.3.20,
+// bash 3.2.57, zsh 5.9.3 and dash 0.5.12: `: & kill $!` is 0 in every run of
+// every one, and `: & /bin/sleep 0.2; kill $!` is `no such process` at 1 in
+// every run of every one — the child had exited and been reaped from the
+// SIGCHLD handler. Here both were 0 in every dialect, because the number named
+// the job until a `wait` collected it (#7814). See processlessJobForkCost for
+// the window between.
+//
+// No clock: the job is seen to end first, and the window is put on each side
+// of that. An hour is the instant after `&` and must still answer; zero is
+// long after, and must not.
+func TestAFinishedProcesslessJobStopsAnsweringKillOnceItsForkWouldHaveDied(t *testing.T) {
+	for _, c := range []struct {
+		window time.Duration
+		want   string
+	}{
+		{time.Hour, "k=0"},
+		{0, "k=1"},
+	} {
+		restore := SetProcesslessJobForkCost(c.window)
+		var o, e syncBuffer
+		sem := testSemantics()
+		r := newTestRunner(t, &Runner{
+			Stdout: &o, Stderr: &e, Semantics: &sem, Name: "testsh", Env: testPATH(), Gate: signalZeroOnlyGate(),
+		})
+		for i, src := range []string{"( exit 0 ) & p=$!\n", "kill -0 \"$p\" 2>/dev/null; echo \"k=$?\"\n"} {
+			f, err := syntax.Parse(src, syntax.Core())
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			if _, err := r.Run(context.Background(), f); err != nil {
+				t.Fatalf("run: %v", err)
+			}
+			if i == 0 {
+				r.AwaitJobsEndingForTest()
+			}
+		}
+		restore()
+		if got := strings.TrimSpace(o.String()); got != c.want {
+			t.Errorf("window %v: out = %q, want %q; stderr %q", c.window, got, c.want, e.String())
+		}
 	}
 }
 

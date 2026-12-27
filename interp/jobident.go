@@ -6,6 +6,7 @@ package interp
 import (
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // A background job here is a goroutine, and some of them are only that. An
@@ -163,11 +164,51 @@ func (r *Runner) registerInventedJob(j *Job) {
 	reg.jobs[j.ident] = j
 }
 
+// processlessJobForkCost is how long after its `&` a job with no process of
+// its own goes on answering `kill` once it has finished: the time a real
+// shell's fork, the child's exit and the SIGCHLD that reaps it take between
+// them.
+//
+// Measured 2026-12-26 on ksh93u+ 2012-08-01, bash 5.3.20, bash 3.2.57, zsh
+// 5.9.3 and dash 0.5.12, five runs a row under `-c`. `: & kill $!` is 0 in
+// every run of every one: the child has not exited by the time the builtin
+// runs. `: & /bin/sleep 0.2; kill $!` and the same with a builtin loop of
+// 2000 turns in front of the `kill` are `no such process` at 1 in every run
+// of every one: the child is gone and reaped. Between them is a window, not
+// a state — a 100-turn loop is 0 in ksh93 and zsh every time and splits 2:3
+// in bash and 1:4 in dash — so the number is where that window sits and not
+// a rule any shell states. A millisecond puts this shell's own 100-turn loop
+// inside it and its 2000-turn loop, about two milliseconds here, past it.
+//
+// A variable so that a test can put a job on either side of the window
+// without a clock in the test (#7814).
+var processlessJobForkCost atomic.Int64
+
+func init() { processlessJobForkCost.Store(int64(time.Millisecond)) }
+
+// goneToKill says the invented number of a finished job has stopped naming
+// it for `kill`, which is the answer a real shell's reaped child gets:
+// `no such process`, at 1. Two ways, and either is enough. A `wait` has
+// collected it — every reference refuses after `: & p=$!; wait; kill $p`,
+// including the two whose table here keeps the job for the next listing.
+// Or it has been over for longer than the fork it never made would have
+// taken to die: see processlessJobForkCost. A job made anywhere but
+// Runner.background has no fork time and only the first applies.
+func (j *Job) goneToKill() bool {
+	if !j.Finished() {
+		return false
+	}
+	if j.collected {
+		return true
+	}
+	return !j.forkedAt.IsZero() && time.Since(j.forkedAt) >= time.Duration(processlessJobForkCost.Load())
+}
+
 // reachInventedJob is the running job an invented number names anywhere in
 // this shell's family, and still answers to: a job that has since started a
 // process answers to that process instead. A finished one is left to its own
-// shell's table, which keeps it answering until a `wait` collects it and
-// then lets it go (TestAnEndedJobStillAnswersKillUntilItIsWaitedFor).
+// shell's table, which keeps it answering for as long as Job.goneToKill says
+// a real shell's child would still have been there to find.
 func (r *Runner) reachInventedJob(n int) *Job {
 	if n < inventedJobIdentBase || r.inventedJobs == nil {
 		return nil

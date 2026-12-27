@@ -38,6 +38,16 @@ type Job struct {
 	// holds its number until then, and gives it up to the next job started:
 	// see Semantics.WaitLeavesTheJobForTheListing and Runner.addJob.
 	heldForTheListing bool
+	// collected says a `wait` — bare or naming it — has collected this job,
+	// so that had it been a process the kernel would have nothing left by
+	// its number. It is what turns the invented number away from `kill`
+	// even where the table goes on keeping the job: see Job.goneToKill.
+	collected bool
+	// forkedAt is when the `&` that started this job ran, which is what
+	// stands in for a fork that never happened: see Job.goneToKill. Zero
+	// for the jobs made elsewhere than Runner.background, which keep
+	// answering as they always did.
+	forkedAt time.Time
 	// noticedInCommand is the running command that was holding a job slot
 	// when this job was noticed as finished, by its serial, or zero. A job
 	// dropped later, at the spec that reads it, left the table in the
@@ -877,6 +887,9 @@ func (r *Runner) background(ctx context.Context, st *syntax.Stmt) error {
 		// — and because a job the shell never gets a process for must still
 		// have an answer by the time `&` returns. See jobident.go.
 		ident: r.inventJobIdent(),
+		// The moment a real shell would have forked, for the `kill` that
+		// names the invented number later. See Job.goneToKill.
+		forkedAt: time.Now(),
 		// The job body itself, released when its pid settles either way. It
 		// is raised here rather than inside the goroutine so that nothing can
 		// read the count before it is there.
@@ -2023,6 +2036,11 @@ func biWait(r *Runner, _ context.Context, args []string) int {
 			st, sig, hit, stopped := r.waitFor(j)
 			if r.unspecified {
 				return r.status
+			}
+			if !hit && !stopped {
+				// Collected, wherever the table keeps it: see
+				// Job.goneToKill.
+				j.collected = true
 			}
 			if !hit && !stopped && r.bareWaitLeavesJobs && r.sem().WaitLeavesTheJobForTheListing == Yes {
 				// Reported by this wait as a named one would have been, so
@@ -3616,6 +3634,8 @@ func (r *Runner) Jobs() []*Job { return slices.Clone(r.jobs) }
 // but ksh93u+, where it is 127. See Semantics.WaitRemembersAReapedJob, and the
 // narrower reading two columns hold that is not modeled here.
 func (r *Runner) reap(j *Job) {
+	// Collected whatever the table does with it next: see Job.goneToKill.
+	j.collected = true
 	if r.finishedJobsAwaitAJobBuiltin() {
 		// Left for the report that is still to come, which is what lets it
 		// go. See finishedJobsAwaitAJobBuiltin.
@@ -3953,6 +3973,12 @@ func (r *Runner) jobByIdent(n int) *Job {
 	}
 	for _, j := range r.jobs {
 		if j.Ident() == n {
+			if j.goneToKill() {
+				// Handed to the kernel, which finds nothing out above
+				// every id it can issue and says so in the dialect's
+				// words — the answer a reaped pid gets (#7814).
+				return nil
+			}
 			return j
 		}
 	}

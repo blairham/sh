@@ -151,7 +151,7 @@ func awaitGone(pid int) error {
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if err := syscall.Kill(pid, 0); err != nil {
-			return nil
+			return nil //nolint:nilerr // A failed probe means the process is gone, which is the success.
 		}
 		time.Sleep(5 * time.Millisecond)
 	}

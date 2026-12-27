@@ -75,7 +75,8 @@ func registerRunningCommand(r *interp.Runner) {
 	// And it lists with no attribute, like `LINENO` and unlike `RANDOM`:
 	// measured, `declare -p BASH_COMMAND` is
 	// `declare -- BASH_COMMAND="declare -p BASH_COMMAND"`.
-	r.SetDynamicDeclaration("BASH_COMMAND", interp.ProducedDeclaration{})
+	// And its `local` is an ordinary local — see apply.go (#7838).
+	r.SetDynamicDeclaration("BASH_COMMAND", interp.ProducedDeclaration{LocalIsPlain: true})
 }
 
 // runningCommandText renders the command this shell is running the way this

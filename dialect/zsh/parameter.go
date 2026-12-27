@@ -116,6 +116,10 @@ func registerParameterModule(r *interp.Runner) {
 	// And the same table read one key at a time, which is what nearly every
 	// read of it is. See zshFunctionValue.
 	r.SetDynamicAssocElement("functions", zshFunctionValue)
+	// A read of it only answers: the body text is kept once printed, and
+	// an autoload stub's value is read off the stub. So a plain element read
+	// may answer `${functions[name]}` itself (#6423).
+	r.MarkDynamicAssocElementPure("functions")
 	// And its names alone, which is what a plugin manager snapshotting the
 	// function table around each plugin reads. See zshFunctionNames.
 	r.SetDynamicAssocKeys("functions", zshFunctionNames)

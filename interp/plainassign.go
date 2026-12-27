@@ -77,6 +77,13 @@ func (r *Runner) plainAssignSpan(s *syntax.Span) (string, bool) {
 		if s.Param != nil && s.Param.Length {
 			return r.plainLengthOf(s.Param)
 		}
+		if s.Param != nil && s.Param.Index != nil && r.sem().GlobExpansionResults == No {
+			v, ok := r.plainElementRead(s.Param, false)
+			if !ok || holdsAnOwnByte(v) {
+				return "", false
+			}
+			return v, true
+		}
 		return r.plainParamSpan(s, false)
 	}
 	return "", false

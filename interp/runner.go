@@ -1305,6 +1305,10 @@ type Runner struct {
 	// this table back — and optional, since a producer cheap enough to run
 	// whole needs no second entry point. See SetDynamicAssocElement.
 	dynamicAssocElements map[string]func(*Runner, string) (string, bool)
+	// dynamicAssocElementsPure names the one-key readings above that do
+	// nothing but answer, so a read of one may be made more than once. See
+	// MarkDynamicAssocElementPure.
+	dynamicAssocElementsPure map[string]bool
 
 	// dynamicAssocKeys is the *keys-only* reading of a produced association:
 	// the third of the pair above, for the reads that substitute the names

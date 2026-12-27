@@ -128,6 +128,15 @@ func setLocalPatterns(r *interp.Runner, on bool) {
 // `localtraps` — since re-setting them would swap in a fresh copy of the
 // vector for nothing. Both are indexes into zshOptions, worked out once
 // rather than by testing every entry of the table on every function call.
+//
+// The stored names are left out of both for the same reason the recorded
+// ones are (#6423): each reads its bit in the store, the restore writes the
+// store back before its loop, so the loop found every one of them already
+// where the save had it and called nothing — two dozen reads at every
+// function call and every restore, for no write. That holds only while a
+// stored name's reading is the store and no name the loop sets moves one;
+// TestAStoredNameIsTheStoreAndNothingElse and
+// TestNoNameTheRestoreSetsMovesAStoredName hold both.
 var liveOptions, restoredOptions []int
 
 func init() {
@@ -138,7 +147,7 @@ func init() {
 	restoredOptions = make([]int, 0, len(zshOptions))
 	for i := range zshOptions {
 		o := &zshOptions[i]
-		if o.set == nil || o.recorded {
+		if o.set == nil || o.recorded || o.stored {
 			continue
 		}
 		liveOptions = append(liveOptions, i)

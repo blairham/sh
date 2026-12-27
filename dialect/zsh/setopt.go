@@ -288,6 +288,12 @@ type zshOption struct {
 	// tells the listings and `emulate` that the state lives in the store
 	// below rather than in anything the shell does.
 	recorded bool
+	// stored marks a name whose state is a bit in that store although
+	// something reads it — storeBacked's names, with whatever their setters
+	// also move. A saved option table takes the store whole, so the save and
+	// the restore loop leave these out exactly as they leave out the recorded
+	// names. See TestAStoredNameIsTheStoreAndNothingElse.
+	stored bool
 	// get reads the live state.
 	get func(*interp.Runner) bool
 	// set moves it, returning zero or a status after its own complaint. Nil
@@ -3012,6 +3018,7 @@ func singleCommandOption() zshOption {
 func storeBacked(base string, def bool) zshOption {
 	o := recorded(base, def)
 	o.recorded = false
+	o.stored = true
 	return o
 }
 

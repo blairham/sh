@@ -100,8 +100,14 @@ func optionRunnerIn(t *testing.T, state string) (*interp.Runner, *bytes.Buffer) 
 // every base state: nothing written, and nothing an option can move moved.
 func TestSettingAnOptionToItsOwnStateChangesNothing(t *testing.T) {
 	for _, state := range optionBaseStates {
-		for _, i := range liveOptions {
+		// Every settable name that is not recorded, and not liveOptions: that
+		// list leaves the stored names out (#6423), and a plan can still set
+		// one of them.
+		for i := range zshOptions {
 			o := &zshOptions[i]
+			if o.set == nil || o.recorded {
+				continue
+			}
 			r, out := optionRunnerIn(t, state)
 			before := snapshotOptions(r)
 			_ = o.set(r, o.get(r))

@@ -7126,6 +7126,68 @@ type Dialect struct {
 	// gets, so they need nothing of their own.
 	CloseBraceStartingAWordIsReservedInACommandSubstitution bool
 
+	// CaseInACommandSubstitutionIsReadByItsPosition makes the read that finds
+	// where an unquoted `$( )` ends with its line take a `case` for one only
+	// where that read recognizes it, and lets an arm's `)` close the
+	// substitution where that read does not know it is an arm.
+	//
+	// ksh93 alone (#7106). **The words in front of the `case` since the last
+	// operator decide it, not the grammar.** Measured 2026-12-26 on ksh93u+
+	// 2012-08-01 (`/bin/ksh -c`, standard input on the null device):
+	//
+	//	echo $(if :; then case x in x) echo y;; esac; fi)   `;;' unexpected, 3
+	//	echo $(if :; then :; case x in x) echo y;; esac; fi) y
+	//	echo $(for i in 1; do case $i in 1) echo one;; esac; done)
+	//	                                                     `;;' unexpected, 3
+	//	echo "$(if :; then case x in x) echo y;; esac; fi)"  y
+	//	cat <(if :; then case x in x) echo y;; esac; fi)     y
+	//
+	// The first two rows are the minimal pair: the `;` is all that differs.
+	// The last two say it is the unquoted `$( )` alone — a quoted one, a
+	// process substitution and a backquoted one are each read whole.
+	//
+	// **Which words recognize it.** The read keeps one of four states over
+	// the tokens it passes, and every operator — `;`, `&`, `|`, `&&`, `||`,
+	// `(`, `)`, a redirection, a newline — puts it back in the first. A
+	// `case` is recognized in the first two. A word moves it so:
+	//
+	//	state   { or }   while until select ! [[ ]] function   any other word
+	//	A       A        B                                     N
+	//	B       N'       B                                     N'
+	//	N       A        B                                     B
+	//	N'      N'       B                                     B
+	//
+	// So `if`, `then`, `else`, `elif`, `do`, `time`, `in` and a plain word
+	// each leave the next `case` unread from the first state, while `while`,
+	// `until`, `!`, `{` and a second plain word do not: `$(while case x in
+	// x) …; do break; done)` runs the arm, `$(xx yy case …)` is a `case` to
+	// that read, and `$(function f { case …; }; f)` is not. Fitted to 862
+	// measured prefixes of up to three of those words and checked against
+	// 500 random prefixes of up to five words and operators, every one of
+	// which it predicted.
+	//
+	// **What an arm's `)` does there.** The read knows a pattern is coming
+	// right after the `in` of a `case` it recognized, and after every `;;`,
+	// `;&` or `;;&`. Anywhere else a `)` closes a parenthesis:
+	//
+	//   - The first arm of a `case` it did not recognize, written without
+	//     the arm's own `(`, ends at a `)` that closes the substitution —
+	//     or the innermost subshell left open in it — and the rest of the
+	//     text is read as what follows the substitution. That is where the
+	//     `;;' unexpected` of the first row comes from. Written with the
+	//     `(`, the pair balances and the read goes on: `$(if :; then case
+	//     x in (x) echo y;; esac; fi)` prints `y`.
+	//   - A pattern list it knows, opened with `(`, in which an alternative
+	//     is a `}` after nothing but letters, digits and underscores, ends
+	//     the same way: `$(case x in (a}) …;; esac)` and `(}|a)` are
+	//     `;;' unexpected`, where `(.})`, `(*})`, `(a\})`, `("}")` and
+	//     `(${x})` read on.
+	//
+	// Nothing changes for a body the read finds whole, which is what is run
+	// and what [Dialect.CloseBraceStartingAWordIsReservedInACommandSubstitution]
+	// asks of.
+	CaseInACommandSubstitutionIsReadByItsPosition bool
+
 	// OpenBraceNeedsNoBlank makes a bare `{` where a command may begin the
 	// reserved word on its own, however the text runs on after it.
 	//

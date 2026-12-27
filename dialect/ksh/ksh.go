@@ -507,6 +507,12 @@ func Dialect() syntax.Dialect {
 	// syntax.Dialect.CloseBraceStartingAWordIsReservedInACommandSubstitution
 	// (#6960).
 	d.CloseBraceStartingAWordIsReservedInACommandSubstitution = true
+	// The read that finds where an unquoted `$( )` ends with its line takes
+	// a `case` for one only by the words in front of it, so `echo $(if :;
+	// then case x in x) echo y;; esac; fi)` closes the substitution at the
+	// arm's `)` and is `;;' unexpected`, where `then :; case …` runs. See
+	// syntax.Dialect.CaseInACommandSubstitutionIsReadByItsPosition (#7106).
+	d.CaseInACommandSubstitutionIsReadByItsPosition = true
 	// A `<( )` body goes with the read that holds it, where a `$( )` body
 	// waits for the run: `echo pre; echo <(fi)` prints nothing, and a `<( )`
 	// inside a `$( )` is read when that substitution runs, under the brace

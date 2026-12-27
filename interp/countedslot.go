@@ -323,7 +323,7 @@ func (r *Runner) unsetLeavesTheSlots(name string) bool {
 // slotsOutliveTheLiteral is the literal's half: what a literal replacing
 // name's elements builds keeps each slot of before at a position it leaves
 // empty. before is the array the name held ahead of the literal.
-func slotsOutliveTheLiteral(before Array, built Array) {
+func slotsOutliveTheLiteral(before, built Array) {
 	if before == nil || before.slotCount() == 0 {
 		return
 	}

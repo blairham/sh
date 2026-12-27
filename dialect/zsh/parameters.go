@@ -79,6 +79,22 @@ func zshParametersView(r *interp.Runner) interp.AssocArray {
 	return out
 }
 
+// zshParameterNames is the view's keys without its values: the same names,
+// kept by the same condition, since [interp.Runner.ParameterAttributes]
+// answers exactly where [interp.Runner.ParameterIsDescribed] does. Describing
+// a parameter is most of what building the view costs, and a key search or a
+// `(k)` reads none of the descriptions.
+func zshParameterNames(r *interp.Runner) []string {
+	names := r.ParameterNames()
+	out := names[:0]
+	for _, name := range names {
+		if r.ParameterIsDescribed(name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 // zshParameterValue is `${parameters[PATH]}`: the one key, without naming
 // and sorting every parameter in the shell to reach it.
 //

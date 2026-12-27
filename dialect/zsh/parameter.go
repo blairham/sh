@@ -258,6 +258,10 @@ func registerParameterModule(r *interp.Runner) {
 	hideModuleParameter(r, "dis_reswords")
 	r.SetDynamicAssoc("parameters", zshParametersView)
 	r.SetDynamicAssocElement("parameters", zshParameterValue)
+	// And its names alone, which `${(k)parameters}` and a key search such as
+	// `${parameters[(I)PREFIX_*]}` read without a description of any of them.
+	// See zshParameterNames.
+	r.SetDynamicAssocKeys("parameters", zshParameterNames)
 	// Building the table changes nothing, so `${+parameters}` need not —
 	// F-Sy-H asks it for every word of the line at every keystroke (#6363).
 	r.SetDynamicAssocSetWithoutBuilding("parameters")

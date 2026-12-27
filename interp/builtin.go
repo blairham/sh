@@ -4062,10 +4062,8 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 		// is the axis nameOperandThroughAReference asks. `valueTarget` is the
 		// reference itself where it is not "", because setVarAs already
 		// resolves one to the element and storing the target's text would make
-		// a parameter literally called `a[1]`.
-		//
-		// A reference that resolves outward hands the operand the shell's own
-		// cell first. See Runner.operandResolvesOutward.
+		// a parameter literally called `a[1]`. And a reference resolving
+		// outward hands over the shell's own cell (operandResolvesOutward).
 		outward.add(r.operandResolvesOutward(name, hasValue))
 		r.literalOperandOverACycle(name)
 		if r.declarationOverACycle(name, declareFlags{}, !strings.ContainsRune(opts, 'n')) {

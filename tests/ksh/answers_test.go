@@ -144,6 +144,8 @@ func TestAnswersTheInterpAxisTestsRelyOn(t *testing.T) {
 		{"AssignOrErrorOperatorDeclaresTheKey", s.AssignOrErrorOperatorDeclaresTheKey, interp.Yes},
 		// And on an indexed array they leave a counted slot (#7208).
 		{"AssignOrErrorOperatorLeavesACountedSlot", s.AssignOrErrorOperatorLeavesACountedSlot, interp.Yes},
+		// And a negative offset over a table reads as its magnitude (#7839).
+		{"NegativeTableSliceOffsetIsItsMagnitude", s.NegativeTableSliceOffsetIsItsMagnitude, interp.Yes},
 		{"LengthOfAMissingElementIsRefused", s.LengthOfAMissingElementIsRefused, interp.No},
 		{"UnsetNameWithAWholeArraySubscriptIsRefused", s.UnsetNameWithAWholeArraySubscriptIsRefused, interp.No},
 		// And the colon form of the same operator reads the array's first

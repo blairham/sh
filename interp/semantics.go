@@ -12596,6 +12596,24 @@ type Semantics struct {
 	// array, or the name holds nothing, and the operator is one of these.
 	AssignOrErrorOperatorLeavesACountedSlot Answer
 
+	// NegativeTableSliceOffsetIsItsMagnitude reads a negative offset in a
+	// slice of a whole table, `${m[@]: -n}`, as `n`: the slice starts at
+	// position n of the table's words, as `${m[@]:n}` would, rather than n
+	// back from the end.
+	//
+	// ksh93 alone, and the table decides, not the gaps. Measured 2026-12-27
+	// on ksh93u+ 2012-08-01, `-c`, five runs a row:
+	//
+	//	typeset -A m=([x]=p [y]=q [z]=r); echo "${m[@]: -1}"   q r
+	//	… "${m[@]: -2}" / "${m[@]: -3}" / "${m[*]: -1:1}"      r / empty / q
+	//	a=([0]=p [5]=q [6]=r); echo "${a[@]: -2}"              r (a table)
+	//	b=(p q r); echo "${b[@]: -1}"                          r
+	//	b=(p q r s); unset 'b[0]'; echo "${b[@]: -1}"          s
+	//
+	// bash 5.3 and zsh 5.9 count back from the end over a table as over an
+	// indexed array. Asked only for a negative offset over a whole table.
+	NegativeTableSliceOffsetIsItsMagnitude Answer
+
 	// FrozenContainerTakesAnElementLiteral stores an element **literal** —
 	// `b[1]=(p)`, a chain's `r[1][2]=(p)`, and a declaration's `typeset
 	// b[1]=(p)` — into a frozen indexed array, and under a frozen table's
@@ -40703,6 +40721,8 @@ func PosixSemantics() Semantics {
 		AssignOrErrorOperatorDeclaresTheKey: No,
 		// Nor an indexed array for one to leave a counted slot in.
 		AssignOrErrorOperatorLeavesACountedSlot: No,
+		// Nor a table to slice.
+		NegativeTableSliceOffsetIsItsMagnitude: No,
 		// And no literal to store through one.
 		FrozenContainerTakesAnElementLiteral: No,
 		// No array letter, so no element for `read -A` to name.

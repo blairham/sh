@@ -668,6 +668,9 @@ func Semantics() interp.Semantics {
 	// `a=(p q); echo "<${a[3]=x}>"` stores x. See
 	// interp.Semantics.AssignOrErrorOperatorLeavesACountedSlot (#7208).
 	s.AssignOrErrorOperatorLeavesACountedSlot = interp.No
+	// `${m[@]: -1}` is the table's last word. See
+	// interp.Semantics.NegativeTableSliceOffsetIsItsMagnitude (#7839).
+	s.NegativeTableSliceOffsetIsItsMagnitude = interp.No
 	// The splice `b[1]=(p)` over a frozen `b` is `read-only variable: b`.
 	// See interp.Semantics.FrozenContainerTakesAnElementLiteral (#6833).
 	s.FrozenContainerTakesAnElementLiteral = interp.No

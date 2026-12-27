@@ -86,7 +86,8 @@ func TestARefusedAssignmentsStatusStopsAtASubshellAndOutsideTheMode(t *testing.T
 		}
 	}
 	var out, errs bytes.Buffer
-	if code := driver.MainArgs(bashShell(&out, &errs), []string{"bash", "-c", "readonly r; r=2; echo after"}); code != 1 || out.Len() != 0 {
+	code := driver.MainArgs(bashShell(&out, &errs), []string{"bash", "-c", "readonly r; r=2; echo after"})
+	if code != 1 || out.Len() != 0 {
 		t.Errorf("without the mode: %q at %d, want nothing at 1", out.String(), code)
 	}
 }

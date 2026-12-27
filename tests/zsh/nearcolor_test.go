@@ -279,6 +279,7 @@ func colorsFixture(t *testing.T, colors int) string {
 
 // colorsVars is the environment that names a colorsFixture database.
 func colorsVars(t *testing.T, dir string) map[string]string {
+	t.Helper()
 	return map[string]string{
 		"PATH": t.TempDir(), "TERM": fixtureTerm, "TERMINFO": dir,
 		"HOME": t.TempDir(), "TERMINFO_DIRS": "",

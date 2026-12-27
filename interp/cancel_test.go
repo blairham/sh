@@ -163,6 +163,7 @@ func BenchmarkCancelCheck(b *testing.B) {
 	}{
 		{"no channel to watch", func(*testing.B) context.Context { return context.Background() }},
 		{"a live cancelable context", func(b *testing.B) context.Context {
+			b.Helper()
 			ctx, cancel := context.WithCancel(context.Background())
 			b.Cleanup(cancel)
 			return ctx

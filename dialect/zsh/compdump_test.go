@@ -217,10 +217,12 @@ func TestCompinitRescansWhenFpathChanges(t *testing.T) {
 		want   string
 	}{
 		{"a file added", func(t *testing.T, a, b string) []string {
+			t.Helper()
 			writeAged(t, filepath.Join(b, "_delta"), "#compdef delta\n")
 			return []string{a, b}
 		}, "c delta=_delta"},
 		{"a file removed", func(t *testing.T, a, b string) []string {
+			t.Helper()
 			if err := os.Remove(filepath.Join(a, "_svc")); err != nil {
 				t.Fatal(err)
 			}
@@ -229,6 +231,7 @@ func TestCompinitRescansWhenFpathChanges(t *testing.T) {
 		// Same bytes, same inode, same count of files: only the name says
 		// the function is another one.
 		{"a file renamed", func(t *testing.T, a, b string) []string {
+			t.Helper()
 			if err := os.Rename(filepath.Join(b, "_beta"), filepath.Join(b, "_betb")); err != nil {
 				t.Fatal(err)
 			}
@@ -237,6 +240,7 @@ func TestCompinitRescansWhenFpathChanges(t *testing.T) {
 		// The same length and the old modification time put back, so only
 		// the change time and the bytes say anything happened.
 		{"a #compdef line edited in place", func(t *testing.T, a, b string) []string {
+			t.Helper()
 			writeAged(t, filepath.Join(b, "_beta"), "#compdef bet4 gamma\n")
 			return []string{a, b}
 		}, "c bet4=_beta"},
@@ -249,6 +253,7 @@ func TestCompinitRescansWhenFpathChanges(t *testing.T) {
 		// The same files, the same stats, through another name: what the
 		// dump holds is the paths compinit autoloads by, and those moved.
 		{"a directory reached by another name", func(t *testing.T, a, b string) []string {
+			t.Helper()
 			link := filepath.Join(t.TempDir(), "via")
 			if err := os.Symlink(b, link); err != nil {
 				t.Fatal(err)

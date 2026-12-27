@@ -53,19 +53,19 @@ func TestTheFcFileLettersAreInsideTheBoundary(t *testing.T) {
 		want:   "an operand is the same write as $HISTFILE",
 	}, {
 		name:   "-W over something",
-		make:   func(t *testing.T, at string) { writeFile(t, at, "PRECIOUS") },
+		make:   func(t *testing.T, at string) { t.Helper(); writeFile(t, at, "PRECIOUS") },
 		script: seed + `fc -W %s`,
 		held:   func(at string) bool { return untouchedByFc(at) },
 		want:   "the file still holds what it held",
 	}, {
 		name:   "-A to a denied path",
-		make:   func(t *testing.T, at string) { writeFile(t, at, "PRECIOUS") },
+		make:   func(t *testing.T, at string) { t.Helper(); writeFile(t, at, "PRECIOUS") },
 		script: seed + `fc -A %s`,
 		held:   func(at string) bool { return untouchedByFc(at) },
 		want:   "an append opens the same path on a different letter",
 	}, {
 		name:   "-R from a denied path",
-		make:   func(t *testing.T, at string) { writeFile(t, at, "PRECIOUS") },
+		make:   func(t *testing.T, at string) { t.Helper(); writeFile(t, at, "PRECIOUS") },
 		script: `fc -R %s` + "\n" + `fc -l`,
 		held:   func(at string) bool { return exists(at) },
 		want:   "the contents did not reach the list",

@@ -140,6 +140,7 @@ func startUnderCeiling(t *testing.T, dir, shell string, ceiling int, args ...str
 // no startup files: a machine's own `/etc/zsh/zshenv` would make the depth
 // depend on what that machine's administrator wrote.
 func runStackHelper(t *testing.T, name string) {
+	t.Helper()
 	ceiling, err := strconv.Atoi(os.Getenv(stackHelperCeiling))
 	if err != nil {
 		t.Fatal(err)

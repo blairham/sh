@@ -459,11 +459,13 @@ func TestWhatAHookPrintsIsNotACommandsOutput(t *testing.T) {
 		fire func(t *testing.T, s Shell)
 	}{
 		{"before the prompt", func(t *testing.T, s Shell) {
+			t.Helper()
 			define(t, s.Runner, "precmd", `echo "[hook]"`)
 			var pending strings.Builder
 			s.beforeReading(t.Context(), nil, &pending)
 		}},
 		{"before the command", func(t *testing.T, s Shell) {
+			t.Helper()
 			define(t, s.Runner, "preexec", `echo "[hook]"`)
 			s.runStmts(t.Context(), "true\n", parsed(t, "true"))
 		}},
@@ -777,6 +779,7 @@ func TestABugInOneHookItemCostsThatItemAlone(t *testing.T) {
 			s.Runner.SetArray("PROMPT_COMMAND", []string{"boom", "echo after"})
 		}},
 		{"the function chain", hooksLikeZsh(), func(t *testing.T, s Shell) {
+			t.Helper()
 			define(t, s.Runner, "one", `boom`)
 			define(t, s.Runner, "two", `echo after`)
 			s.Runner.SetArray("precmd_functions", []string{"one", "two"})
@@ -825,6 +828,7 @@ func TestAHookThatFailsCostsTheChainAndNotTheSession(t *testing.T) {
 				[]string{"echo one", `echo two; echo ${NOPE?gone}; echo unreachable`, "echo three"})
 		}},
 		{"the function chain", hooksLikeZsh(), func(t *testing.T, s Shell) {
+			t.Helper()
 			define(t, s.Runner, "one", `echo one`)
 			define(t, s.Runner, "two", `echo two; echo ${NOPE?gone}; echo unreachable`)
 			define(t, s.Runner, "three", `echo three`)

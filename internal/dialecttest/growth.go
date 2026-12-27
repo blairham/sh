@@ -54,32 +54,32 @@ const (
 // The test must not be parallel: the figure is the process's, so an
 // allocation by a test running alongside lands in it. Taking the least sample
 // is the defense against the rest, since nothing can make it smaller.
-func (p Preset) BytesPerOperation(t testing.TB, setup, op string) float64 {
-	t.Helper()
-	r := p.Runner(Base{Stdout: io.Discard, Stderr: io.Discard, Dir: t.TempDir()})
+func (p Preset) BytesPerOperation(tb testing.TB, setup, op string) float64 {
+	tb.Helper()
+	r := p.Runner(Base{Stdout: io.Discard, Stderr: io.Discard, Dir: tb.TempDir()})
 	ctx := context.Background()
 	run := func(src string) {
-		t.Helper()
-		if err := r.RunPart(ctx, p.ParseThrough(t, r, src)); err != nil {
-			t.Fatalf("run %q: %v", src, err)
+		tb.Helper()
+		if err := r.RunPart(ctx, p.ParseThrough(tb, r, src)); err != nil {
+			tb.Fatalf("run %q: %v", src, err)
 		}
 		if r.Exited() || r.ExitStatus() != 0 {
-			t.Fatalf("%q: exited %v, status %d", src, r.Exited(), r.ExitStatus())
+			tb.Fatalf("%q: exited %v, status %d", src, r.Exited(), r.ExitStatus())
 		}
 	}
 	run(setup)
 	loop := `for ((i=0;i<` + strconv.Itoa(growthOps) + `;i++)); do ` + op + `; done`
-	f := p.ParseThrough(t, r, loop)
+	f := p.ParseThrough(tb, r, loop)
 	best := 0.0
 	var before, after runtime.MemStats
 	for i := range growthSamples + 1 {
 		runtime.ReadMemStats(&before)
 		if err := r.RunPart(ctx, f); err != nil {
-			t.Fatalf("run %q: %v", loop, err)
+			tb.Fatalf("run %q: %v", loop, err)
 		}
 		runtime.ReadMemStats(&after)
 		if r.Exited() || r.ExitStatus() != 0 {
-			t.Fatalf("%q: exited %v, status %d", loop, r.Exited(), r.ExitStatus())
+			tb.Fatalf("%q: exited %v, status %d", loop, r.Exited(), r.ExitStatus())
 		}
 		// The first run is not counted: it fills whatever the runner caches
 		// on first sight of a command, which is the same at either size.
@@ -100,13 +100,13 @@ func (p Preset) BytesPerOperation(t testing.TB, setup, op string) float64 {
 // does not depend on the array's length, and 16 or more for one that reads
 // the array into a list.
 func (p Preset) ArrayOperationGrowth(
-	t testing.TB,
+	tb testing.TB,
 	build func(n int) string,
 	op string,
 ) (perElement, small, large float64) {
-	t.Helper()
-	small = p.BytesPerOperation(t, build(growthSmall), op)
-	large = p.BytesPerOperation(t, build(growthLarge), op)
+	tb.Helper()
+	small = p.BytesPerOperation(tb, build(growthSmall), op)
+	large = p.BytesPerOperation(tb, build(growthLarge), op)
 	return (large - small) / (growthLarge - growthSmall), small, large
 }
 

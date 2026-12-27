@@ -31,6 +31,7 @@ func raise(t *testing.T, c chan os.Signal, sig syscall.Signal, wait time.Duratio
 // handBackAfter leaves sig handled rather than ignored once the test is done,
 // so nothing after it inherits the ignore.
 func handBackAfter(t *testing.T, sig syscall.Signal) {
+	t.Helper()
 	t.Cleanup(func() { signal.Notify(make(chan os.Signal, 1), sig) })
 }
 

@@ -99,18 +99,22 @@ func TestEveryInvocationRouteRunsGated(t *testing.T) {
 		run  func(t *testing.T, sh driver.Shell) (out, errs string)
 	}{
 		{"-c", func(t *testing.T, sh driver.Shell) (string, string) {
+			t.Helper()
 			out, errs, _ := runArgs(t, sh, "testsh", "-c", src)
 			return out, errs
 		}},
 		{"a script file", func(t *testing.T, sh driver.Shell) (string, string) {
+			t.Helper()
 			out, errs, _ := runArgs(t, sh, "testsh", writeScript(t, src))
 			return out, errs
 		}},
 		{"standard input", func(t *testing.T, sh driver.Shell) (string, string) {
+			t.Helper()
 			out, errs, _ := runPipedShell(t, sh, src, "testsh")
 			return out, errs
 		}},
 		{"a prompt", func(t *testing.T, sh driver.Shell) (string, string) {
+			t.Helper()
 			out, errs, _ := runPipedShell(t, sh, src, "testsh", "-i")
 			return out, errs
 		}},

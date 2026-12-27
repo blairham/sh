@@ -165,11 +165,11 @@ func (p Preset) Runner(b Base) *interp.Runner {
 // Parse reads src with the preset's grammar, failing the test if it will not
 // parse: a dialect test that cannot parse its own snippet has nothing to say
 // about what the snippet means.
-func (p Preset) Parse(t testing.TB, src string) *syntax.File {
-	t.Helper()
+func (p Preset) Parse(tb testing.TB, src string) *syntax.File {
+	tb.Helper()
 	f, err := syntax.Parse(src, p.Dialect())
 	if err != nil {
-		t.Fatalf("parse %q: %v", src, err)
+		tb.Fatalf("parse %q: %v", src, err)
 	}
 	return f
 }
@@ -193,8 +193,8 @@ func (p Preset) Parse(t testing.TB, src string) *syntax.File {
 //
 // One helper rather than a copy in each suite, for the reason this package
 // exists at all: the near-identical local runner is how an omission spreads.
-func (p Preset) RunLinesOn(t testing.TB, r *interp.Runner, src string) int {
-	t.Helper()
+func (p Preset) RunLinesOn(tb testing.TB, r *interp.Runner, src string) int {
+	tb.Helper()
 	own := p.Diagnostics()
 	d := own.ForScript()
 	name := r.Name
@@ -207,7 +207,7 @@ func (p Preset) RunLinesOn(t testing.TB, r *interp.Runner, src string) int {
 		// kept byte for byte: one tree, one Run, one teardown.
 		st, err := r.Run(ctx, f)
 		if err != nil {
-			t.Fatalf("run %q: %v", src, err)
+			tb.Fatalf("run %q: %v", src, err)
 		}
 		return st
 	}
@@ -221,7 +221,7 @@ func (p Preset) RunLinesOn(t testing.TB, r *interp.Runner, src string) int {
 		// time uses: Run tears the shell down at the end of every call, so an
 		// EXIT trap would fire on the first line rather than once at the end.
 		if err := r.RunPart(ctx, line); err != nil {
-			t.Fatalf("run %q: %v", src, err)
+			tb.Fatalf("run %q: %v", src, err)
 		}
 		if r.Exited() {
 			break
@@ -232,7 +232,7 @@ func (p Preset) RunLinesOn(t testing.TB, r *interp.Runner, src string) int {
 		return r.Finish(ctx)
 	}
 	if _, err := fmt.Fprint(r.Stderr, d.ParseDiagnostic(name, "", perr, src)); err != nil {
-		t.Fatalf("write the diagnostic: %v", err)
+		tb.Fatalf("write the diagnostic: %v", err)
 	}
 	// The status the refusal leaves, set before the teardown so that an EXIT
 	// trap sees it — which is what every column of the panel was measured
@@ -250,8 +250,8 @@ func (p Preset) RunLinesOn(t testing.TB, r *interp.Runner, src string) int {
 // fatal, because the helpers differ on it: a case about an unsupported
 // construct wants to report it as output, and a case about behavior wants the
 // test to stop.
-func (p Preset) Combined(t testing.TB, b Base, src string) (out string, status int, err error) {
-	t.Helper()
+func (p Preset) Combined(tb testing.TB, b Base, src string) (out string, status int, err error) {
+	tb.Helper()
 	var buf lockedBuffer
 	b.Stdout, b.Stderr = &buf, &buf
 	r := p.Runner(b)
@@ -264,19 +264,19 @@ func (p Preset) Combined(t testing.TB, b Base, src string) (out string, status i
 	//
 	// Not through ParseWithAliases: a preset alias is not expanded here, which
 	// is the whole distinction CombinedThroughTheAliases exists for.
-	f := p.ParseThrough(t, r, src)
+	f := p.ParseThrough(tb, r, src)
 	st, rerr := r.Run(context.Background(), f)
 	return buf.String(), st, rerr
 }
 
 // ParseThrough parses the way a shell parses text it is about to run: with the
 // answers the runner holds. See interp.Runner.ParsingDialect.
-func (p Preset) ParseThrough(t testing.TB, r *interp.Runner, src string) *syntax.File {
-	t.Helper()
+func (p Preset) ParseThrough(tb testing.TB, r *interp.Runner, src string) *syntax.File {
+	tb.Helper()
 	parser := syntax.NewParser(src, r.ParsingDialect(p.Dialect()))
 	f := parser.Parse()
 	if err := parser.Err(); err != nil {
-		t.Fatalf("parse %q: %v", src, err)
+		tb.Fatalf("parse %q: %v", src, err)
 	}
 	return f
 }
@@ -294,16 +294,16 @@ func (p Preset) ParseThrough(t testing.TB, r *interp.Runner, src string) *syntax
 // Two runs on one runner, which is exactly what driver.Shell does: the prelude
 // is not a special entry point, and the script's own line numbering starts
 // again at one because the prelude was never part of its text.
-func (p Preset) CombinedWithPrelude(t testing.TB, b Base, src string) (out string, status int, err error) {
-	t.Helper()
-	pre := p.Parse(t, p.Prelude())
-	f := p.Parse(t, src)
+func (p Preset) CombinedWithPrelude(tb testing.TB, b Base, src string) (out string, status int, err error) {
+	tb.Helper()
+	pre := p.Parse(tb, p.Prelude())
+	f := p.Parse(tb, src)
 	var buf lockedBuffer
 	b.Stdout, b.Stderr = &buf, &buf
 	r := p.Runner(b)
 	r.SourcingPrelude(true)
 	if _, perr := r.Run(context.Background(), pre); perr != nil {
-		t.Fatalf("prelude: %v", perr)
+		tb.Fatalf("prelude: %v", perr)
 	}
 	r.SourcingPrelude(false)
 	st, rerr := r.Run(context.Background(), f)
@@ -327,9 +327,9 @@ func (p Preset) CombinedWithPrelude(t testing.TB, b Base, src string) (out strin
 // Two runs on one runner, exactly as CombinedWithPrelude does, and the second
 // parse happens after the first run rather than beside it — which is the whole
 // point, since the prelude is what puts the aliases in the table.
-func (p Preset) CombinedThroughTheAliases(t testing.TB, b Base, src string) (out string, status int, err error) {
-	t.Helper()
-	pre := p.Parse(t, p.Prelude())
+func (p Preset) CombinedThroughTheAliases(tb testing.TB, b Base, src string) (out string, status int, err error) {
+	tb.Helper()
+	pre := p.Parse(tb, p.Prelude())
 	var buf lockedBuffer
 	b.Stdout, b.Stderr = &buf, &buf
 	r := p.Runner(b)
@@ -341,13 +341,13 @@ func (p Preset) CombinedThroughTheAliases(t testing.TB, b Base, src string) (out
 	r.SetAliasExpansionBase(p.Dialect().AliasesExpandUnlessTold)
 	r.SourcingPrelude(true)
 	if _, perr := r.Run(context.Background(), pre); perr != nil {
-		t.Fatalf("prelude: %v", perr)
+		tb.Fatalf("prelude: %v", perr)
 	}
 	r.SourcingPrelude(false)
 	parser := r.ParseWithAliases(src, p.Dialect())
 	f := parser.Parse()
 	if perr := parser.Err(); perr != nil {
-		t.Fatalf("parse %q: %v", src, perr)
+		tb.Fatalf("parse %q: %v", src, perr)
 	}
 	st, rerr := r.Run(context.Background(), f)
 	return buf.String(), st, rerr
@@ -376,21 +376,21 @@ func (p Preset) CombinedThroughTheAliases(t testing.TB, b Base, src string) (out
 // compared by value — [reflect.DeepEqual] calls two non-nil funcs different
 // however they were built — so it is compared by identity and then removed
 // from both.
-func (p Preset) PromptTableInstalled(t testing.TB, b Base, drawn interp.PromptStyle) {
-	t.Helper()
+func (p Preset) PromptTableInstalled(tb testing.TB, b Base, drawn interp.PromptStyle) {
+	tb.Helper()
 	got := p.Runner(b).PromptStyleValue()
 	drawnExpand := reflect.ValueOf(drawn.Expand).Pointer()
 	gotExpand := reflect.ValueOf(got.Expand).Pointer()
 	if drawn.Expand == nil {
-		t.Errorf("%s: the dialect's Expand is nil, so a prompt would never be expanded", p.Name)
+		tb.Errorf("%s: the dialect's Expand is nil, so a prompt would never be expanded", p.Name)
 	}
 	if gotExpand != drawnExpand {
-		t.Errorf("%s: the interpreter's Expand is not the drawer's: %v against %v",
+		tb.Errorf("%s: the interpreter's Expand is not the drawer's: %v against %v",
 			p.Name, gotExpand, drawnExpand)
 	}
 	got.Expand, drawn.Expand = nil, nil
 	if !reflect.DeepEqual(got, drawn) {
-		t.Errorf("%s: the interpreter's prompt table is not the drawer's:\n interp: %+v\n drawer: %+v",
+		tb.Errorf("%s: the interpreter's prompt table is not the drawer's:\n interp: %+v\n drawer: %+v",
 			p.Name, got, drawn)
 	}
 }

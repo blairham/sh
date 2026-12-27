@@ -46,7 +46,6 @@ linters:
     #   funlen
     #   gocognit
     #   gocyclo
-    #   thelper
     #   tparallel
     # Core linters (enabled by default)
     - errcheck # Check for unchecked errors
@@ -77,6 +76,7 @@ linters:
     # Code complexity
 
     # Testing
+    - thelper # Detects test helpers not starting with t.Helper()
     - testableexamples # Checks if examples are testable
 
     # Import management

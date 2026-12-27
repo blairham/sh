@@ -10,13 +10,13 @@ import (
 	"github.com/blairham/sh/interp"
 )
 
-func optionStateRunner(t testing.TB) *interp.Runner {
-	t.Helper()
+func optionStateRunner(tb testing.TB) *interp.Runner {
+	tb.Helper()
 	sem, diag, dl := Semantics(), Diagnostics(), Dialect()
 	r := &interp.Runner{
 		Stdout: io.Discard, Stderr: io.Discard,
 		Semantics: &sem, Diagnostics: &diag, Dialect: &dl,
-		Dir: t.TempDir(), Name: "zsh",
+		Dir: tb.TempDir(), Name: "zsh",
 	}
 	Apply(r)
 	return r

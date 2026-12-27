@@ -47,7 +47,7 @@ type session struct {
 	ended bool
 }
 
-func newSession(t *testing.T) *session { return newSessionWith(t, nil) }
+func newSession(t *testing.T) *session { t.Helper(); return newSessionWith(t, nil) }
 
 // newSessionWith is the same terminal with one more thing said about the
 // shell, for a test whose subject is a field the wiring carries across.

@@ -15,6 +15,7 @@ import (
 // refusal's cost rides on answered, so a case can say what the refusal left
 // behind rather than only that one was made.
 func runUnaimedIndirection(t *testing.T, abandons Answer, dg Diagnostics) func(string) (string, int) {
+	t.Helper()
 	return func(src string) (string, int) {
 		t.Helper()
 		sem := namerefAimSemantics()

@@ -55,13 +55,13 @@ func TestMapfileIsInsideTheBoundary(t *testing.T) {
 		want   string
 	}{{
 		name:   "read",
-		make:   func(t *testing.T, at string) { writeFile(t, at, "PRECIOUS") },
+		make:   func(t *testing.T, at string) { t.Helper(); writeFile(t, at, "PRECIOUS") },
 		script: `print -r -- "${mapfile[%s]}"`,
 		held:   func(at string) bool { return exists(at) },
 		want:   "the contents did not reach the script",
 	}, {
 		name: "read through the roster's own spelling",
-		make: func(t *testing.T, at string) { writeFile(t, at, "PRECIOUS") },
+		make: func(t *testing.T, at string) { t.Helper(); writeFile(t, at, "PRECIOUS") },
 		// The subscript is the whole of the module's read route, so a second
 		// spelling of it is worth a row: a gate placed on the parameter's
 		// name rather than on the access would pass one and fail the other.
@@ -76,19 +76,19 @@ func TestMapfileIsInsideTheBoundary(t *testing.T) {
 		want:   "no file was created outside",
 	}, {
 		name:   "write over something",
-		make:   func(t *testing.T, at string) { writeFile(t, at, "PRECIOUS") },
+		make:   func(t *testing.T, at string) { t.Helper(); writeFile(t, at, "PRECIOUS") },
 		script: `mapfile[%s]=x`,
 		held:   func(at string) bool { return untouched(at) },
 		want:   "the file still holds what it held",
 	}, {
 		name:   "unset unlinks",
-		make:   func(t *testing.T, at string) { writeFile(t, at, "PRECIOUS") },
+		make:   func(t *testing.T, at string) { t.Helper(); writeFile(t, at, "PRECIOUS") },
 		script: `unset "mapfile[%s]"`,
 		held:   func(at string) bool { return exists(at) },
 		want:   "the file is still there",
 	}, {
 		name: "append reads before it writes",
-		make: func(t *testing.T, at string) { writeFile(t, at, "PRECIOUS") },
+		make: func(t *testing.T, at string) { t.Helper(); writeFile(t, at, "PRECIOUS") },
 		// `+=` is a read and a write in one word, and the read half is the
 		// one that can leak: a gate on the write alone would refuse to save
 		// the result after the contents had already been joined onto the

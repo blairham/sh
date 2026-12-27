@@ -11,7 +11,7 @@ import (
 
 // firstSimpleCmd is the first command of f's first statement as a simple
 // command, failing the test where the parse came to anything else.
-func firstSimpleCmd(t testing.TB, f *syntax.File) *syntax.SimpleCmd {
+func firstSimpleCmd(t *testing.T, f *syntax.File) *syntax.SimpleCmd {
 	t.Helper()
 	if len(f.Stmts) == 0 {
 		t.Fatal("no statements")

@@ -11,7 +11,7 @@ import (
 
 // nodeAs is v as a T, failing the test where it is something else: a checked
 // assertion for a test that reads a field straight off the node it expects.
-func nodeAs[T any](t testing.TB, v any) T {
+func nodeAs[T any](t *testing.T, v any) T {
 	t.Helper()
 	got, ok := v.(T)
 	if !ok {
@@ -22,7 +22,7 @@ func nodeAs[T any](t testing.TB, v any) T {
 
 // firstCmdAs is the first command of f's first statement as a T, failing the
 // test where that statement is not a pipeline or the command is another kind.
-func firstCmdAs[T syntax.Command](t testing.TB, f *syntax.File) T {
+func firstCmdAs[T syntax.Command](t *testing.T, f *syntax.File) T {
 	t.Helper()
 	if len(f.Stmts) == 0 {
 		t.Fatal("no statements")

@@ -156,9 +156,10 @@ func TestTheArmsBodyGetsItsNewlinesBack(t *testing.T) {
 	// counting the statements alone does not say: with the flag still in
 	// force for one token more, the newline after the `)` joins the command
 	// name, and two statements come back with the wrong name on the first.
-	sc, ok := nodeAs[*Pipeline](t, c.Items[0].Body[0].Expr).Cmds[0].(*SimpleCmd)
+	first := nodeAs[*Pipeline](t, c.Items[0].Body[0].Expr).Cmds[0]
+	sc, ok := first.(*SimpleCmd)
 	if !ok {
-		t.Fatalf("the arm's first statement is %T, want a simple command", nodeAs[*Pipeline](t, c.Items[0].Body[0].Expr).Cmds[0])
+		t.Fatalf("the arm's first statement is %T, want a simple command", first)
 	}
 	if got := sc.Args[0].Spans[0].Value; got != "echo" {
 		t.Errorf("the arm's first command is %q, want %q — the newline after the `)` is a separator again", got, "echo")

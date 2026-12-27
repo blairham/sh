@@ -130,7 +130,42 @@ func TestAnAssignOrErrorOperatorLeavesACountedSlot(t *testing.T) {
 	}
 }
 
-// TestAColonErrorOperatorRefusesACountedSlot: `:?` reads a slot as null, and
+// TestACountedSlotIsMadeOverAFreeze: the operator stores no value, so the
+// slot is made over a readonly name as over any other, and the freeze stays
+// on the array it makes. `:=` and a plain store still refuse (#7848).
+// Measured 2026-12-27 on ksh93u+ 2012-08-01, `-c`, every row five times.
+func TestACountedSlotIsMadeOverAFreeze(t *testing.T) {
+	for _, c := range []struct{ name, src, want string }{
+		{"indexed =", `readonly a=(p); : ${a[3]=x}; typeset -p a; echo ${#a[@]}`, "typeset -r -a a=([0]=p)\n2\n"},
+		{"indexed ?", `readonly a=(p); : ${a[3]?m}; typeset -p a; echo ${#a[@]}`, "typeset -r -a a=([0]=p)\n2\n"},
+		{"scalar ?", `readonly x=s; echo "<${x[1]?m}>"; typeset -p x`, "<>\ntypeset -r -a x=(s )\n"},
+		{"scalar =", `readonly x=s; : ${x[1]=y}; typeset -p x`, "typeset -r -a x=(s )\n"},
+		{"scalar's own place, and a hole", `readonly x=s; : ${x[0]=y} ${x[2]=z}; typeset -p x; echo ${#x[@]}`, "typeset -r -a x=([0]=s)\n2\n"},
+		{"a name holding nothing", `readonly a; : ${a[1]=x}; typeset -p a`, "typeset -r -a a=([0]=)\n"},
+		{"after a=()", `readonly a=(); : ${a[1]=x}; typeset -p a`, "typeset -r -a a=([0]=)\n"},
+		{"a compound", `readonly c=(m=1); : ${c[1]=x}; typeset -p c; echo "${c.m}"`, "typeset -r -a c=([0]=)\n1\n"},
+		{"an element there already", `readonly a=(p); : ${a[0]=x}; typeset -p a`, "typeset -r -a a=(p)\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if out, st := runKsh(t, t.TempDir(), c.src); out != c.want || st != 0 {
+				t.Errorf("got %q status %d, want %q at 0", out, st, c.want)
+			}
+		})
+	}
+	// The controls: a store is still refused, and so is `:=`, which stores.
+	for _, src := range []string{
+		`readonly a=(p); : ${a[3]:=x}; echo not`,
+		`readonly a=(p); : ${a[3]=x}; a[3]=z; echo not`,
+		`readonly a; : ${a[0]=x}; echo not`,
+	} {
+		out, st := runKsh(t, t.TempDir(), src)
+		if !strings.Contains(out, "a: is read only\n") || strings.Contains(out, "not") || st == 0 {
+			t.Errorf("%s: got %q status %d, want the refusal ending the shell", src, out, st)
+		}
+	}
+}
+
+// TestAColonErrorOperatorRefusesACountedSlot:`:?` reads a slot as null, and
 // on a declared-only array the first position is ordinary, so all three
 // refuse with the parameter's name (#7208). Measured 2026-12-26 on ksh93u+
 // 2012-08-01: `a: m` and nothing after it.

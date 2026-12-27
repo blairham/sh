@@ -57,10 +57,11 @@ type cycleWarnRelease struct {
 // reader of the same expansion already is: the list half of an expansion
 // falls through to the scalar half, and both are one expansion.
 func (r *Runner) holdCycleWarnings(s syntax.Span) cycleWarnRelease {
-	if s.Kind != syntax.ParamExp || s.Param == nil || r.diag().NamerefCircularWarning == "" {
-		return cycleWarnRelease{}
-	}
-	if r.cycleWarns.e == s.Param {
+	// Armed whether or not the dialect has words for the warning: where it
+	// has none, the count runs and every warning it says or makes up says
+	// nothing (Runner.sayCycleWarning), and asking the vector here was a
+	// question per expansion (#6423).
+	if s.Kind != syntax.ParamExp || s.Param == nil || r.cycleWarns.e == s.Param {
 		return cycleWarnRelease{}
 	}
 	prev := r.cycleWarns
@@ -74,13 +75,18 @@ func (h cycleWarnRelease) undo() {
 	}
 	held := h.r.cycleWarns
 	h.r.cycleWarns = h.prev
-	if held.said == 0 {
-		// No cycle was met, so nothing is owed: `${!a}` on a reference
-		// names its target and warns about nothing.
-		return
+	if held.said != 0 {
+		// A cycle was met. Where none was, nothing is owed: `${!a}` on a
+		// reference names its target and warns about nothing.
+		h.r.sayOwedCycleWarnings(held)
 	}
+}
+
+// sayOwedCycleWarnings makes the warnings held said up to its figure. Out of
+// line, so the release stays small.
+func (r *Runner) sayOwedCycleWarnings(held cycleWarnHold) {
 	for range cycleWarningsOf(held.e) - held.said {
-		h.r.sayCycleWarning(held.e.Name)
+		r.sayCycleWarning(held.e.Name)
 	}
 }
 

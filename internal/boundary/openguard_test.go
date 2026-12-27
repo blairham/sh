@@ -208,6 +208,11 @@ var exempt = map[string]string{
 		"waits on (#7335). The redirection has already passed ActionOpen on this very path, and the " +
 		"stat is made only where no Gate is set; what it answers decides which of two ways the same " +
 		"open is made, and nothing read here reaches a script.",
+	"interp.openNullRaised": "dupfd_unix.go's open of the null device for a redirection to it, " +
+		"the same open openGatedFile makes with the detours the device has no use for taken out " +
+		"(#6423). The redirection has already passed ActionOpen on this very path, the path is the " +
+		"fixed `/dev/null` and nothing else, and it is reached only where no Gate is set — which is " +
+		"exactly where openGatedFile's own open asks nothing either.",
 	"interp.readFileGatedBytes": "verifyopen.go: the same, for the read-whole-file form. The\n\touter openGated and readFileGated are the errno-recording wrappers around\n\tthese two and reach nothing themselves.",
 	// The one read here that is not about a path a script named. The locale
 	// database is the host's, at a fixed root, and the only part a variable

@@ -1718,6 +1718,12 @@ func Semantics() interp.Semantics {
 	// which is the same verb the list sentence takes. Measured 2026-09-27
 	// against 5.3.20, and 3.2.57 says it in the same words.
 	s.SubstringEndBehindTheStart = interp.SubstringEndBehindStartIsRefused
+	// And an offset reaching back past the start is empty rather than the
+	// whole: `v=abc; ${v: -5}`, `${b[@]: -5}` over three elements and
+	// `${@: -5}` over `$0` and three are all empty, in 5.3.20 and 3.2.57
+	// alike, and the length is never read: `${v: -5:$((n=4))}` leaves `n`
+	// unset (#7850). See interp.Semantics.SubstringOffsetBeforeTheStart.
+	s.SubstringOffsetBeforeTheStart = interp.SubstringOffsetBeforeStartIsEmpty
 	// A substring of a name with no value is empty before its offset and
 	// length are read, so `unset u; "${u:1/0}"` is empty at 0 and `${u::=A}`
 	// reaches no arithmetic. See Semantics.SubstringOfAnUnsetNameEvaluatesNothing.

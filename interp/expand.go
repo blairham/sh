@@ -5901,6 +5901,9 @@ func sliceElems(elems []string, off int, e *syntax.ParamExpr, r *Runner) []strin
 	if off < 0 {
 		off += len(elems)
 	}
+	if off < 0 && r.offsetBeforeTheStartIsEmpty(e) {
+		return nil
+	}
 	if off < 0 {
 		off = 0
 	}
@@ -7590,10 +7593,31 @@ func markedBytes(w string) []string {
 // so the one other subject that is counted in characters — the positional
 // list joined into one string, in the dialect that reads it that way — is
 // counted by the same rule rather than by a copy of it.
+// offsetBeforeTheStartIsEmpty reports whether a substring or slice whose
+// offset reaches back past the start answers nothing, reading the length
+// first in the one column that does: `${v: -5:$((n=4))}` leaves `n` unset in
+// bash and sets it in BusyBox ash, and `${v: -5:-9}` is refused by neither.
+// See Semantics.SubstringOffsetBeforeTheStart.
+func (r *Runner) offsetBeforeTheStartIsEmpty(e *syntax.ParamExpr) bool {
+	switch r.sem().SubstringOffsetBeforeTheStart {
+	case SubstringOffsetBeforeStartIsEmpty:
+		return true
+	case SubstringOffsetBeforeStartIsEmptyAfterTheLength:
+		if e.Arg2 != nil && !r.rangeRefused {
+			r.numOf(e.Arg2, e, nil)
+		}
+		return true
+	}
+	return false
+}
+
 func substringUnits(units []string, off int, e *syntax.ParamExpr, r *Runner) []string {
 	lenWord := e.Arg2
 	if off < 0 {
 		off += len(units)
+	}
+	if off < 0 && r.offsetBeforeTheStartIsEmpty(e) {
+		return nil
 	}
 	if off < 0 {
 		off = 0

@@ -1928,6 +1928,8 @@ func (r *Runner) jobABareWaitKeeps(endedBeforeTheWait []*Job) (keep *Job, silent
 // every shell in the panel does regardless of how the jobs exited — unless a
 // trapped signal cuts the wait short, which is the one thing that gives a
 // bare `wait` a status of its own.
+//
+//nolint:gocognit,nestif // complexity outlier: refactor in #7907
 func biWait(r *Runner, _ context.Context, args []string) int {
 	r.forgetANumberNobodyHolds()
 	// And a killed program's notice held for the next read is let go of:

@@ -43,6 +43,8 @@ import (
 // `removed` crash needs an `unset` *before* the substitution — with none, the
 // clone's own `unset` builds the map the parent's field never pointed at and
 // nothing races. The test seeds every table for that reason.
+//
+//nolint:funlen // data table: one statement per table a subshell copies
 func (c *Runner) ownTables(r *Runner) {
 	// The variable store, whose cells carry each name's attributes as well
 	// — export among them — so the copy of the slab is the copy of those.

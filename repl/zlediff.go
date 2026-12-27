@@ -58,6 +58,8 @@ import "strings"
 // repaintAsTheScreenIs is repaint for a shell that draws a change the way the
 // comment above says, for a line on one row with nothing styled in it. It
 // reports false where it does not apply.
+//
+//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func (e *editor) repaintAsTheScreenIs(m *terminalMotion, prompt drawnPrompt, cols int) bool {
 	d := e.drawn
 	if d.endRow != 0 || d.right || e.listingBelow || strings.ContainsRune(d.styled, esc) {

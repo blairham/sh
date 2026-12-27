@@ -3338,6 +3338,8 @@ func (r *litRun) Reset() {
 // scanWord reads a word as a sequence of spans, one per run of uniform
 // quoting. The spans are the point: a"b c"d is one word of three spans, and
 // only the unquoted ones are subject to splitting and globbing later.
+//
+//nolint:gocognit // complexity outlier: refactor in #7907
 func (l *Lexer) scanWord(start Pos) Token {
 	// Cleared on the way out rather than left behind: a failure raised after
 	// the word is read belongs to no word, and a stale start would quote one
@@ -5006,6 +5008,8 @@ func (l *Lexer) bodyRefusalSettlesTheRead() bool {
 // in the panel — so the scan tracks quoting as it goes, using the same rules
 // as the rest of the lexer. Counting alone truncates the substitution and
 // silently changes the program.
+//
+//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (l *Lexer) scanParens(kind SpanKind, q Quoting) Span {
 	open := l.pos()
 	if kind == CommandSubst {
@@ -6449,6 +6453,8 @@ func (l *Lexer) scanSubshellSubstitution(open Pos, start int, q Quoting) (Span, 
 // scanBraces reads ${ … }. Same rule as scanParens: a `}` inside quotes does
 // not close it. What the operators inside mean is a separate specification;
 // this only finds the end.
+//
+//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (l *Lexer) scanBraces(q Quoting) Span {
 	open := l.pos()
 	l.advance() // $

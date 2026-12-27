@@ -8,6 +8,8 @@ import (
 )
 
 // Semantics is what zsh means where the shells conflict.
+//
+//nolint:funlen // data table: one entry per measured fact, so the length is the table's
 func Semantics() interp.Semantics {
 	s := interp.PosixSemantics()
 

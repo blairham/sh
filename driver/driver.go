@@ -2073,6 +2073,8 @@ func (sh *Shell) options(args []string, namedEmulation string) ([]string, invoca
 // across the panel. Every other letter is a `set` option and stays text here;
 // whether the shell has it is the dialect's question, answered by the same
 // machinery `set` uses once the runner exists.
+//
+//nolint:nestif // complexity outlier: refactor in #7907
 func (sh *Shell) optionWord(a string, args []string, inv *invocation) (rest []string, err error) {
 	on := a[0] == '-'
 	body := a[1:]

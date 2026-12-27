@@ -442,6 +442,8 @@ func (r *reachSet) alternation(arms []string, armAt []int, o patternOpts) (reach
 // branch reads one branch of a pattern, asking the matcher's readers in the
 // order matchBranch asks them. Every construct matchBranch reads that is not
 // handled here refuses.
+//
+//nolint:gocognit,nestif // complexity outlier: refactor in #7907
 func (r *reachSet) branch(p string, pp int, o patternOpts) (reachFrag, bool) {
 	f := reachFrag{start: -1}
 	for p != "" {

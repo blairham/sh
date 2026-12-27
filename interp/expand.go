@@ -2317,6 +2317,8 @@ func (r *Runner) expandAt(s syntax.Span, sp splitPolicy, head bool) ([]string, l
 // expandAtList answers the expansions that yield a list of fields on their
 // own. See expandAt, which is the entry point and applies `${=spec}` to
 // whatever this returns.
+//
+//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func (r *Runner) expandAtList(s syntax.Span, sp splitPolicy, head bool) ([]string, bool) {
 	if s.Kind != syntax.ParamExp || s.Param == nil {
 		return nil, false
@@ -4022,6 +4024,8 @@ func (r *Runner) transformHasValue(e *syntax.ParamExpr) bool {
 }
 
 // expandParam handles the forms this slice implements.
+//
+//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 	if e == nil {
 		return ""
@@ -7182,6 +7186,8 @@ func spanByLength(value, pattern string, op syntax.ParamOp, o patternOpts,
 //
 // See armEnd, which is the whole of the rule, and interp/trimarm.go for the
 // search behind it.
+//
+//nolint:gocognit // complexity outlier: refactor in #7907
 func replace(value, pattern string, e *syntax.ParamExpr, o patternOpts, arm armOrder,
 	declined func() EmptyMatchDeclinedPolicy, with func(matchReport, string) string,
 ) string {
@@ -9625,6 +9631,8 @@ func isPositional(s string) bool {
 // `\c` means, what a backslash before an unclaimed character does, and
 // whether a decoded NUL ends the text. All three are asked only where the
 // input reaches them.
+//
+//nolint:gocognit // complexity outlier: refactor in #7907
 func (r *Runner) expandDollarSingle(s string) string {
 	var b strings.Builder
 	for i := 0; i < len(s); {

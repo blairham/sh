@@ -655,6 +655,8 @@ func (s Shell) inFile() *os.File {
 //
 // It returns the status of the last command, which is what the shell exits
 // with — the same thing a script's last command decides.
+//
+//nolint:funlen // complexity outlier: refactor in #7907
 func (s Shell) Run(ctx context.Context) (int, error) {
 	// What earlier sessions typed. Loaded before the two loops part company,
 	// because both of them number their prompts from where it left off:

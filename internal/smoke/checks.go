@@ -255,6 +255,7 @@ func dirSpellProbe(d Dialect) probe {
 	}
 }
 
+//nolint:funlen,gocognit // data table: one entry per check, each with its own closure
 func checks() []check {
 	return []check{
 		{

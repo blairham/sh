@@ -928,6 +928,8 @@ func (e *editor) readLine(prompt drawnPrompt) (string, error) {
 // keyLoop reads keys and acts on them until the line ends — the read loop of
 // readLine with none of the starting of a line, so that recursive-edit can run
 // it again over the line a widget is holding. See recursiveEdit.
+//
+//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (e *editor) keyLoop(prompt drawnPrompt) (string, error) {
 	var buf [1]byte
 	for {

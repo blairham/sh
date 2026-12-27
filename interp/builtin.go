@@ -826,6 +826,7 @@ const (
 	listingAsInput
 )
 
+//nolint:gocognit,nestif // complexity outlier: refactor in #7907
 func (r *Runner) setOptionWordsAndOperands(_ context.Context, args []string) int {
 	if len(args) == 0 {
 		return r.setListing()
@@ -1534,6 +1535,8 @@ var setLetterNames = map[rune]string{
 // before it and then read the name that follows — `set -euo pipefail` is
 // errexit and nounset as well as pipefail, and dropping either half of that
 // would be worse than refusing the whole line.
+//
+//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (r *Runner) setLetters(letters string, on bool) bool {
 	r.MarkOptionsMoved()
 	for _, opt := range letters {
@@ -2919,6 +2922,7 @@ func (r *Runner) parameterNames() []string {
 	return out
 }
 
+//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func biUnset(r *Runner, _ context.Context, args []string) int {
 	letters := r.sem().UnsetOptions
 	if letters == "" {
@@ -3369,6 +3373,8 @@ func biUnset(r *Runner, _ context.Context, args []string) int {
 // the loops above keep their own: the builtin's status is the operands' and
 // not the runner's, and a removal that happened must not overwrite a refusal
 // that came before it.
+//
+//nolint:nestif // complexity outlier: refactor in #7907
 func (r *Runner) unsetName(name string) int {
 	if r.producedTableDiscardsAWholeWrite(name) {
 		// A produced table whose `unset` is taken and does nothing: the
@@ -3842,6 +3848,8 @@ func (r *Runner) clearAttributes(name string) {
 }
 
 // biExport marks a name for the environment, and assigns when given a value.
+//
+//nolint:gocognit,nestif // complexity outlier: refactor in #7907
 func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 	// The words as written, before the loop below narrows them: an operand
 	// it drops as no name still counts against the status.
@@ -4563,6 +4571,7 @@ func hasOption(args []string, letter byte) bool {
 	return false
 }
 
+//nolint:nestif // complexity outlier: refactor in #7907
 func biShift(r *Runner, _ context.Context, args []string) int {
 	n := 1
 	// What the complaint names differs from what the shift does: one dialect
@@ -5482,6 +5491,7 @@ func (r *Runner) cdOptions(args []string) (rest []string, opts cdFlags, code int
 	return done(args, 0)
 }
 
+//nolint:gocognit // complexity outlier: refactor in #7907
 func biCd(r *Runner, ctx context.Context, args []string) int {
 	if r.restricted {
 		// Before the options and before the operand, which is measured: a
@@ -6347,6 +6357,8 @@ func biPwd(r *Runner, _ context.Context, args []string) int {
 //
 // Without -r a backslash escapes the character after it, including a newline,
 // which is why -r is what scripts should use and rarely do.
+//
+//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func biRead(r *Runner, ctx context.Context, args []string) int {
 	// Every leading `-` word was skipped here, whatever it was — so
 	// `read -s v` echoed what was meant to be hidden and `read -n 1 v` read
@@ -8299,6 +8311,8 @@ func biLocal(r *Runner, ctx context.Context, args []string) int {
 }
 
 // localLine is biLocal's full road, for a line or the rest of one.
+//
+//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 	written := args
 	defer func() {
@@ -9071,6 +9085,8 @@ func (r *Runner) readonlyRecordsTheCompound() bool {
 }
 
 // biReadonly marks variables immutable.
+//
+//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func biReadonly(r *Runner, ctx context.Context, args []string) int {
 	if code, answered := r.namesUnderAPlus(args,
 		func(d declaration) bool { return d.readonly }); answered {

@@ -1760,6 +1760,8 @@ var memoThreshold = 512
 
 // matchBranch is matchHere without the memo — the matching itself. Every
 // recursion goes back through matchHere so that it is memoized too.
+//
+//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func matchBranch(p, s string, pp, at int, o patternOpts) bool {
 	for p != "" {
 		if o.extended {
@@ -2700,6 +2702,8 @@ func matchesAnyArm(arms []string, armAt []int, s string, at int, o patternOpts) 
 
 // matchBracket consumes a bracket expression from p and reports whether c is
 // in it, returning what is left of the pattern.
+//
+//nolint:gocognit // complexity outlier: refactor in #7907
 func matchBracket(p, c string, o *patternOpts) (rest string, ok bool) {
 	i := 1
 	negate := false

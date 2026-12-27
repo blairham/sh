@@ -1062,6 +1062,7 @@ func (r *Runner) givingUpAlready() bool {
 	return r.ctl == controlExit || r.ctl == controlAbandon
 }
 
+//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (r *Runner) glob(field string) ([]string, bool) {
 	if r.noglob || r.globSuspended {
 		// `set -f`, or a context that reads a word as text. Only the

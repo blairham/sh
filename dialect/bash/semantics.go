@@ -8,6 +8,8 @@ import (
 )
 
 // Semantics is what bash 5 means where the shells conflict.
+//
+//nolint:funlen // data table: one entry per measured fact, so the length is the table's
 func Semantics() interp.Semantics {
 	s := interp.PosixSemantics()
 	// An unquoted list is joined on the first character of IFS and split

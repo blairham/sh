@@ -325,6 +325,8 @@ func (r *Runner) lockReader(in io.Reader) io.Reader {
 // quiet says the pipeline is an operand of an `&&`/`||` list that has
 // already fired for the whole list, so neither the pipeline nor its elements
 // fire anything of their own — see Semantics.DebugTrapSublists.
+//
+//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pipelineTiming, timed, quiet bool) error {
 	r.pipeLast = pipelineLast{}
 	n := len(p.Cmds)

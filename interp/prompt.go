@@ -1419,6 +1419,8 @@ const unaskedWidth = -1 << 30
 // walk draws one run of prompt text, which is the whole of it or one arm of a
 // conditional. Recursive for the arm, so that the column an arm draws is the
 // same column the next conditional counts.
+//
+//nolint:gocognit // complexity outlier: refactor in #7907
 func (w *promptWalk) walk(runes []rune) {
 	for i := 0; i < len(runes); i++ {
 		if w.refused != "" {

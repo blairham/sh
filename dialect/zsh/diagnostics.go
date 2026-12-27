@@ -17,6 +17,8 @@ func ownDiagnostics() *interp.Diagnostics {
 }
 
 // Diagnostics is how zsh reports failure.
+//
+//nolint:funlen // data table: one entry per measured fact, so the length is the table's
 func Diagnostics() interp.Diagnostics {
 	return interp.Diagnostics{
 		// A substitution's body is numbered without its command's line

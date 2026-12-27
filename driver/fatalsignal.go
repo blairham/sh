@@ -399,6 +399,8 @@ func ignoredOnEntry(sig syscall.Signal) bool {
 // ReplaceProcess and DieBySignal, and for the same reason. A Runner embedded in
 // another program must not take that program's signal handling away from it on
 // the say-so of a shell it happens to be running.
+//
+//nolint:gocognit,nestif // complexity outlier: refactor in #7907
 func watchFatalSignals(r *interp.Runner) {
 	fatalWatch.mu.Lock()
 	defer fatalWatch.mu.Unlock()

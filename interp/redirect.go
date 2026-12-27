@@ -103,6 +103,8 @@ func (r *Runner) applyRedirs(
 // before anything was deferred, so while this was one function every command
 // in the shell paid it on the way past an empty list: about 5% of an
 // arithmetic loop's time, measured in a Linux profile (#6423).
+//
+//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func (r *Runner) applyRedirList(
 	ctx context.Context,
 	rs []*syntax.Redirect,

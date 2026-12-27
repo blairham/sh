@@ -9,6 +9,8 @@ import (
 )
 
 // Diagnostics is how bash 5 reports failure.
+//
+//nolint:funlen // data table: one entry per measured fact, so the length is the table's
 func Diagnostics() interp.Diagnostics {
 	return interp.Diagnostics{ //nolint:gosec // G101: diagnostic text, not a credential
 		// A math complaint raised by a builtin names it: `let '1+'` is

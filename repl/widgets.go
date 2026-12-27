@@ -458,6 +458,8 @@ type Binding struct {
 // in the actions: an action that moved the cursor and one that changed the
 // text both leave the screen wrong, and the two kinds are told apart by which
 // call is made and not by anything the action reports.
+//
+//nolint:funlen // dispatch table: one case per widget
 func (e *editor) runWidget(b Binding, prompt drawnPrompt) {
 	switch b.Widget {
 	case WidgetNone:

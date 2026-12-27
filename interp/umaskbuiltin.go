@@ -273,6 +273,8 @@ type maskFailure struct {
 //
 // The corners are asked about only when the input reaches them, so an
 // ordinary `u=rw` needs no answer from anybody.
+//
+//nolint:gocognit // complexity outlier: refactor in #7907
 func (r *Runner) parseSymbolicUmask(s string, current int) (mask int, fail maskFailure, ok bool) {
 	allowed := ^current & 0o777
 	// What `X` is worth, decided once from the mask the operand started

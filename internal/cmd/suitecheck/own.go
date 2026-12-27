@@ -50,6 +50,8 @@ func (b binSet) Set(v string) error {
 // forbid an agent starting one of those on the maintainer's machine. A scoped
 // run is a handful of container starts instead, and it answers the question a
 // column change actually asks. #3480.
+//
+//nolint:funlen // complexity outlier: refactor in #7907
 func runOwn(
 	ctx context.Context,
 	root string,

@@ -5066,7 +5066,8 @@ func (l *Lexer) scanParens(kind SpanKind, q Quoting) Span {
 		l.lastBodyWaitedForAThen = false
 		l.lastInnerHeredocExpands = false
 		procSubst := kind == ProcSubstIn || kind == ProcSubstOut
-		if end, remarks, inSource, ok := l.parseToClose(start, procSubst); ok {
+		scanCase := kind == CommandSubst && q == Unquoted
+		if end, remarks, inSource, ok := l.parseToClose(start, procSubst, scanCase); ok {
 			// What that read had to say comes back with it. A parse inside a
 			// parse otherwise says nothing — the reason takeRemarks exists
 			// below — and this is the *other* route into a substitution's
@@ -5908,7 +5909,13 @@ func (l *Lexer) readInsideParens(text string, at, from int) (ranOut, recovered b
 // and the brace groups it has open reach into the process substitution, where
 // a nested `$( )` is a read of its own and is told neither. See
 // [Dialect.ProcessSubstitutionBodyReadWithItsLine].
-func (l *Lexer) parseToClose(from int, procSubst bool) (int, []Remark, bool, bool) {
+//
+// scanCase says the text is the body of an unquoted `$( )`, which the dialect
+// of [Dialect.CaseInACommandSubstitutionIsReadByItsPosition] reads a `case` in
+// by the words in front of it. Where an arm's `)` closes the substitution to
+// that read, the read stops there as not-ok with nothing refused, and the
+// counting loop goes on from that `)` above the subshells still open.
+func (l *Lexer) parseToClose(from int, procSubst, scanCase bool) (int, []Remark, bool, bool) {
 	lex := newLexer(l.src[from:], l.dialect)
 	lex.line = l.line
 	lex.inProgramParens = true
@@ -5940,7 +5947,22 @@ func (l *Lexer) parseToClose(from int, procSubst bool) (int, []Remark, bool, boo
 	// operator and would have written a refusal the reference does not
 	// (#3961). See Parser.InsideASubstitution.
 	sub.InsideASubstitution()
+	// Set after the first token is read, which is where the body starts and
+	// the state the read starts in.
+	sub.caseScan = scanCase && l.dialect.CaseInACommandSubstitutionIsReadByItsPosition
 	sub.parseList()
+	if sub.caseScanClosed {
+		// An arm's `)` closed the substitution, or the innermost subshell
+		// open in it, to the line's read. Nothing was refused: the count
+		// takes over at that `)` with what was still open, and what follows
+		// the closer is read as what follows the substitution. See
+		// Dialect.CaseInACommandSubstitutionIsReadByItsPosition.
+		l.lastInner = ""
+		l.lastBodyStop = from + sub.caseScanClosedAt
+		l.lastBodyOpenParens = sub.caseScanOpenParens
+		l.lastBodyRefusal = nil
+		return 0, nil, false, false
+	}
 	l.bodyPending, l.bodyPendingQuoted = sub.lex.pending, sub.lex.pendingQuoted
 	l.noteHeredocOutside(sub)
 	if sub.err != nil || !sub.at(TokRightParen) {
@@ -6238,7 +6260,7 @@ func (l *Lexer) noteHeredocInsideASkippedSubstitution(from int) {
 	inner := l.lastInner
 	expands := l.lastInnerHeredocExpands
 	defer func() { l.lastInner, l.lastInnerHeredocExpands = inner, expands }()
-	l.parseToClose(from, false)
+	l.parseToClose(from, false, false)
 }
 
 func (l *Lexer) parseToCloseBrace(from int) (int, []Remark, bool) {
@@ -6416,7 +6438,7 @@ func (l *Lexer) scanSubshellSubstitution(open Pos, start int, q Quoting) (Span, 
 		// does not (#2725).
 		return Span{}, false
 	}
-	end, remarks, inSource, ok := l.parseToClose(start+1, false)
+	end, remarks, inSource, ok := l.parseToClose(start+1, false, false)
 	if !ok || !inSource || end+1 >= len(l.src) || l.src[end+1] != '}' {
 		return Span{}, false
 	}
@@ -7698,7 +7720,7 @@ func (l *Lexer) scanArithCommand(start Pos) (Token, bool) {
 					}
 					return end - 1
 				}
-				if end, remarks, inSource, ok := l.parseToClose(l.off+2, false); ok {
+				if end, remarks, inSource, ok := l.parseToClose(l.off+2, false, false); ok {
 					l.remarks = append(l.remarks, remarks...)
 					for stop := last(end, inSource); l.off <= stop; {
 						l.advance()

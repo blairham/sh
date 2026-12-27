@@ -473,6 +473,19 @@ type Parser struct {
 	// `fi`. See Lexer.lastBodyOpenParens.
 	subshellsLeftOpen int
 
+	// caseScan says this read is the one that finds where an unquoted `$( )`
+	// ends with its line, in the dialect that reads a `case` there by the
+	// words in front of it; caseScanState is that read's state over the
+	// tokens before the current one. caseScanClosed is set where an arm's
+	// `)` closed the substitution instead — or the innermost subshell left
+	// open in it — with the offset of that `)` and the subshells open there.
+	// See [Dialect.CaseInACommandSubstitutionIsReadByItsPosition].
+	caseScan           bool
+	caseScanState      caseScanState
+	caseScanClosed     bool
+	caseScanClosedAt   int
+	caseScanOpenParens int
+
 	inCaseWord bool
 
 	// wordListStoppedAt is where the token stood that ended a list of words:
@@ -697,6 +710,9 @@ func (p *Parser) slice(from, to Pos) string {
 }
 
 func (p *Parser) next() {
+	if p.caseScan {
+		p.caseScanState = p.caseScanState.after(p.tok)
+	}
 	if p.tok.Kind != TokEOF && p.tok.Text != "" {
 		p.lastText = firstLineOf(withoutContinuations(p.tok.Text))
 	}
@@ -8886,6 +8902,11 @@ func (p *Parser) parseCase() Command {
 	c := &CaseClause{Start: p.tok.Pos}
 	defer p.opens("case")()
 	self := len(p.open) - 1
+	// Whether the line's read of an unquoted `$( )` knows this is a `case`,
+	// asked of the words in front of it before the `case` itself is passed.
+	// See Dialect.CaseInACommandSubstitutionIsReadByItsPosition.
+	scanKnowsTheCase := !p.caseScan || p.caseScanState.recognizesCase()
+	firstArm := true
 	// The subject stands at what is otherwise command position and is not an
 	// assignment: measured, `case a==(echo hi) in *)` matches with no
 	// command run and no file made, in the dialect where a bare
@@ -8994,6 +9015,7 @@ func (p *Parser) parseCase() Command {
 		// of the input is the end of the input again.
 		p.inCaseWord = true
 		parenthesized := false
+		patternsFrom := p.tok.End
 		if p.at(TokLeftParen) {
 			if p.emptyParensStartAt(p.tok) {
 				// `()` is one token to this dialect, so the `(` never opens
@@ -9031,6 +9053,19 @@ func (p *Parser) parseCase() Command {
 			return c
 		}
 		p.inCaseWord = false
+		if p.caseScan && armClosesTheScan(firstArm && !scanKnowsTheCase, parenthesized,
+			p.slice(patternsFrom, p.tok.Pos)) {
+			// The line's read takes this `)` for a closer rather than the
+			// end of a pattern. See
+			// Dialect.CaseInACommandSubstitutionIsReadByItsPosition.
+			p.lex.inCaseParenList = savedList
+			p.caseScanClosed = true
+			p.caseScanClosedAt = int(p.tok.Pos.Offset)
+			p.caseScanOpenParens = p.subshellsLeftOpen
+			p.err = errCaseScanClosed
+			return c
+		}
+		firstArm = false
 		// Cleared before the read that follows, which is the arm's *body* —
 		// ordinary commands, where a newline is a statement separator again.
 		p.lex.inCaseParenList = savedList

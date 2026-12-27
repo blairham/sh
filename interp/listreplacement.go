@@ -55,7 +55,9 @@ type listReplacement struct {
 // expansion already makes, matching one pattern against every name in a
 // directory (see matchPatternIn) — so a new element starts clean, and what
 // was worked out about the pattern alone is not worked out again.
-func (r *Runner) listReplacementPattern(pattern string, bad *bool, value string, e *syntax.ParamExpr, held *listReplacement) (patternOpts, bool) {
+func (r *Runner) listReplacementPattern(
+	pattern string, bad *bool, value string, e *syntax.ParamExpr, held *listReplacement,
+) (patternOpts, bool) {
 	if held != nil && held.held && isASCII(value) {
 		o := held.opts
 		o.bad = bad

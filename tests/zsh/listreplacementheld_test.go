@@ -41,9 +41,9 @@ func TestAListsReplacementKeepsOnlyWhatCannotChange(t *testing.T) {
 			"3<:><:>4 5<:><:>6\n",
 		},
 	} {
-		out, _ := runZshUTF8Locale(t, "en_US.UTF-8", tc.src)
-		if out != tc.want {
-			t.Errorf("%s = %q, want %q", tc.src, out, tc.want)
+		out, status := runZshUTF8Locale(t, "en_US.UTF-8", tc.src)
+		if out != tc.want || status != 0 {
+			t.Errorf("%s = %q at %d, want %q at 0", tc.src, out, status, tc.want)
 		}
 	}
 }

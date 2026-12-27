@@ -92,6 +92,17 @@ type subscriptSubstVal struct {
 // line holds arms one, and the closure that captured the previous hold was an
 // allocation per expansion (#6353).
 func (r *Runner) armSubscriptSubsts(s syntax.Span) subscriptRelease {
+	if s.Kind != syntax.ParamExp || s.Param == nil {
+		// Not an expansion, so neither hold is armed. Asked here, inline,
+		// because most spans a word loop hands over are literal text, and
+		// the two holds together are too large to inline (#6423).
+		return subscriptRelease{}
+	}
+	return r.armExpansionHolds(s)
+}
+
+// armExpansionHolds is armSubscriptSubsts for a span that is an expansion.
+func (r *Runner) armExpansionHolds(s syntax.Span) subscriptRelease {
 	rel := r.armSubscriptHold(s)
 	// And the count of cycle warnings, which is a fact about the same span:
 	// one expansion, however many readers it takes. See cyclewarnings.go.

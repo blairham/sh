@@ -413,10 +413,14 @@ request, `chore(main): release X.Y.Z`, carrying the next version and its
 `.release-please-manifest.json`). **Merging it is the release**:
 release-please tags `vX.Y.Z` and creates the GitHub release, and the same run
 calls `release.yml` → `go-release.yml` → GoReleaser → `blairham/homebrew-tap`
-updated. That GoReleaser is blairham/goreleaser, pinned by `goreleaser-ref`
-in `release.yml` and in `ci.yml`'s render, because the official binary
-refuses `homebrew_bottles` (goreleaser/goreleaser#7342); the two pins move
-together. The pull request waits until somebody merges it, so releases stay
+updated. That GoReleaser is a blairham/goreleaser release, which
+`go-release.yml` runs by default (its `goreleaser-version` input) for
+`release.yml` and `ci.yml`'s render alike, because the official binary
+refuses `homebrew_bottles`; both follow the one `blairham/.github` pin. The
+tap formula is pushed with a short-lived token `go-release.yml` mints from
+the `blairham-release` GitHub App (`release.yml` passes
+`release-app-client-id` and `RELEASE_APP_PRIVATE_KEY`), not a stored tap
+token. The pull request waits until somebody merges it, so releases stay
 batched. Never tag by hand, and never edit the manifest or `CHANGELOG.md`: a
 pushed tag releases nothing, and `release.yml` refuses a tag the manifest does
 not record. One archive per platform carrying all six binaries, Linux and

@@ -190,9 +190,11 @@ changelog:
 # only downloaded the prebuilt archive and is deprecated in favor of
 # `homebrew_casks`; a cask would quarantine every binary it downloads, which
 # for a shell means Gatekeeper refusing the thing `chsh` was just pointed at.
-# `homebrew_bottles` comes from blairham/goreleaser
-# (goreleaser/goreleaser#7342), which release.yml and ci.yml select with
-# `goreleaser-ref`; the official binary refuses this section.
+# `homebrew_bottles` comes from blairham/goreleaser, whose release
+# go-release.yml runs by default for release.yml and ci.yml's render alike;
+# the official binary refuses this section. HOMEBREW_TAP_TOKEN is the
+# short-lived token go-release.yml mints from the release app for
+# blairham/homebrew-tap, not a stored secret.
 #
 # There is no `install:`. The default one rebuilds each bottled binary with
 # `go build`, the build's main and ldflags and CGO_ENABLED=0, straight to the

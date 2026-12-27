@@ -89,6 +89,14 @@ const dyingHeldWatch = "SH_TEST_DYING_HELD_WATCH"
 // something. See driver.HearDeathsLateForTest.
 const dyingDeathHeardLate = "SH_TEST_DYING_DEATH_HEARD_LATE"
 
+// dyingDeathHeardMark, beside dyingDeathHeardLate, has the shell half write
+// the file deathHeardMark in $SCRATCH as its watch receives a SIGTERM, so a
+// program can wait until the runtime has the signal it sent.
+const dyingDeathHeardMark = "SH_TEST_DYING_DEATH_HEARD_MARK"
+
+// deathHeardMark is the file dyingDeathHeardMark writes.
+const deathHeardMark = "heard"
+
 // heldWatch is how long dyingHeldWatch holds it: many starts' worth, so that
 // a command run before it lands is a command run well before it lands.
 const heldWatch = 300 * time.Millisecond
@@ -218,7 +226,12 @@ func dieRunningAsAShell() {
 	if os.Getenv(dyingDeathHeardLate) != "" {
 		// Released by the wait settling, where the shell asks for it, and
 		// otherwise by the first thing the script writes after the program.
-		sh.Stdout = releasingWriter{w: os.Stdout, release: driver.HearDeathsLateForTest()}
+		var heard func()
+		if os.Getenv(dyingDeathHeardMark) != "" {
+			mark := filepath.Join(os.Getenv("SCRATCH"), deathHeardMark)
+			heard = func() { _ = os.WriteFile(mark, []byte("heard"), 0o600) }
+		}
+		sh.Stdout = releasingWriter{w: os.Stdout, release: driver.HearDeathsLateForTest(heard)}
 	}
 	if os.Getenv(dyingProfiled) != "" {
 		if err := pprof.StartCPUProfile(io.Discard); err != nil {

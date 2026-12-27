@@ -7,6 +7,7 @@ package driver_test
 
 import (
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -458,16 +459,35 @@ func diedOfAfter(t *testing.T, ws syscall.WaitStatus, out string, sig syscall.Si
 //
 // The shell half makes the late hearing certain rather than likely: the watch
 // sits on the TERM until the wait settles, or until the script writes.
+//
+// On Linux the program also waits, before it exits, until the watch has the
+// TERM, because nothing there can make the runtime having it certain: the
+// thread the kernel hands it to can be preempted before the runtime's handler
+// runs, unseen by anything the shell can ask, and the signal was lost that way
+// on an ubuntu-latest runner and about once in 1200 runs on one loaded CPU
+// (#7920). That loss is #7935. darwin's kqueue sees the signal as it is sent,
+// so there the program exits at once and the kqueue's route is what is tested.
 func TestADeathSentAsTheProgramExitsLandedDuringTheWait(t *testing.T) {
 	dieRunningAsAShell()
+	program := `/bin/kill -TERM $$`
+	env := []string{dyingExitTrapRuns + "=yes", dyingHangupExits + "=no", dyingDeathHeardLate + "=yes"}
+	if runtime.GOOS == "linux" {
+		// A deadline rather than a loop that can spin: a shell whose watch
+		// never has the TERM fails on the line this writes.
+		program = `/bin/sh -c 'kill -TERM $PPID; i=0
+until [ -e "$SCRATCH/` + deathHeardMark + `" ]; do
+	i=$((i + 1))
+	if [ "$i" -ge 3000 ]; then echo "the watch never had the TERM" >&2; break; fi
+	sleep 0.01
+done'`
+		env = append(env, dyingDeathHeardMark+"=yes")
+	}
 	ws, out := signaledInAGroupOfItsOwn(t, "^TestADeathSentAsTheProgramExitsLandedDuringTheWait$",
 		outsideSignal{
 			setup:    `trap 'echo "bye $?"' EXIT; printf r >"$READY"; `,
-			hold:     `false; /bin/kill -TERM $$; echo inf`,
+			hold:     `false; ` + program + `; echo inf`,
 			ownReady: true,
-			env: []string{
-				dyingExitTrapRuns + "=yes", dyingHangupExits + "=no", dyingDeathHeardLate + "=yes",
-			},
+			env:      env,
 		})
 	diedOfAfter(t, ws, out, syscall.SIGTERM, "bye 1\n")
 }

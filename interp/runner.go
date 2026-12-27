@@ -4777,6 +4777,10 @@ type Runner struct {
 	// Runner.setLoopNameOrStop.
 	storingTheLoopName, loopNameRefused bool
 
+	// storingTheSelectName is set while a `select` loop stores the item a
+	// reply chose. See Runner.storeTheSelectName.
+	storingTheSelectName bool
+
 	// storeGiveUpReader says what the reader of the text being run makes of
 	// such a give-up ending a forked simple command. See
 	// Runner.readerSettlesAStoreGiveUp.
@@ -16159,6 +16163,12 @@ func (r *Runner) refuseAsAFreezeWould(name string, form assignForm, sentence str
 			// see Semantics.ReadonlyReassignmentBySpecialBuiltinFatal.
 			fatal = r.sem().ReadonlyReassignmentBySpecialBuiltinFatal
 		}
+	}
+	if r.storingTheSelectName && fatal == Yes && r.ask(r.sem().SelectRefusedStoreEndsOnlyTheLoop,
+		"a select loop's refused store ending only the loop") {
+		// The loop's store forgiven where the assignment is not. See
+		// Semantics.SelectRefusedStoreEndsOnlyTheLoop.
+		fatal = No
 	}
 	return r.refuseWithASentence(name, form, fatal, sentence)
 }

@@ -1643,6 +1643,11 @@ func Semantics() interp.Semantics {
 	s.SelectEofEndsPromptLine = interp.No
 	s.SelectEofIsSuccess = interp.No
 	s.SelectTakesUnterminatedReply = interp.No
+	// A refused `select` store ends the loop at 1 and the shell carries on,
+	// where `a=2` and `for a in 1` over the same frozen name end it: measured
+	// 2026-12-27 on ksh93u+, `-c`, `readonly a; select a in c; do :; done
+	// <<< 1; echo "end $?"` writes the refusal and `end 1` (#7913).
+	s.SelectRefusedStoreEndsOnlyTheLoop = interp.Yes
 	s.SelectEofPrintsNewline = interp.No
 	// hash is an alias for `alias -t` here, and a name that resolves to
 	// nothing is a silent success.

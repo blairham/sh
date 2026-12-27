@@ -24219,6 +24219,38 @@ type Semantics struct {
 	// since a terminal ends every line.
 	SelectTakesUnterminatedReply Answer
 
+	// SelectRefusedStoreEndsOnlyTheLoop decides what a `select` loop's
+	// refused store costs where a bare assignment's refusal is fatal: Yes
+	// ends the loop at 1 and the shell carries on, No ends the shell as the
+	// assignment would.
+	//
+	// Asked only where ReadonlyReassignmentFatal says the assignment is
+	// fatal; everywhere else the loop already ends at 1 the way a `for`
+	// loop's refused store does (Runner.storeTheSelectName). Measured
+	// 2026-12-27, `-c`, `readonly a` in front, five runs a row, every run
+	// identical:
+	//
+	//	                          ksh93u+         bash 5.3.20 posix  zsh 5.9.2
+	//	select a in c; … <<< 1;   refusal, end 1  refusal, ends      refusal,
+	//	echo "end $?"                             at 127             ends
+	//	for a in 1; do :; done    ends at 1       ends at 127        ends at 1
+	//	a=2                       ends at 1       ends at 127        ends at 1
+	//
+	// So ksh93 alone parts the two loops, and the `for` and `a=2` rows are
+	// the controls that say its assignment is fatal there: it is the loop's
+	// store, not the freeze, that it forgives (#7913). bash without the mode
+	// is not asked, since its assignment is not fatal either.
+	//
+	// unpinned bash: the corpus runs no `select` over a frozen name; pinned by
+	// TestSelectIntoAFrozenNameEndsOnlyTheLoop.
+	//
+	// unpinned ksh: the corpus runs no `select` over a frozen name; pinned by
+	// TestKshSelectIntoAFrozenNameEndsOnlyTheLoop.
+	//
+	// unpinned zsh: the corpus runs no `select` over a frozen name; pinned by
+	// TestZshSelectIntoAFrozenNameEndsTheShell.
+	SelectRefusedStoreEndsOnlyTheLoop Answer
+
 	// SelectEofIsSuccess makes the input running out a success. zsh alone
 	// says yes; the other two report 1.
 	SelectEofIsSuccess Answer //nolint:revive // public API; rename to SelectEOF* deferred to #7895

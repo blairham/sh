@@ -180,7 +180,9 @@ func (r *Runner) selectClause(ctx context.Context, c *syntax.SelectClause) error
 				return nil
 			}
 			failedBefore := r.assignFailed
-			r.setVar(c.Name, selectChoice(items, line))
+			if !r.storeTheSelectName(c.Name, selectChoice(items, line)) {
+				return nil
+			}
 			if r.assignFailed && !failedBefore {
 				return nil
 			}

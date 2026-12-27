@@ -6363,6 +6363,9 @@ type Runner struct {
 	// mirroring says a tie is already writing the other half, which is what
 	// keeps the two mirrors from calling each other forever.
 	mirroring bool
+	// leavingACountedSlot says the array being stored is a counted slot
+	// being made, which a freeze does not refuse. See storeSlotted.
+	leavingACountedSlot bool
 	// lastSubst is the pattern and replacement `${x:s/l/r/}` last used, which
 	// an empty pattern and `${x:&}` both reach for. Shell-wide rather than
 	// per parameter — measured: a substitution made on one name is the one an
@@ -15981,6 +15984,10 @@ func (r *Runner) freezeRefuses(name string, form assignForm) bool {
 		// A frozen scalar being replaced by a declaration's array literal,
 		// which the dialect has already allowed at the top of assign. See
 		// Runner.retypingFrozen.
+		return false
+	}
+	if r.leavingACountedSlot {
+		// A counted slot, which stores no value. See Runner.storeSlotted.
 		return false
 	}
 	if r.mirroring {

@@ -218,7 +218,7 @@ func (r *Runner) elementIsASlot(e *syntax.ParamExpr, name string, n int) bool {
 	}
 	b := a.shallowClone()
 	b.addSlot(pos)
-	r.storeArray(name, b)
+	r.storeSlotted(name, b)
 	r.slotMadeTheArraySomething(name)
 	return true
 }
@@ -264,9 +264,27 @@ func (r *Runner) scalarElementLeavesASlot(e *syntax.ParamExpr, name, value strin
 		r.compoundVariableSubscripted(name)
 	}
 	a.addSlot(pos)
-	r.storeArray(name, a)
+	r.storeSlotted(name, a)
 	r.slotMadeTheArraySomething(name)
 	return true
+}
+
+// storeSlotted stores a holding a slot just made, over a freeze if the name
+// has one: the operator stores no value, and the slot is made over a frozen
+// name as over any other. Measured 2026-12-27 on ksh93u+ 2012-08-01, `-c`,
+// five runs a row (#7848):
+//
+//	readonly a=(p); : ${a[3]=x}; typeset -p a   typeset -r -a a=([0]=p), count 2
+//	readonly a=(p); : ${a[3]?m}                 the same, quiet
+//	readonly x=s; echo "<${x[1]?m}>"            <>, typeset -r -a x=(s )
+//	readonly a; : ${a[1]=x}                     typeset -r -a a=([0]=)
+//	readonly c=(m=1); : ${c[1]=x}               typeset -r -a c=([0]=)
+//	readonly a=(p); : ${a[3]:=x}                a: is read only: `:=` stores
+//	typeset -r a=(p q); : ${a[5]=x}; a[6]=y     the slot, then a: is read only
+func (r *Runner) storeSlotted(name string, a Array) {
+	r.leavingACountedSlot = true
+	defer func() { r.leavingACountedSlot = false }()
+	r.storeArray(name, a)
 }
 
 // slotMadeTheArraySomething records that the array has held something, which
@@ -295,7 +313,7 @@ func (r *Runner) absentNameLeavesASlot(e *syntax.ParamExpr, at int) bool {
 	}
 	a := NewArray(0)
 	a.addSlot(pos)
-	r.storeArray(e.Name, a)
+	r.storeSlotted(e.Name, a)
 	r.slotMadeTheArraySomething(e.Name)
 	return true
 }

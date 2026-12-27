@@ -187,7 +187,7 @@ func zptyStart(r *interp.Runner, ctx context.Context, opts zptyOpts, rest []stri
 		r.Diagnosef("missing command\n")
 		return 1
 	}
-	if _, _, found := zptyFind(r, name); found {
+	if _, found := zptyFind(r, name); found {
 		r.Diagnosef("pty command name already used: %s\n", name)
 		return 1
 	}
@@ -267,7 +267,7 @@ func zptyDelete(r *interp.Runner, rest []string) int {
 	}
 	code := 0
 	for _, name := range rest {
-		e, _, found := zptyFind(r, name)
+		e, found := zptyFind(r, name)
 		if !found {
 			zptyNoSuch(r, name)
 			code = 1
@@ -317,7 +317,7 @@ func zptyTest(r *interp.Runner, rest []string) int {
 		r.Diagnosef("too many arguments\n")
 		return 1
 	}
-	if _, _, found := zptyFind(r, rest[0]); !found {
+	if _, found := zptyFind(r, rest[0]); !found {
 		zptyNoSuch(r, rest[0])
 		return 1
 	}
@@ -338,7 +338,7 @@ func zptyWrite(r *interp.Runner, opts zptyOpts, rest []string) int {
 		r.Diagnosef("not enough arguments\n")
 		return 1
 	}
-	e, _, found := zptyFind(r, rest[0])
+	e, found := zptyFind(r, rest[0])
 	if !found {
 		zptyNoSuch(r, rest[0])
 		return 1
@@ -406,7 +406,7 @@ func zptyRead(r *interp.Runner, ctx context.Context, opts zptyOpts, rest []strin
 		r.Diagnosef("too many arguments\n")
 		return 1
 	}
-	e, _, found := zptyFind(r, rest[0])
+	e, found := zptyFind(r, rest[0])
 	if !found {
 		zptyNoSuch(r, rest[0])
 		return 1
@@ -592,13 +592,13 @@ func zptyNoSuch(r *interp.Runner, name string) {
 	r.Diagnosef("no such pty command: %s\n", name)
 }
 
-func zptyFind(r *interp.Runner, name string) (zptyEntry, int, bool) {
-	for i, e := range zptyReadStore(r) {
+func zptyFind(r *interp.Runner, name string) (zptyEntry, bool) {
+	for _, e := range zptyReadStore(r) {
 		if e.name == name {
-			return e, i, true
+			return e, true
 		}
 	}
-	return zptyEntry{}, 0, false
+	return zptyEntry{}, false
 }
 
 func zptyWithout(entries []zptyEntry, name string) []zptyEntry {

@@ -409,13 +409,14 @@ func (sc *scope) saveValue(name, value string, existed bool) {
 	sc.made |= recValue
 }
 
-// savedArray is savedValue for the indexed table.
-func (sc *scope) savedArray(name string) (a Array, existed, ok bool) {
+// savedArray is savedValue for the indexed table, without the ok no caller
+// reads: a table the scope saved nothing for did not exist either.
+func (sc *scope) savedArray(name string) (a Array, existed bool) {
 	rec := sc.record(name)
 	if rec == nil || rec.has&recArray == 0 {
-		return nil, false, false
+		return nil, false
 	}
-	return rec.array, rec.bits&recArray != 0, true
+	return rec.array, rec.bits&recArray != 0
 }
 
 // saveArray is saveValue for the indexed table.
@@ -426,13 +427,13 @@ func (sc *scope) saveArray(name string, a Array, existed bool) {
 	sc.made |= recArray
 }
 
-// savedAssocTable is savedValue for the associative table.
-func (sc *scope) savedAssocTable(name string) (m AssocArray, existed, ok bool) {
+// savedAssocTable is savedArray for the associative table.
+func (sc *scope) savedAssocTable(name string) (m AssocArray, existed bool) {
 	rec := sc.record(name)
 	if rec == nil || rec.has&recAssoc == 0 {
-		return nil, false, false
+		return nil, false
 	}
-	return rec.assoc, rec.bits&recAssoc != 0, true
+	return rec.assoc, rec.bits&recAssoc != 0
 }
 
 // saveAssocTable is saveValue for the associative table.

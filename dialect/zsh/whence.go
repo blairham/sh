@@ -526,7 +526,7 @@ func whenceOne(r *interp.Runner, ctx context.Context, name string, m whenceMode)
 		return whencePath(r, name, m)
 	}
 	if m.all {
-		return whenceAll(r, ctx, name, m)
+		return whenceAll(r, name, m)
 	}
 	if display, value, akind, ok := r.AliasForName(name); ok {
 		writeLine(r, aliasAnswer(r, display, value, akind, m))
@@ -549,7 +549,7 @@ func whenceOne(r *interp.Runner, ctx context.Context, name string, m whenceMode)
 
 // whenceAll is `-a`: the alias, then what the shell would run, then every
 // PATH hit — measured `x`, `ls`, `/bin/ls` for a name that is all three.
-func whenceAll(r *interp.Runner, ctx context.Context, name string, m whenceMode) int {
+func whenceAll(r *interp.Runner, name string, m whenceMode) int {
 	found := false
 	if display, value, akind, ok := r.AliasForName(name); ok {
 		found = true

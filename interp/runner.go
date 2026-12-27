@@ -3735,7 +3735,7 @@ type Runner struct {
 	failedExpansionStatus failedExpansionStatus
 	// declarationEvaluatesItsValue says the value being stored is evaluated
 	// because the declaration storing it writes a numeric letter. See
-	// Runner.typedValueFatalf.
+	// Runner.typedValueFatal.
 	declarationEvaluatesItsValue bool
 	// fatalSetNoStatus records that a fatal error left `$?` alone under
 	// failedExpansionStatus, for an `always` half to read: the error still
@@ -7869,13 +7869,14 @@ func (r *Runner) fatalExpansion(format string, args ...any) {
 // fatalUnsetParameter is fatalExpansion for a parameter `set -u` refuses to
 // read, marked as that so a trap handler's boundary can tell it from the
 // other errors in the one dialect that lets it through. See
-// HandlerErrorEndsTheHandlerUnlessAParameterIsUnset.
-func (r *Runner) fatalUnsetParameter(format string, args ...any) {
+// HandlerErrorEndsTheHandlerUnlessAParameterIsUnset. The sentence arrives
+// worded, without its newline.
+func (r *Runner) fatalUnsetParameter(sentence string) {
 	if r.unsetOperandFinishesTheCondition() {
-		r.diagf(format, args...)
+		r.diagf("%s\n", sentence)
 		return
 	}
-	r.fatalExpansion(format, args...)
+	r.fatalExpansion("%s\n", sentence)
 	r.gaveUpOverAnUnsetParameter = true
 }
 
@@ -10146,7 +10147,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		// braces made them, unless `shfileexpansion` puts `=` first: zsh
 		// 5.9.2 writes `/bin/ls =` for `print ={ls,}` and refuses `{ls,}`
 		// with the option on (#5155).
-		if _, braced := findBraceFrom(w.Spans, cursor{0, 0}, '{'); braced && !r.shFileExpansion {
+		if _, braced := findBraceFrom(w.Spans, cursor{0, 0}); braced && !r.shFileExpansion {
 			continue
 		}
 		if moved := r.expandEquals(w); moved != w {

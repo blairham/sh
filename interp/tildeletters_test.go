@@ -159,7 +159,7 @@ func TestATildeGroupMakesAFieldAPattern(t *testing.T) {
 		// And not at all in a grammar without the construct.
 		{"~(N)a.txt", false, false},
 	} {
-		if _, ok := tildeGlobPattern(c.field, c.group); ok != c.want {
+		if ok := tildeGlobPattern(c.field, c.group); ok != c.want {
 			t.Errorf("tildeGlobPattern(%q, %v) = %v, want %v", c.field, c.group, ok, c.want)
 		}
 	}
@@ -198,7 +198,7 @@ func TestATildeRegexReadsANewlineAsOrdinaryGround(t *testing.T) {
 		if unhonored != 0 {
 			t.Fatalf("~(%s) was refused at %c", c.letters, unhonored)
 		}
-		x, ok := m.tildeRegex(c.pattern, true)
+		x, ok := m.tildeRegex(c.pattern)
 		if !ok {
 			t.Fatalf("~(%s)%s did not compile", c.letters, c.pattern)
 		}
@@ -277,7 +277,7 @@ func TestABasicRegularExpressionTranslates(t *testing.T) {
 			if bad := m.unsupportedTilde(c.pattern); bad != "" {
 				t.Fatalf("~(%s)%s: refused for the %s", letters, c.pattern, bad)
 			}
-			x, ok := m.tildeRegex(c.pattern, true)
+			x, ok := m.tildeRegex(c.pattern)
 			if !ok {
 				t.Fatalf("~(%s)%s did not compile", letters, c.pattern)
 			}
@@ -334,7 +334,7 @@ func TestAConjunctionTakesOneSpan(t *testing.T) {
 		if unhonored != 0 {
 			t.Fatalf("~(X) was refused at %c", unhonored)
 		}
-		x, ok := m.tildeRegex(c.pattern, true)
+		x, ok := m.tildeRegex(c.pattern)
 		if !ok {
 			t.Fatalf("~(X)%s did not compile", c.pattern)
 		}
@@ -345,7 +345,7 @@ func TestAConjunctionTakesOneSpan(t *testing.T) {
 		// control that says the operator belongs to the letter.
 		if !strings.ContainsAny(c.pattern, "()[\\|") {
 			e, _ := readTildeModifier("E")
-			if x, ok := e.tildeRegex(c.pattern, true); ok && len(x.alts) != 0 {
+			if x, ok := e.tildeRegex(c.pattern); ok && len(x.alts) != 0 {
 				t.Errorf("~(E)%s was read as a conjunction", c.pattern)
 			}
 		}

@@ -939,16 +939,14 @@ func (r *Runner) killTarget(t string) (targets []jobProcess, named *Job, fromJob
 			// here: the job spec this shell reads it back as is an
 			// arrangement of ours, not a `%` word the script wrote, and the
 			// panel aims a number at the process in every column.
-			targets, code := r.jobProcesses(j)
-			return targets, j, false, code
+			return r.jobProcesses(j), j, false, jobFound
 		}
 		if j := r.jobOutlivingItsFirstProcess(n); j != nil {
 			// The pid `$!` gave, for a job whose first program has already
 			// gone and whose body runs on: in a real shell that number is
 			// the fork running the whole list, alive as long as the job is.
 			// See jobOutlivingItsFirstProcess (#5387).
-			targets, code := r.jobProcesses(j)
-			return targets, j, false, code
+			return r.jobProcesses(j), j, false, jobFound
 		}
 		return []jobProcess{{pid: n}}, nil, false, jobFound
 	}
@@ -966,8 +964,7 @@ func (r *Runner) killTarget(t string) (targets []jobProcess, named *Job, fromJob
 	if code != jobFound {
 		return nil, nil, true, code
 	}
-	targets, found := r.jobProcesses(j)
-	return targets, j, true, found
+	return r.jobProcesses(j), j, true, jobFound
 }
 
 // continueAStoppedJobSpec sends SIGCONT to a stopped job before `kill` sends
@@ -1091,7 +1088,9 @@ func (r *Runner) aimsAJobSpecAtItsGroup(aims []jobProcess) bool {
 }
 
 // jobProcesses is what signaling a job aims at, whether the script named the
-// job by a `%` spec or by the number `$!` gave for it.
+// job by a `%` spec or by the number `$!` gave for it. A job is always a
+// target that is found, even with nothing in it to signal; see the two cases
+// below.
 //
 // A group only where the process leads one. Started with the monitor off it
 // runs in this shell's group, so naming the group would name the shell — and
@@ -1103,8 +1102,8 @@ func (r *Runner) aimsAJobSpecAtItsGroup(aims []jobProcess) bool {
 // routes are one decision: the number `$!` reports for a job with no process
 // is read back as that job, so `kill "$!"` and `kill %1` must reach the same
 // thing or the shell has two answers for one question.
-func (r *Runner) jobProcesses(j *Job) (targets []jobProcess, bad int) {
-	targets = j.processes()
+func (r *Runner) jobProcesses(j *Job) []jobProcess {
+	targets := j.processes()
 	if len(targets) == 0 {
 		if j.Finished() {
 			// The job is over and the script has not waited for it, which on
@@ -1123,7 +1122,7 @@ func (r *Runner) jobProcesses(j *Job) (targets []jobProcess, bad int) {
 			// what stops being true here the moment `wait` does, because
 			// that takes the job out of the table and the lookups above
 			// never reach this.
-			return nil, jobFound
+			return nil
 		}
 		// A job still running with no process of its own, which is two
 		// shapes and not one: a background builtin or compound command that
@@ -1154,9 +1153,9 @@ func (r *Runner) jobProcesses(j *Job) (targets []jobProcess, bad int) {
 		// which is what jobident.go puts it above every issuable pid for —
 		// so the failure is a signal that reaches nothing, never a signal
 		// that reaches something the script did not name.
-		return nil, jobFound
+		return nil
 	}
-	return targets, jobFound
+	return targets
 }
 
 // signalGroupPid sends to a job's process group.

@@ -1125,7 +1125,7 @@ func (a *argumentsState) reportLine(r *interp.Runner, names []string) int {
 // were not produced by any spec form asked here — `-d-`, `-f+`, `-o=` and
 // `-e=-` each answer with an empty parameter — so they are left unwritten
 // rather than guessed at.
-func (a *argumentsState) reportStack(r *interp.Runner, cs *completionState, names []string) int {
+func (a *argumentsState) reportStack(r *interp.Runner, names []string) int {
 	if a.inALettersFirstArgumentWord() {
 		// The same position `-O` answers 2 for, and `-s` answers it as a
 		// stack with nothing to say: measured, `cmd -n <TAB>`, `cmd -f <TAB>`

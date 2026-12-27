@@ -1350,7 +1350,9 @@ func substitute(src []rune, j, chain int, text string, global, wordwise bool, st
 	}
 	delim := src[j]
 	j++
-	read := func() (string, bool) {
+	// read takes one delimited part; a part the input ends inside is taken
+	// as far as it goes.
+	read := func() string {
 		var b strings.Builder
 		for j < len(src) {
 			if src[j] == '\\' && j+1 < len(src) && src[j+1] == delim {
@@ -1360,15 +1362,15 @@ func substitute(src []rune, j, chain int, text string, global, wordwise bool, st
 			}
 			if src[j] == delim {
 				j++
-				return b.String(), true
+				return b.String()
 			}
 			b.WriteRune(src[j])
 			j++
 		}
-		return b.String(), false
+		return b.String()
 	}
-	old, _ := read()
-	repl, _ := read()
+	old := read()
+	repl := read()
 	if old == "" {
 		old = st.previousOld()
 	}

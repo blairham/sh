@@ -106,8 +106,10 @@ var localOptionsIndex = zshOptionIndex["localoptions"]
 
 func localOptionsOn(r *interp.Runner) bool { return zshOptions[localOptionsIndex].get(r) }
 
-func setLocalOptions(r *interp.Runner, on bool) {
-	_ = zshOptions[localOptionsIndex].set(r, on)
+// turnOnLocalOptions sets `localoptions`, which is the only direction any
+// caller moves it in.
+func turnOnLocalOptions(r *interp.Runner) {
+	_ = zshOptions[localOptionsIndex].set(r, true)
 }
 
 // shOptionLettersIndex is where `shoptionletters` sits, resolved once for the
@@ -245,7 +247,7 @@ func (s optionState) restoreIfLocal(r *interp.Runner) {
 		return
 	}
 	if s.localOptions {
-		setLocalOptions(r, true)
+		turnOnLocalOptions(r)
 	}
 }
 

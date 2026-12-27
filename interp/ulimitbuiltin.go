@@ -542,7 +542,7 @@ func (r *Runner) ulimitOperand(word string, unit, cur, curHard int64) (int64, bo
 // complaint — which is why the two keyword words come out of this dialect
 // with the wording the reference gives them without either being named here.
 func (r *Runner) ulimitArithmetic(word string, unit int64) (int64, bool) {
-	tree, err := r.arithTree(nil, word)
+	tree, err := r.arithTree(word)
 	if err != nil {
 		return 0, false
 	}

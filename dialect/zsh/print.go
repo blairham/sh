@@ -336,7 +336,7 @@ func printBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
 		r.RefuseCodePoint()
 	}
 	if err := printWrite(r, out, opts, rest, text); err != nil {
-		return printWriteFailed(r, opts.fd, opts.fdNamed, err)
+		return printWriteFailed(r, opts.fdNamed, err)
 	}
 	if refused {
 		// The status the refusal left, which is the zero measured at
@@ -437,7 +437,7 @@ func printAssigned(r *interp.Runner, ctx context.Context, opts printOptions, res
 // Any other error is left as it was: what this shell says for a write that
 // fails for some other reason is unmeasured, and inventing a second sentence
 // under the first one's wording would be a guess wearing a measurement.
-func printWriteFailed(r *interp.Runner, fd int, named bool, err error) int {
+func printWriteFailed(r *interp.Runner, named bool, err error) int {
 	if named && errors.Is(err, syscall.EBADF) {
 		r.Diagnosef("bad mode on fd %d\n", printDuplicateNumber(r))
 		return 1

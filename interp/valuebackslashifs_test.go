@@ -53,7 +53,7 @@ func TestAValuesBackslashIsNotASeparatorBecauseIFSHoldsTheMark(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newTestRunner(t, &Runner{})
-			got := r.splitFieldsAsking(tc.s, nil, zshIFS, true, false, true)
+			got := r.splitFieldsAsking(tc.s, zshIFS, true, false, true)
 			// Compared as **values**, with the escaped form resolved, because
 			// that is the level the measurement is at: the reference is a
 			// shell and what it shows is the field, not the encoding.
@@ -82,7 +82,7 @@ func TestABackslashWrittenIntoIFSStillSeparates(t *testing.T) {
 	t.Parallel()
 	mark := string(valueBackslashMark)
 	r := newTestRunner(t, &Runner{})
-	got := r.splitFieldsAsking("b"+mark+"\\c", nil, "\\", true, false, true)
+	got := r.splitFieldsAsking("b"+mark+"\\c", "\\", true, false, true)
 	for i := range got {
 		got[i] = globUnescape(got[i])
 	}
@@ -93,7 +93,7 @@ func TestABackslashWrittenIntoIFSStillSeparates(t *testing.T) {
 	// And the mark's own byte in IFS is *not* what makes it separate: with
 	// zsh's default IFS the same value is one field. That pair is the whole
 	// rule in two lines.
-	if one := r.splitFieldsAsking("b"+mark+"\\c", nil, " \t\n\x00", true, false, true); len(one) != 1 {
+	if one := r.splitFieldsAsking("b"+mark+"\\c", " \t\n\x00", true, false, true); len(one) != 1 {
 		t.Errorf("default zsh IFS -> %d %q, want one field", len(one), one)
 	}
 }

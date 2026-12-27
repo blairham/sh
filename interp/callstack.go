@@ -612,10 +612,7 @@ func (r *Runner) functionAtLevel(level, depth int) string {
 // A level outside the stack is heard and does nothing, leaving whatever was
 // selected before. The top level is the exception the comment above records.
 func (r *Runner) SelectCallFrame(text string) {
-	level, ok := r.arithLevel(text)
-	if !ok {
-		return
-	}
+	level := r.arithLevel(text)
 	depth := r.FunctionDepth()
 	if depth > 0 && (level < 0 || level > depth) {
 		return
@@ -654,19 +651,19 @@ func (r *Runner) innermostFrameSerial() int {
 // is `0` rather than a refusal — measured, `.sh.level=abc` selects the top
 // level and reports success, which is what an unset name comes to in
 // arithmetic.
-func (r *Runner) arithLevel(text string) (int, bool) {
+func (r *Runner) arithLevel(text string) int {
 	if text == "" {
-		return 0, true
+		return 0
 	}
 	tree, err := r.arithTreeRead(text)
 	if err != nil || tree == nil {
-		return 0, true
+		return 0
 	}
 	n, err := r.evalArith(tree)
 	if err != nil {
-		return 0, true
+		return 0
 	}
-	return n, true
+	return n
 }
 
 // innermostZeroCall is innermostCall for `$0`: the innermost frame that names

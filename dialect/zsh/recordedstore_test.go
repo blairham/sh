@@ -65,7 +65,7 @@ func TestARecordedOptionSurvivesALocalOptionsCall(t *testing.T) {
 	setRecordedDeviation(r, "autocd", true)
 	saved := saveOptionState(r)
 	applyEmulation(r, "zsh", false)
-	setLocalOptions(r, true)
+	turnOnLocalOptions(r)
 	setRecordedDeviation(r, "cdablevars", true)
 	if recordedDeviates(r, "autocd") {
 		t.Error("emulate zsh left autocd standing")

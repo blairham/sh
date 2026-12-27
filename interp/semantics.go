@@ -2466,7 +2466,7 @@ type Semantics struct {
 	// evaluation and the status is 0 whatever came before. It is carried the
 	// way that axis carries a failed `case` subject, so the `always` and
 	// subshell rows follow from it. Asked only at the failure. See
-	// Runner.typedValueFatalf.
+	// Runner.typedValueFatal.
 	DeclaredTypedValueFailureLeavesZero Answer
 
 	// DollarSingleBackslashC is what `\c` means inside `$'…'`, and like the

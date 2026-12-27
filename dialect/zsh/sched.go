@@ -143,7 +143,7 @@ func schedBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
 		return listSchedule(r)
 	}
 	if item, isDelete := schedDeletion(args[0]); isDelete {
-		return deleteScheduled(r, args[0], item)
+		return deleteScheduled(r, item)
 	}
 	if strings.HasPrefix(args[0], "-") {
 		r.Diagnosef("bad option: -%c\n", []rune(args[0][1:] + " ")[0])
@@ -183,7 +183,7 @@ func schedDeletion(arg string) (int, bool) {
 	return n, true
 }
 
-func deleteScheduled(r *interp.Runner, arg string, item int) int {
+func deleteScheduled(r *interp.Runner, item int) int {
 	if item < 1 {
 		r.Diagnosef("usage for delete: sched -<item#>.\n")
 		return 1

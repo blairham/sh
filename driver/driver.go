@@ -2905,9 +2905,10 @@ func commandSource(sh *Shell, src string, operands []string) source {
 // Shared by the script path and the interactive one, which have to agree
 // about every hook: an interactive shell that could not `exec`, or whose
 // `umask` did nothing, would be a different shell from the one that runs the
-// same lines from a file.
-func (sh *Shell) newRunner(name string, params []string, dg *interp.Diagnostics, route interp.Route) *interp.Runner {
-	return sh.newRunnerAs(name, params, dg, route, "")
+// same lines from a file. It sets no positional parameters; newRunnerAs is
+// the one that takes them.
+func (sh *Shell) newRunner(name string, dg *interp.Diagnostics, route interp.Route) *interp.Runner {
+	return sh.newRunnerAs(name, nil, dg, route, "")
 }
 
 // newRunnerAs is newRunner for a shell started in an emulation — see
@@ -3534,7 +3535,7 @@ func (sh *Shell) runInput(in source) int {
 	// and the rest above instead of adding to them (#7263). See
 	// fatalsignal.go.
 	awaitTheWatch()
-	if code := sh.startup(r, loginShellOption(sh, r, in)); code != 0 {
+	if code := sh.startup(r, loginShellOption(r, in)); code != 0 {
 		return code
 	}
 	if r.Exited() {
@@ -3632,7 +3633,7 @@ func (sh *Shell) applyEmulation(r *interp.Runner, in source) {
 // Measured 2026-09-18 on ksh93u+ 2012-08-01 with a `~/.profile` that announces
 // itself: `ksh -o login_shell -c 'echo $-'` runs the profile and reports
 // `chsBl`, byte for byte with `ksh -l -c`.
-func loginShellOption(sh *Shell, r *interp.Runner, in source) source {
+func loginShellOption(r *interp.Runner, in source) source {
 	if r.LoginShell && !in.loginShell() {
 		in.startup.login = true
 	}

@@ -128,7 +128,7 @@ func holdsPidBrace(spans []syntax.Span) bool {
 func braceGroupCouldExpand(spans []syntax.Span) bool {
 	from := cursor{0, 0}
 	for {
-		open, ok := findBraceFrom(spans, from, '{')
+		open, ok := findBraceFrom(spans, from)
 		if !ok {
 			return false
 		}
@@ -485,7 +485,7 @@ func (r *Runner) braceSplitStopSpans(spans []syntax.Span) []bool {
 // every word with no brace in it: the ordinary word pays a scan of its spans
 // and no allocation.
 func spansBehindAWrittenBrace(spans []syntax.Span) []bool {
-	open, ok := findBraceFrom(spans, cursor{0, 0}, '{')
+	open, ok := findBraceFrom(spans, cursor{0, 0})
 	if !ok || open.span+1 >= len(spans) {
 		return nil
 	}

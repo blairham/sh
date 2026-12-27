@@ -368,7 +368,7 @@ func (r *Runner) getoptsAt(name, spec string, silent bool, words []string, ind i
 			if !r.setOptind(ind+1) && r.getoptsRefusalEndsTheBuiltin() {
 				return getoptsRefusedStatus
 			}
-			return r.getoptsSetName(name, letter, 0)
+			return r.getoptsSetName(name, letter)
 		}
 		if ind >= len(words) {
 			// The argument is missing, so nothing was consumed and this is
@@ -392,7 +392,7 @@ func (r *Runner) getoptsAt(name, spec string, silent bool, words []string, ind i
 		if !r.setOptind(ind+2) && r.getoptsRefusalEndsTheBuiltin() {
 			return getoptsRefusedStatus
 		}
-		return r.getoptsSetName(name, letter, 0)
+		return r.getoptsSetName(name, letter)
 	default:
 		// OPTARG first here too, for the reason the argument-taking branch
 		// writes it first: a refusal leaves dash and BusyBox ash with OPTIND
@@ -403,7 +403,7 @@ func (r *Runner) getoptsAt(name, spec string, silent bool, words []string, ind i
 		if !r.advance(word, ind) && r.getoptsRefusalEndsTheBuiltin() {
 			return getoptsRefusedStatus
 		}
-		return r.getoptsSetName(name, letter, 0)
+		return r.getoptsSetName(name, letter)
 	}
 }
 
@@ -537,7 +537,7 @@ func (r *Runner) getoptsNumericArgument(
 		if !r.advanceBy(word, ind, 1+n) && r.getoptsRefusalEndsTheBuiltin() {
 			return getoptsRefusedStatus
 		}
-		return r.getoptsSetName(name, letter, 0)
+		return r.getoptsSetName(name, letter)
 	}
 	if ind >= len(words) {
 		// Missing outright, which is the same question the string branch
@@ -570,7 +570,7 @@ func (r *Runner) getoptsNumericArgument(
 	if !r.setOptind(ind+2) && r.getoptsRefusalEndsTheBuiltin() {
 		return getoptsRefusedStatus
 	}
-	return r.getoptsSetName(name, letter, 0)
+	return r.getoptsSetName(name, letter)
 }
 
 // getoptsNumeral measures the numeral at the front of s and reports how many
@@ -815,14 +815,14 @@ func (r *Runner) getoptsRefusalIsFatal() bool {
 		"a builtin's refused write to its own output parameter ending the script")
 }
 
-// getoptsSetName writes the name operand, returning ok where the write
+// getoptsSetName writes the name operand, returning 0 where the write
 // happened and the refused status where a freeze stopped it.
 //
 // The name is the one write whose refusal ends the builtin in every column
 // that reaches it, so it does not go through the axis below: bash 5.3, ksh93,
 // dash and BusyBox ash all answer 2 and leave the name alone. See
 // getoptsRefusedStatus.
-func (r *Runner) getoptsSetName(name, value string, ok int) int {
+func (r *Runner) getoptsSetName(name, value string) int {
 	if base, _, subscripted := r.subscriptOperand(name); subscripted && isPlainName(base) {
 		// The operand named an *element*, which the two columns that take it
 		// here really do fill: measured 2026-09-18, `getopts x 'o[1]' -x`
@@ -842,7 +842,7 @@ func (r *Runner) getoptsSetName(name, value string, ok int) int {
 		// of the array, which ksh93u+ refuses as `a: is read only` at 2
 		// where this wrote the element (#6826).
 		if r.getoptsRefusedName != "" && name == r.getoptsRefusedName {
-			return ok
+			return 0
 		}
 		target := r.frozenReadName(name)
 		if r.attrHas(target, attrReadonly) {
@@ -857,10 +857,10 @@ func (r *Runner) getoptsSetName(name, value string, ok int) int {
 		if st, refused := r.storeThroughOperand(name, value); refused {
 			return st
 		}
-		return ok
+		return 0
 	}
 	if r.getoptsWriteName(name, value) {
-		return ok
+		return 0
 	}
 	return getoptsRefusedStatus
 }
@@ -1134,9 +1134,9 @@ func (r *Runner) getoptsBad(
 			return getoptsRefusedStatus
 		}
 		if why != getoptsUnknownOption {
-			return r.getoptsSetName(name, ":", 0)
+			return r.getoptsSetName(name, ":")
 		}
-		return r.getoptsSetName(name, "?", 0)
+		return r.getoptsSetName(name, "?")
 	}
 	// The complaint about the option comes first, and a refusal the *name*
 	// earns comes after it: measured 2026-09-16, `set -- -z; readonly o;
@@ -1152,7 +1152,7 @@ func (r *Runner) getoptsBad(
 	// refusal that ends the script is written before the complaint it would
 	// otherwise have followed, and there is nothing after it to follow.
 	if r.attrHas(name, attrReadonly) && r.sem().ReadonlyRefusalInABuiltinIsFatal == Yes {
-		return r.getoptsSetName(name, "?", 0)
+		return r.getoptsSetName(name, "?")
 	}
 	if !r.getoptsComplaintSilenced() {
 		r.getoptsBadOptionComplaint(sign, c, why)
@@ -1166,7 +1166,7 @@ func (r *Runner) getoptsBad(
 	if !advanceOptind() && r.getoptsRefusalEndsTheBuiltin() {
 		return getoptsRefusedStatus
 	}
-	return r.getoptsSetName(name, "?", 0)
+	return r.getoptsSetName(name, "?")
 }
 
 // getoptsComplaintSilenced reports whether a parameter the script set turns

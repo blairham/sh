@@ -2524,11 +2524,11 @@ func (e *editor) listComesBack(rows, lineRows int) bool {
 // line starts the way backToTheLine's does. Whether to come back is list's
 // decision, made before it drew, because it decides whether the last row is
 // ended.
-func (e *editor) returnToTheLine(listed int, prompt drawnPrompt) bool {
+func (e *editor) returnToTheLine(listed int, prompt drawnPrompt) {
 	back := e.listBack
 	e.listBack = false
 	if !back || listed <= 0 {
-		return false
+		return
 	}
 	cols := e.cols()
 	_, _, endRow, endCol := place(e.live(prompt).cells, e.displayed(), e.displayPos(), cols)
@@ -2541,7 +2541,6 @@ func (e *editor) returnToTheLine(listed int, prompt drawnPrompt) bool {
 	e.row = endRow
 	e.drawn = drawnLine{}
 	e.listingBelow = true
-	return true
 }
 
 // readLiveOptions brings the option-decided fields up to the options as they

@@ -173,7 +173,7 @@ func registerRlimits(r *interp.Runner) {
 
 // limitOptions reads the `-h` and `-s` letters off the front of a call. Every
 // other letter is `bad option`, measured over all 26 on both builtins.
-func limitOptions(r *interp.Runner, name string, args []string) (hard bool, rest []string, code int) {
+func limitOptions(r *interp.Runner, args []string) (hard bool, rest []string, code int) {
 	for len(args) > 0 {
 		word := args[0]
 		if word == "--" {
@@ -206,7 +206,7 @@ func limitOptions(r *interp.Runner, name string, args []string) (hard bool, rest
 
 // limitBuiltin is `limit`.
 func limitBuiltin(r *interp.Runner, _ context.Context, args []string) int {
-	hard, rest, code := limitOptions(r, "limit", args)
+	hard, rest, code := limitOptions(r, args)
 	if code != 0 {
 		return code
 	}
@@ -226,7 +226,7 @@ func limitBuiltin(r *interp.Runner, _ context.Context, args []string) int {
 		return 0
 	}
 	for len(rest) > 0 {
-		row, ok := limitLookup(r, "limit", rest[0])
+		row, ok := limitLookup(r, rest[0])
 		if !ok {
 			return 1
 		}
@@ -254,7 +254,7 @@ func limitBuiltin(r *interp.Runner, _ context.Context, args []string) int {
 // `unlimited` on a shell whose hard limit is unlimited, and the same call
 // where the hard limit is 1MB leaves the soft one at 1MB rather than failing.
 func unlimitBuiltin(r *interp.Runner, _ context.Context, args []string) int {
-	hard, rest, code := limitOptions(r, "unlimit", args)
+	hard, rest, code := limitOptions(r, args)
 	if code != 0 {
 		return code
 	}
@@ -266,7 +266,7 @@ func unlimitBuiltin(r *interp.Runner, _ context.Context, args []string) int {
 	if len(rest) > 0 {
 		rows = rows[:0]
 		for _, word := range rest {
-			row, ok := limitLookup(r, "unlimit", word)
+			row, ok := limitLookup(r, word)
 			if !ok {
 				return 1
 			}
@@ -317,7 +317,7 @@ func limitRows(r *interp.Runner) []limitResource {
 // The prefix set is the *listed* rows and not every word this file knows,
 // which is what keeps a name the kernel has no limit behind from making a
 // prefix ambiguous on a platform where that row is not there.
-func limitLookup(r *interp.Runner, name, word string) (limitResource, bool) {
+func limitLookup(r *interp.Runner, word string) (limitResource, bool) {
 	rows := limitRows(r)
 	if n, err := strconv.Atoi(word); err == nil && n >= 0 {
 		if n >= len(rows) {

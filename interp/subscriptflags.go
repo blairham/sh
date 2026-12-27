@@ -145,7 +145,7 @@ func (r *Runner) subscriptSearch(e *syntax.ParamExpr) (search byte, ok bool) {
 			return 0, false
 		}
 	}
-	return lastOf(g.Flags, searchSubscriptFlags), true
+	return lastSearchFlag(g.Flags), true
 }
 
 // searchSubscript answers a search subscript against values already in hand,
@@ -914,7 +914,7 @@ func (r *Runner) assocSearchSubscript(e *syntax.ParamExpr) bool {
 	if e.IndexFlags == nil {
 		return false
 	}
-	if lastOf(e.IndexFlags.Flags, searchSubscriptFlags) == 0 {
+	if lastSearchFlag(e.IndexFlags.Flags) == 0 {
 		return false
 	}
 	isAssoc := r.assocDeclared(e.Name)
@@ -960,11 +960,12 @@ func (r *Runner) refuseAssignSubscriptFlag(e *syntax.ParamExpr, flag, where stri
 	r.fatalQuiet()
 }
 
-// lastOf is the last character of s that is in set, or 0 for none.
-func lastOf(s, set string) byte {
+// lastSearchFlag is the last character of s that is one of
+// searchSubscriptFlags, or 0 for none.
+func lastSearchFlag(s string) byte {
 	last := byte(0)
 	for i := 0; i < len(s); i++ {
-		if strings.IndexByte(set, s[i]) >= 0 {
+		if strings.IndexByte(searchSubscriptFlags, s[i]) >= 0 {
 			last = s[i]
 		}
 	}
@@ -1087,7 +1088,7 @@ func (r *Runner) flaggedTargetPlace(e *syntax.ParamExpr, endsTheLine bool) (flag
 	if subscriptCountsLines(g) && r.subscriptTargetIsAString(e) {
 		return r.lineTargetSpan(e, refuse)
 	}
-	search := lastOf(g.Flags, searchSubscriptFlags)
+	search := lastSearchFlag(g.Flags)
 	if search == 0 {
 		// Nothing to select by, so the operand is an ordinary subscript —
 		// which is the read side's rule and measured to be this side's too:
@@ -1306,7 +1307,7 @@ func (r *Runner) rangeEnd(e *syntax.ParamExpr, end syntax.SubscriptEnd, src subs
 			return 0, false
 		}
 	}
-	search := lastOf(g.Flags, searchSubscriptFlags)
+	search := lastSearchFlag(g.Flags)
 	if first && (search == 'i' || search == 'I') {
 		r.diagf("%s\n", Wording(r.diag().SubscriptIsAnIndexAndARange, "invalid subscript"))
 		r.expandErr = true

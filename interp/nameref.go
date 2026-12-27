@@ -2225,8 +2225,8 @@ func (r *Runner) selfNamerefStoreOverACompound(sc *scope, name, value string) bo
 	// says the caller's cell really carried a compound. Gating on the key
 	// alone sent a caller holding an ordinary scalar down this path and into
 	// an empty array's nil map.
-	savedArray, heldArray, _ := sc.savedArray(name)
-	savedTable, heldTable, _ := sc.savedAssocTable(name)
+	savedArray, heldArray := sc.savedArray(name)
+	savedTable, heldTable := sc.savedAssocTable(name)
 	if !heldArray && !heldTable {
 		return false
 	}

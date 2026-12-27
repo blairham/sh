@@ -312,16 +312,10 @@ type tildeOperand struct {
 	atSubjectStart, atSubjectEnd bool
 }
 
-// tildeRegex compiles the pattern for a flavor that is a regular expression.
-//
-// whole says the caller is asking about a whole subject rather than choosing
-// the extent of a match: a substring search is what ksh93 does there, and an
-// exact one is what a trim or a substitution needs, since those pick the span
-// themselves and hand this one span to compare. Measured both ways —
-// `[[ xabcx == ~(E)a.c ]]` matches, and `s=aXbXc; ${s//~(E)X/-}` is `a-b-c`
-// rather than `-c`, which it would be if each span were searched.
-func (m tildeModifier) tildeRegex(pattern string, whole bool) (tildeExpr, bool) {
-	return m.tildeRegexAfter("", pattern, whole)
+// tildeRegex compiles the pattern for a flavor that is a regular expression,
+// asked about a whole subject; tildeRegexAfter's whole says what that means.
+func (m tildeModifier) tildeRegex(pattern string) (tildeExpr, bool) {
+	return m.tildeRegexAfter("", pattern, true)
 }
 
 // tildeRegexAfter is tildeRegex with a glob standing in front of the group,
@@ -331,6 +325,13 @@ func (m tildeModifier) tildeRegex(pattern string, whole bool) (tildeExpr, bool) 
 // at which every flavor is one language: a literal one has been quoted, a
 // basic one translated, and an extended one taken as it stands. Joining
 // earlier would mean writing the translation out once per flavor.
+//
+// whole says the caller is asking about a whole subject rather than choosing
+// the extent of a match: a substring search is what ksh93 does there, and an
+// exact one is what a trim or a substitution needs, since those pick the span
+// themselves and hand this one span to compare. Measured both ways —
+// `[[ xabcx == ~(E)a.c ]]` matches, and `s=aXbXc; ${s//~(E)X/-}` is `a-b-c`
+// rather than `-c`, which it would be if each span were searched.
 func (m tildeModifier) tildeRegexAfter(prefix, pattern string, whole bool) (tildeExpr, bool) {
 	switch m.flavor {
 	case tildeLiteral:
@@ -1084,7 +1085,8 @@ func tildeGreedyReaches(front string) bool {
 }
 
 // tildeGlobPattern reports whether a field carries a `~(…)` group that makes
-// it a **pattern** for pathname expansion, and what that group asked for.
+// it a **pattern** for pathname expansion. What the group asked for is read
+// later, by the walk that matches it.
 //
 // A name with no metacharacter in it is not a pattern and never reaches the
 // filesystem — which is why `~(N)zzz` was passed through as the six
@@ -1120,14 +1122,10 @@ func tildeGreedyReaches(front string) bool {
 // field with a `/` in it behaves exactly as it did before any of these
 // letters was read, which is the one answer here that cannot be a new wrong
 // one. See #3186.
-func tildeGlobPattern(field string, hasGroup bool) (tildeModifier, bool) {
+func tildeGlobPattern(field string, hasGroup bool) bool {
 	if !hasGroup {
-		return tildeModifier{}, false
+		return false
 	}
 	body, rest, ok := splitTildeModifier(field)
-	if !ok || body == "" || strings.Contains(rest, "/") {
-		return tildeModifier{}, false
-	}
-	m, _ := readTildeModifier(body)
-	return m, true
+	return ok && body != "" && !strings.Contains(rest, "/")
 }

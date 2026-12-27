@@ -5,7 +5,6 @@ package interp
 
 import (
 	"context"
-	"fmt"
 	"strconv"
 	"strings"
 	"unicode"
@@ -2057,7 +2056,7 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 	}
 	for _, a := range args {
 		// This line's numeric letter is what evaluates the value, which is
-		// the question typedValueFatalf asks.
+		// the question typedValueFatal asks.
 		name, value, hasValue, appends := r.typesetOperandHead(a, f)
 		if !hasValue && f.plusBlocked && !r.literalOperands[name] {
 			// A line carrying a plus word declares nothing for a valueless
@@ -3780,7 +3779,7 @@ func (r *Runner) exportLetterDeclaresAGlobal(name string, f declareFlags) bool {
 //
 // A `-i` before a `+i` is one dialect's exception and is asked of the dialect.
 // See Semantics.EarlierIntegerLetterKeepsTheAttribute, where the panel is.
-func (f declareFlags) integerComesOff(r *Runner) bool {
+func (f declareFlags) integerComesOff() bool {
 	if f.signDecided {
 		return f.remove
 	}
@@ -3819,7 +3818,7 @@ func (r *Runner) applyAttributesOver(name string, f declareFlags, value *string)
 	// Runner.producedParameterRetyped.
 	before := r.producedLettersBefore(name, f)
 	r.applyLetters(name, f)
-	return r.producedParameterRetyped(name, f, before, value)
+	return r.producedParameterRetyped(name, before, value)
 }
 
 // applyLetters is applyAttributes without the produced parameter's half.
@@ -3830,7 +3829,7 @@ func (r *Runner) applyLetters(name string, f declareFlags) {
 	numericBefore := r.attrHas(name, attrInteger) || floatBefore
 	defer r.noteAFloatLetterArriving(name, floatBefore)
 	if f.integer {
-		if f.integerComesOff(r) && !f.integerForced {
+		if f.integerComesOff() && !f.integerForced {
 			r.attrClear(name, attrInteger)
 			// The base goes with the attribute — measured, `typeset +i j`
 			// leaves the text the name is holding alone and a *later* `j=3`
@@ -4241,7 +4240,7 @@ func (r *Runner) producedLettersBefore(name string, f declareFlags) producedLett
 // 13479 being the first draw after `RANDOM=100`. The later assignment on
 // the last row reaches an ordinary float, since the declaration before it
 // had already ended the producer. It reports whether the value was taken.
-func (r *Runner) producedParameterRetyped(name string, f declareFlags, before producedLetters, value *string) bool {
+func (r *Runner) producedParameterRetyped(name string, before producedLetters, value *string) bool {
 	if !before.watch || r.unspecified {
 		return false
 	}
@@ -4335,11 +4334,11 @@ func (r *Runner) producedLetterStands(name string, pd ProducedDeclaration) bool 
 // where naming a type is what makes a declaration something other than a plain
 // word over a compound cell, and numericTypeLetterRetypesFrozen, where it is
 // the first half of a retype. One function so the two cannot come apart, which
-// is the failure a second copy of `f.integer && !f.integerComesOff(r)` invites.
+// is the failure a second copy of `f.integer && !f.integerComesOff()` invites.
 func (f declareFlags) namesANumericType(r *Runner) bool {
 	switch {
 	case f.integer:
-		return !f.integerComesOff(r)
+		return !f.integerComesOff()
 	case f.float:
 		return !f.lettersOff("EF")
 	}
@@ -5727,7 +5726,7 @@ func (r *Runner) integerNumber(text string) (int, bool) {
 	text = written
 	e, err := r.readArithText(text, arithReadAsWritten)
 	if err != nil {
-		r.typedValueFatalf("%s", r.diag().ParseFailure(err))
+		r.typedValueFatal(r.diag().ParseFailure(err))
 		return 0, false
 	}
 	v, err := r.evalArith(e)
@@ -5753,7 +5752,7 @@ func (r *Runner) integerNumber(text string) (int, bool) {
 		// mathFatalf rather than fatal: this is the evaluator's sentence
 		// raised through a builtin, and each column names the builtin for it
 		// exactly where it names one for `let`. See Runner.mathFatalf.
-		r.typedValueFatalf("%s", r.arithFailure(text, err))
+		r.typedValueFatal(r.arithFailure(text, err))
 		return 0, false
 	}
 	return v, true
@@ -5938,17 +5937,19 @@ func floatPlaces(prec int) int {
 	return prec
 }
 
-// typedValueFatalf is mathFatalf for a value a typed name would not take. Where
+// typedValueFatal is mathFatalf for a value a typed name would not take. Where
 // a declaration's own numeric letter is what evaluates it, one dialect ends
 // the script at 0 rather than the fatal status: `false; integer x=1/0` exits
 // 0 in zsh 5.9.2, where `integer x; x=1/0` exits 1 (#5677). The status is
 // carried the way a failed `case` subject's is, so an `always` half reads 0
 // and a subshell exits 0. See Semantics.DeclaredTypedValueFailureLeavesZero.
-func (r *Runner) typedValueFatalf(format string, args ...any) {
+//
+// The sentence is already worded; every caller has one in hand.
+func (r *Runner) typedValueFatal(sentence string) {
 	if c := r.typedValueCatch; c != nil && !c.caught {
 		// A builtin is storing and decides what the failure costs itself.
 		// See Runner.catchingATypedValueFailure.
-		c.caught, c.sentence = true, fmt.Sprintf(format, args...)
+		c.caught, c.sentence = true, sentence
 		return
 	}
 	if r.declarationEvaluatesItsValue && r.ask(r.sem().DeclaredTypedValueFailureLeavesZero,
@@ -5957,7 +5958,7 @@ func (r *Runner) typedValueFatalf(format string, args ...any) {
 		r.failedExpansionStatus = failedExpansionLeavesZero
 		defer func() { r.failedExpansionStatus = saved }()
 	}
-	r.typedValueFailed(format, args...)
+	r.typedValueFailed("%s", sentence)
 }
 
 // typedValueFailed is what a value a typed name will not take costs once no
@@ -6001,7 +6002,7 @@ func (r *Runner) floatValue(text string) (float64, bool) {
 	}
 	e, err := r.readArithText(text, arithReadAsWritten)
 	if err != nil {
-		r.typedValueFatalf("%s", r.diag().ParseFailure(err))
+		r.typedValueFatal(r.diag().ParseFailure(err))
 		return 0, false
 	}
 	v, err := r.evalNum(e)
@@ -6012,7 +6013,7 @@ func (r *Runner) floatValue(text string) (float64, bool) {
 		// and answering them differently here left ksh93's `float a=1/0` as a
 		// bare `divide by zero` where that shell writes `typeset: 1/0: divide
 		// by zero` (#3342).
-		r.typedValueFatalf("%s", r.arithFailure(text, err))
+		r.typedValueFatal(r.arithFailure(text, err))
 		return 0, false
 	}
 	return v.asFloat(), true

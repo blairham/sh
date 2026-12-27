@@ -1019,7 +1019,7 @@ func (r *Runner) describesRatherThanSpells(s string) bool {
 	// `~(N)zzz` were spelled-out names — looked up as the characters they
 	// were written with, found missing, and passed back through as text.
 	// See tildeGlobPattern, which has the rows and the empty-group control.
-	if _, ok := tildeGlobPattern(s, r.lang().TildeGroup); ok {
+	if tildeGlobPattern(s, r.lang().TildeGroup) {
 		return true
 	}
 	// And one standing further along the piece, for the letter that is an

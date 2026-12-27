@@ -68,7 +68,7 @@ func (r *Runner) zipElements(e *syntax.ParamExpr, elems []string) []string {
 		// one that is not set — the empty name included, `${x:^}` being
 		// `: parameter not set`. The set operators do not: `${x:|nope}`
 		// under the same option is `p q`. Measured on zsh 5.9.2, 2026-10-03.
-		r.fatalUnsetParameter("%s\n", Wording(r.diag().UnboundVariable, "%s: parameter not set", name))
+		r.fatalUnsetParameter(Wording(r.diag().UnboundVariable, "%s: parameter not set", name))
 		return nil
 	}
 	if !named {

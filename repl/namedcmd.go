@@ -69,7 +69,7 @@ func (e *editor) executeNamedCmd(prompt drawnPrompt) {
 			switch {
 			case len(matches) == 1 && b != '\t':
 				done()
-				e.runNamed(matches[0], table[matches[0]], prompt)
+				e.runNamed(table[matches[0]], prompt)
 				return
 			case len(matches) == 0:
 				e.ring()
@@ -116,7 +116,7 @@ func (e *editor) executeNamedCmd(prompt drawnPrompt) {
 
 // runNamed runs the widget execute-named-cmd was given, as the keystroke's
 // own: `$LASTWIDGET` names it afterwards, and the count goes with it.
-func (e *editor) runNamed(name string, b Binding, prompt drawnPrompt) {
+func (e *editor) runNamed(b Binding, prompt drawnPrompt) {
 	e.keyBinding = &b
 	if b.Function != "" {
 		if _, accept := e.runShellWidget(b.Function, prompt); accept {

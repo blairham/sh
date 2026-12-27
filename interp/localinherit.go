@@ -154,11 +154,11 @@ func (r *Runner) restoreTheOuterBinding(name string) bool {
 	// back, because the scope's copy has to stay the scope's: it is what the
 	// caller's name gets on return, and a table handed over by reference
 	// would be the one this call then writes into.
-	if a, existed, _ := sc.savedArray(name); existed {
+	if a, existed := sc.savedArray(name); existed {
 		r.arraysPut(name, a.clone())
 		had = true
 	}
-	if m, existed, _ := sc.savedAssocTable(name); existed {
+	if m, existed := sc.savedAssocTable(name); existed {
 		r.ownAssocs()
 		r.assocsPut(name, m.clone())
 		had = true

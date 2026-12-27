@@ -92,7 +92,7 @@ func TestEmulateLocalCostsFewAllocations(t *testing.T) {
 func TestALocalOptionsReturnCostsFewAllocations(t *testing.T) {
 	_, base := optionCostRunner(t, "plain")
 	r, call := optionCostRunner(t, "plain")
-	setLocalOptions(r, true)
+	turnOnLocalOptions(r)
 	base()
 	call()
 	if got := testing.AllocsPerRun(200, call) - testing.AllocsPerRun(200, base); got > 4 {
@@ -111,7 +111,7 @@ func BenchmarkEmulateLocal(b *testing.B) {
 
 func BenchmarkLocalOptionsReturn(b *testing.B) {
 	r, call := optionCostRunner(b, "plain")
-	setLocalOptions(r, true)
+	turnOnLocalOptions(r)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {

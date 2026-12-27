@@ -1578,7 +1578,7 @@ func (r *Runner) takeFinishedJobNoticesWhere(owed func(*Job) bool) []string {
 		// it out of a `jobs` listing: both of them print it here. That is
 		// what makes JobsShowBackgroundCommand a question about the listing
 		// rather than about the text.
-		lines = append(lines, r.jobNoticeLine(j.num, j, true, true))
+		lines = append(lines, r.jobNoticeLine(j.num, j, true))
 	}
 	for i := len(kept); i < len(r.jobs); i++ {
 		r.jobs[i] = nil
@@ -2714,7 +2714,7 @@ func (r *Runner) announceStopped(j *Job) {
 	// and `[1]  + 98875 suspended  sleep 5` with it on (#4491). A sentence
 	// with no job number and no marker has nowhere to put a pid, which is why
 	// the option reaches past the wording rather than growing a twin of it.
-	r.noticef("%s\n", r.jobNoticeLine(i, j, true, false))
+	r.noticef("%s\n", r.jobNoticeLine(i, j, false))
 }
 
 // reapJobs asks after the jobs nothing is waiting on, and is how a job that

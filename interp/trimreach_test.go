@@ -134,7 +134,7 @@ func TestAnAlternationTrimTakesTheEndTheOperatorAsksFor(t *testing.T) {
 		o.where = &matchWhere{}
 		left, _ := trim(tc.subject, tc.pattern, tc.op, o, arm, tc.search)
 		o.where = &matchWhere{}
-		took, _ := matched(tc.subject, tc.pattern, tc.op, o, arm, tc.search)
+		took := matched(tc.subject, tc.pattern, tc.op, o, arm, tc.search)
 		if left != tc.left || took != tc.took {
 			t.Errorf("pattern %q on %q op %v search=%v: left %q and took %q, want %q and %q",
 				tc.pattern, tc.subject, tc.op, tc.search, left, took, tc.left, tc.took)

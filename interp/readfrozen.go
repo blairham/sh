@@ -83,6 +83,11 @@ func (r *Runner) readMayWriteAs(name string, array bool) bool {
 	if r.inBuiltin == "read" {
 		r.readWritesAsked++
 	}
+	if array && r.arrayWriteOverACycle(name) {
+		// The array `read -a` or `mapfile` fills makes the name that array.
+		// See Runner.arrayWriteOverACycle.
+		return true
+	}
 	if !array && r.outputParameterIsACycle(name) {
 		// Refused as a freeze refuses it, with the cycle's sentence. See
 		// Runner.outputParameterIsACycle. Not the array `read -a` fills,

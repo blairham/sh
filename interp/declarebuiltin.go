@@ -2389,6 +2389,11 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 			}
 		}
 		r.refusalSpokenAs = outerSpokenAs
+		if (len(r.scopes) == 0 || df.global) && !df.array && !df.assoc {
+			// `declare -x a=(1)` over the cycle: the three warnings, and the
+			// array takes the letter. See Runner.literalOperandOverACycle.
+			r.literalOperandOverACycle(name)
+		}
 		if (len(r.scopes) == 0 || df.global) && r.declarationNamesACycle(name, df) {
 			// Nowhere to carry a letter to: `declare -x a=1` leaves `a` the
 			// reference it was and exports nothing. A value takes the
@@ -2404,6 +2409,13 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 				return r.status
 			}
 			continue
+		}
+		if (len(r.scopes) == 0 || df.global) && (df.array || df.assoc) {
+			// A container letter makes the name the container instead, the
+			// reference given up with the cycle's warning, and the rest of
+			// the operand declares it as it would any plain name. See
+			// Runner.arrayWriteOverACycle.
+			r.arrayWriteOverACycle(name)
 		}
 		// Where the attributes and the value part company, which is a
 		// reference aimed at an element and nothing else. Read before the

@@ -52,38 +52,46 @@ func TestNoInvocationRouteLeavesItsPipeDirectoryBehind(t *testing.T) {
 		run  func(t *testing.T, sh driver.Shell, tmp string) (string, int)
 	}{
 		{"-c", func(t *testing.T, sh driver.Shell, tmp string) (string, int) {
+			t.Helper()
 			out, _, code := runArgs(t, sh, "testsh", "-c", "cat <(echo hi)")
 			return out, code
 		}},
 		{"a script file", func(t *testing.T, sh driver.Shell, tmp string) (string, int) {
+			t.Helper()
 			out, _, code := runArgs(t, sh, "testsh", writeScript(t, "cat <(echo hi)\n"))
 			return out, code
 		}},
 		{"a program on standard input", func(t *testing.T, sh driver.Shell, tmp string) (string, int) {
+			t.Helper()
 			var o strings.Builder
 			sh.Stdout = &o
 			code := driver.RunStdin(sh, "cat <(echo hi)\n")
 			return o.String(), code
 		}},
 		{"inside a function", func(t *testing.T, sh driver.Shell, tmp string) (string, int) {
+			t.Helper()
 			out, _, code := runArgs(t, sh, "testsh", "-c", "f() { cat <(echo hi); }; f")
 			return out, code
 		}},
 		{"inside a subshell", func(t *testing.T, sh driver.Shell, tmp string) (string, int) {
+			t.Helper()
 			out, _, code := runArgs(t, sh, "testsh", "-c", "( cat <(echo hi) )")
 			return out, code
 		}},
 		// The three ends that are not "the script ran out". Each was its own
 		// road out of the shell before Finish took the job.
 		{"after a command that failed", func(t *testing.T, sh driver.Shell, tmp string) (string, int) {
+			t.Helper()
 			out, _, code := runArgs(t, sh, "testsh", "-c", "cat <(echo hi); false")
 			return out, code
 		}},
 		{"after an explicit exit", func(t *testing.T, sh driver.Shell, tmp string) (string, int) {
+			t.Helper()
 			out, _, code := runArgs(t, sh, "testsh", "-c", "cat <(echo hi); exit 3")
 			return out, code
 		}},
 		{"from the EXIT trap, which runs after the script", func(t *testing.T, sh driver.Shell, tmp string) (string, int) {
+			t.Helper()
 			// The one route that says *when* the cleanup happens rather than
 			// whether: a trap body is more of the script and can run a
 			// substitution of its own, so removing the directory before the
@@ -99,6 +107,7 @@ func TestNoInvocationRouteLeavesItsPipeDirectoryBehind(t *testing.T) {
 		// A Session is the library shape of the same thing: one shell across
 		// several inputs, ended by Close rather than by running out of script.
 		{"a session that was closed", func(t *testing.T, sh driver.Shell, tmp string) (string, int) {
+			t.Helper()
 			var o strings.Builder
 			sh.Stdout = &o
 			s, code := driver.NewSession(sh)

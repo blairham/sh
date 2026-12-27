@@ -102,6 +102,7 @@ func TestACountedReadThatStopsOnItsCountTurnsTheNextNewlineIntoANul(t *testing.T
 type bashKshRow struct{ name, src, bash, ksh string }
 
 func (tc bashKshRow) run(t *testing.T) {
+	t.Helper()
 	for _, d := range []string{"bash", "ksh"} {
 		want := tc.bash
 		if d == "ksh" {

@@ -27,6 +27,7 @@ func TestTheBuiltinMemoForgetsEveryTableWrite(t *testing.T) {
 }
 
 func builtinMemoForgetsEveryTableWrite(t *testing.T, behind bool) {
+	t.Helper()
 	r := newTestRunner(t, &Runner{})
 	own := Builtin(func(*Runner, context.Context, []string) int { return 0 })
 	steps := []struct {

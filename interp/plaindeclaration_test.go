@@ -65,6 +65,7 @@ qe() { local e1="$1" e2=2; p "<$e1>" "$e2"; }; qe ''
 qb() { local b1=a] b2="$1"; p "$b1" "$b2" "$_"; }; qb k
 (qf() { local g1=x frz=y g2="$1"; echo "qf $?"; show g1 g2; }; qf z) 2>&1; echo "after qf $?"
 (set -k; qk() { local k3="$1" k4=w; show k3 k4; }; qk x) 2>&1; echo "after qk $?"
+dq() { local d1=$'\t ' d2=$'a\nb' d3=$'x y' d4; p "<$d1>" "$d2" "$d3" "$_"; show d1 d2 d3; }; dq
 p decl-end
 `
 
@@ -73,6 +74,7 @@ p decl-end
 var declarationCommandRows = []string{
 	"[7]\n", "[held]\n", "[one][named][<", "[in][outer]\n", "[changed]\n", "[decl-end]\n",
 	"[one][named][lit][0][<", "][a:b/c]\n", "[a b][x]\n", "[<>][2]\n", "[a]][k]",
+	"[<\t >][a\nb][x y]",
 }
 
 // declarationCommandVectors are the plain line's vectors, with `$_` tracked by
@@ -157,7 +159,7 @@ func TestAPlainDeclarationLineAnswersAsSimpleCommandDoes(t *testing.T) {
 	}{
 		{"shadow", emptyShadowScript + emptyShadowGlobalLines, emptyShadowRows, routeBar{18, 1}, 17},
 		{"line", plainLineScript, plainLineRows, routeBar{10, 6}, 4},
-		{"command", declarationCommandScript, declarationCommandRows, routeBar{16, 7}, 9},
+		{"command", declarationCommandScript, declarationCommandRows, routeBar{17, 8}, 9},
 	}
 	for _, sc := range scripts {
 		for _, word := range []string{"local", "typeset", "declare"} {
@@ -262,7 +264,7 @@ func TestAReservedWordDeclarationLineAnswersAsSimpleCommandDoes(t *testing.T) {
 			sem.DeclareOptions = "aAgilnprux"
 			sem.TypesetLocalNeedsKeywordFunction = No
 			t.Run(word+"/"+vname, func(t *testing.T) {
-				declarationCommandCompare(t, prog, sem, false, true, routeBar{16, 7}, declarationCommandRows)
+				declarationCommandCompare(t, prog, sem, false, true, routeBar{17, 8}, declarationCommandRows)
 			})
 		}
 	}

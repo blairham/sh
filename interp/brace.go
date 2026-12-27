@@ -178,7 +178,12 @@ func (r *Runner) braceWords(w *syntax.Word, endpoints bool) []*syntax.Word {
 // the `{1..4}` they spell between them is not. Measured 2026-09-22, and the
 // same for `{6..{7,8,9}}` and `{{1,2,3}..{7,8,9}}` — this is not an axis, it
 // is one pass over the word in every shell that expands braces at all.
-func (r *Runner) braceProduct(w *syntax.Word, open, closing cursor, alts [][]syntax.Span, endpoints bool) []*syntax.Word {
+func (r *Runner) braceProduct(
+	w *syntax.Word,
+	open, closing cursor,
+	alts [][]syntax.Span,
+	endpoints bool,
+) []*syntax.Word {
 	scan := r.braceScanReads()
 	before := sliceSpansRead(w.Spans, cursor{0, 0}, open, scan)
 	after := sliceSpansRead(w.Spans, next(closing), cursor{len(w.Spans), 0}, scan)
@@ -326,7 +331,11 @@ func matchBraceAcrossRead(spans []syntax.Span, open cursor, scan, closes func(sy
 // alternatives" nor "this group is not a list": a group whose body was read
 // *after* its expansions ran, and whose produced text holds a brace. See
 // Runner.alternativesAfterExpansion.
-func (r *Runner) alternativesAcross(w *syntax.Word, open, closing cursor, endpoints bool) ([][]syntax.Span, bool, bool) {
+func (r *Runner) alternativesAcross(
+	w *syntax.Word,
+	open, closing cursor,
+	endpoints bool,
+) ([][]syntax.Span, bool, bool) {
 	spans := w.Spans
 	if r.braceFieldRoute {
 		// The word has already been expanded, so there is no body to

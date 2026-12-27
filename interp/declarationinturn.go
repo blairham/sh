@@ -876,6 +876,13 @@ func (r *Runner) placeLiteralOperandInTurn(
 	if _, produced := r.arrayProducersLookup(name); produced {
 		return false, true
 	}
+	if _, produced := r.assocProducersLookup(name); produced {
+		// The third table, for the reason the two above are here: placing
+		// would write through the shell's own table. `f(){ local
+		// BASH_CMDS=(x); }; f` left the hash table holding `x` where bash
+		// 5.3.20 leaves it empty (#7881).
+		return false, true
+	}
 	_, holds := r.getVar(name)
 	holds = holds || r.nameIsAnArray(name)
 	switch {

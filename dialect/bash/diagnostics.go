@@ -429,6 +429,8 @@ func Diagnostics() interp.Diagnostics {
 		ArithEmptySubscriptWrittenTwice:       true,
 		ArithEmptySubscriptTarget:             "`%[1]s[]': not a valid identifier",
 		ArrayAttributeNotRemovable:            "%[2]s: %[1]s: cannot destroy array variables in this way",
+		ProducedLocalRefused:                  "%[2]s: %[1]s: variable may not be assigned value",
+		ProducedLocalRefusedLiteral:           "%[2]s: %[1]s: variable may not be assigned value",
 		BareElementInASubscriptedTableLiteral: "%[1]s: %[2]s: must use subscript when assigning associative array",
 		// A declaration's operand names the value it came to, single-quoted,
 		// where the assignment above names the text as written.

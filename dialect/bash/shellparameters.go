@@ -92,7 +92,10 @@ func registerShellParameters(r *interp.Runner) {
 		return out
 	})
 	r.SetDynamicArrayWriter("GROUPS", func(*interp.Runner, []string) {})
-	r.SetDynamicDeclaration("GROUPS", interp.ProducedDeclaration{Array: true})
+	// A function's own `local GROUPS` is refused, where the top-level
+	// assignment above is taken and discarded. Measured 2026-12-27 on bash
+	// 5.3.20 and 3.2.57 (#7881).
+	r.SetDynamicDeclaration("GROUPS", interp.ProducedDeclaration{Array: true, LocalIsRefused: true})
 	// The shell's own `$0`, and the one parameter here whose assignment is
 	// **kept** rather than discarded: writing it renames the shell.
 	//
@@ -178,7 +181,11 @@ func registerDirectoryStack(r *interp.Runner) {
 		}
 		rr.SetArray(dirStackStorage, next)
 	})
-	r.SetDynamicDeclaration("DIRSTACK", interp.ProducedDeclaration{Array: true})
+	// A function's own declaration is an ordinary local: measured 2026-12-27
+	// on bash 5.3.20 and 3.2.57, `f(){ local DIRSTACK; pushd /tmp; declare -p
+	// DIRSTACK; }; f` writes `declare -- DIRSTACK` and the stack is the
+	// shell's again after the return (#7881).
+	r.SetDynamicDeclaration("DIRSTACK", interp.ProducedDeclaration{Array: true, LocalIsPlain: true})
 }
 
 // dirStackStorage is the name the prelude's `pushd`, `popd` and `dirs` keep

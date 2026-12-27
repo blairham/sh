@@ -105,7 +105,13 @@ func Apply(r *interp.Runner) {
 	// And the listing for it, on the same terms the call-stack arrays are on:
 	// `declare -p PIPESTATUS` is `declare -a PIPESTATUS=([0]="0")` in bash
 	// 5.3.20 and was `PIPESTATUS: not found` here (#3099).
-	r.SetDynamicDeclaration("PIPESTATUS", interp.ProducedDeclaration{Array: true, ListsItsElements: true})
+	//
+	// A function's own declaration is an ordinary local: measured 2026-12-27
+	// on bash 5.3.20 and 3.2.57, `f(){ local PIPESTATUS=7; false; echo
+	// $PIPESTATUS; }; f` prints 7, where this read the live record (#7881).
+	r.SetDynamicDeclaration("PIPESTATUS", interp.ProducedDeclaration{
+		Array: true, ListsItsElements: true, LocalIsPlain: true,
+	})
 	// And an assignment to it is discarded, as the call-stack arrays' are:
 	// measured 2026-10-05 on bash 5.3.20, `PIPESTATUS=(z); declare -p
 	// PIPESTATUS` is `declare -a PIPESTATUS=([0]="0")` — the record the

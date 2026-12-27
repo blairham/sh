@@ -23,6 +23,7 @@ func (r *Runner) ForgetParameter(name string) {
 		r.shellOwn, r.notShellOwn, r.scopeFixed,
 		r.deferredParams, r.removedShellOwn, r.unsetRefused,
 		r.endedProducers, r.dynamicAssocEmptied, r.dynamicAssocSetUnbuilt, r.readonlyByDeclaration,
+		r.dynamicArraySlicedFromZero,
 	} {
 		delete(m, name)
 	}

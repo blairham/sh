@@ -811,6 +811,22 @@ func (r *Runner) DropProducedParameter(name string) {
 	r.arrayProducersDel(name)
 }
 
+// SetDynamicArraySlicedFromZero says that a slice of this produced array
+// counts its offset over `$0` and then the elements, exactly as a slice of
+// `$@` does: `${name:0}` begins with `$0` and `${name:1}` is every element.
+//
+// For a produced array whose elements are the positional parameters under
+// another name. It is a fact about the name rather than about the slice, so
+// it holds whatever else the expansion carries — a flag, a subscript of `@`
+// or `*`, a length — and a negative offset still stops at the first element,
+// as it does for `$@`. See positionalSliceElems.
+func (r *Runner) SetDynamicArraySlicedFromZero(name string) {
+	if r.dynamicArraySlicedFromZero == nil {
+		r.dynamicArraySlicedFromZero = map[string]bool{}
+	}
+	r.dynamicArraySlicedFromZero[name] = true
+}
+
 func (r *Runner) SetDynamicArrayWriter(name string, write func(r *Runner, values []string)) {
 	if r.dynamicArrayWriters == nil {
 		r.dynamicArrayWriters = map[string]func(*Runner, []string){}
@@ -866,6 +882,7 @@ func (r *Runner) UnsetDynamic(name string) {
 	delete(r.dynamicWriters, name)
 	r.arrayProducersDel(name)
 	delete(r.dynamicArrayWriters, name)
+	delete(r.dynamicArraySlicedFromZero, name)
 	r.assocProducersDel(name)
 	delete(r.dynamicAssocElements, name)
 	delete(r.dynamicAssocWriters, name)

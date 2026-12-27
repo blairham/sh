@@ -5471,7 +5471,11 @@ func (r *Runner) bareArrayAsList(e *syntax.ParamExpr, s syntax.Span, sp splitPol
 		// answer with counts 1 (#2326). Runner.expandingNestedInner is the
 		// flag both of those set — see countingElements — and it is the
 		// same reason it exempts an empty element from being dropped.
-		if !isArray || (!r.rcExpandOn(s) && !r.expandingNestedInner) {
+		//
+		// And a slice of a name that counts from `$0` is never empty: `set
+		// --; "${argv:0}"` is `$0` (#7871).
+		sliced := e.Op == syntax.ParamSubstring && r.slicesThePositionals(e)
+		if !isArray || (!r.rcExpandOn(s) && !r.expandingNestedInner && !sliced) {
 			return nil, false
 		}
 	case n == 1 && !opReadsTheList(e.Op):
@@ -5856,7 +5860,7 @@ func arrayIndices(n int) []string {
 // either way, because the extra element is at the front and counting back from
 // the end never reaches it.
 func (r *Runner) positionalSliceElems(e *syntax.ParamExpr, elems []string) []string {
-	if e.Name != "@" && e.Name != "*" {
+	if !r.slicesThePositionals(e) {
 		return elems
 	}
 	// Through specialParam rather than r.Name, because `$0` is not always the
@@ -5866,6 +5870,22 @@ func (r *Runner) positionalSliceElems(e *syntax.ParamExpr, elems []string) []str
 	// be two readings of one parameter.
 	zero, _ := r.specialParam(&syntax.ParamExpr{Name: "0"})
 	return append([]string{zero}, elems...)
+}
+
+// slicesThePositionals reports whether a slice of e counts over the
+// positional list with `$0` on its front: `@` and `*`, and a produced array a
+// dialect has registered as the same list under another name
+// (SetDynamicArraySlicedFromZero).
+//
+// **The parameter decides**, and nothing else the expansion carries. Measured
+// 2026-12-27 on zsh 5.9.3 with `set -- p q r` and `X` as `$0`, five runs per
+// row: `"${@:1}"`, `"${(@)@:1}"`, `"${(U)*:1}"`, `"${argv:1}"` and
+// `"${argv[@]:1}"` are all three words beginning `p`, and the same five at
+// offset 0 all begin with `X` — while `a=(p q r)` with `"${(@)a:1}"` is `q r`.
+// A flag, a subscript of the whole list, and the substitution being nested
+// inside another (`${#${(@)@:1}}` is 3) change none of it (#7871).
+func (r *Runner) slicesThePositionals(e *syntax.ParamExpr) bool {
+	return e.Name == "@" || e.Name == "*" || r.dynamicArraySlicedFromZero[e.Name]
 }
 
 // positionalSliceBound restates the bound a refused positional slice names,
@@ -5886,8 +5906,8 @@ func (r *Runner) positionalSliceElems(e *syntax.ParamExpr, elems []string) []str
 // and the same two shapes again on a list of two with `-5`. So it is the
 // numbers in the sentence and nothing else: which slices are refused, and
 // what they come back as where they are not, is the same either way.
-func positionalSliceBound(e *syntax.ParamExpr, end, start int) (int, int) {
-	if e.Name != "@" && e.Name != "*" {
+func (r *Runner) positionalSliceBound(e *syntax.ParamExpr, end, start int) (int, int) {
+	if !r.slicesThePositionals(e) {
 		return end, start
 	}
 	if start <= 0 {
@@ -5900,7 +5920,7 @@ func sliceElems(elems []string, off int, e *syntax.ParamExpr, r *Runner) []strin
 	lenWord := e.Arg2
 	if off < 0 {
 		off += len(elems)
-		if off < 1 && (e.Name == "@" || e.Name == "*") &&
+		if off < 1 && r.slicesThePositionals(e) &&
 			r.sem().NegativePositionalOffsetStopsAtTheFirst == Yes {
 			// Counted back from the end, the positional list starts at `$1`:
 			// the `$0` positionalSliceElems put on the front is reached by an
@@ -5929,7 +5949,7 @@ func sliceElems(elems []string, off int, e *syntax.ParamExpr, r *Runner) []strin
 		if n := r.numOf(lenWord, e, nil); n < 0 && !r.rangeRefused {
 			if end := len(elems) + n; end-off < 0 &&
 				r.sem().SubstringEndBehindTheStart == SubstringEndBehindStartIsRefused {
-				reportEnd, reportStart := positionalSliceBound(e, end, off)
+				reportEnd, reportStart := r.positionalSliceBound(e, end, off)
 				r.substringEndBehindTheStart(lenWord, reportEnd, reportStart)
 			}
 		}
@@ -5979,7 +5999,7 @@ func sliceElems(elems []string, off int, e *syntax.ParamExpr, r *Runner) []strin
 		// interp/substringendbehindstart.go.
 		end := len(elems) + n
 		if end-off < 0 {
-			reportEnd, reportStart := positionalSliceBound(e, end, off)
+			reportEnd, reportStart := r.positionalSliceBound(e, end, off)
 			if r.substringEndBehindTheStart(lenWord, reportEnd, reportStart) {
 				return out
 			}

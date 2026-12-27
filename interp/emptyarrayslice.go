@@ -18,7 +18,7 @@ import "github.com/blairham/sh/syntax"
 // positional list is not this: `set --; : ${@:i++}` reads its offset in bash
 // as well.
 func (r *Runner) emptyArraySliceReadsNothing(e *syntax.ParamExpr, elems []string) bool {
-	if len(elems) != 0 || e.Name == "@" || e.Name == "*" || rangeIsLiteral(e) {
+	if len(elems) != 0 || r.slicesThePositionals(e) || rangeIsLiteral(e) {
 		return false
 	}
 	return r.ask(r.sem().SubstringOfAnUnsetNameEvaluatesNothing,

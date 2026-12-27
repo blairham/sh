@@ -182,6 +182,35 @@ func TestAnArrayLiteralThroughASubscriptSplicesAProducedArray(t *testing.T) {
 	}
 }
 
+// A produced array registered with SetDynamicArraySlicedFromZero is sliced as
+// the positional list is: `$0` on the front, so offset 0 is the shell's name
+// and offset 1 is every element. An ordinary produced array beside it is not,
+// and a subshell keeps the registration (#7871).
+func TestAProducedArraySlicedFromZeroCountsOverDollarZero(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, src, want string }{
+		{name: "offset one", src: `printf '[%s]' "${view[@]:1}"`, want: "[a][b][c]"},
+		{name: "offset zero", src: `printf '[%s]' "${view[@]:0:2}"`, want: "[testsh][a]"},
+		{name: "in a subshell", src: `(printf '[%s]' "${view[@]:0:2}")`, want: "[testsh][a]"},
+		{name: "a negative offset", src: `printf '[%s]' "${view[@]: -1}"`, want: "[c]"},
+		{name: "unregistered", src: `printf '[%s]' "${other[@]:1}"`, want: "[b][c]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var out, errs strings.Builder
+			r := seamRunner(t, &out, &errs)
+			produce := func(*Runner) []string { return []string{"a", "b", "c"} }
+			r.SetDynamicArray("view", produce)
+			r.SetDynamicArray("other", produce)
+			r.SetDynamicArraySlicedFromZero("view")
+			runSeam(t, r, tc.src)
+			if out.String() != tc.want || errs.String() != "" {
+				t.Errorf("%s\n got %q (stderr %q)\nwant %q", tc.src, out.String(), errs.String(), tc.want)
+			}
+		})
+	}
+}
+
 // spliceSeamRunner is seamRunner with the axes an array literal through a
 // subscript asks: what the literal means, whether a comma in a subscript
 // separates a pair, and which number the first element answers to.

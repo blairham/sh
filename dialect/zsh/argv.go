@@ -51,6 +51,19 @@ func registerArgv(r *interp.Runner) {
 	r.SetDynamicArrayWriter("argv", func(rr *interp.Runner, values []string) {
 		rr.Params = values
 	})
+	// And it is the positional list to a slice as well, `$0` included: a
+	// slice counts over `$0 $1 …` exactly as `${@:n}` does. Measured
+	// 2026-12-27 on zsh 5.9.3, `set -- p q r` with `X` as `$0`:
+	//
+	//	"${argv:0}"        X p q r
+	//	"${argv[@]:1}"     p q r
+	//	"${(@)argv:1:-1}"  p q
+	//	"${argv:0:-9}"     substring expression: -5 < 0, one more than the
+	//	                   three parameters hold
+	//	"${(@)argv: -4}"   p q r, stopping at `$1` as `${@: -4}` does
+	//
+	// where `a=(p q r)` gives `"${a:1}"` as `q r` (#7871).
+	r.SetDynamicArraySlicedFromZero("argv")
 	// And how it lists back, which the *printer* could not see: a produced
 	// array is in none of the tables a listing walks, so `typeset -p argv`
 	// was `no such variable: argv` from a name the same shell had just

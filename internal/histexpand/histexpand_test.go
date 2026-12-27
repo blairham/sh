@@ -133,7 +133,7 @@ func TestAReferenceNothingMatchesIsRefused(t *testing.T) {
 	h := List{Lines: []string{"echo one"}, First: 1}
 	for _, in := range []string{"echo !nosuch", "echo !?nothinglikethis?", "echo !9"} {
 		_, err := Expand(in, h, Default)
-		var nf *NotFound
+		var nf *NotFoundError
 		if !errors.As(err, &nf) {
 			t.Errorf("%q: err = %v, want a NotFound", in, err)
 		}
@@ -142,9 +142,9 @@ func TestAReferenceNothingMatchesIsRefused(t *testing.T) {
 	// leaving the line alone: measured, `^nope^x^` is `substitution failed`
 	// in bash, ksh93 and zsh alike and the line does not run.
 	_, err := Expand("^nope^x^", h, Default)
-	var sf *SubstFailed
+	var sf *SubstFailedError
 	if !errors.As(err, &sf) {
-		t.Fatalf("err = %v, want a SubstFailed", err)
+		t.Fatalf("err = %v, want a SubstFailedError", err)
 	}
 	// bash names the modifier it rewrote the line into and ksh93 names what
 	// was typed, so the error carries both.

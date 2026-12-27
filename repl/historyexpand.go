@@ -108,9 +108,9 @@ const (
 // renders: a new one added there without a wording here would print its Go
 // error text at somebody's prompt.
 var _ = []error{
-	(*histexpand.NotFound)(nil),
-	(*histexpand.SubstFailed)(nil),
-	(*histexpand.BadModifier)(nil),
-	(*histexpand.BadWordSpecifier)(nil),
-	(*histexpand.NoPreviousSubstitution)(nil),
+	(*histexpand.NotFoundError)(nil),
+	(*histexpand.SubstFailedError)(nil),
+	(*histexpand.BadModifierError)(nil),
+	(*histexpand.BadWordSpecifierError)(nil),
+	(*histexpand.NoPreviousSubstitutionError)(nil),
 }

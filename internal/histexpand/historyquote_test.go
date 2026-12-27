@@ -233,7 +233,7 @@ func TestWhichDoubleQuoteEndsAnEventName(t *testing.T) {
 					}
 					continue
 				}
-				var nf *histexpand.NotFound
+				var nf *histexpand.NotFoundError
 				if !errors.As(err, &nf) {
 					t.Fatalf("%s: %q gave (%q, %v), want a name that was not found",
 						answer.name, c.line, res.Line, err)

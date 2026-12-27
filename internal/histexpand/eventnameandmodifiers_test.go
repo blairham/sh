@@ -56,7 +56,7 @@ func refused(t *testing.T, in string, h List, c Chars) error {
 func TestABackslashAfterTheEventCharacterIsPartOfTheName(t *testing.T) {
 	h := seeded("echo one two")
 	for _, c := range []Chars{Default, {Event: '!', Quick: '^', Comment: '#', Words: WordsShell, QuoteIsText: true}} {
-		var notFound *NotFound
+		var notFound *NotFoundError
 		if err := refused(t, `echo T!\xE`, h, c); !errors.As(err, &notFound) || notFound.Ref != `!\xE` {
 			t.Errorf(`echo T!\xE: %v, want the reference !\xE not found`, err)
 		}
@@ -80,7 +80,7 @@ func TestAQuoteAfterTheEventCharacter(t *testing.T) {
 	text.QuoteIsText = true
 
 	for _, in := range []string{`echo T!'xE'`, "echo T!`xE`"} {
-		var notFound *NotFound
+		var notFound *NotFoundError
 		if err := refused(t, in, h, part); !errors.As(err, &notFound) {
 			t.Errorf("%s with the quote taken as a name: %v, want an event not found", in, err)
 		}
@@ -90,7 +90,7 @@ func TestAQuoteAfterTheEventCharacter(t *testing.T) {
 	}
 	// A double quote ends a name in both readings, which is what says this
 	// axis is about the other two characters and not about quoting.
-	var notFound *NotFound
+	var notFound *NotFoundError
 	for _, c := range []Chars{part, text} {
 		if err := refused(t, `echo "!\"`, h, c); !errors.As(err, &notFound) || notFound.Ref != `!\` {
 			t.Errorf(`echo "!\": %v, want the reference !\ not found`, err)
@@ -107,7 +107,7 @@ func TestAnEventCharacterInsideAnEventName(t *testing.T) {
 	closes := letter
 	closes.EventCharClosesAnEventName = true
 
-	var notFound *NotFound
+	var notFound *NotFoundError
 	if err := refused(t, "echo X!ab!cdY", h, letter); !errors.As(err, &notFound) || notFound.Ref != "!ab!cdY" {
 		t.Errorf("a letter of the name: %v, want the reference !ab!cdY not found", err)
 	}
@@ -127,7 +127,7 @@ func TestABracedEventReference(t *testing.T) {
 	if got := expanded(t, "echo X!{!!}Y", h, braced); got != "echo Xecho abcY" {
 		t.Errorf("the braced reading became %q, want the event inside the braces", got)
 	}
-	var notFound *NotFound
+	var notFound *NotFoundError
 	if err := refused(t, "echo X!{!!}Y", h, plain); !errors.As(err, &notFound) || notFound.Ref != "!{!!}Y" {
 		t.Errorf("the plain reading: %v, want the whole run taken as a name", err)
 	}
@@ -157,7 +157,7 @@ func TestTheLastWordEndsTheDesignator(t *testing.T) {
 	}
 	// With the other reading the `-` opens a range that runs backwards, and
 	// the `*` takes the rest of the words there are.
-	var bad *BadWordSpecifier
+	var bad *BadWordSpecifierError
 	if err := refused(t, "echo !!:$-3", h, ranged); !errors.As(err, &bad) {
 		t.Errorf("the ranged reading: %v, want a bad word specifier", err)
 	}
@@ -177,7 +177,7 @@ func TestTheFirstWordWhereARangeEnds(t *testing.T) {
 	if got := expanded(t, "echo !!:1-^", h, word); got != "echo a" {
 		t.Errorf("the word reading became %q, want word one at both ends", got)
 	}
-	var bad *BadWordSpecifier
+	var bad *BadWordSpecifierError
 	if err := refused(t, "echo !!:2-^", h, word); !errors.As(err, &bad) || bad.Ref != ":2-^" {
 		t.Errorf("a backwards range: %v, want :2-^ refused as a bad word specifier", err)
 	}
@@ -204,7 +204,7 @@ func TestTheWordwiseSubstitutionModifier(t *testing.T) {
 	}
 	// And the letter is refused where the axis is off, named as it is
 	// written.
-	var bad *BadModifier
+	var bad *BadModifierError
 	if err := refused(t, "echo !!:Gs/o/0/", h, plain); !errors.As(err, &bad) || bad.Mod != "G" {
 		t.Errorf("the plain reading: %v, want G refused by name", err)
 	}
@@ -232,7 +232,7 @@ func TestTheWordwiseSubstitutionModifier(t *testing.T) {
 // axis — the third column names nothing and reads neither.
 func TestAFailedModifierNamesTheWholeChain(t *testing.T) {
 	c := Chars{Event: '!', Quick: '^', Comment: '#', Words: WordsShell}
-	var failed *SubstFailed
+	var failed *SubstFailedError
 	if err := refused(
 		t,
 		"echo !!:t:gs/x/y/",
@@ -247,7 +247,7 @@ func TestAFailedModifierNamesTheWholeChain(t *testing.T) {
 	if failed != nil && failed.Bare != ":t:gs/x/y/" {
 		t.Errorf("the bare spelling is %q, want the chain", failed.Bare)
 	}
-	var none *NoPreviousSubstitution
+	var none *NoPreviousSubstitutionError
 	if err := refused(t, "echo !!:q:&", seeded("echo one two"), c); !errors.As(err, &none) || none.Ref != ":q:&" {
 		t.Errorf("an `&` with nothing to repeat: %v, want the chain :q:&", err)
 	}
@@ -425,7 +425,7 @@ func TestACountedTailPastTheTextRefuses(t *testing.T) {
 	counted := Chars{Event: '!', Quick: '^', Comment: '#', Words: WordsShell}
 	counted.HeadAndTailTakeACount = true
 
-	var failed *ModifierFailed
+	var failed *ModifierFailedError
 	if err := refused(t, "echo !1:1:t3", seeded("echo a/b/c"), counted); !errors.As(err, &failed) {
 		t.Errorf("a relative path over-counted: %v, want a failed modifier", err)
 	} else if failed.Mod != "t" {
@@ -458,7 +458,7 @@ func TestTheAbsolutePathModifierIsTheDialectsAndItsResolvers(t *testing.T) {
 	with.AbsolutePathModifier = true
 
 	// No modifier at all where the dialect has none.
-	var bad *BadModifier
+	var bad *BadModifierError
 	if err := refused(t, "echo !1:1:P", h, without); !errors.As(err, &bad) {
 		t.Errorf("without the modifier: %v, want an unrecognized modifier", err)
 	} else if bad.Mod != "P" {

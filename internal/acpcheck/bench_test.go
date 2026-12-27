@@ -64,7 +64,7 @@ const opsPerConnection = 64
 var (
 	buildOnce sync.Once
 	agentBin  string
-	buildErr  error
+	errBuild  error
 	buildLog  string
 )
 
@@ -77,14 +77,14 @@ var (
 func buildTheAgent() {
 	dir, err := os.MkdirTemp("", "acpbench")
 	if err != nil {
-		buildErr = err
+		errBuild = err
 		return
 	}
 	bin := filepath.Join(dir, "acp-sh")
 	cmd := exec.Command("go", "build", "-o", bin, "./cmd/sh")
 	cmd.Dir = "../.."
 	if out, err := cmd.CombinedOutput(); err != nil {
-		buildErr, buildLog = err, string(out)
+		errBuild, buildLog = err, string(out)
 		return
 	}
 	// Warmed before anything is timed. The first execution of a freshly
@@ -92,7 +92,7 @@ func buildTheAgent() {
 	// pays again, and it lands in whichever sample happens to run first —
 	// which is a fact about a build, not about a shell.
 	if out, err := exec.Command(bin, "-c", ":").CombinedOutput(); err != nil {
-		buildErr, buildLog = err, string(out)
+		errBuild, buildLog = err, string(out)
 		return
 	}
 	agentBin = bin
@@ -102,8 +102,8 @@ func buildTheAgent() {
 func agent(tb testing.TB) string {
 	tb.Helper()
 	buildOnce.Do(buildTheAgent)
-	if buildErr != nil {
-		tb.Skipf("cannot build the agent to measure: %v\n%s", buildErr, buildLog)
+	if errBuild != nil {
+		tb.Skipf("cannot build the agent to measure: %v\n%s", errBuild, buildLog)
 	}
 	return agentBin
 }

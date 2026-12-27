@@ -51,7 +51,7 @@ func report(b *testing.B, total time.Duration, n int) {
 var (
 	buildOnce sync.Once
 	buildDir  string
-	buildErr  error
+	errBuild  error
 	// buildLog is what the compiler said, kept rather than logged because
 	// buildTheShells runs under a sync.Once and the testing.TB that
 	// happens to trigger it is not the only one that wants to know.
@@ -68,8 +68,8 @@ var (
 // all, so several of that issue's earlier "results" were stale-binary
 // artifacts.
 func buildTheShells() {
-	buildDir, buildErr = os.MkdirTemp("", "startupcost")
-	if buildErr != nil {
+	buildDir, errBuild = os.MkdirTemp("", "startupcost")
+	if errBuild != nil {
 		return
 	}
 	for bin, pkg := range map[string]string{
@@ -92,7 +92,7 @@ func buildTheShells() {
 		// of every spawn that no shipped binary pays (#6459).
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 		if out, err := cmd.CombinedOutput(); err != nil {
-			buildErr, buildLog = err, string(out)
+			errBuild, buildLog = err, string(out)
 			return
 		}
 	}
@@ -101,8 +101,8 @@ func buildTheShells() {
 func ours(tb testing.TB) []startupcost.Subject {
 	tb.Helper()
 	buildOnce.Do(buildTheShells)
-	if buildErr != nil {
-		tb.Skipf("cannot build the shells to measure: %v\n%s", buildErr, buildLog)
+	if errBuild != nil {
+		tb.Skipf("cannot build the shells to measure: %v\n%s", errBuild, buildLog)
 	}
 	// Warmed once. The first execution of a freshly linked binary on macOS
 	// pays a one-time validation cost that a shell somebody installed months
@@ -124,8 +124,8 @@ func ours(tb testing.TB) []startupcost.Subject {
 func buildDirFor(tb testing.TB) string {
 	tb.Helper()
 	buildOnce.Do(buildTheShells)
-	if buildErr != nil {
-		tb.Skipf("cannot build the shells to measure: %v", buildErr)
+	if errBuild != nil {
+		tb.Skipf("cannot build the shells to measure: %v", errBuild)
 	}
 	return buildDir
 }

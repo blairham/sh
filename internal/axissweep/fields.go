@@ -266,12 +266,12 @@ func ledgerFile() string {
 var (
 	parseOnce   sync.Once
 	parsedFiles map[string]*ast.File
-	parseErr    error
+	errParse    error
 )
 
 func sourceFiles() (map[string]*ast.File, error) {
 	parseOnce.Do(readSource)
-	return parsedFiles, parseErr
+	return parsedFiles, errParse
 }
 
 func readSource() {
@@ -284,7 +284,7 @@ func readSource() {
 	dir := sourceDir()
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		parseErr = fmt.Errorf("reading %s: %w", dir, err)
+		errParse = fmt.Errorf("reading %s: %w", dir, err)
 		return
 	}
 	fset := token.NewFileSet()
@@ -297,13 +297,13 @@ func readSource() {
 		path := filepath.Join(dir, name)
 		f, err := parser.ParseFile(fset, path, nil, parser.ParseComments)
 		if err != nil {
-			parseErr = fmt.Errorf("reading %s: %w", path, err)
+			errParse = fmt.Errorf("reading %s: %w", path, err)
 			return
 		}
 		files[path] = f
 	}
 	if len(files) == 0 {
-		parseErr = fmt.Errorf("no Go files under %s", dir)
+		errParse = fmt.Errorf("no Go files under %s", dir)
 		return
 	}
 	parsedFiles = files
@@ -312,7 +312,7 @@ func readSource() {
 var (
 	constOnce  sync.Once
 	constCache map[string][]Value
-	constErr   error
+	errConst   error
 )
 
 // typeConstants collects, per named type, the constants the source declares
@@ -324,13 +324,13 @@ var (
 // every answer type here declares one and means the same thing by it.
 func typeConstants() (map[string][]Value, error) {
 	constOnce.Do(readConstants)
-	return constCache, constErr
+	return constCache, errConst
 }
 
 func readConstants() {
 	files, err := sourceFiles()
 	if err != nil {
-		constErr = err
+		errConst = err
 		return
 	}
 	out := map[string][]Value{}
@@ -387,7 +387,7 @@ var (
 	docOnce   sync.Once
 	docCache  map[string]string
 	noteCache map[string]Notes
-	docErr    error
+	errDoc    error
 )
 
 // Notes are the triage a field's own comment records, for #2060.
@@ -428,19 +428,19 @@ type Notes struct {
 // fieldDocs is each field's leading comment, trimmed to its first sentence.
 func fieldDocs() (map[string]string, error) {
 	docOnce.Do(readDocs)
-	return docCache, docErr
+	return docCache, errDoc
 }
 
 // FieldNotes is the triage each field's comment records, by field path.
 func FieldNotes() (map[string]Notes, error) {
 	docOnce.Do(readDocs)
-	return noteCache, docErr
+	return noteCache, errDoc
 }
 
 func readDocs() {
 	files, err := sourceFiles()
 	if err != nil {
-		docErr = err
+		errDoc = err
 		return
 	}
 	out := map[string]string{}

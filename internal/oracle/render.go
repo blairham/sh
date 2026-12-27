@@ -253,7 +253,7 @@ func (r *Run) Record(prev *Run, cases []Case, docPath, goldenPath string, allowL
 	// site where it would read as an unrelated check that happens to come
 	// first. See LostMeasurements for what it is protecting against.
 	if loss := r.LostMeasurements(prev); len(loss) > 0 && !allowLoss {
-		return &LossRefused{Golden: goldenPath, Loss: loss}
+		return &LossRefusedError{Golden: goldenPath, Loss: loss}
 	}
 	r.KeepRacingRows(prev, cases)
 	// Before the document is rendered and not only before the record is
@@ -347,18 +347,18 @@ func (c ColumnLoss) String() string {
 	return s
 }
 
-// LossRefused is Record declining to write a record that would give up
+// LossRefusedError is Record declining to write a record that would give up
 // measurements the one on disk already holds.
 //
 // A type rather than fmt.Errorf so the caller can print the columns as a list
 // and the sentence once, and so a test can ask what was refused rather than
 // matching on prose.
-type LossRefused struct {
+type LossRefusedError struct {
 	Golden string
 	Loss   []ColumnLoss
 }
 
-func (e *LossRefused) Error() string {
+func (e *LossRefusedError) Error() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "refusing to write %s: %d column(s) would lose measurements the record already holds\n",
 		e.Golden, len(e.Loss))

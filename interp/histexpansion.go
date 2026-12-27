@@ -415,18 +415,18 @@ func (r *Runner) RecordHistoryEntry(line string) {
 func (r *Runner) HistoryExpansionRefusal(err error) string {
 	d := r.diag()
 	switch e := err.(type) {
-	case *histexpand.NotFound:
+	case *histexpand.NotFoundError:
 		bare := strings.TrimLeft(e.Ref, string(r.HistoryChars().Event))
 		return Wording(d.HistoryEventNotFound, "%[1]s: event not found", e.Ref, bare)
-	case *histexpand.SubstFailed:
+	case *histexpand.SubstFailedError:
 		return Wording(d.HistorySubstitutionFailed, "%[1]s: substitution failed", e.Ref, e.Bare)
-	case *histexpand.NoPreviousSubstitution:
+	case *histexpand.NoPreviousSubstitutionError:
 		return Wording(d.HistoryNoPreviousSubstitution, "%[1]s: no previous substitution", e.Ref)
-	case *histexpand.BadWordSpecifier:
+	case *histexpand.BadWordSpecifierError:
 		return Wording(d.HistoryBadWordSpecifier, "%[1]s: bad word specifier", e.Ref)
-	case *histexpand.BadModifier:
+	case *histexpand.BadModifierError:
 		return Wording(d.HistoryBadModifier, "%[1]s: unrecognized history modifier", e.Mod, e.Mod)
-	case *histexpand.ModifierFailed:
+	case *histexpand.ModifierFailedError:
 		return Wording(d.HistoryModifierFailed, "modifier failed: %[1]s", e.Mod)
 	}
 	// Nothing else reaches here — the engine raises those three and no

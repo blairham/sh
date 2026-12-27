@@ -19,19 +19,19 @@ import (
 func vt52Terminal(t *testing.T) []string {
 	t.Helper()
 	const (
-		clear = 5
-		el    = 6
-		ed    = 7
-		cud1  = 11
-		cub1  = 14
-		cuf1  = 17
-		cuu1  = 19
+		clearScreen = 5 // terminfo's `clear`, renamed off the builtin
+		el          = 6
+		ed          = 7
+		cud1        = 11
+		cub1        = 14
+		cuf1        = 17
+		cuu1        = 19
 	)
 	db := terminfofixture.Database(t, terminfofixture.Description{
 		Name:     "vt52",
 		StrCount: cuu1 + 1,
 		Strs: map[int]string{
-			clear: "\x1bH\x1bJ", el: "\x1bK", ed: "\x1bJ",
+			clearScreen: "\x1bH\x1bJ", el: "\x1bK", ed: "\x1bJ",
 			cud1: "\x1bB", cub1: "\x1bD", cuf1: "\x1bC", cuu1: "\x1bA",
 		},
 	})

@@ -87,6 +87,40 @@ func onlyTheIntegerLetter(f declareFlags) bool {
 	return g == (declareFlags{})
 }
 
+// onlyTheContainerLetter reports whether f is a line whose one letter is `-a`
+// or `-A` and nothing else — `local -a a b`, `local -A m`.
+//
+// Such a line's valueless operands over nothing take the route on `local`
+// alone (plainContainerLocalLine), with the container landing through
+// markDeclaredCompound exactly as biLocal's full road lands it (see
+// declareOverNothing). A highlighter declares a dozen of them a call, and on
+// the full road a two-name `local -a` cost about five plain names (#6423).
+func onlyTheContainerLetter(f declareFlags) bool {
+	g := f
+	switch {
+	case f.array && !f.assoc && f.letters == "a":
+		g.array = false
+	case f.assoc && !f.array && f.letters == "A":
+		g.assoc = false
+	default:
+		return false
+	}
+	if f.letterSigns != "-" {
+		return false
+	}
+	g.letters, g.letterSigns, g.wordSigns, g.added = "", "", "", false
+	return g == (declareFlags{})
+}
+
+// plainContainerLocalLine is plainLocalLine for a `local` line carrying only
+// the one container letter onlyTheContainerLetter accepts. It is asked by
+// biLocal's full road alone: declareNames lands a container through steps of
+// its own (the export letter's container, an unaimed reference), which the
+// route does not take, so a `typeset -a` line stays on that road.
+func (r *Runner) plainContainerLocalLine(f declareFlags) bool {
+	return onlyTheContainerLetter(f) && r.plainLocalLine(declareFlags{})
+}
+
 // plainTypesetLine is plainLocalLine for a line declareNames runs — `typeset`,
 // `declare` — which makes locals only where typesetDeclaresALocalHere says it
 // does: never at the top level, never under `-g` (a letter, which
@@ -179,11 +213,20 @@ func (r *Runner) declareOverNothing(sc *scope, name, value string, hasValue bool
 ) {
 	r.emptyShadows++
 	sc.takeAnEmptyShadow(name)
-	if f.integer {
-		// The one letter onlyTheIntegerLetter lets a line carry, landed
-		// after the shadow and ahead of the store, which is where the full
-		// road lands its letters.
+	if f.integer || f.array || f.assoc {
+		// The one letter onlyTheIntegerLetter or onlyTheContainerLetter lets
+		// a line carry, landed after the shadow and ahead of the store,
+		// which is where the full road lands its letters.
 		r.applyAttributes(name, f)
+	}
+	if (f.array || f.assoc) && !r.markDeclaredCompound(name, true, f, hasValue) {
+		// The container, through the full road's own mark and in its place:
+		// after the attributes and ahead of the store. Over a name holding
+		// nothing, with one letter, it refuses nothing and asks no dialect —
+		// but where it did refuse, the full road's answer is the operand
+		// refused and the line going on.
+		r.assignFailed = true
+		return
 	}
 	if hasValue {
 		r.setVarAs(name, value, form)

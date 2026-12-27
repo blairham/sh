@@ -76,14 +76,51 @@ func (r *Runner) plainLineRunner() bool {
 		len(r.compoundOperands) == 0
 }
 
+// containerLetterLine reports whether a `local` line is one container letter
+// written as a word of its own, `-a` or `-A`, followed by nothing but plain
+// names without values — `local -a match mbegin mend`, `local -A map` — on a
+// runner plainLineRunner and plainContainerLocalLine accepted, and hands back
+// the line's flags.
+//
+// The letter is read by the full road's own parse, over the letter set the
+// word takes here, so a dialect whose `local` takes no letters, or takes this
+// one without effect, reads it as the full road does and the line is not one.
+// The rest of the setup the route leaves out is inert for it for the reason
+// it is inert for a line of plain names: every operand is a name over
+// nothing, which the hide watch, the tie, the listing and the name check have
+// nothing to say about. TestAContainerLineAnswersAsTheFullRoadDoes runs both
+// roads over it.
+func (r *Runner) containerLetterLine(args []string) (declareFlags, bool) {
+	if len(args) < 2 || (args[0] != "-a" && args[0] != "-A") || !r.plainLineRunner() {
+		return declareFlags{}, false
+	}
+	for _, a := range args[1:] {
+		if !isPlainName(a) {
+			return declareFlags{}, false
+		}
+	}
+	known := r.localDeclarationOptions()
+	if !strings.Contains(known, args[0][1:]) {
+		return declareFlags{}, false
+	}
+	rest, f, code := r.parseDeclareFlags(r.localDeclarationWord(), args[:1], known)
+	if code != 0 || len(rest) != 0 || !r.plainContainerLocalLine(f) {
+		return declareFlags{}, false
+	}
+	return f, true
+}
+
 // localPlainLine is biLocal for a line whose words plainLineWords accepted, on
 // a runner plainLineRunner and plainLocalLine accepted. It declares each
 // operand through localOverNothing, as the full road's loop would, until one
 // is not taken; done false hands that operand and every one after it back as
 // rest, for the full road to run as a line of its own.
-func (r *Runner) localPlainLine(args []string) (rest []string, status int, done bool) {
+//
+// f is the line's flags: empty, or the one container letter a line
+// containerLetterLine accepted.
+func (r *Runner) localPlainLine(args []string, f declareFlags) (rest []string, status int, done bool) {
 	sc := r.scopes[len(r.scopes)-1]
-	asked := askLetters(declareFlags{})
+	asked := askLetters(f)
 	// What the full road's name check resets for the line, and what its
 	// operand loop sets for each operand and puts back after the line.
 	r.landedPastARefusal = false
@@ -92,7 +129,7 @@ func (r *Runner) localPlainLine(args []string) (rest []string, status int, done 
 	for i, a := range args {
 		name, value, hasValue, appends := r.declarationOperand(a)
 		r.declarationEvaluatesItsValue = false
-		taken, stop := r.localOverNothing(sc, name, value, hasValue, appends, declareFlags{}, asked)
+		taken, stop := r.localOverNothing(sc, name, value, hasValue, appends, f, asked)
 		if !taken {
 			// Put back before the full road saves it, so its restore
 			// leaves what the line found.
@@ -115,11 +152,17 @@ func (r *Runner) localPlainLine(args []string) (rest []string, status int, done 
 // loop takes and localPlainLine takes in its place. taken is false where
 // shadowsNothing will not have the operand, and nothing has been written;
 // stop is true where the builtin is over, at r.status. f is the line's
-// flags: empty, or the one letter onlyTheIntegerLetter lets through.
+// flags: empty, or the one letter onlyTheIntegerLetter or
+// onlyTheContainerLetter lets through.
 func (r *Runner) localOverNothing(
 	sc *scope, name, value string, hasValue, appends bool, f declareFlags, asked lettersAsked,
 ) (taken, stop bool) {
-	if appends || !r.shadowsNothing(sc, name) {
+	// A container letter's operand is taken valueless only: `local -a v=w`
+	// stores a word into the container the letter made, which is the full
+	// road's store and not this one's. Conservative rather than measured —
+	// TestAContainerLineAnswersAsTheFullRoadDoes finds both roads agreeing
+	// on that operand — so the route claims only what the test can see.
+	if appends || (hasValue && (f.array || f.assoc)) || !r.shadowsNothing(sc, name) {
 		return false, false
 	}
 	r.declareOverNothing(sc, name, value, hasValue, f, asked, assignedAnyhow)

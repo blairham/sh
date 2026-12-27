@@ -165,6 +165,48 @@ func TestACountedSlotIsMadeOverAFreeze(t *testing.T) {
 	}
 }
 
+// TestACountedSlotOutlivesTheName: `unset` of the whole name leaves its slots,
+// its kind, its letters and a compound's members, and a literal over the name
+// keeps every slot it does not fill. Only a store at the slot's position or
+// `unset` of that element takes it away (#7852). Measured 2026-12-27 on
+// ksh93u+ 2012-08-01, `-c`, every row five times.
+func TestACountedSlotOutlivesTheName(t *testing.T) {
+	const slot = "typeset -a a=([0]=)\n"
+	for _, c := range []struct{ name, src, want string }{
+		{"unset", `a=(p); : ${a[3]=x}; unset a; typeset -p a; echo "<${#a[@]}><${!a[@]}>"; [[ -v a ]] && echo v || echo nv`, slot + "<1><0>\nnv\n"},
+		{"unset twice", `a=(p); : ${a[3]=x}; unset a; unset a; typeset -p a`, slot},
+		{"how it reads", `a=(p); : ${a[3]=x}; unset a; echo "<${a}><${a[0]-u}><${a[0]+s}>"`, "<><u><>\n"},
+		{"an append goes past it", `a=(p); : ${a[3]=x}; unset a; a+=(z); typeset -p a; echo ${#a[@]}`, "typeset -a a=([4]=z)\n2\n"},
+		{"an append to slots alone", `typeset -a a; : ${a[3]=x}; a+=(z); typeset -p a`, "typeset -a a=([4]=z)\n"},
+		{"a store beside it", `a=(p); : ${a[3]=x}; unset a; a[2]=z; typeset -p a; echo ${#a[@]}`, "typeset -a a=([2]=z)\n2\n"},
+		{"the letters stay", `typeset -u a; : ${a[1]=x}; unset a; typeset -p a`, "typeset -a -u a=([0]=)\n"},
+		{"in a function", `function f { typeset -a a; : ${a[1]=x}; unset a; typeset -p a; }; f`, slot},
+		{"over a scalar", `x=s; : ${x[1]=y}; unset x; typeset -p x; echo ${#x[@]}`, "typeset -a x=([0]=)\n1\n"},
+		{
+			"a compound's members stay", `c=(m=1 n=2); : ${c[1]=x}; unset c; typeset -p c; echo "${c.m}"; c.m=2; echo "${c.m}"`,
+			"typeset -a c=([0]=)\n1\n2\n",
+		},
+		{"a shorter literal keeps it", `a=(p); : ${a[3]=x}; a=(q r); typeset -p a; echo ${#a[@]} "${!a[@]}"`, "typeset -a a=([0]=q [1]=r)\n3 0 1\n"},
+		{"a literal that fills it", `a=(p); : ${a[3]=x}; a=(q r s t u); typeset -p a; echo ${#a[@]}`, "typeset -a a=(q r s t u)\n5\n"},
+		{
+			"a literal after unset, then unset", `a=(p); : ${a[3]=x}; unset a; a=(q r); typeset -p a; unset a; typeset -p a`,
+			"typeset -a a=([0]=q [1]=r)\n" + slot,
+		},
+
+		// The controls: the slot taken away first, and no slot at all.
+		{"unset of the element first", `a=(p); : ${a[3]=x}; unset 'a[3]'; unset a; typeset -p a; echo "<${#a[@]}>"`, "<0>\n"},
+		{"a store at it first", `a=(p); : ${a[3]=x}; a[3]=z; unset a; typeset -p a; echo "<${#a[@]}>"`, "<0>\n"},
+		{"a compound with no slot", `c=(m=1); unset c; typeset -p c; echo "<${c.m}>"`, "<>\n"},
+		{"emptied, then an append", `a=(p); unset 'a[0]'; a+=(z); typeset -p a`, "typeset -a a=([1]=z)\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if out, st := runKsh(t, t.TempDir(), c.src); out != c.want || st != 0 {
+				t.Errorf("got %q status %d, want %q at 0", out, st, c.want)
+			}
+		})
+	}
+}
+
 // TestAColonErrorOperatorRefusesACountedSlot:`:?` reads a slot as null, and
 // on a declared-only array the first position is ordinary, so all three
 // refuse with the parameter's name (#7208). Measured 2026-12-26 on ksh93u+

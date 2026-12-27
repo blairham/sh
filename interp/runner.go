@@ -2119,10 +2119,11 @@ type Runner struct {
 	// was registered rather than the core's.
 	disabledBuiltins map[string]bool
 	// builtinTablesGen counts writes to the tables lookupBuiltin reads, and
-	// builtinMemo is its last answer, valid while the count is unchanged. A
-	// clone copies both along with the tables they describe. See builtinMemo.
+	// builtinMemo is its last two answers, the newer first, each valid while
+	// the count is unchanged. A clone copies both along with the tables they
+	// describe. See builtinMemo.
 	builtinTablesGen uint64
-	builtinMemo      builtinMemo
+	builtinMemo      [2]builtinMemo
 	// shellStdin is the standard input the shell had before this command's
 	// redirections were applied, where that differs from Stdin. Nil is the
 	// common case and means the two are the same stream.

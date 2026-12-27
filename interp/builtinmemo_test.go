@@ -12,8 +12,21 @@ import (
 // changes one of the things its answer depends on, and asks again: every
 // writer of a table it reads, and both runner words in its key. A memo that
 // missed one would give the answer from before the change (#6353).
+//
+// The memo keeps two answers (#6423), so every step runs twice: once with the
+// name's answer the newer of the two, and once with another name asked after
+// it, so that its answer is the older one.
 func TestTheBuiltinMemoForgetsEveryTableWrite(t *testing.T) {
 	t.Parallel()
+	for _, behind := range []bool{false, true} {
+		t.Run(map[bool]string{false: "newer", true: "older"}[behind], func(t *testing.T) {
+			t.Parallel()
+			builtinMemoForgetsEveryTableWrite(t, behind)
+		})
+	}
+}
+
+func builtinMemoForgetsEveryTableWrite(t *testing.T, behind bool) {
 	r := newTestRunner(t, &Runner{})
 	own := Builtin(func(*Runner, context.Context, []string) int { return 0 })
 	steps := []struct {
@@ -48,6 +61,13 @@ func TestTheBuiltinMemoForgetsEveryTableWrite(t *testing.T) {
 	for _, s := range steps {
 		// Asked first, so the memo holds the answer from before the change.
 		r.lookupBuiltin(s.name)
+		if behind {
+			r.lookupBuiltin("printf")
+			if r.builtinMemo[1].name != s.name {
+				t.Fatalf("before %s, the older answer is for %q, want %q, so this step tests nothing",
+					s.what, r.builtinMemo[1].name, s.name)
+			}
+		}
 		s.change()
 		if _, got := r.lookupBuiltin(s.name); got != s.want {
 			t.Errorf("after %s, %q is a builtin: %v, want %v", s.what, s.name, got, s.want)

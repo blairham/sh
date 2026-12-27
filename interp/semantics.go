@@ -32011,6 +32011,24 @@ type Semantics struct {
 	// all.
 	SubstringNegativeLengthIsEmpty Answer
 
+	// SubstringOffsetBeforeTheStart is what a negative offset reaching back
+	// past the first character or element answers: the start, or nothing —
+	// and if nothing, whether the length is read first. Measured 2026-12-27,
+	// `-c`, five runs a row, with `v=abc`, `b=(p q r)` and `set -- p q r`
+	// (#7850):
+	//
+	//	                     bash 5.3.20, 3.2.57   BusyBox 1.37 ash   ksh93u+, zsh 5.9.3
+	//	${v: -5}             empty                  empty              abc
+	//	${v: -5:2}           empty                  empty              ab
+	//	${v: -5:$((n=4))}    empty, n unset         empty, n is 4      abc, n is 4
+	//	${b[@]: -5}          empty                  -                  p q r
+	//	${@: -5}             empty                  (a string)         $0 p q r / p q r
+	//	${v: -3}             abc                    abc                abc
+	//
+	// `${@: -4}` reaches `$0` in bash and is not past the start. dash has no
+	// substrings at all, and takes the standard's reading, which is the start.
+	SubstringOffsetBeforeTheStart SubstringOffsetBeforeStartPolicy
+
 	// SubstringCountsBytes takes `${x:offset:length}`'s numbers in bytes
 	// where the value has a character wider than one, though `${#x}` counts
 	// it in characters: BusyBox ash 1.37.0. Measured 2026-10-03 in the
@@ -42089,6 +42107,7 @@ func PosixSemantics() Semantics {
 		LengthOfAMissingElementIsRefused:           No,
 		UnsetNameWithAWholeArraySubscriptIsRefused: No,
 		SubstringNegativeLengthIsEmpty:             No,
+		SubstringOffsetBeforeTheStart:              SubstringOffsetBeforeStartIsTheStart,
 		// The count of a whole array is the same story a fourth time:
 		// ksh93u+ counts whatever the name holds and never refuses, the two
 		// bash columns refuse a name holding no array and zsh 5.9.2 refuses
@@ -47791,6 +47810,42 @@ func (p SubstringEndBehindStartPolicy) String() string {
 		return "the bound is refused"
 	case SubstringEndBehindStartIsTheRest:
 		return "the rest of the value from the offset"
+	}
+	return "unspecified"
+}
+
+// SubstringOffsetBeforeStartPolicy is what a substring or slice whose
+// negative offset reaches back past the start answers. See
+// Semantics.SubstringOffsetBeforeTheStart for the rows.
+//
+// Three and not a bool because the two shells that answer nothing part over
+// the length: bash never reads it, BusyBox ash reads it and then answers
+// nothing, which shows when the length assigns.
+type SubstringOffsetBeforeStartPolicy uint8
+
+const (
+	// SubstringOffsetBeforeStartUnspecified is no answer, and is refused
+	// like any other.
+	SubstringOffsetBeforeStartUnspecified SubstringOffsetBeforeStartPolicy = iota
+	// SubstringOffsetBeforeStartIsTheStart clamps the offset to the first
+	// character or element: ksh93 and zsh.
+	SubstringOffsetBeforeStartIsTheStart
+	// SubstringOffsetBeforeStartIsEmpty answers nothing and never reads the
+	// length: bash.
+	SubstringOffsetBeforeStartIsEmpty
+	// SubstringOffsetBeforeStartIsEmptyAfterTheLength reads the length and
+	// then answers nothing: BusyBox ash.
+	SubstringOffsetBeforeStartIsEmptyAfterTheLength
+)
+
+func (p SubstringOffsetBeforeStartPolicy) String() string {
+	switch p {
+	case SubstringOffsetBeforeStartIsTheStart:
+		return "the start"
+	case SubstringOffsetBeforeStartIsEmpty:
+		return "nothing, with the length unread"
+	case SubstringOffsetBeforeStartIsEmptyAfterTheLength:
+		return "nothing, after the length is read"
 	}
 	return "unspecified"
 }

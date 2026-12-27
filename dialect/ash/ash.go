@@ -563,6 +563,12 @@ func Semantics() interp.Semantics {
 	// end strictly behind the start and it is not a reading of negative
 	// lengths in general.
 	s.SubstringEndBehindTheStart = interp.SubstringEndBehindStartIsTheRest
+	// An offset reaching back past the start is empty, as in bash, but only
+	// after the length is read: `v=abc; ${v: -5}` and `${v: -5:2}` are both
+	// empty in BusyBox 1.37 and `${v: -5:$((n=4))}` leaves `n` at 4, measured
+	// 2026-12-27 in the pinned alpine image (#7850). See
+	// interp.Semantics.SubstringOffsetBeforeTheStart.
+	s.SubstringOffsetBeforeTheStart = interp.SubstringOffsetBeforeStartIsEmptyAfterTheLength
 	// The panel's dash column is the one with no multibyte decoder; this
 	// shell has one and does not need a locale to use it. Measured with the
 	// harness's fixed `LC_ALL=C`: `s=héllo; echo ${#s}` is 5 here and 6 in

@@ -11160,8 +11160,14 @@ func (r *Runner) heldSubscript(e *syntax.ParamExpr) (elems []string, ok, held bo
 // So the third and fourth rows are not the modifier joining anything. The
 // expansion is one field by the time it is asked, and the tail of
 // `/a/x.c /b/y.c p q` is everything after its last slash.
+//
+// A quoted `"$@"` keeps its fields the way `"${b[@]}"` does, so its
+// parameters are the subjects one at a time. Measured 2026-12-27 on zsh
+// 5.9.3, `-f -c` with `X` as `$0` after `set -- p q r`, five runs a row
+// (#7894): `"${@:u}"` is `P`, `Q`, `R` where `"${*:u}"` is `P Q R`, and
+// `"${@:2:u}"` is `Q`, `R`.
 func modifierSubjects(elems []string, e *syntax.ParamExpr, quoted bool, r *Runner) []string {
-	if !quoted || wholeArrayFieldsSurvive(e, r) {
+	if !quoted || wholeArrayFieldsSurvive(e, r) || r.flagKeepsFields(e) {
 		return elems
 	}
 	return []string{strings.Join(elems, r.ifsFirst(r.ifs()))}

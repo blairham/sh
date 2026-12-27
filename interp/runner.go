@@ -13178,6 +13178,9 @@ func (r *Runner) environ() []string {
 	// The bound option records this loop wrote, so the pass at the end does
 	// not write one of them a second time — see exportedOptionLists.
 	var writtenLists map[string]bool
+	// The inherited names this loop found exported and assigned since,
+	// which the walk over the shell's own names writes instead.
+	var inheritedOwn []string
 	for _, kv := range base {
 		k, _, ok := strings.Cut(kv, "=")
 		if !ok {
@@ -13227,7 +13230,11 @@ func (r *Runner) environ() []string {
 		}
 		if _, own := r.varsLookup(k); own {
 			// Assigned since it was inherited, and the assignment supersedes
-			// what came in rather than joining it below.
+			// what came in rather than joining it below. Recorded, because
+			// it is the whole of what the walk below needs to know about a
+			// name nothing has spoken the export of: see inheritedOwn.
+			inheritedOwn = append(inheritedOwn, k)
+			//
 			//
 			// **Which of two entries for one name a child sees depends on
 			// who hands them over, and this line used to say the wrong one.**
@@ -13294,13 +13301,30 @@ func (r *Runner) environ() []string {
 	// The functions this shell was told to carry, written as source because
 	// there is nothing but a string to carry them in.
 	out = append(out, r.functionEnviron()...)
-	for k, v := range r.varsRange() {
-		if _, held := private[k]; held {
-			continue
-		}
+	for c := range r.slotRange(slotScalar) {
+		k, v, at := c.name, c.scalar, c.attrs
 		// Only exported names reach a command's environment; the rest are
 		// the shell's own.
-		if !r.isExported(k) {
+		//
+		// Read off the cell rather than asked by name through isExported,
+		// which comes to the same answer at a cost this walk paid on every
+		// name. A name whose export something has spoken carries the answer
+		// in its own attributes. For any other name the answer is whether
+		// the shell inherited it, and asking that scanned the whole
+		// environment once per name: on a real zsh config, 561 names
+		// against 92 entries, about 40 µs of the 50 every command started
+		// spent building its environment (#6363). The loop above has already
+		// asked it of every inherited name that is still exported and has a
+		// value of its own, and those are exactly the unspoken names that
+		// reach this point exported.
+		if at&attrExportSpoken != 0 {
+			if at&attrExportOn == 0 {
+				continue
+			}
+		} else if !slices.Contains(inheritedOwn, k) {
+			continue
+		}
+		if _, held := private[k]; held {
 			continue
 		}
 		if held, holding := r.envCopyHeld[k]; holding {

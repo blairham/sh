@@ -53,6 +53,75 @@ package interp
 // declare -i r` is 0 in bash and leaves `declare -i v="1"`. That falls out of
 // redirecting before the freeze is consulted rather than being a case here.
 
+// declarationOverACycle is a declaration utility's operand naming a reference
+// in a cycle, which has nowhere to carry a letter to and says so.
+//
+// **The letter decides how many times**, and nothing is applied either way.
+// Measured 2026-12-27 on bash 5.3.20, `-c`, five runs a row, every run
+// identical, after `declare -n a=b b=a` (#7891):
+//
+//	declare a, declare -- a, typeset a      two warnings, 0
+//	declare -i/-l/-u/-x/-r/-t/-g/+x/+r a    the same, and `declare -p a` is
+//	                                        still `declare -n a="b"`
+//	export a, readonly a, export -p a       two warnings, 0, nothing exported
+//	                                        or frozen
+//	export -n a                             one warning, 0
+//	export a b                              two about `a`, then two about `b`
+//
+// With a value the operand is a write instead, and Runner.cycleWriteRefused
+// says it: `export a=1` and `readonly a=1` are three warnings at 1, `export -n
+// a=1` two at 1, and `declare -x a=1` two at 0, with the reference left as it
+// was in every row. `applies` is whether the line would put a letter on the
+// name; `export -n` takes one off and says it once.
+//
+// Inside a function, `declare` and `local` without `-g` make a local of their
+// own instead, which Runner.localOverACycle covers.
+//
+// Not the array letters, which make the name an array instead (`declare -a
+// a` is one warning and leaves `declare -a a`), not a reference letter, which
+// re-aims it, and not a cycle of a function's own references, which bash
+// resolves outward; all three stay where they were.
+func (r *Runner) declarationOverACycle(name string, df declareFlags, applies bool) bool {
+	if !r.declarationNamesACycle(name, df) {
+		return false
+	}
+	r.warnAboutACycle(name)
+	if applies {
+		r.warnAboutACycle(name)
+	}
+	return true
+}
+
+// localOverACycle is a function's local about to be made over the shell's own
+// cycle, which still says the pair, whatever its letters, and then is made.
+// Measured 2026-12-27 on bash 5.3.20 after `declare -n a=b b=a`:
+// `g(){ local a=1; echo $a; }; g` is two warnings and `1`, and `local a`,
+// `local -x a=2`, `local -a a`, `local -n a=c`, and `declare a=1` or `typeset
+// a=1` in the function, are the same two. Only the first: a second `local
+// a=2` in the same call, or one in a callee whose caller already made a local
+// `a`, meets that local and says nothing (#7891).
+//
+// Asked ahead of the shadow, since after it the name is the call's own.
+func (r *Runner) localOverACycle(name string) {
+	if len(r.scopes) == 0 || !r.isNameref(name) || r.cycleIsAFunctions(name) {
+		return
+	}
+	if _, cycle, _ := r.namerefWalk(name); cycle {
+		r.warnAboutACycle(name)
+		r.warnAboutACycle(name)
+	}
+}
+
+// declarationNamesACycle is declarationOverACycle's question without its
+// sentence.
+func (r *Runner) declarationNamesACycle(name string, df declareFlags) bool {
+	if df.nameref || df.namerefOff || df.array || df.assoc || !r.isNameref(name) {
+		return false
+	}
+	_, cycle, _ := r.namerefWalk(name)
+	return cycle && !r.cycleIsAFunctions(name)
+}
+
 // attributeFollowsTheReference answers the name a declaration's attributes and
 // value are really about, and whether that is somewhere other than the name
 // written.

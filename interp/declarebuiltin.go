@@ -2279,6 +2279,7 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 		// `typeset -g` — is writing over whatever is standing there.
 		fresh, redeclared := false, true
 		if !df.global {
+			r.localOverACycle(name)
 			fresh, redeclared = r.shadowTypeset(name)
 		}
 		if r.kindLetterUntiesAScriptTie(name, df) {
@@ -2388,6 +2389,22 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 			}
 		}
 		r.refusalSpokenAs = outerSpokenAs
+		if (len(r.scopes) == 0 || df.global) && r.declarationNamesACycle(name, df) {
+			// Nowhere to carry a letter to: `declare -x a=1` leaves `a` the
+			// reference it was and exports nothing. A value takes the
+			// write's own route, which says the pair; without one the
+			// operand says it. Not inside a function without `-g`, where the
+			// line makes a local of its own. See Runner.declarationOverACycle.
+			if hasValue {
+				r.setVarAs(name, value, assignedByDeclaration)
+			} else {
+				r.declarationOverACycle(name, df, true)
+			}
+			if r.ctl == controlExit {
+				return r.status
+			}
+			continue
+		}
 		// Where the attributes and the value part company, which is a
 		// reference aimed at an element and nothing else. Read before the
 		// redirect below replaces the name, since afterwards the subscript

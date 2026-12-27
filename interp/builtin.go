@@ -3552,6 +3552,11 @@ func (r *Runner) unsetName(name string) int {
 			}
 		}
 	}
+	// A name holding counted slots keeps them, and everything else about it.
+	// See Runner.unsetLeavesTheSlots.
+	if r.unsetLeavesTheSlots(name) {
+		return 0
+	}
 	// Read before the removal, which is what clears the record: it says
 	// whether an earlier `unset` in this call had already left the name
 	// declared, and the placeholder's one letter turns on it.

@@ -695,6 +695,9 @@ func (r *Runner) assignArrayLiteral(name string, elems []*syntax.ArrayElem, appe
 		r.keepWhatAFailedLiteralStored(name, elems, parsed, failedLiteral{appendTo: appendTo})
 		return
 	}
+	// The slots the name held, which outlive the literal. See
+	// slotsOutliveTheLiteral.
+	before, _ := r.arraysLookup(name)
 	if startOver != nil {
 		startOver()
 	}
@@ -736,7 +739,10 @@ func (r *Runner) assignArrayLiteral(name string, elems []*syntax.ArrayElem, appe
 			// appending to `a[0]=x a[5]=y` puts the next element at 6, which
 			// is where the end is.
 			next = old.pastTheEnd()
-			if old.Len() == 0 && r.attrHas(name, attrHeldAnElement) &&
+			// Not where the array holds slots, whose end is past the
+			// highest of them already: measured, `typeset -a a; : ${a[3]=x};
+			// a+=(z)` is `([4]=z)` in ksh93u+ (#7852).
+			if old.Len() == 0 && old.slotCount() == 0 && r.attrHas(name, attrHeldAnElement) &&
 				r.sem().AppendToAnEmptiedArrayStartsPastTheFirstPosition == Yes {
 				// An array that held an element and lost every one of them
 				// still has its first position taken, in the column that
@@ -789,6 +795,9 @@ func (r *Runner) assignArrayLiteral(name string, elems []*syntax.ArrayElem, appe
 	if !appendTo && nestingRetypesTheLiteral(parsed) {
 		r.storeRetypedNestedLiteral(name, built)
 		return
+	}
+	if !appendTo {
+		slotsOutliveTheLiteral(before, built)
 	}
 	r.storeArray(name, built)
 }

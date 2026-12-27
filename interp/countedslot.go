@@ -287,6 +287,51 @@ func (r *Runner) storeSlotted(name string, a Array) {
 	r.storeArray(name, a)
 }
 
+// A slot outlasts the name's other contents: only a store at its own position
+// or `unset` of that element takes it away. Measured 2026-12-27 on ksh93u+
+// 2012-08-01, `-c`, five runs a row (#7852):
+//
+//	a=(p); : ${a[3]=x}; unset a; typeset -p a        typeset -a a=([0]=), count 1
+//	… unset a; unset a                               the same
+//	… unset a; a+=(z)                                typeset -a a=([4]=z), count 2
+//	… unset a; a=z                                   typeset -a a=([0]=z)
+//	typeset -u a; : ${a[1]=x}; unset a               typeset -a -u a=([0]=)
+//	c=(m=1 n=2); : ${c[1]=x}; unset c; ${c.m}        1: the members stay
+//	a=(p); : ${a[3]=x}; a=(q r)                      ([0]=q [1]=r), count 3
+//	a=(p); : ${a[3]=x}; a=(q r s t u)                (q r s t u), count 5
+//	a=(p); : ${a[3]=x}; unset 'a[3]'; unset a        gone
+//	a=(p); : ${a[3]=x}; a[3]=z; unset a              gone
+//
+// So `unset` of the whole name leaves the slots alone, with the kind and the
+// letters, and a literal over the name keeps every slot it does not fill.
+
+// unsetLeavesTheSlots is unset's half: it reports whether name held slots,
+// and if it did, takes every element away and leaves the slots.
+func (r *Runner) unsetLeavesTheSlots(name string) bool {
+	a, ok := r.arraysLookup(name)
+	if !ok || a.slotCount() == 0 {
+		return false
+	}
+	b := NewArray(0)
+	for _, pos := range a.slotsCopy() {
+		b.addSlot(pos)
+	}
+	r.storeSlotted(name, b)
+	return true
+}
+
+// slotsOutliveTheLiteral is the literal's half: what a literal replacing
+// name's elements builds keeps each slot of before at a position it leaves
+// empty. before is the array the name held ahead of the literal.
+func slotsOutliveTheLiteral(before Array, built Array) {
+	if before == nil || before.slotCount() == 0 {
+		return
+	}
+	for _, pos := range before.slotsCopy() {
+		built.addSlot(pos)
+	}
+}
+
 // slotMadeTheArraySomething records that the array has held something, which
 // a slot does as an element would: `typeset -a a; : ${a[1]=x}; : ${a[0]?m}`
 // is quiet, and `typeset -a a; : ${a[3]=x}; unset 'a[3]'` still lists

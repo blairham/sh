@@ -128,7 +128,7 @@ jobs:
   # meant to hold, so a route that got out is a regression by definition.
   ci:
     name: CI
-    uses: blairham/.github/.github/workflows/go-ci.yml@2153272b0201b125bdc7e86f60741df1be8a6f6d # v0.0.8
+    uses: blairham/.github/.github/workflows/go-ci.yml@f94bb921c3a450d85b8eb85c4c60317a3124f6e0 # v0.0.9
     with:
       os: '["ubuntu-latest","macos-latest"]'
       golangci-lint-hook: false
@@ -191,7 +191,7 @@ jobs:
   # job.
   changes:
     name: Changes
-    uses: blairham/.github/.github/workflows/go-changes.yml@2153272b0201b125bdc7e86f60741df1be8a6f6d # v0.0.8
+    uses: blairham/.github/.github/workflows/go-changes.yml@f94bb921c3a450d85b8eb85c4c60317a3124f6e0 # v0.0.9
     with:
       filters: >-
         {"packaging": ["^\\.goreleaser\\.yaml$", "^\\.github/workflows/(release|ci)\\.yml$"]}
@@ -422,12 +422,12 @@ jobs:
     if: fromJSON(needs.changes.outputs.matches).packaging == 'true'
     permissions:
       contents: read
-    uses: blairham/.github/.github/workflows/go-release.yml@2153272b0201b125bdc7e86f60741df1be8a6f6d # v0.0.8
+    uses: blairham/.github/.github/workflows/go-release.yml@f94bb921c3a450d85b8eb85c4c60317a3124f6e0 # v0.0.9
     with:
       snapshot: true
       # .goreleaser.yaml uses homebrew_bottles, which only blairham/goreleaser
-      # parses (goreleaser/goreleaser#7342); release.yml pins the same commit.
-      goreleaser-ref: 232fb741a1e52b5ba532d33d2b2e2d6b86ccf568
+      # parses; go-release.yml runs its release (goreleaser-version) by
+      # default, the same binary release.yml releases with.
       # CI's own test jobs run the suite; a render only has to build.
       test-command: ''
       # dist/ is every platform's binaries and archives, and it is read once,

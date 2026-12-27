@@ -7127,8 +7127,16 @@ func braceNameWordLen(s string) int {
 //	echo a; { echo b >x / echo {a,b} >x            U — a `{` in the body
 //	echo $(echo a >x) / >$(echo x)                 U
 //
-// So: the operator, then blanks, then one or more of letters, digits, `_`
-// and `#` with at least one that is not `#`, then the `}`. A body holding a
+// The target's length decides it too, re-measured five runs a row:
+//
+//	echo a >a / >abcd / >_abc / >1234 / >&10        E
+//	echo a >a# / >abcd# / > abcd / <>abcd / &>abcd  E
+//	echo a >abcde / >_abcd / >12345 / >&12345       U — five name bytes
+//	echo a > abcde / <abcde / >>abcde / >|abcde     U
+//	echo a >abcde# / >a#b / >a## / >x##             U — `#` only once, last
+//
+// So: the operator, then blanks, then one to four letters, digits or `_`,
+// then at most one `#`, then the `}`. A body holding a
 // `{` is irregular there (`echo {v}>x` E, `: {v}>x` U), so the caller asks
 // only where there is none. `>#x}` is E too and is not reached: the `#` there
 // is read as a comment's start before the target is considered.
@@ -7140,12 +7148,17 @@ func plainRedirTargetEnd(s string, i int) int {
 	for j < len(s) && (s[j] == ' ' || s[j] == '\t') {
 		j++
 	}
-	k, named := j, false
-	for k < len(s) && (isBraceNameByte(s[k]) || s[k] == '#') {
-		named = named || s[k] != '#'
+	k := j
+	for k < len(s) && isBraceNameByte(s[k]) {
 		k++
 	}
-	if !named || k >= len(s) || s[k] != '}' {
+	if n := k - j; n < 1 || n > 4 {
+		return -1
+	}
+	if k < len(s) && s[k] == '#' {
+		k++
+	}
+	if k >= len(s) || s[k] != '}' {
 		return -1
 	}
 	return k

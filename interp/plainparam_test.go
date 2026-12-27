@@ -54,6 +54,10 @@ set -- pos5 'a b' '' '/dev/nul?' '[x]'; p $1 ${1} $2 $3 $4 $5 $6; x=$1; p "$x"; 
 IFS=o; p $1; x=$1; p "$x"; unset IFS
 g() { local a=$1 b=$2 c=$3 d=$9; p "$a" "$b" "$c" "$d"; typeset e=$1; p "$e"; }; g pos1 'q r' ''
 (set -u; p $7); echo "<$?>"
+set -- pos5 'a b' '' '/dev/nul?' '[x]'; p "$1" "${1}" "$2" "$3" "$4" "$5" "$6"; IFS=o; p "$1" "${1}"; unset IFS
+i=a.b; IFS=.; p "$i" "${i}"; unset IFS; i=; p "$i"; unset i; p "$i"
+command eval 'typeset -A m; m[k]=v'; p "${m[k]}" "$m"; command eval 'a=(x y)'; p "$a" "${a[1]}"
+(set -u; p "$nosuch"); echo "<$?>"
 `
 
 // plainParamVectors are the answers the script is run under: arrays read as
@@ -121,7 +125,7 @@ func TestAPlainParameterWordAnswersAsTheFullRoadDoes(t *testing.T) {
 			}
 			// The rows the comparison leans on, so a script that stopped
 			// early or a vector that refused the arrays compares nothing.
-			for _, row := range []string{"[5][5]\n", "[][0]\n", "d10\n", "[1][11]\n", "[ABC]\n", "dlt\n", "deq\n", "[bc]\n", "parameter not set", "[pos5][pos5][a][b][/dev/null][[x]]", "[pos1][q r][][]\n"} {
+			for _, row := range []string{"[5][5]\n", "[][0]\n", "d10\n", "[1][11]\n", "[ABC]\n", "dlt\n", "deq\n", "[bc]\n", "parameter not set", "[pos5][pos5][a][b][/dev/null][[x]]", "[pos1][q r][][]\n", "[pos5][pos5][a b][][/dev/nul?][[x]][]\n", "[a.b][a.b]\n"} {
 				if !strings.Contains(full, row) {
 					t.Errorf("the script did not reach %q:\n%s", row, full)
 				}
@@ -159,16 +163,16 @@ func TestThePlainParameterShortcutIsReached(t *testing.T) {
 			setup("LATE=5; true")
 			r.SetPipelineStatus("STATUSES")
 			r.SetDeferredParameter("LATE")
-			for _, w := range []string{"$i", "${i}"} {
+			for _, w := range []string{"$i", "${i}", `"$i"`, `"${i}"`} {
 				if v, ok := PlainParamWordForTest(r, word(w)); !ok || v != "5" {
 					t.Errorf("%s holding 5: got %q, %v; want the shortcut's \"5\"", w, v, ok)
 				}
 			}
 			// A positional parameter is read off the frame's list.
 			setup("set -- 5 6 7 8 9 10 11 12 13 14")
-			for _, w := range []string{"$1", "${1}", "${10}"} {
+			for _, w := range []string{"$1", "${1}", "${10}", `"$1"`, `"${10}"`} {
 				want := "5"
-				if w == "${10}" {
+				if strings.Contains(w, "10") {
 					want = "14"
 				}
 				if v, ok := PlainParamWordForTest(r, word(w)); !ok || v != want {
@@ -183,7 +187,23 @@ func TestThePlainParameterShortcutIsReached(t *testing.T) {
 				{"unset i", "$i"},
 				{"i=5", "${i-x}"},
 				{"i=5", "$i$i"},
-				{"i=5", `"$i"`},
+				{"i=5", `"$i$i"`},
+				{"i=5", `"$i"x`},
+				{"i=5", `"${i-x}"`},
+				{"i=5", `"${#i}"`},
+				{"unset IFS; i='a b'", `"$i"`},
+				{"i='*'", `"$i"`},
+				{"i='[x]'", `"$i"`},
+				{"i=", `"$i"`},
+				{"unset i", `"$i"`},
+				{"set -- 5", `"$2"`},
+				{"set -- 5", `"$@"`},
+				{"set -- 5", `"$*"`},
+				{"set -- 5", `"$0"`},
+				{"", `"$COUNT"`},
+				{"", `"$LIST"`},
+				{"a=(1)", `"$a"`},
+				{"typeset -n ref=i", `"$ref"`},
 				{"i=5", "${#i}"},
 				{"set -- 5", "$2"},
 				{"set -- 5", "$0"},

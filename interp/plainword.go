@@ -99,6 +99,9 @@ func (r *Runner) plainLiteralFields(field []string) []string {
 // or holds one of IFS's bytes is also handed back — reading an ordinary scalar
 // twice changes nothing — and the full road answers it from the start.
 func (r *Runner) plainParamWord(w *syntax.Word) (string, bool) {
+	if v, ok := r.plainQuotedParamWord(w); ok {
+		return v, true
+	}
 	v, ok := r.plainParamValue(w)
 	if !ok {
 		return "", false
@@ -107,6 +110,32 @@ func (r *Runner) plainParamWord(w *syntax.Word) (string, bool) {
 		return "", false
 	}
 	return v, true
+}
+
+// plainQuotedParamWord is plainParamWord for the same expansion written
+// inside double quotes, `"$name"` or `"${name}"`: the word's one span is the
+// expansion, quoted.
+//
+// A quoted parameter word went the whole road — the field builder, the
+// escaping of the value for the glob stage and the glob stage taking the
+// marks off again — and cost five times what zsh spends on it, where the
+// unquoted spelling was already within a few percent (#6423). For a value the
+// unquoted read admits the two spellings are one field with the same text:
+// the read declines an empty value, so quoting never has an empty field to
+// keep, and it declines every byte that splitting, a pattern or a mark could
+// act on, so the quotes have nothing to protect. IFS is the one question the
+// quotes do answer, and they answer it no, so it is not asked.
+//
+// The read is the unquoted one, asked of the span with its quoting set aside,
+// so the two spellings cannot come to admit different values.
+func (r *Runner) plainQuotedParamWord(w *syntax.Word) (string, bool) {
+	if w == nil || len(w.Spans) != 1 || w.Spans[0].Kind != syntax.ParamExp ||
+		w.Spans[0].Quoting != syntax.DoubleQuoted || !r.readsAreOnlyReads() {
+		return "", false
+	}
+	s := w.Spans[0]
+	s.Quoting = syntax.Unquoted
+	return r.plainParamSpan(&s, false)
 }
 
 // plainParamShortcut switches plainParamValue on. A variable so a test can

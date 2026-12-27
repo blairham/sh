@@ -47,12 +47,6 @@ linters:
     #   context the first argument across the public syntax/interp signatures
     #   is a breaking change, decided once before 1.0 in blairham/sh#7895,
     #   which re-enables it with revive's context-as-argument.
-    # Not yet enabled here — overrides/sh.yml says why. Adopt one
-    # per pull request and shrink that list:
-    #   revive
-    #   nestif
-    #   funlen
-    #   gocognit
     # Core linters (enabled by default)
     - errcheck # Check for unchecked errors
     - govet # Suspicious constructs; the analyzers are in settings
@@ -66,6 +60,7 @@ linters:
     - unparam # Reports unused function parameters
     - gocritic # Diagnostic, performance and style checks
     - misspell # Commonly misspelled English words (US locale)
+    - revive # Configurable style linter (see settings for the rule set)
 
     # Bug detection
     - bodyclose # Check whether HTTP response body is closed
@@ -85,6 +80,9 @@ linters:
     - gosec # Inspects source code for security problems
 
     # Code complexity
+    - nestif # Reports deeply nested if statements
+    - funlen # Reports overly long functions
+    - gocognit # Reports high cognitive complexity
 
     # Testing
     - thelper # Detects test helpers not starting with t.Helper()
@@ -122,6 +120,22 @@ linters:
         linters:
           - gocritic
         text: "initClause"
+
+      # sh's tests live in external packages (interp_test and the like, as sh's
+      # AGENTS.md requires) and dot-import the package under test, one import
+      # per file; that is the convention, not a lapse.
+      - path: _test\.go$
+        linters:
+          - revive
+        text: ^dot-imports\b
+
+      # Off for now, with contextcheck: making context the first argument
+      # reorders public syntax/interp signatures, a breaking change decided
+      # once before 1.0 in blairham/sh#7895, which removes this exclusion.
+      - path: \.go$
+        linters:
+          - revive
+        text: ^context-as-argument\b
 
       # Only the library packages are embedded; the binaries own the process
       # and may touch its state.
@@ -163,14 +177,14 @@ linters:
       min-complexity: 15
 
     gocognit:
-      min-complexity: 20
+      min-complexity: 75 # baseline 20; overrides/sh.yml
 
     nestif:
-      min-complexity: 5
+      min-complexity: 12 # baseline 5; overrides/sh.yml
 
     funlen:
-      lines: 80
-      statements: 50
+      lines: 200 # baseline 80; overrides/sh.yml
+      statements: 120 # baseline 50; overrides/sh.yml
 
     gocritic:
       enabled-tags:
@@ -225,7 +239,7 @@ linters:
         - shadow
         - timeformat
         - unusedwrite
-        # fieldalignment: pending (staged adoption) here — overrides/sh.yml
+        # fieldalignment: off here — overrides/sh.yml
 
     goconst:
       min-len: 3

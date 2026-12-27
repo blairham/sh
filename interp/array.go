@@ -3021,6 +3021,11 @@ func (r *Runner) subscriptOver(e *syntax.ParamExpr, src subscriptSource) ([]stri
 		if v, ok := scalarElemAt(elems[0], n, r.arrayBase()); ok {
 			return []string{v}, true
 		}
+		if src.name != "" && r.scalarElementLeavesASlot(e, src.name, elems[0], n) {
+			// A counted slot past the scalar's one place, which makes the
+			// name an array. See interp/countedslot.go.
+			return []string{""}, true
+		}
 		if n < 0 {
 			// A string has one place and it is at the base, so counting back
 			// from it reaches past the first element in the one step. The

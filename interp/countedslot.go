@@ -54,10 +54,10 @@ import (
 // `typeset -a a; : ${a[1]=x}; : ${a[0]?m}` is quiet too, the slot at 1
 // having made the array something.
 //
-// Not modeled, and recorded here so that it is a decision: `a=()` makes a
-// compound in that column, so a slot after it is a different question; and a
-// scalar's subscript (`x=s; : ${x[1]=y}` is `(s )`, count 2) is left to the
-// scalar path as it was.
+// A scalar reached this way becomes the array of its one value with the slot
+// past it (`x=s; : ${x[1]=y}` is `(s )`, count 2), and a compound, which is
+// what `a=()` makes in that column, an array holding the slot alone. See
+// scalarElementLeavesASlot.
 
 // isSlot reports whether pos holds a counted slot.
 func (a *IndexedArray) isSlot(pos int) bool {
@@ -219,6 +219,52 @@ func (r *Runner) elementIsASlot(e *syntax.ParamExpr, name string, n int) bool {
 	b := a.shallowClone()
 	b.addSlot(pos)
 	r.storeArray(name, b)
+	r.slotMadeTheArraySomething(name)
+	return true
+}
+
+// scalarElementLeavesASlot is elementIsASlot for a name holding a scalar: the
+// value is the array's one element, at the base, and the operator leaves a
+// slot at the position past it that subscript n names. Measured 2026-12-27
+// on ksh93u+ 2012-08-01, `-c`, five runs a row (#7843):
+//
+//	x=s; echo "<${x[1]=y}>"; typeset -p x    <>, typeset -a x=(s ), count 2
+//	x=s; : ${x[1]?m}                         quiet, the same array
+//	x=s; : ${x[2]=y}                         typeset -a x=([0]=s), count 2
+//	x=; : ${x[1]=y}                          typeset -a x=('' )
+//	x=s; : ${x[0]=y}                         x=s: the place is there
+//	x=s; : ${x[1]:=y}                        typeset -a x=(s y)
+//
+// A compound variable reaches here too, its value being its rendering, and
+// there the slot is all the array holds (#7844):
+//
+//	a=(); : ${a[1]=x}; typeset -p a          typeset -a a=([0]=), count 1
+//	c=(m=1); : ${c[1]=x}; echo ${c.m}        1: the member stays
+//	a=(); : ${a[0]=x}                        typeset -C a=(): left alone
+func (r *Runner) scalarElementLeavesASlot(e *syntax.ParamExpr, name, value string, n int) bool {
+	if e.Op == syntax.ParamAlternate || r.askingTheStoreOnly || r.expandErr || r.ctl == controlExit ||
+		!operatorReachesAPlace(e) || e.Indirect || r.assocDeclared(name) || r.DynamicParameter(name) {
+		return false
+	}
+	pos := n - r.arrayBase()
+	if pos <= 0 {
+		return false
+	}
+	if !r.ask(r.sem().AssignOrErrorOperatorLeavesACountedSlot,
+		"`${a[k]=word}` or `${a[k]?word}` leaving a counted slot at an indexed array's missing element") {
+		return false
+	}
+	a := ArrayOf(Element{Str: value})
+	if r.isCompoundVariable(name) {
+		// A compound's text is not an element: the array holds the slot
+		// alone, as for a name holding nothing, and the members stay, as
+		// under any write through a subscript. See
+		// Runner.compoundVariableSubscripted.
+		a = NewArray(0)
+		r.compoundVariableSubscripted(name)
+	}
+	a.addSlot(pos)
+	r.storeArray(name, a)
 	r.slotMadeTheArraySomething(name)
 	return true
 }

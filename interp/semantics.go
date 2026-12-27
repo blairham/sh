@@ -47113,8 +47113,24 @@ func (r *Runner) matchPatternChecked(pattern, s string, surface patternSurface, 
 	if condition {
 		badStatus = 2
 	}
-	o = r.tildeModifierOpts(r.extendedPatternOptsIn(o, t, badStatus), pattern)
-	var bad bool
+	// The matchWhere and the refusal flag are the Runner's own while no other
+	// match holds them, as a trim's are (see Runner.trimWith): nothing a
+	// report carries points into either, so both are handed back when the
+	// match returns, and a match reached while one is running allocates as
+	// before. A configuration matching with the extended operators on built
+	// a matchWhere for every condition and `case` arm (#6423).
+	borrowed := !r.condWhereBusy
+	var buf *matchWhere
+	bad := &r.condBad
+	if borrowed {
+		r.condWhereBusy = true
+		r.condBad = false
+		buf = &r.condWhere
+		defer func() { r.condWhereBusy = false }()
+	} else {
+		bad = new(bool)
+	}
+	o = r.tildeModifierOpts(r.extendedPatternOptsIn(o, t, badStatus, buf), pattern)
 	// The place to record a pattern the dialect rejects, handed over
 	// whatever the scan below says. A bracket a `[:name:]` left open is one
 	// the scan does not see — it stops at the class's own `]` — and where
@@ -47122,7 +47138,7 @@ func (r *Runner) matchPatternChecked(pattern, s string, surface patternSurface, 
 	// refusal and reports a miss instead: measured, real zsh gives up the
 	// script on `case '[a' in [[:alpha:]])` and this shell answered the
 	// next arm. Writing to it costs nothing where no pattern is refused.
-	o.bad = &bad
+	o.bad = bad
 	if t.leavesBracketOpen(r.emptyBracketCompiles()) {
 		o.bracket = r.bracketPolicy()
 	}
@@ -47162,11 +47178,15 @@ func (r *Runner) matchPatternChecked(pattern, s string, surface patternSurface, 
 		// interp/patternrecord.go for both halves of that, measured.
 		o = r.recordingPatternOpts(o, pattern)
 	}
-	matched, report := matchPatternIn(pattern, s, s, 0, o)
-	if quiet {
-		return matched && !bad, !bad
+	if o.where == nil && buf != nil {
+		o.where = whereIn(buf, capturePlan{})
 	}
-	if bad {
+	matched, report := matchPatternIn(pattern, s, s, 0, o)
+	refused := *bad
+	if quiet {
+		return matched && !refused, !refused
+	}
+	if refused {
 		// zsh gives up over the pattern rather than failing the match, and
 		// what that costs is the number this carries. Re-measured
 		// 2026-09-18 from a script file under `env -i HOME=…

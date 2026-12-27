@@ -6695,6 +6695,13 @@ type Runner struct {
 	// matcher, borrowed with it for the same reason: a `bool` escaping per
 	// `${x#pat}` was an allocation a loop paid every time (#6353).
 	trimBad bool
+	// condWhere and condBad are the same two for a whole-subject match — a
+	// condition's pattern, a `case` arm — and condWhereBusy says they are
+	// lent out. See Runner.matchPatternChecked: a configuration that matches
+	// with the extended operators on built a matchWhere per match (#6423).
+	condWhere     matchWhere
+	condWhereBusy bool
+	condBad       bool
 	// askBracketAfterSub is bracketAfterSubPolicy bound to askOwner, made
 	// once rather than at every pattern a script matches: a method value
 	// that escapes is an allocation, and patternOpts built one per call

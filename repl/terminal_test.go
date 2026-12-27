@@ -28,19 +28,20 @@ func TestOnlyATerminalIsATerminal(t *testing.T) {
 		{name: "nothing at all", open: func(*testing.T) *os.File { return nil }},
 		{
 			name: "the null device",
-			open: func(t *testing.T) *os.File { return device(t, os.DevNull) },
+			open: func(t *testing.T) *os.File { t.Helper(); return device(t, os.DevNull) },
 		},
 		{
 			name: "another character device",
-			open: func(t *testing.T) *os.File { return device(t, "/dev/zero") },
+			open: func(t *testing.T) *os.File { t.Helper(); return device(t, "/dev/zero") },
 		},
 		{
 			name: "a regular file",
-			open: func(t *testing.T) *os.File { return readerFile(t, "echo hello\n") },
+			open: func(t *testing.T) *os.File { t.Helper(); return readerFile(t, "echo hello\n") },
 		},
 		{
 			name: "a pipe",
 			open: func(t *testing.T) *os.File {
+				t.Helper()
 				r, w, err := os.Pipe()
 				if err != nil {
 					t.Fatal(err)

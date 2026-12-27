@@ -57,6 +57,7 @@ func TestTheCommandKeysAreDrawn(t *testing.T) {
 		}
 	}
 	start := func(t *testing.T, rc ...string) (interface{ WriteString(string) (int, error) }, *smoke.Screen) {
+		t.Helper()
 		control, screen := widgetSession(t, rc...)
 		t.Cleanup(func() { _, _ = control.WriteString("\x07\x01\x0b") })
 		send(t, control, "echo abc def\x02\x02")

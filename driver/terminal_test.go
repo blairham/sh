@@ -43,7 +43,7 @@ func TestNoStdinShortOfATerminalIsAPrompt(t *testing.T) {
 		{
 			// The one in the issue, and the one every harness hands a child.
 			name: "the null device",
-			open: func(t *testing.T) *os.File { return openFile(t, os.DevNull) },
+			open: func(t *testing.T) *os.File { t.Helper(); return openFile(t, os.DevNull) },
 		},
 		{
 			// A second character device, to show the fix is not a special
@@ -51,11 +51,12 @@ func TestNoStdinShortOfATerminalIsAPrompt(t *testing.T) {
 			// what a shell does with an endless script is a different
 			// question from whether it prompts.
 			name: "another character device",
-			open: func(t *testing.T) *os.File { return openFile(t, "/dev/zero") },
+			open: func(t *testing.T) *os.File { t.Helper(); return openFile(t, "/dev/zero") },
 		},
 		{
 			name: "a regular file",
 			open: func(t *testing.T) *os.File {
+				t.Helper()
 				path := filepath.Join(t.TempDir(), "in.sh")
 				if err := os.WriteFile(path, []byte("echo hello\n"), 0o600); err != nil {
 					t.Fatal(err)
@@ -65,7 +66,7 @@ func TestNoStdinShortOfATerminalIsAPrompt(t *testing.T) {
 		},
 		{
 			name: "a pipe",
-			open: func(t *testing.T) *os.File { return pipeWith(t, "echo hello\n") },
+			open: func(t *testing.T) *os.File { t.Helper(); return pipeWith(t, "echo hello\n") },
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

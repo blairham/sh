@@ -18,17 +18,17 @@ import (
 
 // fileWith writes a program to a regular file and opens it for reading, which
 // is the `sh < script` route: a descriptor that can be put back where it was.
-func fileWith(t testing.TB, s string) *os.File {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "program.sh")
+func fileWith(tb testing.TB, s string) *os.File {
+	tb.Helper()
+	path := filepath.Join(tb.TempDir(), "program.sh")
 	if err := os.WriteFile(path, []byte(s), 0o600); err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
-	t.Cleanup(func() { _ = f.Close() })
+	tb.Cleanup(func() { _ = f.Close() })
 	return f
 }
 

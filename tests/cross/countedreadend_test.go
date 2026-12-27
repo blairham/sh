@@ -19,6 +19,7 @@ import (
 type countedReadRow struct{ name, src, bash, ksh string }
 
 func (tc countedReadRow) run(t *testing.T) {
+	t.Helper()
 	for _, d := range []string{"bash", "ash", "ksh"} {
 		want := tc.bash
 		if d == "ksh" {

@@ -96,7 +96,7 @@ func TestAnInteractiveShellWithATerminalRunsTheMonitor(t *testing.T) {
 // terminal with all three redirected elsewhere does not — all three report it
 // off there — so the question is about the descriptors the front end holds.
 func TestATerminalOnAnyOneOfTheThreeStreamsIsEnough(t *testing.T) {
-	notATerminal := func(t *testing.T) *os.File { return openFile(t, os.DevNull) }
+	notATerminal := func(t *testing.T) *os.File { t.Helper(); return openFile(t, os.DevNull) }
 	for _, tc := range []struct {
 		name  string
 		which int

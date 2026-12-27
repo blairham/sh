@@ -82,6 +82,7 @@ func TestARunThatReturnedLeavesNoWatchBehind(t *testing.T) {
 // then a library Runner running src, with what it writes on standard output,
 // and then the watch's answer, where there is a watch to give one.
 func trapAfterARun(t *testing.T, keep bool, src string) {
+	t.Helper()
 	if keep {
 		driver.KeepFatalSignalWatch()
 	}
@@ -165,6 +166,7 @@ func TestARunThatReturnedLeavesNoInterruptIgnored(t *testing.T) {
 // probeAfterARun is the re-executed half: a front-end run of src in this
 // process, and then a child that sends itself an interrupt.
 func probeAfterARun(t *testing.T, ignore bool) {
+	t.Helper()
 	sh := shell()
 	sh.Semantics.TrapBodyRunsWhatParsed = interp.Yes
 	sh.Semantics.SignalHandlerSeesEarlierStatus = interp.Yes

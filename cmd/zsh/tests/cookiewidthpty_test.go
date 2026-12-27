@@ -102,6 +102,7 @@ func TestAHiddenCountedColumnIsCounted(t *testing.T) {
 }
 
 func hiddenCountedColumn(t *testing.T, ps1, home string) {
+	t.Helper()
 	control, screen, _ := jobNoticeSessionOn(t, vt52Terminal(t), "PS1='"+ps1+"'", "zsh", "-i")
 	t.Cleanup(func() { _, _ = control.WriteString("\x15") })
 	for _, r := range "abcdefghijk" {

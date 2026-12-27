@@ -142,6 +142,7 @@ func TestTheWalkAgreesWithTheKernel(t *testing.T) {
 
 // walkAgreesWithTheKernel is one case of TestTheWalkAgreesWithTheKernel.
 func walkAgreesWithTheKernel(t *testing.T, dir, tcPath string, raised bool) {
+	t.Helper()
 	path := dir
 	if tcPath != "" {
 		path = filepath.Join(dir, tcPath)

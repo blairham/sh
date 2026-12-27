@@ -74,6 +74,7 @@ func TestAQuotedComparisonIsLinearInTheValue(t *testing.T) {
 }
 
 func checkAQuotedComparisonIsLinear(t *testing.T, cond string) {
+	t.Helper()
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
 	type size struct {
 		call  func()

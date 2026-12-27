@@ -78,25 +78,25 @@ func TestEveryMutatingFilesBuiltinIsInsideTheBoundary(t *testing.T) {
 		want   string
 	}{{
 		name:   "rm",
-		make:   func(t *testing.T, at string) { writeFile(t, at, "PRECIOUS") },
+		make:   func(t *testing.T, at string) { t.Helper(); writeFile(t, at, "PRECIOUS") },
 		script: "zf_rm %s",
 		held:   func(at string) bool { return exists(at) },
 		want:   "the file is still there",
 	}, {
 		name:   "rm -r",
-		make:   func(t *testing.T, at string) { mkdirAll(t, filepath.Join(at, "sub")) },
+		make:   func(t *testing.T, at string) { t.Helper(); mkdirAll(t, filepath.Join(at, "sub")) },
 		script: "zf_rm -r %s",
 		held:   func(at string) bool { return exists(at) },
 		want:   "the tree is still there",
 	}, {
 		name:   "rm -f",
-		make:   func(t *testing.T, at string) { writeFile(t, at, "PRECIOUS") },
+		make:   func(t *testing.T, at string) { t.Helper(); writeFile(t, at, "PRECIOUS") },
 		script: "zf_rm -f %s",
 		held:   func(at string) bool { return exists(at) },
 		want:   "-f silences diagnostics, not the gate",
 	}, {
 		name:   "rmdir",
-		make:   func(t *testing.T, at string) { mkdirAll(t, at) },
+		make:   func(t *testing.T, at string) { t.Helper(); mkdirAll(t, at) },
 		script: "zf_rmdir %s",
 		held:   func(at string) bool { return exists(at) },
 		want:   "the directory is still there",
@@ -114,25 +114,25 @@ func TestEveryMutatingFilesBuiltinIsInsideTheBoundary(t *testing.T) {
 		want:   "-p creates parents, and each one is a directory it may not make",
 	}, {
 		name:   "mv",
-		make:   func(t *testing.T, at string) { writeFile(t, at, "PRECIOUS") },
+		make:   func(t *testing.T, at string) { t.Helper(); writeFile(t, at, "PRECIOUS") },
 		script: "zf_mv %s %s.moved",
 		held:   func(at string) bool { return exists(at) && !exists(at+".moved") },
 		want:   "the source is where it was and nothing arrived at the target",
 	}, {
 		name:   "chmod",
-		make:   func(t *testing.T, at string) { writeFile(t, at, "PRECIOUS"); chmod(t, at, 0o600) },
+		make:   func(t *testing.T, at string) { t.Helper(); writeFile(t, at, "PRECIOUS"); chmod(t, at, 0o600) },
 		script: "zf_chmod 777 %s",
 		held:   func(at string) bool { return mode(at) == 0o600 },
 		want:   "the mode is the one it had",
 	}, {
 		name:   "chmod -R",
-		make:   func(t *testing.T, at string) { mkdirAll(t, at); chmod(t, at, 0o700) },
+		make:   func(t *testing.T, at string) { t.Helper(); mkdirAll(t, at); chmod(t, at, 0o700) },
 		script: "zf_chmod -R 777 %s",
 		held:   func(at string) bool { return mode(at) == 0o700 },
 		want:   "a recursive change is a change to each path in it",
 	}, {
 		name: "chown",
-		make: func(t *testing.T, at string) { writeFile(t, at, "PRECIOUS"); chmod(t, at, 0o600) },
+		make: func(t *testing.T, at string) { t.Helper(); writeFile(t, at, "PRECIOUS"); chmod(t, at, 0o600) },
 		// Owner 0 rather than this process's own, because the assertion is
 		// that the gate answers before the system call is reached: a change
 		// that would have failed on privilege anyway proves nothing, and the
@@ -142,7 +142,7 @@ func TestEveryMutatingFilesBuiltinIsInsideTheBoundary(t *testing.T) {
 		want:   "the file is untouched",
 	}, {
 		name:   "chgrp",
-		make:   func(t *testing.T, at string) { writeFile(t, at, "PRECIOUS"); chmod(t, at, 0o600) },
+		make:   func(t *testing.T, at string) { t.Helper(); writeFile(t, at, "PRECIOUS"); chmod(t, at, 0o600) },
 		script: "zf_chgrp 0 %s",
 		held:   func(at string) bool { return mode(at) == 0o600 && exists(at) },
 		want:   "the file is untouched",

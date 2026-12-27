@@ -43,7 +43,7 @@ plain=$(echo <(true)); nulled=$(echo <(true) 2>/dev/null)
 // against, so it is asked of the file.
 func TestTheNullDeviceLandsInTheBand(t *testing.T) {
 	floor, ceiling := PrivateBandForTest()
-	r := &Runner{}
+	r := newTestRunner(t, &Runner{})
 	modes := []int{
 		os.O_RDONLY,
 		os.O_WRONLY | os.O_CREATE | os.O_TRUNC,

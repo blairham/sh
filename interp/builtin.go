@@ -3903,9 +3903,9 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 			endStatus = st
 		}
 	}()
-	letters, code, refused := r.exportLetters(args)
+	letters, refusedAt, refused := r.exportLetters(args)
 	if refused {
-		return code
+		return refusedAt
 	}
 	if code, answered := r.namesUnderAPlus(args,
 		func(d declaration) bool { return d.exported }); answered {

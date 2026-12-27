@@ -3847,6 +3847,45 @@ func (r *Runner) clearAttributes(name string) {
 	// could kill.
 }
 
+// exportLetters is the option letters `export` takes in this dialect, and
+// the status it ends at where deciding about one refused instead.
+//
+// `-f` and `-n` are offered only where the dialect has them. Where it does
+// not, each goes through the ordinary unknown-option path and gets that
+// shell's own refusal, which in two of them ends the script.
+func (r *Runner) exportLetters(args []string) (letters string, code int, refused bool) {
+	letters = "p"
+	// Asked only where there is an `-n` to decide about, for the reason `-f`
+	// is below: `export A=1` is the same in all four, and refusing it over a
+	// question nothing turned on would be refusing to export anything.
+	if hasOption(args, 'n') {
+		takes := r.ask(r.sem().ExportTakesTheAttributeOff, "`export -n`")
+		if r.unspecified {
+			return "", 2, true
+		}
+		if takes {
+			letters += "n"
+		}
+	}
+	if hasOption(args, 'f') {
+		carries := r.ask(r.sem().ExportCarriesFunctions, "`export -f`")
+		if r.unspecified {
+			return "", 2, true
+		}
+		switch {
+		case carries:
+			letters += "f"
+		case r.diag().ExportFunctionOptionRefused != "":
+			// A dialect that knows the letter and will not do it, which is
+			// not the same as one that has never heard of it — and says so
+			// in different words.
+			r.diagf("%s\n", r.diag().ExportFunctionOptionRefused)
+			return "", 1, true
+		}
+	}
+	return letters, 0, false
+}
+
 // biExport marks a name for the environment, and assigns when given a value.
 //
 //nolint:gocognit,nestif // complexity outlier: refactor in #7907
@@ -3864,37 +3903,9 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 			endStatus = st
 		}
 	}()
-	// `-f` and `-n` are offered only where the dialect has them. Where it
-	// does not, each goes through the ordinary unknown-option path and gets
-	// that shell's own refusal, which in two of them ends the script.
-	letters := "p"
-	// Asked only where there is an `-n` to decide about, for the reason `-f`
-	// is below: `export A=1` is the same in all four, and refusing it over a
-	// question nothing turned on would be refusing to export anything.
-	if hasOption(args, 'n') {
-		takes := r.ask(r.sem().ExportTakesTheAttributeOff, "`export -n`")
-		if r.unspecified {
-			return 2
-		}
-		if takes {
-			letters += "n"
-		}
-	}
-	if hasOption(args, 'f') {
-		carries := r.ask(r.sem().ExportCarriesFunctions, "`export -f`")
-		if r.unspecified {
-			return 2
-		}
-		switch {
-		case carries:
-			letters += "f"
-		case r.diag().ExportFunctionOptionRefused != "":
-			// A dialect that knows the letter and will not do it, which is
-			// not the same as one that has never heard of it — and says so
-			// in different words.
-			r.diagf("%s\n", r.diag().ExportFunctionOptionRefused)
-			return 1
-		}
+	letters, code, refused := r.exportLetters(args)
+	if refused {
+		return code
 	}
 	if code, answered := r.namesUnderAPlus(args,
 		func(d declaration) bool { return d.exported }); answered {

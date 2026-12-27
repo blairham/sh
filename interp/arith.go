@@ -1418,6 +1418,15 @@ func (r *Runner) writePlace(p arithPlace, v arithNum, from syntax.ArithExpr) err
 	// The route the scope lints key their word and their silence on. See
 	// scopeWarningNumeric.
 	route := r.arithStoring
+	if !p.subscripted && r.selfNameref(p.name) {
+		// A store through a reference that resolves outward says the
+		// circular sentence ahead of the store's own depth one, once for
+		// every store: measured 2026-12-27 on bash 5.3.20, inside a function
+		// over `local -n x=x` or its own `declare -n x=y y=x`, `let x=1` and
+		// `$((x=3))` are C then D, `((x+=1))` and `let x++` C, C, D (the
+		// read's, then this pair), and `let x=1 x=2` C, D, C, D (#7911).
+		r.warnAboutACycle(p.name)
+	}
 	r.arithStoring = arithAssigns
 	if p.modifies {
 		r.arithStoring = arithModifies

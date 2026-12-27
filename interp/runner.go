@@ -4786,6 +4786,11 @@ type Runner struct {
 	// reply chose. See Runner.storeTheSelectName.
 	storingTheSelectName bool
 
+	// outwardOperands holds what puts back each shadow an `export` or
+	// `readonly` operand took off to reach the shell's own cell. See
+	// Runner.operandResolvesOutward.
+	outwardOperands []func()
+
 	// storeGiveUpReader says what the reader of the text being run makes of
 	// such a give-up ending a forked simple command. See
 	// Runner.readerSettlesAStoreGiveUp.
@@ -17792,6 +17797,12 @@ func (r *Runner) assign(ctx context.Context, a *syntax.Assign) {
 		// reads what the name holds — or the write starts from what the
 		// producer would have said. See Runner.endProducerUnsetEnded.
 		r.endProducerUnsetEnded(a.Name)
+	}
+	// An element or an array literal written through a reference that
+	// resolves outward lands on the shell's own cell, as the scalar write
+	// does. See Runner.containerWriteResolvesOutward (#7911).
+	if putBack := r.containerWriteResolvesOutward(a); putBack != nil {
+		defer putBack()
 	}
 	// A dotted name whose parent is missing, in the grammar that has dotted
 	// names, ahead of every kind of store below. See

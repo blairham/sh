@@ -2652,7 +2652,7 @@ func (r *Runner) expandAtList(s syntax.Span, sp splitPolicy, head bool) ([]strin
 				elems = nil
 			} else {
 				elems = r.positionalSliceElems(e, elems)
-				elems = sliceElems(elems, r.numOf(e.Arg, e, e.Arg2), e, r)
+				elems = sliceElems(elems, r.tableSliceOffset(e, r.numOf(e.Arg, e, e.Arg2)), e, r)
 			}
 		}
 		if zipsElements(e.Op) {

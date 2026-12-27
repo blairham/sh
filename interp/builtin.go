@@ -3400,6 +3400,15 @@ func (r *Runner) unsetName(name string) int {
 		// `unset -n` is the other door and is silent there.
 		r.warnAboutACycle(name)
 		r.warnAboutACycle(name)
+	} else if _, cycle, _ := r.namerefWalk(name); cycle {
+		// The same pair for a reference in a cycle of two or more, and the
+		// same carrying on at 0: measured 2026-12-27 on bash 5.3.20,
+		// `declare -n a=b b=a; unset a` warns twice and `$?` is 0, then
+		// `declare -p a` is `not found` and `b` is still `declare -n b="a"`
+		// — which this already left. `unset a b` warns twice about `a` and
+		// nothing about `b`, whose cycle the first operand broke (#7879).
+		r.warnAboutACycle(name)
+		r.warnAboutACycle(name)
 	}
 	name = r.throughNameref(name)
 	// And a member path whose base is a reference, which that walk cannot see

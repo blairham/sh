@@ -496,7 +496,7 @@ func (r *Runner) namerefAssignmentTarget(name, value string, form assignForm) (t
 		//
 		// The same reading Runner.selfNameref already applies one shape over,
 		// for a reference aimed straight at its own name (#4178).
-		r.warnAboutACycle(name)
+		r.cycleWriteRefused(name, form)
 		return "", false
 	}
 	// **Aiming is a write to the reference itself**, so a frozen one refuses
@@ -1571,6 +1571,60 @@ func (r *Runner) warnAboutACycle(name string) {
 	r.sayCycleWarning(name)
 }
 
+// cycleWriteRefused is what a write through a reference cycle says and what it
+// costs, which **the operation decides**: the cycle is the same in every row.
+// Measured 2026-12-27 on bash 5.3.20, `-c` with `X` as `$0`, five runs a row,
+// every run identical, each line run as `declare -n a=b b=a; LINE; echo end`
+// (#7879):
+//
+//	a=1               one warning, and the script ends at 1
+//	a+=1              the same: the append reads nothing first
+//	declare a=1       two warnings, and `end 0`
+//	declare a+=1      the same
+//	f(){ a=1; echo inf; }; f   one warning, the script ends at 1
+//	(a=1; echo sub)   the subshell ends at 1 and the line after it runs
+//	set -o posix; a=1 one warning, the script ends at 127
+//
+// So the bare assignment is a **failed assignment**, costing exactly what a
+// readonly reassignment costs — `readonly r; r=2` ends the script at 1, and at
+// 127 under `-o posix`, the same pair — and it goes the readonly refusal's
+// route with the cycle's sentence in place of the freeze's. (That route ends
+// at 1 under `-o posix` for both today; #7891 has the row.) A declaration of
+// the name says the warning twice and fails nothing, where a readonly name's
+// declaration fails at 1: the sentence there is not the readonly one and
+// neither is the cost.
+//
+// Every other form keeps the one warning it had; what `export`, `readonly`,
+// `read`, `printf -v` and the prefix spelling say over a cycle is #7891.
+func (r *Runner) cycleWriteRefused(name string, form assignForm) {
+	switch {
+	case r.cycleIsAFunctions(name):
+		// A cycle of a function's own references is not this one: measured,
+		// `g(){ declare -n x=y y=x; x=1; echo NOPE; }; g` is a depth warning
+		// and `NOPE`, the write having landed somewhere. Left as it was.
+		r.warnAboutACycle(name)
+	case form == assignedAlone && r.inBuiltin == "" && r.arithCommand == 0:
+		r.refuseWithASentence(name, form, r.sem().ReadonlyReassignmentFatal,
+			Wording(r.diag().NamerefCircularWarning, "warning: %[1]s: circular name reference", name))
+	case form == assignedByDeclaration && (r.inBuiltin == "declare" || r.inBuiltin == "typeset"):
+		r.warnAboutACycle(name)
+		r.warnAboutACycle(name)
+	default:
+		r.warnAboutACycle(name)
+	}
+}
+
+// cycleIsAFunctions reports whether some live function call has taken name
+// over, so the reference in the cycle is that call's rather than the shell's.
+func (r *Runner) cycleIsAFunctions(name string) bool {
+	for _, sc := range r.scopes {
+		if sc.shadowsValue(name) {
+			return true
+		}
+	}
+	return false
+}
+
 // sayCycleWarning writes the warning, uncounted.
 func (r *Runner) sayCycleWarning(name string) {
 	if w := r.diag().NamerefCircularWarning; w != "" {
@@ -1710,6 +1764,13 @@ func (r *Runner) appendedOldValue(name string) string {
 	if r.selfNameref(name) {
 		v, _ := r.selfNamerefValue(name)
 		return v
+	}
+	if _, cycle, _ := r.namerefWalk(name); cycle {
+		// Nothing to join, and nothing said for the reading: the write the
+		// join is for is refused with the one warning the cycle earns —
+		// `declare -n a=b b=a; a+=1` warns once in bash 5.3.20, as `a=1`
+		// does, and `declare a+=1` twice, as `declare a=1` does (#7879).
+		return ""
 	}
 	old, _ := r.storedVar(name)
 	return old

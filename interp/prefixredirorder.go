@@ -256,6 +256,14 @@ func (r *Runner) walkThePrefixBeforeTheRedirections(
 		// words ahead of the value where the dialect expands them first and
 		// its arithmetic after — traced or not, since the walk is where the
 		// shell that takes it reads it. See interp/prefixsubscriptinturn.go.
+		//
+		// An entry over a nameref cycle warns ahead of both, and its held
+		// cell breaks the cycle for the entries behind. See
+		// interp/namerefprefix.go.
+		cycle := r.outputParameterIsACycle(a.Name)
+		if cycle {
+			r.warnAboutACycle(a.Name)
+		}
 		inTurn, _ := r.readPrefixSubscriptBeforeTheValue(a)
 		if r.prefixWalkFailed(walk) {
 			break
@@ -283,6 +291,7 @@ func (r *Runner) walkThePrefixBeforeTheRedirections(
 			}
 		}
 		r.holdPrefixEntry(&held, a, joined)
+		r.holdPrefixEntryOverACycle(a.Name, cycle)
 		if r.prefixWalkFailed(walk) {
 			// The letters would not take the value the hold folded, and the
 			// shell gives up here with nothing of it traced: `set -x;

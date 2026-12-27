@@ -119,14 +119,14 @@ func (r *Runner) tieNames(t tie) {
 	r.specialNames.add(t.array)
 }
 
-// untie forgets a tie, from either half — which is what `unset` of a
-// *script's* tie leaves behind, measured: `unset SCA` then `SCA=a:b` gives a
-// plain scalar and `${#sca}` stays 0. One of the shell's own pairs is not
-// untied by `unset` at all; see the `special` field and unsetName.
 // Untie is untie for a dialect: a tie it registered, given up again — the
 // pair goes on as two ordinary names.
 func (r *Runner) Untie(name string) { r.untie(name) }
 
+// untie forgets a tie, from either half — which is what `unset` of a
+// *script's* tie leaves behind, measured: `unset SCA` then `SCA=a:b` gives a
+// plain scalar and `${#sca}` stays 0. One of the shell's own pairs is not
+// untied by `unset` at all; see the `special` field and unsetName.
 func (r *Runner) untie(name string) {
 	t, ok := r.tied[name]
 	if !ok {
@@ -904,21 +904,6 @@ func (r *Runner) Tie(scalar, array, sep string) {
 	r.mirroring = false
 }
 
-// TieProduced is [Runner.Tie] for a pair whose value is **produced** rather
-// than stored: the names are tied and nothing is seeded.
-//
-// The seeding is the whole of the difference and it is not an optimization.
-// Tie lays a value down — the scalar's, split into the array, or an empty
-// pair where the scalar had nothing — and a stored value is exactly what
-// shadows a producer: `r.setArray(array, nil)` left this shell answering
-// `${(j:,:)zsh_eval_context}` with nothing while the scalar half, which was
-// never written over, answered correctly. Two halves of one parameter
-// disagreeing is the shape that is hard to see, because the half a probe
-// reads first looks right.
-//
-// A dialect calls this before it registers the producers, and neither half
-// can be assigned afterwards anyway: the one pair in the panel that needs it
-// is readonly on both halves. See dialect/zsh/evalcontext.go.
 // PairNames joins two of the shell's **own** specials the way a tie joins
 // two names, and gives the join no name of its own.
 //
@@ -953,6 +938,21 @@ func (r *Runner) PairNames(scalar, array, sep string) {
 	r.mirroring = false
 }
 
+// TieProduced is [Runner.Tie] for a pair whose value is **produced** rather
+// than stored: the names are tied and nothing is seeded.
+//
+// The seeding is the whole of the difference and it is not an optimization.
+// Tie lays a value down — the scalar's, split into the array, or an empty
+// pair where the scalar had nothing — and a stored value is exactly what
+// shadows a producer: `r.setArray(array, nil)` left this shell answering
+// `${(j:,:)zsh_eval_context}` with nothing while the scalar half, which was
+// never written over, answered correctly. Two halves of one parameter
+// disagreeing is the shape that is hard to see, because the half a probe
+// reads first looks right.
+//
+// A dialect calls this before it registers the producers, and neither half
+// can be assigned afterwards anyway: the one pair in the panel that needs it
+// is readonly on both halves. See dialect/zsh/evalcontext.go.
 func (r *Runner) TieProduced(scalar, array, sep string) {
 	if sep == "" {
 		sep = defaultTieSeparator

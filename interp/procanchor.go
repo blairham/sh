@@ -264,11 +264,11 @@ func (r *Runner) anchoredGroup() (int, bool) {
 // Called on the clone, before it runs, and its release must be called however
 // the body ends. Overwrites whatever the clone inherited from the body around
 // it, which is what a nested body wants: a real shell forks again there.
-func (c *Runner) anchorForkedBody() func() {
+func (r *Runner) anchorForkedBody() func() {
 	// The process itself is always given, anchor or not: what it answers —
 	// whose locks these are — needs no placeholder child. See Process.
-	exit := c.forkProcess()
-	a := newProcAnchor(c.ProcessAnchor, c.anchorSpares)
+	exit := r.forkProcess()
+	a := newProcAnchor(r.ProcessAnchor, r.anchorSpares)
 	if a == nil {
 		// No placeholder to lead a group with, so there is nothing to
 		// overwrite and nothing to release. The inherited field is nil for
@@ -276,11 +276,11 @@ func (c *Runner) anchorForkedBody() func() {
 		// same one.
 		return exit
 	}
-	a.outer = c.bodyAnchor
+	a.outer = r.bodyAnchor
 	// The group is this body's, and a copy of the body reaches the body
 	// through it. See selfkillbody.go.
-	c.process.anchor = a
-	c.bodyAnchor = a
+	r.process.anchor = a
+	r.bodyAnchor = a
 	return func() {
 		a.stop()
 		exit()

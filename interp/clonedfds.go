@@ -84,7 +84,7 @@ import (
 // each let go of their own copies and of nobody else's. A clone made by a
 // clone duplicates again, which is what keeps the inner one's copies from
 // ending when the outer one returns.
-func (c *Runner) ownDescriptors() func() {
+func (r *Runner) ownDescriptors() func() {
 	var dups []*os.File
 	var nums []int
 	// Inside the kernel's first table where there is room, and above the
@@ -93,7 +93,7 @@ func (c *Runner) ownDescriptors() func() {
 	// shell's own and no script can name them, so the only thing their
 	// numbers could do is crowd out a number that *is* published, and
 	// registering them is what stops that.
-	floor := c.privateFdFloor()
+	floor := r.privateFdFloor()
 	// take is the copy itself, written once because the input and the table
 	// entries are the same question about two places a descriptor is kept.
 	//
@@ -115,12 +115,12 @@ func (c *Runner) ownDescriptors() func() {
 		nums = append(nums, n)
 		return d, true
 	}
-	if d, ok := take(c.Stdin); ok {
-		c.Stdin = d
+	if d, ok := take(r.Stdin); ok {
+		r.Stdin = d
 	}
-	for fd, v := range c.fds {
+	for fd, v := range r.fds {
 		if d, ok := take(v); ok {
-			c.fds[fd] = d
+			r.fds[fd] = d
 		}
 	}
 	if dups == nil {
@@ -171,12 +171,12 @@ func (c *Runner) ownDescriptors() func() {
 // it wrote them: `echo a > >(cat); sleep .3; echo b` is `a b` in bash, and
 // was `b a` in this shell's bash dialect while the bytes were held to the end
 // of the script.
-func (c *Runner) ownWritingSubstOutput(w io.Writer) (out io.Writer, release func(), ok bool) {
+func (r *Runner) ownWritingSubstOutput(w io.Writer) (out io.Writer, release func(), ok bool) {
 	f, isFile := w.(*os.File)
 	if !isFile {
 		return w, func() {}, false
 	}
-	d, n, err := dupFile(f, c.privateFdFloor())
+	d, n, err := dupFile(f, r.privateFdFloor())
 	if err != nil {
 		return w, func() {}, false
 	}

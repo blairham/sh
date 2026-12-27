@@ -261,8 +261,8 @@ func readShellLevel(value string) int {
 	return n
 }
 
-// ShellLevelCountsAReplacedShell is whether a shell that **replaces** this
-// process counts one deeper than this one, rather than standing in its place.
+// ShellLevelExec is whether a shell that **replaces** this process counts one
+// deeper than this one, rather than standing in its place.
 //
 // A field beside ShellLevelPolicy rather than a value of it: the ceiling and
 // the counting are one question and this is another, and bash is the only

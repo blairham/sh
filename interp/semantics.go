@@ -20,7 +20,9 @@ type Answer uint8
 const (
 	// Unspecified refuses the behavior rather than guessing at it.
 	Unspecified Answer = iota
+	// Yes answers the axis's question in the affirmative.
 	Yes
+	// No answers it in the negative.
 	No
 )
 
@@ -18866,7 +18868,7 @@ type Semantics struct {
 	// ListedNonAsciiIsSpelledAsACodePoint and
 	// ListedNonAsciiTakesTheDollarFormAfterANonName, which are that column's
 	// two remaining answers (#4770, #4807).
-	ListedNonAsciiIsOrdinary Answer
+	ListedNonAsciiIsOrdinary Answer //nolint:revive // public API; rename to ListedNonASCII* deferred to #7895
 
 	// ListedNonAsciiIsSpelledAsACodePoint writes a character above ASCII
 	// inside `$'...'` as its **code point** rather than as itself.
@@ -18893,7 +18895,7 @@ type Semantics struct {
 	// live: bash and zsh reach `$'...'` for a control byte and write the
 	// character itself inside it, which is this axis answered `No` on a
 	// route the other one never decides.
-	ListedNonAsciiIsSpelledAsACodePoint Answer
+	ListedNonAsciiIsSpelledAsACodePoint Answer //nolint:revive // public API; rename to ListedNonASCII* deferred to #7895
 
 	// ListedNonAsciiTakesTheDollarFormAfterANonName reaches for `$'...'`
 	// where a character above ASCII stands in a value whose text in front of
@@ -18924,7 +18926,7 @@ type Semantics struct {
 	//
 	// bash and zsh answer `No`: `a-é` lists bare in both. dash and BusyBox
 	// ash quote whatever they are given and are not asked (#4807).
-	ListedNonAsciiTakesTheDollarFormAfterANonName Answer
+	ListedNonAsciiTakesTheDollarFormAfterANonName Answer //nolint:revive // public API; rename to ListedNonASCII* deferred to #7895
 
 	// ListedNonAsciiIsBareOnlyWhenAlphabetic leaves a character above ASCII
 	// unquoted only where the shell calls it **alphabetic**, and reaches for
@@ -18971,7 +18973,7 @@ type Semantics struct {
 	// bash 5.3.20 and zsh 5.9.2 answer `No`: every character in both rows
 	// above lists bare in each of them, measured in the same run. dash and
 	// BusyBox ash quote whatever they are given and are not asked (#4829).
-	ListedNonAsciiIsBareOnlyWhenAlphabetic Answer
+	ListedNonAsciiIsBareOnlyWhenAlphabetic Answer //nolint:revive // public API; rename to ListedNonASCII* deferred to #7895
 
 	// ListedAssignmentPrefixIsBare writes a listed value's leading `name=`
 	// without quotes and quotes what follows on its own.
@@ -20005,7 +20007,7 @@ type Semantics struct {
 	// reaches `$'...'`, so the question is not put.
 	//
 	// unpinned ash: the same as dash.
-	ListedNonAsciiFollowsTheLocale Answer
+	ListedNonAsciiFollowsTheLocale Answer //nolint:revive // public API; rename to ListedNonASCII* deferred to #7895
 
 	// ProducedFreezeUnderALocalEndsAtZero ends the shell at status 0, not
 	// the dialect's fatal status, when a declaration that made the name the
@@ -24219,7 +24221,7 @@ type Semantics struct {
 
 	// SelectEofIsSuccess makes the input running out a success. zsh alone
 	// says yes; the other two report 1.
-	SelectEofIsSuccess Answer
+	SelectEofIsSuccess Answer //nolint:revive // public API; rename to SelectEOF* deferred to #7895
 	// SelectAssumesUnboundedWidth treats an unset COLUMNS as no limit rather
 	// than as 80. zsh says yes — with no terminal to ask it puts forty items
 	// on one line — and bash says no. It does not arise for a menu that is
@@ -24244,11 +24246,11 @@ type Semantics struct {
 	// interp/terminalinput_test.go pin it against a real character device
 	// (TestAPromptIsStillPrintedForARealTerminal), and each dialect's value is
 	// in its own vector table (#2058).
-	SelectEofEndsPromptLine Answer
+	SelectEofEndsPromptLine Answer //nolint:revive // public API; rename to SelectEOF* deferred to #7895
 	// SelectEofPrintsNewline writes a newline to standard *output* when the
 	// input runs out — the one thing this loop prints that does not go to
 	// standard error. bash alone does it.
-	SelectEofPrintsNewline Answer
+	SelectEofPrintsNewline Answer //nolint:revive // public API; rename to SelectEOF* deferred to #7895
 
 	// ScalarAssignmentValueIsGlobbed makes the right-hand side of a **plain
 	// scalar assignment** a pattern: `a=*.txt` stores the names it matched
@@ -40073,33 +40075,6 @@ func (n NameOperands) String() string {
 	return "NameOperandsUnspecified"
 }
 
-// EvalOptionReading is how much of a leading dash-word `eval` reads as
-// options before the rest becomes the text it runs.
-//
-// Three answers over seven columns, measured 2026-09-16 under `env -i` with a
-// scratch `HOME` and no startup files, from a script file, both streams
-// captured separately, the status printed after each line and a marker after
-// that — so the table says whether the script continued as well as what it
-// wrote:
-//
-//	column               eval -q echo hi                  eval -- echo hi  continued
-//	bash 5.3.20          `eval: -q: invalid option` + usage, 2   `hi`, 0    yes
-//	bash as `sh`         the same two lines, 2            `hi`, 0          **no**
-//	bash 3.2.57          the same two lines, 2            `hi`, 0          yes
-//	ksh93u+ 2012-08-01   `eval: -q: unknown option` + usage, 2   `hi`, 0    **no**
-//	zsh 5.9.2            `command not found: -q`, 127     `hi`, 0          yes
-//	dash 0.5.12          `eval: -q: not found`, 127       `--: not found`, 127  yes
-//	BusyBox ash 1.37.0   `eval: -q: not found`, 127       `--: not found`, 127  yes
-//
-// The two columns that end the script do so because `eval` is a POSIX special
-// builtin and a usage error in one is fatal where the shell is in that mode —
-// which is the fatality the refusal machinery already carries, not a second
-// question here.
-//
-// The `--` half is the one worth having measured rather than assumed. #3216
-// expected dash and BusyBox ash to part company with bash there, the way they
-// do over NumericOperandDoubleDashEndsOptions, and they do — but it also
-// expected ksh93 to take no options, and ksh93 reads them.
 // TrapReturnReading is what a bare `return` inside a trap action answers.
 //
 // It exists because a handler is not a function and `return` there is doing
@@ -40133,6 +40108,33 @@ const (
 	TrapReturnIsZero
 )
 
+// EvalOptionReading is how much of a leading dash-word `eval` reads as
+// options before the rest becomes the text it runs.
+//
+// Three answers over seven columns, measured 2026-09-16 under `env -i` with a
+// scratch `HOME` and no startup files, from a script file, both streams
+// captured separately, the status printed after each line and a marker after
+// that — so the table says whether the script continued as well as what it
+// wrote:
+//
+//	column               eval -q echo hi                  eval -- echo hi  continued
+//	bash 5.3.20          `eval: -q: invalid option` + usage, 2   `hi`, 0    yes
+//	bash as `sh`         the same two lines, 2            `hi`, 0          **no**
+//	bash 3.2.57          the same two lines, 2            `hi`, 0          yes
+//	ksh93u+ 2012-08-01   `eval: -q: unknown option` + usage, 2   `hi`, 0    **no**
+//	zsh 5.9.2            `command not found: -q`, 127     `hi`, 0          yes
+//	dash 0.5.12          `eval: -q: not found`, 127       `--: not found`, 127  yes
+//	BusyBox ash 1.37.0   `eval: -q: not found`, 127       `--: not found`, 127  yes
+//
+// The two columns that end the script do so because `eval` is a POSIX special
+// builtin and a usage error in one is fatal where the shell is in that mode —
+// which is the fatality the refusal machinery already carries, not a second
+// question here.
+//
+// The `--` half is the one worth having measured rather than assumed. #3216
+// expected dash and BusyBox ash to part company with bash there, the way they
+// do over NumericOperandDoubleDashEndsOptions, and they do — but it also
+// expected ksh93 to take no options, and ksh93 reads them.
 type EvalOptionReading int
 
 const (
@@ -44050,33 +44052,6 @@ func (p PrintfQuoteStyle) String() string {
 	return "unspecified"
 }
 
-// PrintfNumberReading is how a numeric conversion reads an operand that is
-// not, on its own, the number C's conversion asked for.
-//
-// The operand a conversion can read entirely — `42` at `%d`, `1.5` at `%f` —
-// is not this question and never reaches it: every column in the panel answers
-// those the same way, so no dialect is consulted for them. What this names is
-// what happens to the rest, and the panel is three languages about it.
-// Measured 2026-09-14 under `LC_ALL=C` on bash 5.3.15, bash as sh, bash 3.2.57,
-// zsh 5.9.2, ksh93u+, dash 0.5.12 and BusyBox ash 1.37.0:
-//
-//	operand   bash/dash   ash   zsh/ksh93
-//	1.5       1           0     1
-//	1e3       1           0     1000
-//	42abc     42          0     42 (ksh93) / 0 (zsh)
-//	010       8           8     10
-//	1+1       1           0     2
-//
-// The `010` row is what makes the third column a *reading of the operand*
-// rather than a longer number scan: C's `strtoimax` with base 0 calls a
-// leading zero octal and the two evaluating shells do not. The `1+1` row is
-// what makes it arithmetic rather than any kind of scan at all, and `printf
-// '%d' 'x=5'` settles it outright — `x` is 5 afterwards in zsh and ksh93 and
-// unset in the other five, so the operand is an expression the shell
-// *evaluates*, side effects and all.
-//
-// bash 3.2 answers like BusyBox ash and is not a dialect for it: the record
-// splits on the age of a binary there, the reading #2647 took of `%c`.
 // PrintfStarReading is what a `*` standing for a width or a precision does
 // with an operand outside the C `int` that width is stored in.
 //
@@ -44188,6 +44163,33 @@ func (p PrintfFieldReading) String() string {
 	return "unspecified"
 }
 
+// PrintfNumberReading is how a numeric conversion reads an operand that is
+// not, on its own, the number C's conversion asked for.
+//
+// The operand a conversion can read entirely — `42` at `%d`, `1.5` at `%f` —
+// is not this question and never reaches it: every column in the panel answers
+// those the same way, so no dialect is consulted for them. What this names is
+// what happens to the rest, and the panel is three languages about it.
+// Measured 2026-09-14 under `LC_ALL=C` on bash 5.3.15, bash as sh, bash 3.2.57,
+// zsh 5.9.2, ksh93u+, dash 0.5.12 and BusyBox ash 1.37.0:
+//
+//	operand   bash/dash   ash   zsh/ksh93
+//	1.5       1           0     1
+//	1e3       1           0     1000
+//	42abc     42          0     42 (ksh93) / 0 (zsh)
+//	010       8           8     10
+//	1+1       1           0     2
+//
+// The `010` row is what makes the third column a *reading of the operand*
+// rather than a longer number scan: C's `strtoimax` with base 0 calls a
+// leading zero octal and the two evaluating shells do not. The `1+1` row is
+// what makes it arithmetic rather than any kind of scan at all, and `printf
+// '%d' 'x=5'` settles it outright — `x` is 5 afterwards in zsh and ksh93 and
+// unset in the other five, so the operand is an expression the shell
+// *evaluates*, side effects and all.
+//
+// bash 3.2 answers like BusyBox ash and is not a dialect for it: the record
+// splits on the age of a binary there, the reading #2647 took of `%c`.
 type PrintfNumberReading int
 
 const (
@@ -44999,24 +45001,6 @@ func (r *Runner) bracketAfterSubAsker() func() BracketPolicy {
 	return r.askBracketAfterSub
 }
 
-// UnsetArraySpanPolicy is what `unset` does to the span of elements a
-// subscript names — `a[@]` and `a[*]`, which every shell measured treats
-// identically, and `a[3]`, which names a span of one.
-//
-// Three answers rather than a switch, and the third is not a variation on the
-// other two: one shell does not read `@` as a spelling for "every element" at
-// all, so the brackets hold an arithmetic expression like any other and `@` is
-// not one. That is a different question from what is left behind, and folding
-// it into a boolean would have had to call it "does not clear", which says
-// nothing about why.
-//
-// The two readings of the whole-array spelling reach the single subscript
-// unchanged, which is why there is one field and not two. Removing every
-// element the subscript names removes the one `a[3]` names; replacing the span
-// with a single empty element replaces a span of one with a blank in the same
-// place, so the array keeps its length. The third answer parts from the other
-// two only over whether `@` is an expression, and `3` is one in every reading,
-// so at a single subscript it removes like the first.
 // CompoundAttributePolicy is what an attribute a declaration has just added
 // makes of a value the name is already holding when that value is *compound*
 // — an array or a keyed table.
@@ -45218,29 +45202,6 @@ func (p ScalarUnderACompoundPolicy) String() string {
 	return "unspecified"
 }
 
-// CompoundKindChangePolicy is what a declaration makes of a name that is
-// already the *other* kind of compound — `typeset -a` over a declared table,
-// and `typeset -A` over a declared array.
-//
-// A name is one kind of array at a time in every shell measured; what they
-// disagree about is what happens to the elements and to the script. Four
-// answers, and each of them is somebody's:
-//
-//	bash        refuses, keeps everything, reports 1 and runs the next command
-//	ksh93 `-a`  refuses and ends the script
-//	ksh93 `-A`  converts, and the elements become the keys `0`, `1`, …
-//	zsh         converts, and the elements are gone
-//
-// Asked only where the name is *already declared* the other kind in the cell
-// being declared. An unset name, a name holding a scalar — which is
-// ScalarUnderAnArrayDeclaration — and a redeclaration of the kind the name
-// already is all raise no question between the columns.
-//
-// It was unanswered in one direction and wrong in the other. `typeset -a`
-// over a table left the table standing and said nothing, so the elements
-// survived under the old reading and no column agreed; `typeset -A` over an
-// array emptied it in every dialect, which is right for one column of three
-// (#1375).
 // DollarSingleCaretMetaPolicy is what `\C` and `\M` mean inside a `$'…'`.
 //
 // Three values because two shells write `\C-A` and mean different bytes by
@@ -45298,6 +45259,29 @@ func (p DollarSingleCaretMetaPolicy) String() string {
 	return "unspecified"
 }
 
+// CompoundKindChangePolicy is what a declaration makes of a name that is
+// already the *other* kind of compound — `typeset -a` over a declared table,
+// and `typeset -A` over a declared array.
+//
+// A name is one kind of array at a time in every shell measured; what they
+// disagree about is what happens to the elements and to the script. Four
+// answers, and each of them is somebody's:
+//
+//	bash        refuses, keeps everything, reports 1 and runs the next command
+//	ksh93 `-a`  refuses and ends the script
+//	ksh93 `-A`  converts, and the elements become the keys `0`, `1`, …
+//	zsh         converts, and the elements are gone
+//
+// Asked only where the name is *already declared* the other kind in the cell
+// being declared. An unset name, a name holding a scalar — which is
+// ScalarUnderAnArrayDeclaration — and a redeclaration of the kind the name
+// already is all raise no question between the columns.
+//
+// It was unanswered in one direction and wrong in the other. `typeset -a`
+// over a table left the table standing and said nothing, so the elements
+// survived under the old reading and no column agreed; `typeset -A` over an
+// array emptied it in every dialect, which is right for one column of three
+// (#1375).
 type CompoundKindChangePolicy int
 
 const (
@@ -45738,6 +45722,24 @@ func (p GetoptsFunctionPositionPolicy) String() string {
 	return "unspecified"
 }
 
+// UnsetArraySpanPolicy is what `unset` does to the span of elements a
+// subscript names — `a[@]` and `a[*]`, which every shell measured treats
+// identically, and `a[3]`, which names a span of one.
+//
+// Three answers rather than a switch, and the third is not a variation on the
+// other two: one shell does not read `@` as a spelling for "every element" at
+// all, so the brackets hold an arithmetic expression like any other and `@` is
+// not one. That is a different question from what is left behind, and folding
+// it into a boolean would have had to call it "does not clear", which says
+// nothing about why.
+//
+// The two readings of the whole-array spelling reach the single subscript
+// unchanged, which is why there is one field and not two. Removing every
+// element the subscript names removes the one `a[3]` names; replacing the span
+// with a single empty element replaces a span of one with a blank in the same
+// place, so the array keeps its length. The third answer parts from the other
+// two only over whether `@` is an expression, and `3` is one in every reading,
+// so at a single subscript it removes like the first.
 type UnsetArraySpanPolicy int
 
 const (
@@ -45910,12 +45912,6 @@ func (r *Runner) emptyMatchDeclined() EmptyMatchDeclinedPolicy {
 	return p
 }
 
-// ReadTrailingEscapedSeparatorPolicy is what `read` does with an escaped IFS
-// whitespace character closing the last name's value. See
-// Semantics.ReadTrailingEscapedSeparator for the measurements.
-// DescriptorAllocationBase is the number a shell counts up from when it picks
-// a descriptor for itself. See Semantics.FirstAllocatedDescriptor, which is
-// the only reader and which records why this type has no unanswered value.
 // DescriptorNumberCeiling is the shell's own bound on a duplication's
 // descriptor number — see [Semantics.DescriptorNumberCeiling].
 //
@@ -45950,6 +45946,9 @@ func (c DescriptorNumberCeiling) String() string {
 	return "none"
 }
 
+// DescriptorAllocationBase is the number a shell counts up from when it picks
+// a descriptor for itself. See Semantics.FirstAllocatedDescriptor, which is
+// the only reader and which records why this type has no unanswered value.
 type DescriptorAllocationBase int
 
 const (
@@ -46363,6 +46362,9 @@ func (r *Runner) cdDestinationIsNotThere() CdDestinationNotTherePolicy {
 	return p
 }
 
+// ReadTrailingEscapedSeparatorPolicy is what `read` does with an escaped IFS
+// whitespace character closing the last name's value. See
+// Semantics.ReadTrailingEscapedSeparator for the measurements.
 type ReadTrailingEscapedSeparatorPolicy int
 
 const (
@@ -47582,8 +47584,6 @@ func (r *Runner) testStringOrder() TestStringOrderPolicy {
 	return p
 }
 
-// ShiftOptionWordPolicy is which leading-`-` words `shift` reads as options.
-//
 // ReadonlyElementPolicy is what a declaration does to a subscripted operand it
 // would also have to freeze.
 //
@@ -47944,6 +47944,8 @@ func (p BadSubscriptPolicy) String() string {
 	return "unspecified"
 }
 
+// ShiftOptionWordPolicy is which leading-`-` words `shift` reads as options.
+//
 // Three answers and not a bool, because the panel splits on *which* dash
 // words rather than on whether there are any: zsh refuses `-x` as an option
 // it does not have and reads `-1` as a count, so it is neither of the two

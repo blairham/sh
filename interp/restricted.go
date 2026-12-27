@@ -87,6 +87,13 @@ func (r *Runner) enterRestricted() {
 	}
 }
 
+// EnterRestricted puts the shell in restricted mode, for a dialect whose
+// option table carries the mode under a name of its own. See enterRestricted.
+func (r *Runner) EnterRestricted() { r.enterRestricted() }
+
+// Restricted reports whether the shell is in restricted mode.
+func (r *Runner) Restricted() bool { return r.restricted }
+
 // leaveRestricted hands back what the mode was withholding, for the one shell
 // that lets a script ask.
 //
@@ -100,13 +107,6 @@ func (r *Runner) enterRestricted() {
 // The freeze is lifted only for the names the *mode* froze. A script that had
 // already written `readonly PATH` of its own keeps it, which is what makes the
 // record worth keeping rather than re-deriving the list.
-// EnterRestricted puts the shell in restricted mode, for a dialect whose
-// option table carries the mode under a name of its own. See enterRestricted.
-func (r *Runner) EnterRestricted() { r.enterRestricted() }
-
-// Restricted reports whether the shell is in restricted mode.
-func (r *Runner) Restricted() bool { return r.restricted }
-
 func (r *Runner) leaveRestricted() {
 	if !r.restricted {
 		return

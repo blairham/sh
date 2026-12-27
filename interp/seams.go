@@ -258,6 +258,7 @@ type Gate interface {
 // GateFunc adapts a function to Gate.
 type GateFunc func(context.Context, Action) Decision
 
+// Allow calls f.
 func (f GateFunc) Allow(ctx context.Context, a Action) Decision { return f(ctx, a) }
 
 // EventKind classifies an event.
@@ -351,4 +352,5 @@ type Sink interface {
 // SinkFunc adapts a function to Sink.
 type SinkFunc func(context.Context, Event)
 
+// Emit calls f.
 func (f SinkFunc) Emit(ctx context.Context, e Event) { f(ctx, e) }

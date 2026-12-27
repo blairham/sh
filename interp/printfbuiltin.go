@@ -277,10 +277,6 @@ const (
 	printfPassStopped
 )
 
-// printfOnce runs the format through once, returning how many operands it
-// consumed, the status of any complaint, and how the pass ended — which is
-// printfPassEnd's three and not a bool, because one shell drops the rest of a
-// pass without ending the builtin.
 // PrintfArgumentPositionForm is Semantics.PrintfArgumentPositions.
 type PrintfArgumentPositionForm uint8
 
@@ -369,6 +365,10 @@ func (r *Runner) printfPositionOutOfRange(n int) int {
 	return 1
 }
 
+// printfOnce runs the format through once, returning how many operands it
+// consumed, the status of any complaint, and how the pass ended — which is
+// printfPassEnd's three and not a bool, because one shell drops the rest of a
+// pass without ending the builtin.
 func (r *Runner) printfOnce(format string, operands []string) (int, int, printfPassEnd) {
 	used, status := 0, 0
 	// The highest position a conversion named this pass. See

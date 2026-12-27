@@ -44,13 +44,14 @@ import "github.com/blairham/sh/syntax"
 // parts run on their own schedule rather than with the command.
 type CommandPart int
 
+// The CommandPart values.
 const (
 	// WholeCommand is the command itself. For a compound command that is its
 	// head, since the commands of a body are commands in their own right and
 	// record themselves.
 	WholeCommand CommandPart = iota
-	// ArithInit, ArithCond and ArithPost are an arithmetic loop's three
-	// expressions. Each is evaluated on its own — the initializer once, the
+	// ArithInit is an arithmetic loop's initializer, and ArithCond and
+	// ArithPost are its condition and step. Each is evaluated on its own — the initializer once, the
 	// condition before every pass, the step after every body — so each is a
 	// thing the shell is running rather than the loop being it.
 	ArithInit

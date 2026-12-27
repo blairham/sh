@@ -604,7 +604,7 @@ func (r *Runner) evalCondBinary(x *syntax.CondBinary) (bool, error) {
 		// the match is about to apply: bash traces `[[ ab =~ ab ]]` for
 		// `[[ ab =~ "a"b ]]`, so the line says what the words came to rather
 		// than how the matcher was told to read them.
-		if r.condTrace == nil {
+		if r.condTrace == nil { //nolint:revive // empty-block: the chain's documented no-op case
 			// Not tracing, so nothing below would be written: the operands
 			// are not rendered for a line nobody prints.
 		} else if r.diag().TraceConditionAsKsh93 {

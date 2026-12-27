@@ -377,8 +377,6 @@ func askLetters(f declareFlags) lettersAsked {
 	return lettersAsked{none: declarationCarriesNoLetters(f), any: withoutMatching(f) != (declareFlags{})}
 }
 
-// innermostLocalNames is the set of names the running function made local,
-// which is the one attribute this listing carries that a declaration does not.
 // AtFunctionReturn asks for f to be run when the innermost function call
 // unwinds, and reports whether there was one to hang it on.
 //
@@ -422,6 +420,8 @@ func (r *Runner) AtEveryFunctionCall(save func(*Runner) func()) {
 	r.aroundFunctionCalls = append(r.aroundFunctionCalls, save)
 }
 
+// innermostLocalNames is the set of names the running function made local,
+// which is the one attribute this listing carries that a declaration does not.
 func (r *Runner) innermostLocalNames() map[string]bool {
 	names := map[string]bool{}
 	if len(r.scopes) == 0 {

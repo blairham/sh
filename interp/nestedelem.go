@@ -82,7 +82,7 @@ func (r *Runner) nestElemLiteral(a *syntax.Assign) {
 		// shell, and refuses it under one it does not. See
 		// interp/frozenliteral.go (#6833).
 		_, keyThere := r.assocsAt(a.Name)[key]
-		if r.frozenLiteralTaken(a, true, keyThere) {
+		if r.frozenLiteralTaken(a, true, keyThere) { //nolint:revive // empty-block: the chain's documented no-op case
 			// Lifted, and the store below goes ahead.
 		} else if r.heldFreeze.assign == a && r.diag().FrozenElementRefusalNamesTheElement {
 			// Refused under the key it came to: `k='p q'; a[$k]=(p)` over a

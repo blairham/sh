@@ -512,7 +512,7 @@ func (r *Runner) testExprRead(form testForm, args []string) (bool, error) {
 		}
 		return r.unaryTest(args[0], args[1])
 	case 3:
-		if ok, err, handled := r.binaryTest(form, args[0], args[1], args[2]); handled {
+		if ok, handled, err := r.binaryTest(form, args[0], args[1], args[2]); handled {
 			return ok, err
 		}
 		if args[1] == form.and || args[1] == form.or {
@@ -567,7 +567,7 @@ func (r *Runner) testExprRead(form testForm, args []string) (bool, error) {
 		if args[0] == "(" && args[2] == ")" {
 			return args[1] != "", nil
 		}
-		if v, err, handled := r.trailingConnectiveOver(func() (bool, error) {
+		if v, handled, err := r.trailingConnectiveOver(func() (bool, error) {
 			return r.testExpr(form, args[:2])
 		}, args[2], args[0] != "("); handled {
 			// Two words this reader has already refused once, and a
@@ -902,7 +902,7 @@ func (p *testParser) primary() (bool, error) {
 	// before a unary one: `test -n = -n` compares two strings rather than
 	// testing whether "=" is non-empty.
 	if p.pos+2 < len(p.args) {
-		if ok, err, handled := p.r.binaryTest(p.form, p.args[p.pos], p.args[p.pos+1], p.args[p.pos+2]); handled {
+		if ok, handled, err := p.r.binaryTest(p.form, p.args[p.pos], p.args[p.pos+1], p.args[p.pos+2]); handled {
 			p.pos += 3
 			return ok, err
 		}
@@ -1167,7 +1167,7 @@ func (r *Runner) unaryTest(op, operand string) (bool, error) {
 			// before the readings below, which all name the word in front.
 			return false, &testError{kind: errTrailingOperandExpected, operand: operand}
 		}
-		if v, err, handled := r.trailingConnective(operand, op != "", op != "(" && op != ")"); handled {
+		if v, handled, err := r.trailingConnective(operand, op != "", op != "(" && op != ")"); handled {
 			// The word behind is a connective with nothing behind *it*, so
 			// the left side is the one word in front read as a string. Asked
 			// before the refusals below, because in the columns that hold
@@ -1540,12 +1540,12 @@ func (r *Runner) testBinaryOperatorWord(form testForm, op string) bool {
 // binaryTest is `a OP b`. The third return says whether the middle word was an
 // operator at all, which is what lets the caller fall back to another reading
 // rather than guessing.
-func (r *Runner) binaryTest(form testForm, left, op, right string) (bool, error, bool) {
+func (r *Runner) binaryTest(form testForm, left, op, right string) (bool, bool, error) {
 	if !r.testBinaryOperatorWord(form, op) {
 		// Not an operator word at all, which is the same answer the switch
 		// below falls out of — said once, in the one place a second reader
 		// can ask the question too.
-		return false, nil, false
+		return false, false, nil
 	}
 	if form.patterns {
 		switch op {
@@ -1554,7 +1554,7 @@ func (r *Runner) binaryTest(form testForm, left, op, right string) (bool, error,
 			// and had their quotes removed before the builtin was called, so
 			// there is nothing left to say which characters were quoted.
 			got := r.matchPatternR(right, left, patternInACondition)
-			return got == (op != "!="), nil, true
+			return got == (op != "!="), true, nil
 		case "=~":
 			// **The engine's question and never quote removal's.** The words
 			// were expanded and had their quotes removed before the builtin
@@ -1573,9 +1573,9 @@ func (r *Runner) binaryTest(form testForm, left, op, right string) (bool, error,
 			// alone now.
 			ok, err := r.regexMatch(right, left, r.regexReadsDigitClass())
 			if err != nil {
-				return false, errTestRegexDoesNotCompile, true
+				return false, true, errTestRegexDoesNotCompile
 			}
-			return ok, nil, true
+			return ok, true, nil
 		}
 	}
 	switch op {
@@ -1583,7 +1583,7 @@ func (r *Runner) binaryTest(form testForm, left, op, right string) (bool, error,
 		// A *string* comparison, and never a pattern. `[[ abc == a* ]]` is
 		// true and `test abc = a*` is false, which is the sharpest difference
 		// between the two constructs and is unanimous across the panel.
-		return left == right, nil, true
+		return left == right, true, nil
 	case "==":
 		// Where the answer is no, `==` is not an operator at all — so the
 		// caller has to be told this was not handled and go on to read the
@@ -1592,11 +1592,11 @@ func (r *Runner) binaryTest(form testForm, left, op, right string) (bool, error,
 		// still counts as handled: the refusal has already been reported and
 		// a second complaint about the same words would only obscure it.
 		if !r.ask(r.sem().TestAcceptsDoubleEqual, "`test a == b`") {
-			return false, nil, r.unspecified
+			return false, r.unspecified, nil
 		}
-		return left == right, nil, true
+		return left == right, true, nil
 	case "!=":
-		return left != right, nil, true
+		return left != right, true, nil
 	case "<", ">":
 		// Byte order, and a *string* comparison — `test 10 '<' 9` is true.
 		// Which of the two the shell has is one enum rather than two flags,
@@ -1609,37 +1609,37 @@ func (r *Runner) binaryTest(form testForm, left, op, right string) (bool, error,
 		// complained, and counts as handled so that one fault gets one
 		// sentence.
 		if !r.stringOrderOperator(op) {
-			return false, nil, r.unspecified
+			return false, r.unspecified, nil
 		}
 		if op == "<" {
-			return left < right, nil, true
+			return left < right, true, nil
 		}
-		return left > right, nil, true
+		return left > right, true, nil
 	case "-nt", "-ot", "-ef":
 		// In `test` as in `[[ ]]`, and in every shell in the panel — dash
 		// included, whose lack of `[[ ]]` does not extend to these.
 		ok, err := r.compareFiles(op, left, right)
-		return ok, err, true
+		return ok, true, err
 	case "-eq", "-ne", "-lt", "-le", "-gt", "-ge":
 		l, rv, err := r.testComparisonOperands(left, right)
 		if err != nil {
-			return false, err, true
+			return false, true, err
 		}
 		switch op {
 		case "-eq":
-			return l == rv, nil, true
+			return l == rv, true, nil
 		case "-ne":
-			return l != rv, nil, true
+			return l != rv, true, nil
 		case "-lt":
-			return l < rv, nil, true
+			return l < rv, true, nil
 		case "-le":
-			return l <= rv, nil, true
+			return l <= rv, true, nil
 		case "-gt":
-			return l > rv, nil, true
+			return l > rv, true, nil
 		}
-		return l >= rv, nil, true
+		return l >= rv, true, nil
 	}
-	return false, nil, false
+	return false, false, nil
 }
 
 // testComparisonOperands reads the two operands of a word-spelled comparison.
@@ -1734,7 +1734,7 @@ func (r *Runner) trailingConnectiveIsMissing() bool {
 // than a left side: `[ ( -a ]` is `closing paren expected` in dash and
 // `argument expected` in zsh, so a parenthesis nothing closed is still a
 // parenthesis nothing closed and the connective never gets that far.
-func (r *Runner) trailingConnective(word string, left, grouped bool) (bool, error, bool) {
+func (r *Runner) trailingConnective(word string, left, grouped bool) (bool, bool, error) {
 	return r.trailingConnectiveOver(func() (bool, error) { return left, nil }, word, grouped)
 }
 
@@ -1745,24 +1745,24 @@ func (r *Runner) trailingConnective(word string, left, grouped bool) (bool, erro
 // The left side is evaluated only where the axis takes the question, so a
 // dialect that refuses does not run an expression it is about to complain
 // about; and its own refusal, where it has one, is what comes back.
-func (r *Runner) trailingConnectiveOver(left func() (bool, error), word string, standsAlone bool) (bool, error, bool) {
+func (r *Runner) trailingConnectiveOver(left func() (bool, error), word string, standsAlone bool) (bool, bool, error) {
 	if word != "-a" && word != "-o" || !standsAlone {
-		return false, nil, false
+		return false, false, nil
 	}
 	if !r.trailingConnectiveIsMissing() {
-		return false, nil, false
+		return false, false, nil
 	}
 	v, err := left()
 	if err != nil {
-		return false, err, true
+		return false, true, err
 	}
 	// The missing operand is **false**, which the statuses are what prove:
 	// `-a` answers 1 over a true left side where `-o` answers 0, and both
 	// answer 1 over a false one.
 	if word == "-a" {
-		return false, nil, true
+		return false, true, nil
 	}
-	return v, nil, true
+	return v, true, nil
 }
 
 // hasTestBinaryOperator reports whether a word is a binary operator this

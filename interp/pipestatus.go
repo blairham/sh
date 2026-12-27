@@ -65,16 +65,6 @@ func (r *Runner) keepStatus() keptStatus { return keptStatus{r.status, r.pipeSta
 // recordPipeStatus never writes into, so holding its header is holding it.
 func (r *Runner) putStatusBack(k keptStatus) { r.status, r.pipeStatus = k.status, k.pipe }
 
-// recordPipeStatus keeps what a pipeline's elements reported.
-//
-// Called before `!` inverts anything, which is measured: after
-// `! false | true` the record holds 1 and 0 rather than the status the
-// pipeline ended up with.
-//
-// No check that a dialect named the record: keeping one nothing can read is
-// invisible, and a guard no test can distinguish is not worth the line. The
-// check that matters is in recordSingleStatus, where it stops an axis being
-// asked in a shell that could not observe the answer.
 // WritePipelineStatus is a script's write to the record, for the dialect whose
 // name for it takes one: each value is read as C's atoi reads a number — the
 // leading digits, so `1+1` is 1, `x` and the empty string are 0. Measured
@@ -89,6 +79,16 @@ func (r *Runner) WritePipelineStatus(values []string) {
 	r.recordPipeStatus(st)
 }
 
+// recordPipeStatus keeps what a pipeline's elements reported.
+//
+// Called before `!` inverts anything, which is measured: after
+// `! false | true` the record holds 1 and 0 rather than the status the
+// pipeline ended up with.
+//
+// No check that a dialect named the record: keeping one nothing can read is
+// invisible, and a guard no test can distinguish is not worth the line. The
+// check that matters is in recordSingleStatus, where it stops an axis being
+// asked in a shell that could not observe the answer.
 func (r *Runner) recordPipeStatus(statuses []int) {
 	if r.pipeStatusLocal != "" {
 		r.recordIntoAPipeStatusLocal(statuses)

@@ -10,7 +10,8 @@ import (
 	"github.com/blairham/sh/syntax"
 )
 
-// Where `set -x` writes an assignment that stands in front of a command.
+// TracePrefixAssignment is where `set -x` writes an assignment that stands in
+// front of a command.
 //
 // `A=3 f zz` is one command, and the assignment is part of it. Every shell in
 // the panel says so in its trace and none of them says it the same way; this

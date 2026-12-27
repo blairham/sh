@@ -105,20 +105,6 @@ package interp
 // seal stands, which is what keeps the question off the assignment path in
 // every other shell and in this one before the word is used.
 
-// DeclaringPrivateName runs f with every declaration it makes marked private
-// to the call it is standing in.
-//
-// The seam a dialect's `private` word is built on, and it is a *bracket*
-// rather than a "mark this name" call because the marking has to happen where
-// the shadow is taken. A declaration makes its binding in one place —
-// [Runner.shadow] — whatever the word in front of it, whatever letters it
-// carries, and whichever of the three tables the name ends up in; marking
-// from outside would mean naming every operand again after the builtin had
-// already worked out what they were, and getting `private -A m` or a
-// subscripted operand wrong the first time somebody wrote one.
-//
-// Nested, because a dialect may build the word on another and because the
-// restore has to be the caller's value rather than false.
 // signAloneIsNotAPrivateDeclaration turns the private flag off for the rest
 // of this call when the line is a bare `+` with no valued operand.
 //
@@ -186,6 +172,20 @@ func (r *Runner) signAloneIsNotAPrivateDeclaration(args []string, f declareFlags
 	r.declaringPrivate, r.privateDeclarationRan = false, false
 }
 
+// DeclaringPrivateName runs f with every declaration it makes marked private
+// to the call it is standing in.
+//
+// The seam a dialect's `private` word is built on, and it is a *bracket*
+// rather than a "mark this name" call because the marking has to happen where
+// the shadow is taken. A declaration makes its binding in one place —
+// [Runner.shadow] — whatever the word in front of it, whatever letters it
+// carries, and whichever of the three tables the name ends up in; marking
+// from outside would mean naming every operand again after the builtin had
+// already worked out what they were, and getting `private -A m` or a
+// subscripted operand wrong the first time somebody wrote one.
+//
+// Nested, because a dialect may build the word on another and because the
+// restore has to be the caller's value rather than false.
 func (r *Runner) DeclaringPrivateName(f func()) {
 	outer := r.declaringPrivate
 	r.declaringPrivate = true

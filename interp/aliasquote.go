@@ -382,7 +382,7 @@ func (r *Runner) listedNeedsDollar(v string) bool {
 	}
 	if r.sem().ListedNonAsciiIsOrdinary == Yes && !r.listingReadsBytesHere(v) {
 		if r.sem().ListedNonAsciiIsBareOnlyWhenAlphabetic == Yes &&
-			nonAlphabeticAboveAscii(v) {
+			nonAlphabeticAboveASCII(v) {
 			// The same column narrows *which* characters above ASCII are
 			// ordinary to the ones it calls alphabetic — see
 			// Semantics.ListedNonAsciiIsBareOnlyWhenAlphabetic, which holds
@@ -392,7 +392,7 @@ func (r *Runner) listedNeedsDollar(v string) bool {
 			return true
 		}
 		if r.sem().ListedNonAsciiTakesTheDollarFormAfterANonName == Yes &&
-			nonAsciiAfterANonName(v) {
+			nonASCIIAfterANonName(v) {
 			// One column reaches the form for a character it would otherwise
 			// leave bare, keyed on what stands in front of it — see
 			// Semantics.ListedNonAsciiTakesTheDollarFormAfterANonName, which
@@ -438,7 +438,7 @@ func strayBytes(v string) []bool {
 	return out
 }
 
-// nonAsciiAfterANonName reports whether the value holds a character above
+// nonASCIIAfterANonName reports whether the value holds a character above
 // ASCII with an ASCII character in front of it that a name cannot hold.
 //
 // The rule one column reaches `$'...'` by — see
@@ -466,7 +466,7 @@ func strayBytes(v string) []bool {
 // predicate for it would be inventing a rule rather than recording one. It is
 // a row of its own; bash and zsh leave all of them bare, so nothing else in
 // the panel is waiting on it.
-func nonAsciiAfterANonName(v string) bool {
+func nonASCIIAfterANonName(v string) bool {
 	name := true
 	for i, c := range v {
 		if c >= utf8.RuneSelf {
@@ -539,7 +539,7 @@ func listedNameLike(s string) bool {
 	return true
 }
 
-// nonAlphabeticAboveAscii reports whether the value holds a character above
+// nonAlphabeticAboveASCII reports whether the value holds a character above
 // ASCII that the shell does not call **alphabetic**.
 //
 // The rule one column reaches `$'...'` by for the character itself — see
@@ -547,7 +547,7 @@ func listedNameLike(s string) bool {
 // alternatives it rules out are.
 //
 // **Every such character is judged and not only the first**, which is the
-// same shape nonAsciiAfterANonName has and is measured the same way: `x°y` is
+// same shape nonASCIIAfterANonName has and is measured the same way: `x°y` is
 // `$'x\u[b0]y'` and `é°` is `$'\u[e9]\u[b0]'`, where the `é` on its own
 // would have stood bare. One character failing takes the whole value into the
 // form, and then every one of them is spelled out.
@@ -558,7 +558,7 @@ func listedNameLike(s string) bool {
 // this engine ships is not byte-for-byte the one ksh93u+ ships — that shell's
 // alpha is an older, wider table — and the difference is the class's question
 // rather than the listing's.
-func nonAlphabeticAboveAscii(v string) bool {
+func nonAlphabeticAboveASCII(v string) bool {
 	for _, c := range v {
 		if c >= utf8.RuneSelf && !listedCharacterIsAlphabetic(c) {
 			return true

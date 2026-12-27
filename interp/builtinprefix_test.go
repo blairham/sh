@@ -190,7 +190,7 @@ func TestAFunctionCalledByABuiltinIsNotTheBuiltinsDiagnostic(t *testing.T) {
 		Stdout: &out, Stderr: &errs, Semantics: &sem, Diagnostics: &dg,
 		Dir: dir, Name: "testsh",
 	}).SeedVars(map[string]string{"PATH": dir})
-	r.Register("caller-bi", func(r *Runner, ctx context.Context, args []string) int {
+	r.Register("caller-bi", func(r *Runner, ctx context.Context, _ []string) int {
 		if _, err := r.CallFunction(ctx, "target"); err != nil {
 			t.Errorf("CallFunction: %v", err)
 		}

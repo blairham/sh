@@ -531,21 +531,21 @@ func (r *Runner) assocProducersRange() iter.Seq2[string, func(*Runner) AssocArra
 	}
 }
 
-// ownVarTables is clone's half for the store: the clone starts from `c :=
-// *r`, which shares the parent's slab and index. It gets a slab of its own —
+// ownVarTables is clone's half for the store: the clone r starts as a copy of
+// parent, which shares the parent's slab and index. It gets a slab of its own —
 // a copy, with every indexed array in it copied too, so the subshell does not
 // write the parent's array through its own cell — and shares the index until
 // either side adds a name. An associative array's contents are shared until
 // one side writes: see shareTables and ownAssocs.
-func (c *Runner) ownVarTables(r *Runner) {
-	c.cellSlab = slices.Clone(r.cellSlab)
-	for i := range c.cellSlab {
-		if a := c.cellSlab[i].array; a != nil {
-			c.cellSlab[i].array = a.clone()
+func (r *Runner) ownVarTables(parent *Runner) {
+	r.cellSlab = slices.Clone(parent.cellSlab)
+	for i := range r.cellSlab {
+		if a := r.cellSlab[i].array; a != nil {
+			r.cellSlab[i].array = a.clone()
 		}
 	}
-	c.cellIndexShare = shareTable(&r.cellIndexShare)
-	c.cellsRanging = 0
+	r.cellIndexShare = shareTable(&parent.cellIndexShare)
+	r.cellsRanging = 0
 }
 
 // releaseVarTables gives up a finished clone's hold on the store's index and

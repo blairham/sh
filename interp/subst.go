@@ -1393,7 +1393,7 @@ func (r *Runner) readSubstBody(span syntax.Span) (*syntax.File, int, int, bool) 
 			r.errf("%s%s", lead, r.diagLineNamed(construct, "%s\n", sentence))
 		}
 		byName()
-		if shape == substRefusalBare || shape == substRefusalBareAtThePrompt {
+		if shape == substRefusalBare || shape == substRefusalBareAtThePrompt { //nolint:revive // empty-block: the chain's documented no-op case
 			// No line quoted back. See interactiveSubstRefusal.
 		} else if echo, at := r.substFailureEcho(span, src, raw, failure, failureBase); echo != "" {
 			if at > 0 {

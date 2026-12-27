@@ -59,6 +59,9 @@ import "strconv"
 // only the column reads a negative count as a question about the space left.
 type PromptCondition int
 
+// The PromptCondition values. A comment that names two or more of them
+// describes each one it names, and one introducing a group covers the
+// constants under it.
 const (
 	// ConditionNone is no question at all, and the zero value so that a
 	// letter missing from a table cannot quietly become one.
@@ -122,7 +125,8 @@ const (
 	// directory written `~`. Both are true at the count or above.
 	ConditionCwdComponents
 	ConditionCwdComponentsHome
-	// The clock, each true when it *equals* the count. Measured on the tenth
+	// ConditionMonth and the four after it are the clock, each true when it
+	// *equals* the count. Measured on the tenth
 	// of September 2026 at 11:09 on a Thursday: the month answered 8 and not
 	// 9 — it is the count of months already gone rather than the month's
 	// number — the day answered 10, the hour 11, the minute 9, and the day

@@ -1029,17 +1029,17 @@ func (r *Runner) releaseConsumedSubstitution(i int) {
 // A `( … )` standing as an element holds none of the pipeline's ends: `true |
 // true | ( echo <(true) )` is 11 in zsh 5.9.2, where `true | true | { echo
 // <(true); } | cat` is 12.
-func (sub *Runner) enterAsAnElement(before []heldNumber, reads []int, i int, cmd syntax.Command) {
-	sub.heldNumbers = keptByAFork(before)
+func (r *Runner) enterAsAnElement(before []heldNumber, reads []int, i int, cmd syntax.Command) {
+	r.heldNumbers = keptByAFork(before)
 	if _, paren := cmd.(*syntax.Subshell); paren {
 		return
 	}
 	for _, fd := range reads[:i] {
-		sub.heldNumbers = append(sub.heldNumbers, heldNumber{fd: fd, keptByAFork: true})
+		r.heldNumbers = append(r.heldNumbers, heldNumber{fd: fd, keptByAFork: true})
 	}
-	sub.entering = elementEntry{pending: true, forked: true}
+	r.entering = elementEntry{pending: true, forked: true}
 	if i > 0 {
-		sub.entering.input = reads[i-1]
+		r.entering.input = reads[i-1]
 	}
 }
 

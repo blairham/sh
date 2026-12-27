@@ -155,12 +155,6 @@ func (r *Runner) RunFunctionBodyInPlace(ctx context.Context, name string) (bool,
 	return true, r.command(ctx, fn.Body())
 }
 
-// HasFunction reports whether a name is a function this shell has defined.
-//
-// The question [Runner.CallFunction] answers by calling, asked without
-// calling: a front end that wants to *say* a hook exists and will not be run —
-// see repl's hooks.go and the honest-refusal rule in AGENTS.md — has to be
-// able to see one without firing it.
 // RunningFunction is the name of the function whose body this shell is
 // running, and the empty string outside one.
 //
@@ -175,6 +169,12 @@ func (r *Runner) RunFunctionBodyInPlace(ctx context.Context, name string) (bool,
 // the wrong unit for something asked at every call.
 func (r *Runner) RunningFunction() string { return r.inFunc }
 
+// HasFunction reports whether a name is a function this shell has defined.
+//
+// The question [Runner.CallFunction] answers by calling, asked without
+// calling: a front end that wants to *say* a hook exists and will not be run —
+// see repl's hooks.go and the honest-refusal rule in AGENTS.md — has to be
+// able to see one without firing it.
 func (r *Runner) HasFunction(name string) bool {
 	_, ok := r.funcs[name]
 	return ok

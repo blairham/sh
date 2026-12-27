@@ -80,7 +80,7 @@ func TestAnAbandonedBodyCannotWriteToTheCallersStreamAfterTheRunReturns(t *testi
 	dg := PosixDiagnostics()
 	r := newTestRunner(t, &Runner{
 		Stdout: w, Stderr: w, Semantics: &sem, Diagnostics: &dg, Env: testPATH(),
-		GuardConcurrent: func(work func(), errs io.Writer) {
+		GuardConcurrent: func(work func(), _ io.Writer) {
 			once.Do(func() { close(started) })
 			<-release
 			work()

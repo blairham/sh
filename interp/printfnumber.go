@@ -368,7 +368,7 @@ func (r *Runner) printfPartialNumber(arg, text string, float bool) (float64, int
 			if r.sem().NumberRadix.readsThePointAsWell() {
 				expr = text
 			}
-			n, err, reading = r.printfArithValue(expr, text)
+			n, reading, err = r.printfArithValue(expr, text)
 		}
 		if err == nil {
 			f := n.asFloat()
@@ -437,12 +437,12 @@ func (r *Runner) printfPartialNumber(arg, text string, float bool) (float64, int
 // character is not the point — see radixParsed — and a first attempt at #4230
 // passed the rewritten text to both, which put `printf: 1\x015: arithmetic
 // syntax error` on stderr, a sentence naming a word no script wrote.
-func (r *Runner) printfArithValue(parsed, written string) (arithNum, error, bool) {
+func (r *Runner) printfArithValue(parsed, written string) (arithNum, bool, error) {
 	text := parsed
 	if text == "" {
 		// No expression at all, which every evaluating column reads as zero
 		// and says nothing about: `printf '%d' ' '` is `[0]` at 0 in both.
-		return intNum(0), nil, false
+		return intNum(0), false, nil
 	}
 	tree, err := r.readArithText(text, arithReadAsWritten)
 	if err == nil && tree == nil {
@@ -458,7 +458,7 @@ func (r *Runner) printfArithValue(parsed, written string) (arithNum, error, bool
 		// operand, or a parenthesis that never closed, is not.
 		var se *syntax.Error
 		left := errors.As(err, &se) && se.Kind == syntax.ErrArithOperator
-		return intNum(0), arithError{msg: r.expressionFailure(written, err), complete: true}, left
+		return intNum(0), left, arithError{msg: r.expressionFailure(written, err), complete: true}
 	}
 	outer, held := r.arithValueSurvivesTheDivision, r.arithDivisionFailure
 	r.arithValueSurvivesTheDivision, r.arithDivisionFailure = true, nil
@@ -470,16 +470,16 @@ func (r *Runner) printfArithValue(parsed, written string) (arithNum, error, bool
 		// end. The complaint is the one that was held, and the value beside
 		// it is the whole expression's.
 		ae, _ := errors.AsType[arithError](kept)
-		return n, arithError{
+		return n, ae.badNumeral, arithError{
 			msg: r.arithFailure(text, kept), complete: true, keptTheValue: true,
 			badNumeral: ae.badNumeral,
-		}, ae.badNumeral
+		}
 	}
 	if err != nil {
 		ae, _ := errors.AsType[arithError](err)
-		return intNum(0), arithError{msg: r.arithFailure(text, err), complete: true}, ae.badNumeral
+		return intNum(0), ae.badNumeral, arithError{msg: r.arithFailure(text, err), complete: true}
 	}
-	return n, nil, false
+	return n, false, nil
 }
 
 // leadingNumber is the number at the front of an operand, or zero where there

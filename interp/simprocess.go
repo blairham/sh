@@ -156,7 +156,7 @@ func (p *Process) ended() bool {
 // forkProcess gives a cloned runner a process of its own and answers with
 // what ends it. Called beside the anchor at each of the five places a real
 // shell forks; see Runner.anchorForkedBody.
-func (c *Runner) forkProcess() func() {
+func (r *Runner) forkProcess() func() {
 	// The process the clone inherited is the one it was forked from, and
 	// the clone has not run anything yet, so its monitor is still the one of
 	// the shell that forked it — which ran job control under it only where
@@ -167,16 +167,16 @@ func (c *Runner) forkProcess() func() {
 	// control on there only in the dialect where it does. Read rather than
 	// asked: it is consulted only by a group kill. See
 	// Semantics.SetMInAForkedBodyTurnsOnJobControl (#7331).
-	monitored := c.monitor && !c.monitorInherited &&
-		(c.process == nil || c.sem().SetMInAForkedBodyTurnsOnJobControl == Yes)
+	monitored := r.monitor && !r.monitorInherited &&
+		(r.process == nil || r.sem().SetMInAForkedBodyTurnsOnJobControl == Yes)
 	p := &Process{
-		outer:     c.process,
+		outer:     r.process,
 		monitored: monitored,
 		wake:      make(chan struct{}, 1),
 	}
-	c.process = p
+	r.process = p
 	// And this body runs none of its own, keeping the option all the same,
 	// until it says `set -m` itself. See Runner.monitorInherited.
-	c.monitorInherited = true
+	r.monitorInherited = true
 	return p.exit
 }

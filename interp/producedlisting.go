@@ -126,6 +126,26 @@ type ProducedDeclaration struct {
 	// So RANDOM's local holds its value while SECONDS and LINENO go on
 	// producing from the value the local gave them.
 	LocalIsPlain bool
+	// LocalIsRefused makes a function's own declaration of the parameter a
+	// refusal: the operand is reported, the builtin's status is 1, the other
+	// operands are still declared, and the shell's parameter is what the
+	// call goes on seeing. The opposite answer to LocalIsPlain, for a name
+	// the shell keeps for itself — see Diagnostics.ProducedLocalRefused for
+	// the sentence.
+	//
+	// Per parameter because the panel draws it per parameter, and the same
+	// way in bash 5.3.20 and 3.2.57. Measured 2026-12-27, `-c`, five runs a
+	// row (#7881):
+	//
+	//	f(){ local FUNCNAME; echo $? $FUNCNAME; }; f   refused, 1 f
+	//	f(){ local GROUPS=x; }; f                      refused, 1
+	//	f(){ declare -i BASH_ARGC; }; f                refused, 1
+	//	f(){ local DIRSTACK; echo $?; }; f             0: LocalIsPlain
+	//	unset FUNCNAME; f(){ local FUNCNAME=x; }; f    0: no longer produced
+	//
+	// `declare -g`, `export` and `readonly` inside the function declare no
+	// local and are not refused.
+	LocalIsRefused bool
 	// LocalDraws is how many values the producer is asked for when a
 	// LocalIsPlain local takes it aside, which is invisible for a clock and
 	// is the next number of a seeded sequence for a generator. Measured
@@ -206,6 +226,28 @@ func (r *Runner) SetDynamicDeclaration(name string, d ProducedDeclaration) {
 func (r *Runner) localOfTheProducerIsPlain(name string) bool {
 	d, ok := r.producedDeclaration(name)
 	return ok && d.LocalIsPlain && r.DynamicParameter(name)
+}
+
+// producedLocalRefused reports whether a local declaration of name is
+// refused, having said so and costed the operand — see
+// ProducedDeclaration.LocalIsRefused. The caller has already established that
+// the declaration makes a local.
+func (r *Runner) producedLocalRefused(name string) bool {
+	d, ok := r.producedDeclaration(name)
+	if !ok || !d.LocalIsRefused || !r.DynamicParameter(name) {
+		return false
+	}
+	if lit := r.diag().ProducedLocalRefusedLiteral; lit != "" && r.literalOperands[name] &&
+		len(r.frames) > 0 && r.frames[len(r.frames)-1].IsFunction() {
+		// The written array literal is refused once more, ahead of the
+		// declaration's own sentence, under the running function's name.
+		// See Diagnostics.ProducedLocalRefusedLiteral.
+		r.diagf("%s\n", Wording(lit, lit, name, r.frames[len(r.frames)-1].Name))
+	}
+	r.diagf("%s\n", Wording(r.diag().ProducedLocalRefused,
+		"%[2]s: %[1]s: variable may not be assigned value", name, r.inBuiltin))
+	r.status, r.assignFailed = 1, true
+	return true
 }
 
 // drawForAPlainLocal asks the producer for the values a plain local of name

@@ -719,6 +719,12 @@ type suspendedProducer struct {
 	// `f(){ local dirstack; print ${(t)dirstack} }` is `scalar-local` there
 	// and was `scalar-local-special` here (#4615).
 	shellOwn bool
+	// pipeStatus is set when the name was the pipeline record's — see
+	// Runner.SetPipelineStatus. That record is not in the produced tables, so
+	// it suspends here as well, or a plain local of the name is read through
+	// the live record. Measured on bash 5.3 and 3.2, `f(){ local
+	// PIPESTATUS=7; false; echo $PIPESTATUS; }` prints 7.
+	pipeStatus bool
 }
 
 // suspendProducer takes a name out of the produced tables for as long as one
@@ -754,6 +760,10 @@ func (r *Runner) takeProducerAside(name string) suspendedProducer {
 		writeAssoc:  r.dynamicAssocWriters[name],
 	}
 	p.declaration, p.declared = r.dynamicDeclarations[name]
+	if name != "" && r.pipeStatusName == name {
+		p.pipeStatus = true
+		r.pipeStatusName = ""
+	}
 	delete(r.shellOwn, name)
 	r.producersDel(name)
 	r.arrayProducersDel(name)
@@ -808,6 +818,9 @@ func (r *Runner) putProducerBack(name string, p suspendedProducer) {
 	}
 	if p.shellOwn {
 		r.MarkShellOwnParameter(name)
+	}
+	if p.pipeStatus {
+		r.pipeStatusName = name
 	}
 }
 

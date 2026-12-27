@@ -147,7 +147,7 @@ func registerCallStack(r *interp.Runner) {
 	for _, name := range []string{
 		"FUNCNAME", "BASH_ARGC", "BASH_ARGV",
 	} {
-		r.SetDynamicDeclaration(name, interp.ProducedDeclaration{Array: true})
+		r.SetDynamicDeclaration(name, interp.ProducedDeclaration{Array: true, LocalIsRefused: true})
 	}
 
 	// Two of the five write their elements in the operand-less listing as
@@ -167,8 +167,15 @@ func registerCallStack(r *interp.Runner) {
 	// `declare -p BASH_ARGC` in the same shell writes `([0]="0")`. So the
 	// line is drawn per name, exactly as it is for PIPESTATUS, and these two
 	// are on the other side of it.
+	//
+	// All five refuse a function's own declaration — see
+	// ProducedDeclaration.LocalIsRefused. Measured 2026-12-27 on bash 5.3.20
+	// and 3.2.57, `f(){ local FUNCNAME; echo $? $FUNCNAME; }; f` writes
+	// `local: FUNCNAME: variable may not be assigned value` and `1 f` (#7881).
 	for _, name := range []string{"BASH_SOURCE", "BASH_LINENO"} {
-		r.SetDynamicDeclaration(name, interp.ProducedDeclaration{Array: true, ListsItsElements: true})
+		r.SetDynamicDeclaration(name, interp.ProducedDeclaration{
+			Array: true, ListsItsElements: true, LocalIsRefused: true,
+		})
 	}
 
 	r.SetDynamicArray("BASH_LINENO", func(r *interp.Runner) []string {

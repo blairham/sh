@@ -31,8 +31,11 @@ func registerBashCmds(r *interp.Runner) {
 	// The listing, for the reason the alias table's is — see
 	// registerBashAliases, where the measurement is. Both tables are in the
 	// operand-less `declare -A` in bash 5.3.20 and were in neither listing
-	// here.
-	r.SetDynamicDeclaration("BASH_CMDS", interp.ProducedDeclaration{Array: true, ListsItsElements: true})
+	// here. A function's own declaration is an ordinary local, as
+	// BASH_ALIASES' is (#7881).
+	r.SetDynamicDeclaration("BASH_CMDS", interp.ProducedDeclaration{
+		Array: true, ListsItsElements: true, LocalIsPlain: true,
+	})
 	r.SetDynamicAssoc("BASH_CMDS", func(rr *interp.Runner) interp.AssocArray {
 		names := rr.HashedCommandNames()
 		table := make(interp.AssocArray, len(names))

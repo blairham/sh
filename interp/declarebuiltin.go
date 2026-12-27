@@ -2177,6 +2177,11 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 				// storing the characters. Ahead of the store because it is
 				// about the operand as written. See
 				// interp/subscriptedcompound.go.
+				if !df.global && r.typesetDeclaresALocalHere() && r.producedLocalRefused(base) {
+					// `declare FUNCNAME[0]=x` in a function is refused as
+					// the whole name is. See ProducedDeclaration.LocalIsRefused.
+					continue
+				}
 				r.warnQuotedCompoundAtASubscript(base, sub, value, appends, df)
 				// The operand names an element, so the attributes and the
 				// scope are about `a` and the value is about `a[1]`.
@@ -2244,6 +2249,11 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 				return r.status
 			}
 			r.assignFailed = true
+			continue
+		}
+		if !df.global && r.typesetDeclaresALocalHere() && r.producedLocalRefused(name) {
+			// A parameter the shell keeps for itself, which a local may not
+			// stand in front of. See ProducedDeclaration.LocalIsRefused.
 			continue
 		}
 		// Declaring inside a function declares a local, which is unanimous

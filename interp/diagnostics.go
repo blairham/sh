@@ -8338,6 +8338,27 @@ type Diagnostics struct {
 	// machinery every declaration refusal already uses.
 	ArrayAttributeNotRemovable string
 
+	// ProducedLocalRefused is what a function's own declaration of a
+	// produced parameter says when the parameter refuses one — see
+	// ProducedDeclaration.LocalIsRefused. `%[1]s` is the name and `%[2]s`
+	// the builtin, which goes in front: bash writes `local: FUNCNAME:
+	// variable may not be assigned value`, and `declare:` or `typeset:` for
+	// those spellings.
+	ProducedLocalRefused string
+
+	// ProducedLocalRefusedLiteral, where it is not empty, is a second line
+	// written ahead of ProducedLocalRefused when the refused operand carries
+	// a written array literal. `%[1]s` is the name and `%[2]s` the function
+	// the declaration runs in. Measured 2026-12-27 on bash 5.3.20 (#7881):
+	//
+	//	g(){ local GROUPS=(1); }; g
+	//	bash: line 1: g: GROUPS: variable may not be assigned value
+	//	bash: line 1: local: GROUPS: variable may not be assigned value
+	//
+	// The same for `+=(…)`, `-a` and `declare`; a quoted `"(1)"` writes only
+	// the second line. bash 3.2.57 cannot be asked: it crashes on the line.
+	ProducedLocalRefusedLiteral string
+
 	// BareElementInASubscriptedTableLiteral is a table literal whose first
 	// element carried a `[key]=` head meeting one that does not, in the dialect
 	// whose first element chooses the reading.

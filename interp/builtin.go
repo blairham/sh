@@ -8622,6 +8622,11 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 		}
 		if base, subs, subscripted := r.operandSubscripts(word, name); subscripted {
 			if hasValue {
+				if len(r.scopes) > 0 && r.producedLocalRefused(base) {
+					// `local FUNCNAME[0]=x` is refused as the whole name
+					// is. See ProducedDeclaration.LocalIsRefused.
+					continue
+				}
 				// `local a[1]=v` is `typeset a[1]=v` under the other word, and
 				// the scope is the whole of what it adds — see declareelement.go.
 				r.declareElement(base, subs[:len(subs)-1], subs[len(subs)-1], value, appends, f, true)
@@ -8677,6 +8682,11 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 				return r.status
 			}
 			r.assignFailed = true
+			continue
+		}
+		if len(r.scopes) > 0 && r.producedLocalRefused(name) {
+			// A parameter the shell keeps for itself. See
+			// ProducedDeclaration.LocalIsRefused.
 			continue
 		}
 		// shadow does nothing when there is no scope to save into, which is

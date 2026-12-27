@@ -43,7 +43,13 @@ func registerBashAliases(r *interp.Runner) {
 	// aliases, and `declare -A BASH_ALIASES=([q]="echo" )` after `alias
 	// q=echo` — so the elements are written here as well as under a name,
 	// which is what ListsItsElements says.
-	r.SetDynamicDeclaration("BASH_ALIASES", interp.ProducedDeclaration{Array: true, ListsItsElements: true})
+	//
+	// A function's own declaration is an ordinary local: measured 2026-12-27
+	// on bash 5.3.20 and 3.2.57, `f(){ local BASH_ALIASES; BASH_ALIASES[q]=echo;
+	// }; f; alias` lists nothing, where this defined the alias (#7881).
+	r.SetDynamicDeclaration("BASH_ALIASES", interp.ProducedDeclaration{
+		Array: true, ListsItsElements: true, LocalIsPlain: true,
+	})
 
 	r.SetDynamicAssoc("BASH_ALIASES", func(rr *interp.Runner) interp.AssocArray {
 		names := rr.AliasNames(interp.AliasRegularKind)

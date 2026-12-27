@@ -371,6 +371,23 @@ func TestTheDeclarationLettersDecideTheLiteral(t *testing.T) {
 	}
 }
 
+// A body that stops at an operator rather than at its `)` is refused on the
+// operator. Measured 2026-12-27 on ksh93u+ 2012-08-01: `c=(a=1 &)` is
+// "syntax error at line 1: `&' unexpected" at status 3, and `c=(a=1 | b=2)`
+// names the `|` the same way; neither blames the closing parenthesis. kshOut
+// reports a refused parse in the parser's own words, as the test above reads.
+func TestACompoundBodyStoppedByAnOperatorBlamesTheOperator(t *testing.T) {
+	for _, c := range []struct{ src, want string }{
+		{`c=(a=1 &); echo x`, `"&" unexpected`},
+		{`c=(a=1 | b=2); echo x`, `"|" unexpected`},
+	} {
+		out, st := kshOut(t, c.src)
+		if !strings.Contains(out, c.want) || st == 0 {
+			t.Errorf("%s\n got %q at %d\nwant %q and a nonzero status", c.src, out, st, c.want)
+		}
+	}
+}
+
 // `a=()` is the ordinary way a script starts an array and it must keep being
 // one everywhere else, which is the regression the empty-literal reading is
 // one line away from. Asserted on the tree rather than on an output: what

@@ -113,3 +113,15 @@ func TestARefusedConstructWithNoAliasEchoesTheLine(t *testing.T) {
 		t.Errorf("errs %q, want %q", errs, want)
 	}
 }
+
+// An alias standing behind an assignment prefix may put prefixes of its own
+// there, and every one of them is a prefix rather than the first being one and
+// the second a command name. Measured 2026-12-27 on bash 5.3.20 under `-c`: the
+// source below prints `HI []` and `st=0`.
+func TestAnAliasBehindAPrefixMayAddSeveralPrefixes(t *testing.T) {
+	out, errs, _ := runAlias(t, "shopt -s expand_aliases\nalias al=\"x=1 y=2 echo\"\n"+
+		"y=3 al HI \"[$y]\"; echo \"st=$?\"\n")
+	if out != "HI []\nst=0\n" || errs != "" {
+		t.Errorf("out %q errs %q, want %q and nothing on stderr", out, errs, "HI []\nst=0\n")
+	}
+}

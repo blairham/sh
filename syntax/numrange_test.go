@@ -47,6 +47,12 @@ func TestANumericRangeIsAWordAndNotARedirection(t *testing.T) {
 			t.Errorf("%s: last word = %q, want %q", tc.src, got, tc.want)
 		}
 	}
+	// A range behind a quoted run opens a literal run of its own, so its
+	// span begins where the range does and not where the word did.
+	if w := onlySimpleCommand(t, parsed(t, `echo "a"<->`, on), `echo "a"<->`).Args[1]; len(w.Spans) != 2 ||
+		w.Spans[1].Pos.Offset != 8 {
+		t.Errorf("`echo \"a\"<->`: spans %+v, want the second starting at offset 8", w.Spans)
+	}
 	// And the one of those two where "did it parse" cannot answer: without
 	// the flag `echo <->x` is `echo` reading the file `-` and writing the
 	// file `x`, which parses perfectly well and is a different program.

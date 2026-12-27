@@ -3338,8 +3338,6 @@ func (r *litRun) Reset() {
 // scanWord reads a word as a sequence of spans, one per run of uniform
 // quoting. The spans are the point: a"b c"d is one word of three spans, and
 // only the unquoted ones are subject to splitting and globbing later.
-//
-//nolint:gocognit // complexity outlier: refactor in #7907
 func (l *Lexer) scanWord(start Pos) Token {
 	// Cleared on the way out rather than left behind: a failure raised after
 	// the word is read belongs to no word, and a stale start would quote one
@@ -3414,12 +3412,7 @@ func (l *Lexer) scanWord(start Pos) Token {
 			// A character of the locale's encoding, taken whole: none of the
 			// cases below may see a byte of it. See
 			// [Lexer.multibyteCharacterAt].
-			if lit.Len() == 0 {
-				litPos = l.pos()
-			}
-			for range width {
-				lit.take(l)
-			}
+			l.takeLiteral(&lit, &litPos, width)
 			continue
 		}
 		if c == '}' && braces == 0 && l.pidBraces == 0 &&
@@ -3473,13 +3466,8 @@ func (l *Lexer) scanWord(start Pos) Token {
 			// Taken whole, because the `>` that ends it would otherwise end
 			// the word: the range is literal pattern text and the matcher
 			// reads it later.
-			if lit.Len() == 0 {
-				litPos = l.pos()
-			}
 			width, _ := l.numericRangeAt(0)
-			for range width {
-				lit.take(l)
-			}
+			l.takeLiteral(&lit, &litPos, width)
 
 		case c == '(' && l.opensSubscriptFlags():
 			// A flag group at the front of a subscript belongs to the word,
@@ -3616,27 +3604,8 @@ func (l *Lexer) scanWord(start Pos) Token {
 				litPos = l.pos()
 			}
 			switch c {
-			case '{':
-				braces++
-			case '}':
-				if braces > 0 {
-					braces--
-				}
-			case '[':
-				// Counted only here, in the unquoted literal case, which is
-				// what makes `m['a]b']=v` and `m[a\]b]=v` the one key they
-				// are measured to be: a bracket a quote or a backslash
-				// protects is a character, and one an expansion produces was
-				// never written at all.
-				if l.subscriptDepth > 0 ||
-					l.opensCommandWordSubscript(lit.String(), len(spans) > 0) ||
-					l.opensArrayElementSubscript(lit.String(), len(spans) > 0) {
-					l.subscriptDepth++
-				}
-			case ']':
-				if l.subscriptDepth > 0 {
-					l.subscriptDepth--
-				}
+			case '{', '}', '[', ']':
+				braces = l.countWordBracket(c, braces, &lit, len(spans) > 0)
 			}
 			lit.take(l)
 		}
@@ -3660,6 +3629,48 @@ func (l *Lexer) scanWord(start Pos) Token {
 		Spans:            spans,
 		procSubstTouches: ownWord && l.startsProcSubst(),
 	}
+}
+
+// takeLiteral moves width bytes into scanWord's literal run, noting where the
+// run begins if this is its first byte.
+func (l *Lexer) takeLiteral(lit *litRun, litPos *Pos, width int) {
+	if lit.Len() == 0 {
+		*litPos = l.pos()
+	}
+	for range width {
+		lit.take(l)
+	}
+}
+
+// countWordBracket keeps scanWord's count of open bare braces and the lexer's
+// subscript depth for the unquoted literal byte c, which is one of the four
+// brackets, and returns the new brace count. lit is the literal run c is about
+// to join and spansBefore says the word holds spans ahead of it.
+func (l *Lexer) countWordBracket(c byte, braces int, lit *litRun, spansBefore bool) int {
+	switch c {
+	case '{':
+		braces++
+	case '}':
+		if braces > 0 {
+			braces--
+		}
+	case '[':
+		// Counted only here, in the unquoted literal case, which is
+		// what makes `m['a]b']=v` and `m[a\]b]=v` the one key they
+		// are measured to be: a bracket a quote or a backslash
+		// protects is a character, and one an expansion produces was
+		// never written at all.
+		if l.subscriptDepth > 0 ||
+			l.opensCommandWordSubscript(lit.String(), spansBefore) ||
+			l.opensArrayElementSubscript(lit.String(), spansBefore) {
+			l.subscriptDepth++
+		}
+	case ']':
+		if l.subscriptDepth > 0 {
+			l.subscriptDepth--
+		}
+	}
+	return braces
 }
 
 // substitutionSpans scans the quoting or substitution construct standing at
@@ -5008,8 +5019,6 @@ func (l *Lexer) bodyRefusalSettlesTheRead() bool {
 // in the panel — so the scan tracks quoting as it goes, using the same rules
 // as the rest of the lexer. Counting alone truncates the substitution and
 // silently changes the program.
-//
-//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (l *Lexer) scanParens(kind SpanKind, q Quoting) Span {
 	open := l.pos()
 	if kind == CommandSubst {
@@ -5056,83 +5065,11 @@ func (l *Lexer) scanParens(kind SpanKind, q Quoting) Span {
 		// and the refusal landed 214 lines from the cause (#1397). Reading
 		// them here is the fold: one scanner, one comment rule, one answer
 		// to where a body ends, for all three kinds that hold a program.
-		l.lastInner, l.lastBodyRefusal, l.lastBodyStop = "", nil, 0
-		l.lastBodyGaveUp = nil
-		l.lastBodyOpenParens, l.lastBodyRanOut = 0, false
-		l.lastBodyWaitedForAThen = false
-		l.lastInnerHeredocExpands = false
-		procSubst := kind == ProcSubstIn || kind == ProcSubstOut
-		scanCase := kind == CommandSubst && q == Unquoted
-		if end, remarks, inSource, ok := l.parseToClose(start, procSubst, scanCase); ok {
-			// What that read had to say comes back with it. A parse inside a
-			// parse otherwise says nothing — the reason takeRemarks exists
-			// below — and this is the *other* route into a substitution's
-			// contents, reached when the grammar does find the `)`.
-			//
-			// Which is what a nested substitution looks like: the inner one
-			// swallows the here-document and leaves a `)` for the outer one,
-			// so the outer read succeeds where the un-nested shape's fails,
-			// and the remark the innermost lexer raised was dropped with the
-			// parser that noticed it (#1024). Only the dialects that read a
-			// body as ending at the closing parenthesis get here at all: in
-			// the others the inner construct is refused, this read fails
-			// with it, and the refusal is the whole answer.
-			l.remarks = append(l.remarks, remarks...)
-			for l.off < end {
-				l.advance()
-			}
-			value := l.src[start:l.off]
-			if inSource {
-				l.advance() // the )
-			}
-			if kind == CommandSubst || kind == ArithSubst {
-				// And a here-document this text opened and could not feed,
-				// where the dialect refuses one. `$( )` and not the two
-				// process substitutions, which is measured: the shell that
-				// refuses this takes `cat <(cat <<EOF)` and reads the body
-				// from the lines after the enclosing command. See
-				// Lexer.noteHeredocOutside.
-				l.takeHeredocOutside()
-			}
-			l.carryHeredocsOut(kind, open)
-			l.noteSubstEnds(open, l.endsWithin(start, start+len(value)))
-			return Span{Kind: kind, Value: value, Quoting: q, Pos: open, Comments: l.bodyComments(kind)}
+		span, closed, settled := l.readParensBody(kind, q, open, start)
+		if closed {
+			return span
 		}
-		switch {
-		case procSubst && l.closeBraceReserved && l.dialect.ProcessSubstitutionBodyReadWithItsLine &&
-			l.lastBodyRefusal != nil && !l.lastBodyRanOut:
-			// A `$( )` body read as it runs reads a process substitution in
-			// it as part of itself, so what that body refused is this read's
-			// refusal: `echo $(cat <(fi))` and `echo $(echo <(echo }))` end
-			// the shell at 3 the way `echo $(fi)` does. The counting below
-			// still finds the closer. See
-			// Dialect.ProcessSubstitutionBodyReadWithItsLine.
-			if l.err == nil {
-				l.err = l.lastBodyRefusal
-			}
-		case kind == CommandSubst && l.bodyRefusalSettlesTheRead():
-			// Kept in case the line does not read. See
-			// Lexer.settledBodyRefusal.
-			l.settleBodyRefusal(open, kind, l.lastBodyRefusal, false)
-			// And where nothing downstream will refuse the line, the scan
-			// has to stop looking for the closer itself. A dialect that
-			// reads the body **with its line** does not need that: the
-			// parser reads the same body again and fails, so the counting
-			// loop below is free to find the closer and the position it
-			// finds is the one every measured wording for those dialects
-			// comes from. A dialect that reads the body when it *runs* has
-			// nothing else to refuse with, and would otherwise charge the
-			// failure at expansion — after the commands written before the
-			// substitution on that line have run. See
-			// Dialect.SubstitutionBodyRefusalEndsTheRead.
-			closerSettled = l.dialect.SubstitutionBodyRead == SubstitutionBodyReadWhenItRuns
-		case kind == CommandSubst && q == Unquoted && l.bodyRefusalRefusesTheLine():
-			// The construct **did** close — the refusal is on its own closing
-			// parenthesis — so the scan is left alone and every wording fed by
-			// it is unchanged. What is kept is the line's answer, which is
-			// that it has one. See Lexer.bodyRefusalRefusesTheLine.
-			l.settleBodyRefusal(open, kind, l.lastBodyRefusal, true)
-		}
+		closerSettled = settled
 		// Not something the parser could read — half a line at a prompt,
 		// most often. Counting is the older answer and is kept for it: it
 		// gets the common shapes right and reports the rest as unterminated,
@@ -5162,53 +5099,7 @@ func (l *Lexer) scanParens(kind SpanKind, q Quoting) Span {
 	joined := l.collectContinuations()
 	for depth > 0 {
 		if l.eof() || settledLineEnded {
-			if !l.incomplete && inner != "" && inner != openingOf(kind) {
-				l.innerOpen, l.innerHeredocExpands = inner, innerExpands
-			}
-			l.ranOut(openingOf(kind))
-			if gaveUp != nil {
-				// The body gave up its line with nothing left to read, and
-				// that refusal is **final** — the same rule the enclosing
-				// constructs follow in Parser.giveUpOnTheArray, arrived at
-				// from the other side. `$(a=(` is the shape: two complaints
-				// about the same end of input, one naming the literal's
-				// parenthesis and one naming the substitution's, and bash
-				// names the literal's at status 1 where this said the
-				// substitution's at line 2 and status 2.
-				//
-				// So this construct raises nothing at all. It is handed to
-				// the parser as a refusal rather than recorded as this
-				// lexer's error, because a refused line exits 1 and a file
-				// that would not parse exits 2 — see Lexer.takeRefused.
-				l.refused = gaveUp
-				// A refused **token** is written with the substitution's
-				// complaint around it and a body that merely ran out is
-				// not, which is one construct's measurement rather than a
-				// guess: 2026-09-22, bash 5.3.20, `${ a=(` names `)' — the
-				// literal's — and `${ a=( ;` names `}', the funsub's. So the
-				// clause is the substitution's and it is written only for
-				// the token, which is exactly the split
-				// Diagnostics.substitutionBodyReplacesTheQuote already draws
-				// from the other end. Error.BodyRefusal is how it is carried.
-				if gaveUp.Kind == ErrUnexpected && l.err == nil {
-					l.failedToClose(open, kind, gaveUp)
-					if se, ok := errors.AsType[*Error](l.err); ok {
-						l.refused, l.err = se, nil
-					}
-				}
-				break
-			}
-			if kind == ArithSubst && l.dialect.ArithSubstClosesOnlyAtTwoParens {
-				// A quote inside the expression that ran out with it is
-				// not what is blamed there: `echo "[$((echo a) )]"` is
-				// `Missing '))'` in dash 0.5.12 and BusyBox ash, measured
-				// 2026-10-04, though the closing `"` was read as opening
-				// one. See Dialect.ArithSubstClosesOnlyAtTwoParens.
-				if se, ok := errors.AsType[*Error](l.err); ok && se.Kind == ErrUnmatched && se.Pos.Offset > open.Offset {
-					l.err = nil
-				}
-			}
-			l.failedToClose(open, kind, refusal)
+			l.parensRanOut(open, kind, inner, innerExpands, gaveUp, refusal)
 			break
 		}
 		if l.off < spent {
@@ -6453,8 +6344,6 @@ func (l *Lexer) scanSubshellSubstitution(open Pos, start int, q Quoting) (Span, 
 // scanBraces reads ${ … }. Same rule as scanParens: a `}` inside quotes does
 // not close it. What the operators inside mean is a separate specification;
 // this only finds the end.
-//
-//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (l *Lexer) scanBraces(q Quoting) Span {
 	open := l.pos()
 	l.advance() // $
@@ -6564,67 +6453,7 @@ func (l *Lexer) scanBraces(q Quoting) Span {
 	dollarParens := 0
 	for depth > 0 {
 		if l.eof() {
-			l.ranOut("${")
-			if !brace && l.dialect.UnterminatedExpansionOperandIsAValue.Has(l.dialect.ProgramRoute) &&
-				l.braceOperandHasBegun(l.src[bodies[len(bodies)-1]:l.off]) {
-				// One dialect runs the command it built rather than refusing
-				// the script: an operand consumes to the end of the input, so
-				// the expansion ends here and what it swallowed is its
-				// operand. `ranOut` is still recorded above, so a prompt asks
-				// for more input rather than running a half-typed line. See
-				// [Dialect.UnterminatedExpansionOperandIsAValue].
-				break
-			}
-			if q == DoubleQuoted && !l.inRawBody {
-				// The `${` began inside a double quote, and three of the
-				// panel blame the quote for the whole thing — the fourth
-				// blames the quote character itself, which its wording of
-				// this same failure carries.
-				//
-				// A body is the exception and it is not a quoting question:
-				// heredocSpans marks its spans double-quoted so that nothing
-				// it produces is split, and there is no quote character in
-				// the text to blame. The panel words this one against the
-				// brace — bash `unexpected EOF while looking for matching
-				// }`, zsh `bad substitution` — rather than against a quote
-				// nobody wrote (#1653).
-				l.failUnmatched(open, "\"", "\"", "unterminated parameter expansion")
-			} else {
-				l.failUnmatched(open, "${", "}", "unterminated parameter expansion")
-			}
-			if se, ok := errors.AsType[*Error](l.err); ok && brace {
-				// Which form the braces held, for the dialect that blames
-				// the two at different lines. See Error.HoldsProgram. Read
-				// back off the recorded error rather than passed in, because
-				// failUnmatched may keep a report an inner construct already
-				// made — and that one is not this construct's form.
-				se.HoldsProgram = true
-				if se.Pos == open && se.BodyRefusal == nil {
-					// And what the body had to say for itself, as `$( … )`
-					// carries it: no brace closed the body, so nothing read
-					// it as a program, and a token the grammar would have
-					// refused there was reported as the end of input.
-					// Measured 2026-10-06 on bash 5.3.20 under `-c`: `echo ${
-					// fi`, `echo ${| fi` and `echo ${ case` are `syntax error
-					// near unexpected token `fi'` (`newline' for `case`)
-					// `while looking for matching `}'` at status 127, as
-					// `echo $(fi` is, and `echo ${ if`, which refuses
-					// nothing, is still the end of input (#6280).
-					se.BodyRefusal = l.funsubBodyRefusal(open, body)
-				}
-			}
-			if se, ok := errors.AsType[*Error](l.err); ok && !brace && se.Pos == open {
-				// What stood where the parameter form stopped, for the two
-				// dialects that answer `${x` and `${x:-a}` differently. See
-				// Error.BraceNameStop. The position guard is what keeps an
-				// enclosing `${` from overwriting the answer an inner one
-				// already recorded: failUnmatched keeps the innermost
-				// report, and the stop belongs to whichever construct that
-				// report is about.
-				se.BraceNameStop, se.BraceNameStopFollowsAPrefix = braceNameStop(l.src[start:])
-				se.BraceRanOutInTheName = braceRanOutInTheName(l.src[start:], l.dialect.ParamExpansionFlags)
-				se.BraceParamFormUnclosed = true
-			}
+			l.bracesRanOut(open, q, brace, start, body, bodies[len(bodies)-1])
 			break
 		}
 		if listBody {
@@ -6646,24 +6475,14 @@ func (l *Lexer) scanBraces(q Quoting) Span {
 			// the panel splits on the kind of operand it is written in, not
 			// on the shell, and the command form and the unquoted reading are
 			// each unanimous.
-			if brace || q != DoubleQuoted || l.quoteProtectsTheBrace(l.src[bodies[len(bodies)-1]:l.off]) {
-				l.skipQuoted('\'', false)
-			} else {
-				l.advance()
-			}
+			l.singleQuoteInBraces(brace, q, bodies[len(bodies)-1])
 		case '"':
 			// Unanimous in both operand kinds and in every column:
 			// `v=SET; echo "[${v-"a}b"}]"` is `[SET]` in all seven, so no
 			// flag is consulted here.
 			l.skipQuoted('"', true)
 		case '\\':
-			if !l.continuationWaitsForAName(bodies[len(bodies)-1]) {
-				l.noteContinuation()
-			}
-			l.advance()
-			if !l.eof() {
-				l.advance()
-			}
+			l.escapeInBraces(bodies[len(bodies)-1])
 		case '#':
 			// The command form's body is a program, so it gets the program's
 			// comment rule — through the same two helpers the other two
@@ -6678,89 +6497,12 @@ func (l *Lexer) scanBraces(q Quoting) Span {
 			}
 			l.advance()
 		case '$':
-			// `${` nests and a bare `{` does not, so the nesting is counted
-			// on the *pair* rather than on the brace. Counting the brace
-			// alone made an escaped dollar open a level nothing could close:
-			// `\$` is consumed as an escape pair just above, which left its
-			// `{` to be read as a nested expansion, and the `"` around the
-			// whole thing was then eaten looking for the `}` that would
-			// balance it. Measured on the pair, unanimous in both columns
-			// that have the construct — `a=x; echo "${a/x/\${y}"` is `${y}`
-			// in zsh 5.9.2 and bash 5.3.15 where this shell answered
-			// `unmatched "` (#1586).
-			//
-			// The substitution check stays in front of it: `$(` is a
-			// construct of its own and is stepped over whole, exactly as the
-			// default branch does it for a backquote.
-			//
-			// Except under the token-start reading, which does not let a
-			// `$( )` shield a brace — measured, and the one place the two
-			// spellings of a substitution part company there:
-			// `${ echo $(echo }x);}` ends the body at the brace inside the
-			// parentheses and is refused, while the backquoted spelling of
-			// the same body keeps it and yields `}x`. So the parentheses are
-			// counted rather than stepped over, and what the count is for is
-			// the `)` at the far end: it leaves the cursor inside a word, so
-			// a `}` behind it begins no token. A subshell's `)` does —
-			// `${ (echo q)}` is `q` there.
-			if tokenStart[len(tokenStart)-1] && l.peekAt(1) == '(' {
+			parens, level := l.dollarInBraces(brace, tokenStart[len(tokenStart)-1], q, bodies[len(bodies)-1])
+			if parens {
 				dollarParens++
-				l.advance() // $
-				l.advance() // (
-				continue
 			}
-			if l.skipSubstitution() {
-				continue
-			}
-			if l.dialect.DollarSingleQuote && l.peekAt(1) == '\'' &&
-				(brace || q != DoubleQuoted ||
-					l.quoteProtectsTheBrace(l.src[bodies[len(bodies)-1]:l.off])) {
-				// `$'…'` is one construct and not a `$` beside a quote, so a
-				// backslash inside it quotes the byte behind it and the `'`
-				// that ends the run is the first *unescaped* one. Left to the
-				// `'` branch below — which reads a plain `'…'` run, where a
-				// backslash is ordinary — the run ends at the backslashed
-				// quote of `$'\''`, the quote after it opens a second run,
-				// and the scan walks off the end of the input: `echo
-				// ${x:-$'\''}` was fatal in every dialect while `'` alone
-				// printed, which is #3896.
-				//
-				// Measured 2026-09-20, `echo ${x:-$'\''}` prints `'` in bash
-				// 5.3.20, bash 3.2.57, zsh 5.9.2 and ksh93u+, and
-				// `echo ${x:-$'a}b'}` prints `a}b` in all four — so the run
-				// hides its `}` as well as its `\'`.
-				//
-				// Inside double quotes the question is the `'` branch's
-				// question, asked one construct earlier: **where a quote
-				// quotes, the `$'…'` run is the quoting**. So the same
-				// Dialect.QuoteProtectsTheClosingBrace decides both, and a
-				// column that reads a quote as an ordinary character there
-				// reads this `$'` as an ordinary `$` for the same reason.
-				//
-				// It is the operand kind that parts them and not the shell.
-				// Measured 2026-09-22 under `LC_ALL=C` with `v="'"`:
-				// `printf '[%s]' "${v/$'\''/x}"` is `[x]` in bash 5.3.20,
-				// zsh 5.9.2 and ksh93u+ — the pattern is the one quote and
-				// it matches — where this shell took the `\'` as the run's
-				// end, opened a second run on the quote behind it, and ran
-				// off the end of the file: 17 lines of one suite file went
-				// unprinted behind `unexpected EOF while looking for matching
-				// '` (#4169). In a *word* operand the panel keeps the text:
-				// `echo "${x:-$'\''}"` is the literal `$'\''` in zsh 5.9.2
-				// and ksh93u+, which is that flag's pattern-only answer
-				// arriving here unchanged.
-				//
-				// The command form keeps the construct whatever the flag
-				// says, because its body is a program rather than an operand
-				// of the enclosing quote.
-				l.advance() // $
-				l.skipQuoted('\'', true)
-				continue
-			}
-			l.advance() // $
-			if !l.eof() && l.peek() == '{' {
+			if level {
 				depth++
-				l.advance()
 				bodies = append(bodies, l.off)
 				// A `${x}` written in a body is a parameter expansion and
 				// ends at its own brace wherever that brace stands.
@@ -6812,19 +6554,12 @@ func (l *Lexer) scanBraces(q Quoting) Span {
 			// makes `${ echo {a,b};}` run off the end of the input in the
 			// column that has it, since the `}` of the group is mid-word and
 			// closes nothing.
-			nests := brace || (q != DoubleQuoted && l.dialect.BareBraceNestsInExpansion) ||
-				(q == DoubleQuoted && l.dialect.BareBraceNestsInAQuotedPatternOperand &&
-					l.braceOperandIsAPattern(l.src[bodies[len(bodies)-1]:l.off]))
+			nests := l.bareBraceNests(brace, q, bodies[len(bodies)-1])
 			if tokenStart[len(tokenStart)-1] {
 				braceSeen = true
-				nests = l.atBraceTokenStart(body, wordParen) || l.off == braceNameEnd
-				if n := braceNameWordLen(l.src[l.off:]); nests && n > 0 {
-					// A `{name}` opens no level, so the `{v}` of a
-					// redirection that picks its own descriptor is read
-					// through. See braceNameWordLen.
-					for range n {
-						l.advance()
-					}
+				var stepped bool
+				nests, stepped = l.braceAtATokenStart(body, wordParen, braceNameEnd)
+				if stepped {
 					braceNameEnd = l.off
 					continue
 				}
@@ -6856,9 +6591,7 @@ func (l *Lexer) scanBraces(q Quoting) Span {
 			}
 			// The whole operator, so that its second character is not read
 			// as an operator of its own: `<<x}` and `>>&2}` close nothing.
-			for range op {
-				l.advance()
-			}
+			l.advanceBy(op)
 		case '(':
 			if dollarParens > 0 {
 				// Inside a `$( )` already, so this parenthesis is one the
@@ -6869,8 +6602,7 @@ func (l *Lexer) scanBraces(q Quoting) Span {
 			}
 			l.advance()
 		case '}':
-			if tokenStart[len(tokenStart)-1] && !l.atBraceTokenStart(body, wordParen) &&
-				l.off != braceNameEnd && l.off != redirTargetEnd {
+			if tokenStart[len(tokenStart)-1] && l.braceIsMidWord(body, wordParen, braceNameEnd, redirTargetEnd) {
 				// A `}` in the middle of a word is an ordinary character
 				// there: `${ echo a}b;}` yields `a}b`.
 				l.advance()
@@ -7177,6 +6909,371 @@ func isBraceNameByte(c byte) bool {
 
 func isBraceCommandStart(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\n'
+}
+
+// quotesInBraces reports whether a quote at the cursor quotes inside
+// scanBraces, where operand is where the innermost open level's body began.
+// See Dialect.QuoteProtectsTheClosingBrace: the panel splits on the kind of
+// operand it is written in, not on the shell, and the command form and the
+// unquoted reading are each unanimous.
+func (l *Lexer) quotesInBraces(brace bool, q Quoting, operand int) bool {
+	return brace || q != DoubleQuoted || l.quoteProtectsTheBrace(l.src[operand:l.off])
+}
+
+// singleQuoteInBraces steps over a `'` inside scanBraces: the whole quoted run
+// where the quote quotes, and the one character where it does not.
+func (l *Lexer) singleQuoteInBraces(brace bool, q Quoting, operand int) {
+	if l.quotesInBraces(brace, q, operand) {
+		l.skipQuoted('\'', false)
+	} else {
+		l.advance()
+	}
+}
+
+// advanceBy steps the cursor over n bytes.
+func (l *Lexer) advanceBy(n int) {
+	for range n {
+		l.advance()
+	}
+}
+
+// escapeInBraces steps over a backslash and the byte it escapes inside
+// scanBraces, noting a line continuation unless one waits for a name.
+func (l *Lexer) escapeInBraces(operand int) {
+	if !l.continuationWaitsForAName(operand) {
+		l.noteContinuation()
+	}
+	l.advance()
+	if !l.eof() {
+		l.advance()
+	}
+}
+
+// bareBraceNests reports whether a bare `{` opens a level inside scanBraces,
+// before the token-start reading has its say; see the comment at its call.
+// operand is where the innermost open level's body began.
+func (l *Lexer) bareBraceNests(brace bool, q Quoting, operand int) bool {
+	return brace || (q != DoubleQuoted && l.dialect.BareBraceNestsInExpansion) ||
+		(q == DoubleQuoted && l.dialect.BareBraceNestsInAQuotedPatternOperand &&
+			l.braceOperandIsAPattern(l.src[operand:l.off]))
+}
+
+// braceAtATokenStart is the token-start reading of a bare `{` inside
+// scanBraces: whether it opens a level, or, where stepped is set, whether it
+// began a `{name}` that has been stepped over whole.
+func (l *Lexer) braceAtATokenStart(body, wordParen, braceNameEnd int) (nests, stepped bool) {
+	nests = l.atBraceTokenStart(body, wordParen) || l.off == braceNameEnd
+	if n := braceNameWordLen(l.src[l.off:]); nests && n > 0 {
+		// A `{name}` opens no level, so the `{v}` of a
+		// redirection that picks its own descriptor is read
+		// through. See braceNameWordLen.
+		for range n {
+			l.advance()
+		}
+		return false, true
+	}
+	return nests, false
+}
+
+// braceIsMidWord reports whether a `}` under the token-start reading stands in
+// the middle of a word, where it closes nothing.
+func (l *Lexer) braceIsMidWord(body, wordParen, braceNameEnd, redirTargetEnd int) bool {
+	return !l.atBraceTokenStart(body, wordParen) && l.off != braceNameEnd && l.off != redirTargetEnd
+}
+
+// dollarInBraces steps over what a `$` begins inside scanBraces' loop.
+// parens says it was a `$(` the token-start reading counts, and level says it
+// opened a nested `${`, past whose brace the cursor now stands; the caller
+// keeps both counts.
+func (l *Lexer) dollarInBraces(brace, tokenStart bool, q Quoting, operand int) (parens, level bool) {
+	// `${` nests and a bare `{` does not, so the nesting is counted
+	// on the *pair* rather than on the brace. Counting the brace
+	// alone made an escaped dollar open a level nothing could close:
+	// `\$` is consumed as an escape pair just above, which left its
+	// `{` to be read as a nested expansion, and the `"` around the
+	// whole thing was then eaten looking for the `}` that would
+	// balance it. Measured on the pair, unanimous in both columns
+	// that have the construct — `a=x; echo "${a/x/\${y}"` is `${y}`
+	// in zsh 5.9.2 and bash 5.3.15 where this shell answered
+	// `unmatched "` (#1586).
+	//
+	// The substitution check stays in front of it: `$(` is a
+	// construct of its own and is stepped over whole, exactly as the
+	// default branch does it for a backquote.
+	//
+	// Except under the token-start reading, which does not let a
+	// `$( )` shield a brace — measured, and the one place the two
+	// spellings of a substitution part company there:
+	// `${ echo $(echo }x);}` ends the body at the brace inside the
+	// parentheses and is refused, while the backquoted spelling of
+	// the same body keeps it and yields `}x`. So the parentheses are
+	// counted rather than stepped over, and what the count is for is
+	// the `)` at the far end: it leaves the cursor inside a word, so
+	// a `}` behind it begins no token. A subshell's `)` does —
+	// `${ (echo q)}` is `q` there.
+	if tokenStart && l.peekAt(1) == '(' {
+		l.advance() // $
+		l.advance() // (
+		return true, false
+	}
+	if l.skipSubstitution() {
+		return false, false
+	}
+	if l.dialect.DollarSingleQuote && l.peekAt(1) == '\'' && l.quotesInBraces(brace, q, operand) {
+		// `$'…'` is one construct and not a `$` beside a quote, so a
+		// backslash inside it quotes the byte behind it and the `'`
+		// that ends the run is the first *unescaped* one. Left to the
+		// `'` branch below — which reads a plain `'…'` run, where a
+		// backslash is ordinary — the run ends at the backslashed
+		// quote of `$'\''`, the quote after it opens a second run,
+		// and the scan walks off the end of the input: `echo
+		// ${x:-$'\''}` was fatal in every dialect while `'` alone
+		// printed, which is #3896.
+		//
+		// Measured 2026-09-20, `echo ${x:-$'\''}` prints `'` in bash
+		// 5.3.20, bash 3.2.57, zsh 5.9.2 and ksh93u+, and
+		// `echo ${x:-$'a}b'}` prints `a}b` in all four — so the run
+		// hides its `}` as well as its `\'`.
+		//
+		// Inside double quotes the question is the `'` branch's
+		// question, asked one construct earlier: **where a quote
+		// quotes, the `$'…'` run is the quoting**. So the same
+		// Dialect.QuoteProtectsTheClosingBrace decides both, and a
+		// column that reads a quote as an ordinary character there
+		// reads this `$'` as an ordinary `$` for the same reason.
+		//
+		// It is the operand kind that parts them and not the shell.
+		// Measured 2026-09-22 under `LC_ALL=C` with `v="'"`:
+		// `printf '[%s]' "${v/$'\''/x}"` is `[x]` in bash 5.3.20,
+		// zsh 5.9.2 and ksh93u+ — the pattern is the one quote and
+		// it matches — where this shell took the `\'` as the run's
+		// end, opened a second run on the quote behind it, and ran
+		// off the end of the file: 17 lines of one suite file went
+		// unprinted behind `unexpected EOF while looking for matching
+		// '` (#4169). In a *word* operand the panel keeps the text:
+		// `echo "${x:-$'\''}"` is the literal `$'\''` in zsh 5.9.2
+		// and ksh93u+, which is that flag's pattern-only answer
+		// arriving here unchanged.
+		//
+		// The command form keeps the construct whatever the flag
+		// says, because its body is a program rather than an operand
+		// of the enclosing quote.
+		l.advance() // $
+		l.skipQuoted('\'', true)
+		return false, false
+	}
+	l.advance() // $
+	if !l.eof() && l.peek() == '{' {
+		l.advance()
+		return false, true
+	}
+	return false, false
+}
+
+// bracesRanOut is scanBraces reaching the end of the input before its `}`.
+// brace says the braces hold a program, start and body are where the text and
+// the program begin, and operand is where the innermost open level's body began.
+func (l *Lexer) bracesRanOut(open Pos, q Quoting, brace bool, start, body, operand int) {
+	l.ranOut("${")
+	if !brace && l.dialect.UnterminatedExpansionOperandIsAValue.Has(l.dialect.ProgramRoute) &&
+		l.braceOperandHasBegun(l.src[operand:l.off]) {
+		// One dialect runs the command it built rather than refusing
+		// the script: an operand consumes to the end of the input, so
+		// the expansion ends here and what it swallowed is its
+		// operand. `ranOut` is still recorded above, so a prompt asks
+		// for more input rather than running a half-typed line. See
+		// [Dialect.UnterminatedExpansionOperandIsAValue].
+		return
+	}
+	if q == DoubleQuoted && !l.inRawBody {
+		// The `${` began inside a double quote, and three of the
+		// panel blame the quote for the whole thing — the fourth
+		// blames the quote character itself, which its wording of
+		// this same failure carries.
+		//
+		// A body is the exception and it is not a quoting question:
+		// heredocSpans marks its spans double-quoted so that nothing
+		// it produces is split, and there is no quote character in
+		// the text to blame. The panel words this one against the
+		// brace — bash `unexpected EOF while looking for matching
+		// }`, zsh `bad substitution` — rather than against a quote
+		// nobody wrote (#1653).
+		l.failUnmatched(open, "\"", "\"", "unterminated parameter expansion")
+	} else {
+		l.failUnmatched(open, "${", "}", "unterminated parameter expansion")
+	}
+	if se, ok := errors.AsType[*Error](l.err); ok && brace {
+		// Which form the braces held, for the dialect that blames
+		// the two at different lines. See Error.HoldsProgram. Read
+		// back off the recorded error rather than passed in, because
+		// failUnmatched may keep a report an inner construct already
+		// made — and that one is not this construct's form.
+		se.HoldsProgram = true
+		if se.Pos == open && se.BodyRefusal == nil {
+			// And what the body had to say for itself, as `$( … )`
+			// carries it: no brace closed the body, so nothing read
+			// it as a program, and a token the grammar would have
+			// refused there was reported as the end of input.
+			// Measured 2026-10-06 on bash 5.3.20 under `-c`: `echo ${
+			// fi`, `echo ${| fi` and `echo ${ case` are `syntax error
+			// near unexpected token `fi'` (`newline' for `case`)
+			// `while looking for matching `}'` at status 127, as
+			// `echo $(fi` is, and `echo ${ if`, which refuses
+			// nothing, is still the end of input (#6280).
+			se.BodyRefusal = l.funsubBodyRefusal(open, body)
+		}
+	}
+	if se, ok := errors.AsType[*Error](l.err); ok && !brace && se.Pos == open {
+		// What stood where the parameter form stopped, for the two
+		// dialects that answer `${x` and `${x:-a}` differently. See
+		// Error.BraceNameStop. The position guard is what keeps an
+		// enclosing `${` from overwriting the answer an inner one
+		// already recorded: failUnmatched keeps the innermost
+		// report, and the stop belongs to whichever construct that
+		// report is about.
+		se.BraceNameStop, se.BraceNameStopFollowsAPrefix = braceNameStop(l.src[start:])
+		se.BraceRanOutInTheName = braceRanOutInTheName(l.src[start:], l.dialect.ParamExpansionFlags)
+		se.BraceParamFormUnclosed = true
+	}
+}
+
+// readParensBody is scanParens asking the grammar where a body that holds
+// commands ends; see the comment at its call. closed means the grammar found
+// the closer and span is the whole substitution. Otherwise settled says the
+// counting that follows is not to look for the closer.
+func (l *Lexer) readParensBody(kind SpanKind, q Quoting, open Pos, start int) (span Span, closed, settled bool) {
+	l.lastInner, l.lastBodyRefusal, l.lastBodyStop = "", nil, 0
+	l.lastBodyGaveUp = nil
+	l.lastBodyOpenParens, l.lastBodyRanOut = 0, false
+	l.lastBodyWaitedForAThen = false
+	l.lastInnerHeredocExpands = false
+	procSubst := kind == ProcSubstIn || kind == ProcSubstOut
+	scanCase := kind == CommandSubst && q == Unquoted
+	if end, remarks, inSource, ok := l.parseToClose(start, procSubst, scanCase); ok {
+		// What that read had to say comes back with it. A parse inside a
+		// parse otherwise says nothing — the reason takeRemarks exists
+		// below — and this is the *other* route into a substitution's
+		// contents, reached when the grammar does find the `)`.
+		//
+		// Which is what a nested substitution looks like: the inner one
+		// swallows the here-document and leaves a `)` for the outer one,
+		// so the outer read succeeds where the un-nested shape's fails,
+		// and the remark the innermost lexer raised was dropped with the
+		// parser that noticed it (#1024). Only the dialects that read a
+		// body as ending at the closing parenthesis get here at all: in
+		// the others the inner construct is refused, this read fails
+		// with it, and the refusal is the whole answer.
+		l.remarks = append(l.remarks, remarks...)
+		for l.off < end {
+			l.advance()
+		}
+		value := l.src[start:l.off]
+		if inSource {
+			l.advance() // the )
+		}
+		if kind == CommandSubst || kind == ArithSubst {
+			// And a here-document this text opened and could not feed,
+			// where the dialect refuses one. `$( )` and not the two
+			// process substitutions, which is measured: the shell that
+			// refuses this takes `cat <(cat <<EOF)` and reads the body
+			// from the lines after the enclosing command. See
+			// Lexer.noteHeredocOutside.
+			l.takeHeredocOutside()
+		}
+		l.carryHeredocsOut(kind, open)
+		l.noteSubstEnds(open, l.endsWithin(start, start+len(value)))
+		return Span{Kind: kind, Value: value, Quoting: q, Pos: open, Comments: l.bodyComments(kind)}, true, false
+	}
+	switch {
+	case procSubst && l.closeBraceReserved && l.dialect.ProcessSubstitutionBodyReadWithItsLine &&
+		l.lastBodyRefusal != nil && !l.lastBodyRanOut:
+		// A `$( )` body read as it runs reads a process substitution in
+		// it as part of itself, so what that body refused is this read's
+		// refusal: `echo $(cat <(fi))` and `echo $(echo <(echo }))` end
+		// the shell at 3 the way `echo $(fi)` does. The counting below
+		// still finds the closer. See
+		// Dialect.ProcessSubstitutionBodyReadWithItsLine.
+		if l.err == nil {
+			l.err = l.lastBodyRefusal
+		}
+	case kind == CommandSubst && l.bodyRefusalSettlesTheRead():
+		// Kept in case the line does not read. See
+		// Lexer.settledBodyRefusal.
+		l.settleBodyRefusal(open, kind, l.lastBodyRefusal, false)
+		// And where nothing downstream will refuse the line, the scan
+		// has to stop looking for the closer itself. A dialect that
+		// reads the body **with its line** does not need that: the
+		// parser reads the same body again and fails, so the counting
+		// loop below is free to find the closer and the position it
+		// finds is the one every measured wording for those dialects
+		// comes from. A dialect that reads the body when it *runs* has
+		// nothing else to refuse with, and would otherwise charge the
+		// failure at expansion — after the commands written before the
+		// substitution on that line have run. See
+		// Dialect.SubstitutionBodyRefusalEndsTheRead.
+		return Span{}, false, l.dialect.SubstitutionBodyRead == SubstitutionBodyReadWhenItRuns
+	case kind == CommandSubst && q == Unquoted && l.bodyRefusalRefusesTheLine():
+		// The construct **did** close — the refusal is on its own closing
+		// parenthesis — so the scan is left alone and every wording fed by
+		// it is unchanged. What is kept is the line's answer, which is
+		// that it has one. See Lexer.bodyRefusalRefusesTheLine.
+		l.settleBodyRefusal(open, kind, l.lastBodyRefusal, true)
+	}
+	return Span{}, false, false
+}
+
+// parensRanOut is scanParens running out of input, or out of the line a
+// settled body refusal stopped on, before its closer. inner and innerExpands
+// are what the body's own read left open, and gaveUp and refusal are what that
+// read said; see scanParens for each.
+func (l *Lexer) parensRanOut(open Pos, kind SpanKind, inner string, innerExpands bool, gaveUp, refusal *Error) {
+	if !l.incomplete && inner != "" && inner != openingOf(kind) {
+		l.innerOpen, l.innerHeredocExpands = inner, innerExpands
+	}
+	l.ranOut(openingOf(kind))
+	if gaveUp != nil {
+		// The body gave up its line with nothing left to read, and
+		// that refusal is **final** — the same rule the enclosing
+		// constructs follow in Parser.giveUpOnTheArray, arrived at
+		// from the other side. `$(a=(` is the shape: two complaints
+		// about the same end of input, one naming the literal's
+		// parenthesis and one naming the substitution's, and bash
+		// names the literal's at status 1 where this said the
+		// substitution's at line 2 and status 2.
+		//
+		// So this construct raises nothing at all. It is handed to
+		// the parser as a refusal rather than recorded as this
+		// lexer's error, because a refused line exits 1 and a file
+		// that would not parse exits 2 — see Lexer.takeRefused.
+		l.refused = gaveUp
+		// A refused **token** is written with the substitution's
+		// complaint around it and a body that merely ran out is
+		// not, which is one construct's measurement rather than a
+		// guess: 2026-09-22, bash 5.3.20, `${ a=(` names `)' — the
+		// literal's — and `${ a=( ;` names `}', the funsub's. So the
+		// clause is the substitution's and it is written only for
+		// the token, which is exactly the split
+		// Diagnostics.substitutionBodyReplacesTheQuote already draws
+		// from the other end. Error.BodyRefusal is how it is carried.
+		if gaveUp.Kind == ErrUnexpected && l.err == nil {
+			l.failedToClose(open, kind, gaveUp)
+			if se, ok := errors.AsType[*Error](l.err); ok {
+				l.refused, l.err = se, nil
+			}
+		}
+		return
+	}
+	if kind == ArithSubst && l.dialect.ArithSubstClosesOnlyAtTwoParens {
+		// A quote inside the expression that ran out with it is
+		// not what is blamed there: `echo "[$((echo a) )]"` is
+		// `Missing '))'` in dash 0.5.12 and BusyBox ash, measured
+		// 2026-10-04, though the closing `"` was read as opening
+		// one. See Dialect.ArithSubstClosesOnlyAtTwoParens.
+		if se, ok := errors.AsType[*Error](l.err); ok && se.Kind == ErrUnmatched && se.Pos.Offset > open.Offset {
+			l.err = nil
+		}
+	}
+	l.failedToClose(open, kind, refusal)
 }
 
 // scanBackticks reads ` … `, the older command substitution. It nests only

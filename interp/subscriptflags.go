@@ -99,6 +99,9 @@ func (r *Runner) flaggedSubscript(e *syntax.ParamExpr) ([]string, bool) {
 		// Nothing to select by, so the operand is an ordinary subscript.
 		return nil, false
 	}
+	if keys, ok := r.keySearchWithoutValues(e, search); ok {
+		return keys, true
+	}
 	if a, isAssoc := r.assocFor(e.Name); isAssoc {
 		if search == 0 {
 			// A table has no lines for `(f)` to count — measured,
@@ -742,6 +745,41 @@ func (r *Runner) searchAssoc(e *syntax.ParamExpr, a AssocArray, g *syntax.Subscr
 	}
 	found := r.assocSearchKeys(e, a, g, search)
 	return assocSearchWords(e, a, found, search == 'i' || search == 'I')
+}
+
+// keySearchWithoutValues answers `(i)` and `(I)` over a produced table from
+// its keys-only reading, when it has one and nothing in the expansion asks
+// for a value: the same keys, in the same order, matched the same way as
+// assocSearchKeys over the whole table, without producing a value for any of
+// them. A `(v)` in the expansion's own flags wants the values, so it takes
+// the whole table as before. See SetDynamicAssocKeys.
+//
+// The reason is cost. zsh's `$parameters` describes every parameter in the
+// shell, and a prompt theme that asks `${#parameters[(I)PREFIX_*]}` on every
+// redraw paid for a description of a thousand names to count two (#6363).
+func (r *Runner) keySearchWithoutValues(e *syntax.ParamExpr, search byte) ([]string, bool) {
+	if search != 'i' && search != 'I' {
+		return nil, false
+	}
+	if e.HasFlags && strings.ContainsRune(baseFlags(e.Flags), 'v') {
+		return nil, false
+	}
+	keys, ok := r.producedAssocKeys(e.Name)
+	if !ok {
+		return nil, false
+	}
+	matches := r.subscriptMatcher(e.IndexFlags, false)
+	var found []string
+	for _, k := range keys {
+		if !matches(k) {
+			continue
+		}
+		found = append(found, k)
+		if search == 'i' {
+			break
+		}
+	}
+	return found, true
 }
 
 // assocSearchKeys is the walk itself: the keys a table search matched, in the

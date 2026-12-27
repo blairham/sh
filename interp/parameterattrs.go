@@ -137,11 +137,7 @@ type ParameterAttributes struct {
 // `${+parameters[nosuch]}` be 0 without the dialect keeping a second list of
 // what exists.
 func (r *Runner) ParameterAttributes(name string) (ParameterAttributes, bool) {
-	if name == "" ||
-		(r.removedForDescription(name) && !r.attrHas(name, attrDeclaredBare) && !r.attrHas(name, attrDeclaredHoldingNothing)) {
-		// Removed, unless what removed it was a declaration hiding an outer
-		// value behind a binding of its own that holds nothing — which is a
-		// name the shell has, and is described below (#5157).
+	if !r.ParameterIsDescribed(name) {
 		return ParameterAttributes{}, false
 	}
 	a := ParameterAttributes{
@@ -225,6 +221,25 @@ func (r *Runner) ParameterAttributes(name string) (ParameterAttributes, bool) {
 		}
 		a.ZeroFilled = w.zeroFillLetter()
 	}
+	return a, true
+}
+
+// ParameterIsDescribed reports whether [Runner.ParameterAttributes] answers
+// for a name, without building the description: the half of that function a
+// caller enumerating names needs, which is what lets `${(k)parameters}` list
+// the table without describing every parameter in it. ParameterAttributes
+// asks this first, so the two cannot disagree.
+func (r *Runner) ParameterIsDescribed(name string) bool {
+	if name == "" {
+		return false
+	}
+	declared := r.attrHas(name, attrDeclaredBare) || r.attrHas(name, attrDeclaredHoldingNothing)
+	if r.removedForDescription(name) && !declared {
+		// Removed, unless what removed it was a declaration hiding an outer
+		// value behind a binding of its own that holds nothing — which is a
+		// name the shell has, and is described (#5157).
+		return false
+	}
 	// A name a declaration brought into being holding nothing is described
 	// all the same, which is measured: on zsh 5.9.2 under `setopt
 	// typesettounset`, `f() { local var; print ${(t)var}; }` is `scalar-local`
@@ -232,11 +247,7 @@ func (r *Runner) ParameterAttributes(name string) (ParameterAttributes, bool) {
 	// both. An `unset` of the local is not that state — `local v; unset v`
 	// leaves `${(t)v}` empty — and neither is a POSIX_BUILTINS `readonly RO`,
 	// which leaves no record at all (#5157).
-	if !r.parameterIsProvided(name) && !r.parameterExists(name) && !r.attrHas(name, attrDeclaredBare) &&
-		!r.attrHas(name, attrDeclaredHoldingNothing) {
-		return ParameterAttributes{}, false
-	}
-	return a, true
+	return declared || r.parameterExists(name) || r.parameterIsProvided(name)
 }
 
 // parameterKind is the one kind a name has, container first.

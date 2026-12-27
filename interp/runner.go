@@ -6266,6 +6266,10 @@ type Runner struct {
 	// name with nothing to shadow, so a test can show the route is reached.
 	// See emptyshadow.go.
 	emptyShadows int
+	// plainScalarShadows counts the `local` operands that made a local over
+	// a name an enclosing scope bound to a plain scalar, through the same
+	// route. See declareOverAPlainScalar.
+	plainScalarShadows int
 	// emptyReturns counts the names a scope's return put back through the
 	// one step an empty shadow over a still-plain name needs, so a test can
 	// show that route is reached. See emptyshadow.go.

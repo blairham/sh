@@ -197,9 +197,9 @@ func TestRecordRefusesToWriteAwayAMeasurement(t *testing.T) {
 	}
 
 	err := got.Record(prev, cases, doc, golden, false)
-	var refused *LossRefused
+	var refused *LossRefusedError
 	if !errors.As(err, &refused) {
-		t.Fatalf("Record returned %v, want a *LossRefused", err)
+		t.Fatalf("Record returned %v, want a *LossRefusedError", err)
 	}
 	if len(refused.Loss) != 1 || refused.Loss[0].Shell != "ash" {
 		t.Errorf("refused %v, want the one ash column", refused.Loss)

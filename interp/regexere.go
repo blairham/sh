@@ -23,12 +23,12 @@ import (
 // The other direction — ERE constructs the engine has no answer for — is
 // unsupportedERE's, which is a separate question and a separate file.
 
-// errNotAnERE is a pattern the engine would compile and a POSIX ERE is not.
+// notAnEREError is a pattern the engine would compile and a POSIX ERE is not.
 // The reason travels with it, because the panel writes one and they are a
 // fixed vocabulary rather than this shell's words: see regexReason.
-type errNotAnERE struct{ reason string }
+type notAnEREError struct{ reason string }
 
-func (e errNotAnERE) Error() string { return e.reason }
+func (e notAnEREError) Error() string { return e.reason }
 
 // The reasons, which are POSIX regcomp's own and are what every column in the
 // panel writes. Named here so the two callers cannot drift and so the set is
@@ -177,11 +177,11 @@ func validERE(pat string) error {
 			// content to repeat a zero-width assertion.
 		case '*', '+', '?':
 			if atomWanted {
-				return errNotAnERE{regexBadRepeat}
+				return notAnEREError{regexBadRepeat}
 			}
 		case '{':
 			if atomWanted {
-				return errNotAnERE{regexBadRepeat}
+				return notAnEREError{regexBadRepeat}
 			}
 			end, ok := readInterval(pat, i)
 			if !ok {
@@ -189,7 +189,7 @@ func validERE(pat string) error {
 				// reads every one of them as the start of a bound and refuses
 				// the pattern, where RE2 reads a literal brace. Measured on
 				// both libraries — `a{x` is 2 in each and 0 here.
-				return errNotAnERE{regexBadBrace}
+				return notAnEREError{regexBadBrace}
 			}
 			i = end
 			continue
@@ -461,7 +461,7 @@ func rewriteBracket(pat string, at int, b *strings.Builder) (int, error) {
 	member := func(isClass bool) error {
 		switch {
 		case isClass && pendingRange:
-			return errNotAnERE{regexBadRange}
+			return notAnEREError{regexBadRange}
 		case pendingRange:
 			wasRange, pendingRange = true, false
 		default:
@@ -474,7 +474,7 @@ func rewriteBracket(pat string, at int, b *strings.Builder) (int, error) {
 	for i < len(pat) {
 		if pat[i] == '-' && !first && i+1 < len(pat) && pat[i+1] != ']' {
 			if wasClass || wasRange {
-				return 0, errNotAnERE{regexBadRange}
+				return 0, notAnEREError{regexBadRange}
 			}
 			b.WriteByte(pat[i])
 			i++
@@ -508,7 +508,7 @@ func rewriteBracket(pat string, at int, b *strings.Builder) (int, error) {
 			}
 			name := pat[i+2 : i+2+end]
 			if utf8.RuneCountInString(name) != 1 {
-				return 0, errNotAnERE{regexBadCollate}
+				return 0, notAnEREError{regexBadCollate}
 			}
 			if err := member(false); err != nil {
 				return 0, err

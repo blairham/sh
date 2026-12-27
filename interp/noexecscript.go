@@ -323,10 +323,10 @@ func (r *Runner) reportStartFailure(ctx context.Context, action Action, argv []s
 	return 126
 }
 
-// notAnImage is the failure a file with binary content in it is reported
+// errNotAnImage is the failure a file with binary content in it is reported
 // with: the errno the kernel gave, so that every dialect's wording for
 // ENOEXEC comes out of the one place the other exec failures come out of.
-var notAnImage = syscall.ENOEXEC
+var errNotAnImage = syscall.ENOEXEC
 
 // imageVerdict is what a failed start turns out to have been.
 type imageVerdict int
@@ -416,7 +416,7 @@ func (r *Runner) imageAsScript(
 		// sentence comes out of the same place every other exec failure's
 		// does — and so the dialect that has a phrase for this one can say
 		// it. See Diagnostics.BinaryFileReason.
-		return r.cannotRun(&pathError{name: argv[0], resolved: path, err: notAnImage}, naming{
+		return r.cannotRun(&pathError{name: argv[0], resolved: path, err: errNotAnImage}, naming{
 			bare:     r.diag().NotFound,
 			fallback: "%[1]s: not found",
 		}), true
@@ -451,7 +451,7 @@ func (r *Runner) execImageAsScript(
 		return 0, false
 	case imageBinary, imageNoInterpreter:
 		r.emit(ctx, Event{Kind: EventError, Action: action, Err: err})
-		return r.execFailed(&pathError{name: argv[0], resolved: path, err: notAnImage}), true
+		return r.execFailed(&pathError{name: argv[0], resolved: path, err: errNotAnImage}), true
 	}
 	status := r.runImageAsScript(ctx, r.imageZero(argv[0], run, true), path, argv, env, image)
 	r.emit(ctx, Event{Kind: EventCommandEnd, Action: action, Status: status})

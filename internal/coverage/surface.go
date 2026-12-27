@@ -116,7 +116,7 @@ func byKindThenName(es []Element) {
 var (
 	sourceOnce sync.Once
 	sourceDir  string
-	sourceErr  error
+	errSource  error
 	syntaxPkg  map[string]*ast.File
 )
 
@@ -128,7 +128,7 @@ func SetSyntaxSourceDir(dir string) {
 
 func syntaxSource() (map[string]*ast.File, error) {
 	sourceOnce.Do(readSyntaxSource)
-	return syntaxPkg, sourceErr
+	return syntaxPkg, errSource
 }
 
 func readSyntaxSource() {
@@ -136,7 +136,7 @@ func readSyntaxSource() {
 	if dir == "" {
 		_, self, _, ok := runtime.Caller(0)
 		if !ok {
-			sourceErr = fmt.Errorf("coverage: cannot locate this package's own source")
+			errSource = fmt.Errorf("coverage: cannot locate this package's own source")
 			return
 		}
 		// internal/coverage/surface.go -> the module root -> syntax.
@@ -151,7 +151,7 @@ func readSyntaxSource() {
 	// dependency.
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		sourceErr = fmt.Errorf("coverage: reading %s: %w", dir, err)
+		errSource = fmt.Errorf("coverage: reading %s: %w", dir, err)
 		return
 	}
 	fset := token.NewFileSet()
@@ -164,7 +164,7 @@ func readSyntaxSource() {
 		path := filepath.Join(dir, name)
 		f, err := parser.ParseFile(fset, path, nil, parser.ParseComments|parser.SkipObjectResolution)
 		if err != nil {
-			sourceErr = fmt.Errorf("coverage: parsing %s: %w", path, err)
+			errSource = fmt.Errorf("coverage: parsing %s: %w", path, err)
 			return
 		}
 		if f.Name == nil || f.Name.Name != "syntax" {
@@ -177,7 +177,7 @@ func readSyntaxSource() {
 		files[path] = f
 	}
 	if len(files) == 0 {
-		sourceErr = fmt.Errorf("coverage: %s holds no files of package syntax", dir)
+		errSource = fmt.Errorf("coverage: %s holds no files of package syntax", dir)
 		return
 	}
 	syntaxPkg = files

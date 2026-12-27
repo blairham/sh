@@ -103,7 +103,7 @@ func walkOpenRaised(path string, flags int, perm fs.FileMode, ask func(string) e
 	fail := func(err error) (Reached, error) {
 		pathErr := &fs.PathError{Op: "open", Path: path, Err: err}
 		if w.links > 0 {
-			return Reached{}, followedALink{pathErr}
+			return Reached{}, followedALinkError{pathErr}
 		}
 		return Reached{}, pathErr
 	}
@@ -544,7 +544,7 @@ func components(path string) []string {
 // caller that only reports the error shows the same sentence as before.
 var errFollowedALink = errors.New("opened: the walk followed a symbolic link and then failed")
 
-// followedALink wraps a walk failure so Open can tell the two cases apart.
-type followedALink struct{ error }
+// followedALinkError wraps a walk failure so Open can tell the two cases apart.
+type followedALinkError struct{ error }
 
-func (f followedALink) Unwrap() []error { return []error{f.error, errFollowedALink} }
+func (f followedALinkError) Unwrap() []error { return []error{f.error, errFollowedALink} }

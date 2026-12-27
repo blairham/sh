@@ -106,9 +106,9 @@ func TestAControlThatCannotFireIsAnError(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s passed the controls; a binary that answers everything alike must not", tc.prog)
 		}
-		var cf ControlFailure
+		var cf ControlFailureError
 		if !asControlFailure(err, &cf) {
-			t.Fatalf("%s: got %v, want a ControlFailure", tc.prog, err)
+			t.Fatalf("%s: got %v, want a ControlFailureError", tc.prog, err)
 		}
 		if cf.Control.Snippet != tc.want {
 			t.Errorf("%s: failed on %q, want %q", tc.prog, cf.Control.Snippet, tc.want)
@@ -116,8 +116,8 @@ func TestAControlThatCannotFireIsAnError(t *testing.T) {
 	}
 }
 
-func asControlFailure(err error, out *ControlFailure) bool {
-	cf, ok := err.(ControlFailure) //nolint:errorlint // returned unwrapped by fireControls
+func asControlFailure(err error, out *ControlFailureError) bool {
+	cf, ok := err.(ControlFailureError) //nolint:errorlint // returned unwrapped by fireControls
 	if ok {
 		*out = cf
 	}

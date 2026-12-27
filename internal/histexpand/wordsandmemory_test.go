@@ -55,7 +55,7 @@ func TestAWordTheEventDoesNotHaveIsRefused(t *testing.T) {
 		{"echo !!-9", "-9"},
 	} {
 		_, err := Expand(c.in, h, Default)
-		var bad *BadWordSpecifier
+		var bad *BadWordSpecifierError
 		if !errors.As(err, &bad) || bad.Ref != c.ref {
 			t.Errorf("%q: err = %v, want a bad word specifier naming %q", c.in, err, c.ref)
 		}
@@ -92,7 +92,7 @@ func TestTheLastSubstitutionOutlivesItsLine(t *testing.T) {
 		{"^^X^", "echX one two one"},
 	})
 	_, err := Expand("!!:&", h, Default)
-	var none *NoPreviousSubstitution
+	var none *NoPreviousSubstitutionError
 	if !errors.As(err, &none) || none.Ref != ":&" {
 		t.Errorf("a fresh expansion's :& = %v, want no previous substitution naming :&", err)
 	}

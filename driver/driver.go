@@ -702,7 +702,7 @@ func (sh *Shell) invocationFailure(err error) int {
 		// had the file open before it failed.
 		return sh.reportScriptError(se)
 	}
-	var er *emulationRefusal
+	var er *emulationRefusalError
 	if errors.As(err, &er) {
 		// The dialect's sentence and the dialect's status, which is the
 		// whole reason this is a type of its own: the word was placed
@@ -711,7 +711,7 @@ func (sh *Shell) invocationFailure(err error) int {
 		sh.errf("%s: %s\n", sh.Name, er.text)
 		return er.status
 	}
-	var vr *verbatimRefusal
+	var vr *verbatimRefusalError
 	if errors.As(err, &vr) {
 		sh.errf("%s\n", vr.text)
 		return vr.status
@@ -1884,13 +1884,13 @@ func (sh *Shell) emulationOption(
 		return args, false, nil
 	}
 	if inv.sawOption && e.OutOfOrder != "" {
-		return nil, true, &emulationRefusal{
+		return nil, true, &emulationRefusalError{
 			text:   interp.Wording(e.OutOfOrder, e.OutOfOrder, spelling),
 			status: e.Status,
 		}
 	}
 	if len(args) < 1 {
-		return nil, true, &emulationRefusal{
+		return nil, true, &emulationRefusalError{
 			text:   interp.Wording(e.MissingArgument, e.MissingArgument, spelling),
 			status: e.Status,
 		}
@@ -1902,7 +1902,7 @@ func (sh *Shell) emulationOption(
 	return args[1:], true, nil
 }
 
-// emulationRefusal is an emulation option this front end placed and then
+// emulationRefusalError is an emulation option this front end placed and then
 // refused on the dialect's own terms.
 //
 // Its own type for the reason optionError is one, plus a second: the *status*
@@ -1910,22 +1910,22 @@ func (sh *Shell) emulationOption(
 // to both of its refusals where a word this front end could not place is 2,
 // so returning a plain error would have exited the wrong number while
 // printing the right sentence — the shape #483 records one level up.
-// verbatimRefusal is an invocation word answered with a line of the
+// verbatimRefusalError is an invocation word answered with a line of the
 // dialect's own and nothing around it: no shell name in front and no usage
 // block under it. See Diagnostics.InvocationPosixWordWritesTheOptionString.
-type verbatimRefusal struct {
+type verbatimRefusalError struct {
 	text   string
 	status int
 }
 
-func (e *verbatimRefusal) Error() string { return e.text }
+func (e *verbatimRefusalError) Error() string { return e.text }
 
-type emulationRefusal struct {
+type emulationRefusalError struct {
 	text   string
 	status int
 }
 
-func (e *emulationRefusal) Error() string { return e.text }
+func (e *emulationRefusalError) Error() string { return e.text }
 
 // input reads the whole argument vector: the options, then the operands.
 //
@@ -2181,7 +2181,7 @@ func (sh *Shell) optionWord(a string, args []string, inv *invocation) (rest []st
 			len(a) > 2 && strings.HasPrefix("posix", a[2:]) {
 			// The one name that shell answers with its option string rather
 			// than with a refusal. See the field.
-			return nil, &verbatimRefusal{text: text, status: usageStatus}
+			return nil, &verbatimRefusalError{text: text, status: usageStatus}
 		}
 		if sh.Semantics.LongOptionNamesASetOption == interp.Yes {
 			inv.opts = append(inv.opts,

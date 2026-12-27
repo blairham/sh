@@ -38,13 +38,13 @@ import (
 var (
 	probeOnce sync.Once
 	probeDir  string
-	probeErr  error
+	errProbe  error
 	probeLog  string
 )
 
 func buildProbeShells() {
-	probeDir, probeErr = os.MkdirTemp("", "smoke-blocks")
-	if probeErr != nil {
+	probeDir, errProbe = os.MkdirTemp("", "smoke-blocks")
+	if errProbe != nil {
 		return
 	}
 	for bin, pkg := range map[string]string{
@@ -55,7 +55,7 @@ func buildProbeShells() {
 		cmd := exec.Command("go", "build", "-o", filepath.Join(probeDir, bin), pkg)
 		cmd.Dir = "../.."
 		if out, err := cmd.CombinedOutput(); err != nil {
-			probeErr, probeLog = err, string(out)
+			errProbe, probeLog = err, string(out)
 			return
 		}
 	}
@@ -64,8 +64,8 @@ func buildProbeShells() {
 func probeShell(tb testing.TB, name string) string {
 	tb.Helper()
 	probeOnce.Do(buildProbeShells)
-	if probeErr != nil {
-		tb.Skipf("cannot build the shells to drive: %v\n%s", probeErr, probeLog)
+	if errProbe != nil {
+		tb.Skipf("cannot build the shells to drive: %v\n%s", errProbe, probeLog)
 	}
 	return filepath.Join(probeDir, name)
 }

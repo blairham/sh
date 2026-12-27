@@ -27,7 +27,7 @@ func TestTheTableSaysWhatEachRowDidAndWhoOwnsIt(t *testing.T) {
 			},
 			Restarts: 2,
 		},
-		{Dialect: "zsh", Binary: "build/smoke-zsh", Err: errString("no pseudo-terminal")},
+		{Dialect: "zsh", Binary: "build/smoke-zsh", Err: stringError("no pseudo-terminal")},
 	}
 
 	text, status := Render(reports, 42*time.Second, false)
@@ -97,6 +97,6 @@ func TestTheKnownListIsPrintable(t *testing.T) {
 	}
 }
 
-type errString string
+type stringError string
 
-func (e errString) Error() string { return string(e) }
+func (e stringError) Error() string { return string(e) }

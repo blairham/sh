@@ -256,7 +256,7 @@ var unansweredLine = regexp.MustCompile(`^unanswered ([A-Za-z_][A-Za-z0-9_]*(?:\
 var (
 	noteOnce       sync.Once
 	dialectNotes   map[string]map[string]string
-	dialectNoteErr error
+	errDialectNote error
 )
 
 // DialectNotes is what one dialect's source says about the axes it does not
@@ -268,8 +268,8 @@ var (
 // the assignments that are there.
 func DialectNotes(name string) (map[string]string, error) {
 	noteOnce.Do(readAllDialectNotes)
-	if dialectNoteErr != nil {
-		return nil, dialectNoteErr
+	if errDialectNote != nil {
+		return nil, errDialectNote
 	}
 	out, ok := dialectNotes[name]
 	if !ok {
@@ -283,7 +283,7 @@ func readAllDialectNotes() {
 	for _, p := range Presets() {
 		notes, err := readDialectNotes(p.Name)
 		if err != nil {
-			dialectNotes, dialectNoteErr = nil, err
+			dialectNotes, errDialectNote = nil, err
 			return
 		}
 		dialectNotes[p.Name] = notes

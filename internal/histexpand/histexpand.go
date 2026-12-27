@@ -303,46 +303,46 @@ func (l List) at(n int) (string, bool) {
 	return l.Lines[i], true
 }
 
-// NotFound is a reference to an event the list does not hold. It is the one
+// NotFoundError is a reference to an event the list does not hold. It is the one
 // error a person meets in ordinary use — a typo in a `!string` — and every
 // shell in the panel words it slightly differently, so the reference is
 // carried rather than a finished sentence.
-type NotFound struct{ Ref string }
+type NotFoundError struct{ Ref string }
 
-func (e *NotFound) Error() string { return e.Ref + ": event not found" }
+func (e *NotFoundError) Error() string { return e.Ref + ": event not found" }
 
-// ModifierFailed is a counted `:h` or `:t` asking for more components than
+// ModifierFailedError is a counted `:h` or `:t` asking for more components than
 // the text has to give.
 //
 // Only the counted form raises it, and only `t`: see
 // [Chars.HeadAndTailTakeACount] for the boundary and for why `h` answers with
 // the whole text where `t` refuses.
-type ModifierFailed struct{ Mod string }
+type ModifierFailedError struct{ Mod string }
 
-func (e *ModifierFailed) Error() string { return "modifier failed: " + e.Mod }
+func (e *ModifierFailedError) Error() string { return "modifier failed: " + e.Mod }
 
-// BadModifier is a `:` followed by something that is not a modifier.
-type BadModifier struct{ Mod string }
+// BadModifierError is a `:` followed by something that is not a modifier.
+type BadModifierError struct{ Mod string }
 
-func (e *BadModifier) Error() string { return e.Mod + ": unrecognized history modifier" }
+func (e *BadModifierError) Error() string { return e.Mod + ": unrecognized history modifier" }
 
-// BadWordSpecifier is a word designator naming a word the event does not have,
+// BadWordSpecifierError is a word designator naming a word the event does not have,
 // or a range running backwards. Ref is the designator as written, from its
 // colon where it has one — bash and ksh93 both say `:2-9: bad word specifier`
 // and `-9: bad word specifier` — and zsh names nothing.
-type BadWordSpecifier struct{ Ref string }
+type BadWordSpecifierError struct{ Ref string }
 
-func (e *BadWordSpecifier) Error() string { return e.Ref + ": bad word specifier" }
+func (e *BadWordSpecifierError) Error() string { return e.Ref + ": bad word specifier" }
 
-// NoPreviousSubstitution is a `:&`, or a substitution with an empty left side,
+// NoPreviousSubstitutionError is a `:&`, or a substitution with an empty left side,
 // in a shell that has not substituted anything yet. Ref is the modifier as
 // written with the colon and any `g` in front of it: measured 2026-09-16,
 // bash says `:g&: no previous substitution` and `:s//X/: no previous
 // substitution`, and `:s^^X^` for a quick substitution; ksh93 says the same
 // of `:g&`; zsh says `no previous substitution` and names nothing.
-type NoPreviousSubstitution struct{ Ref string }
+type NoPreviousSubstitutionError struct{ Ref string }
 
-func (e *NoPreviousSubstitution) Error() string { return e.Ref + ": no previous substitution" }
+func (e *NoPreviousSubstitutionError) Error() string { return e.Ref + ": no previous substitution" }
 
 // chainRef is a failed modifier as the shells that name one name it: the
 // **whole chain** from its first colon up to and including the modifier that
@@ -358,7 +358,7 @@ func chainRef(src []rune, chain, end int) string {
 	return string(src[chain:min(end, len(src))])
 }
 
-// SubstFailed is an `s/old/new/` or `^old^new^` whose left side is not in the
+// SubstFailedError is an `s/old/new/` or `^old^new^` whose left side is not in the
 // event it was applied to.
 //
 // Two spellings, because the panel names two different things. Measured
@@ -366,9 +366,9 @@ func chainRef(src []rune, chain, end int) string {
 // and `:s^abc^xyz^` for a quick substitution, which is the form bash rewrites
 // one into — while ksh93 reports what was typed, `^abc^xyz^`, and zsh names
 // nothing at all. Ref is bash's and Bare is ksh93's.
-type SubstFailed struct{ Ref, Bare string }
+type SubstFailedError struct{ Ref, Bare string }
 
-func (e *SubstFailed) Error() string { return e.Ref + ": substitution failed" }
+func (e *SubstFailedError) Error() string { return e.Ref + ": substitution failed" }
 
 // Result is what an expansion produced.
 type Result struct {
@@ -620,7 +620,7 @@ func one(src []rune, i int, sofar string, hist List, c Chars, st *state, double 
 			end++
 		}
 		if end >= len(src) {
-			return "", 0, false, &NotFound{Ref: string(src[i:])}
+			return "", 0, false, &NotFoundError{Ref: string(src[i:])}
 		}
 		inner := append([]rune{c.Event}, src[j+1:end]...)
 		text, _, doPrint, err := one(inner, 0, sofar, hist, c, st, double)
@@ -651,7 +651,7 @@ func one(src []rune, i int, sofar string, hist List, c Chars, st *state, double 
 	case j < len(src) && (src[j] == c.Event):
 		entry, ok := hist.at(hist.number())
 		if !ok {
-			return "", 0, false, &NotFound{Ref: ref(j + 1)}
+			return "", 0, false, &NotFoundError{Ref: ref(j + 1)}
 		}
 		words, raw = fields(entry, c.Words), entry
 		haveWords = true
@@ -661,7 +661,7 @@ func one(src []rune, i int, sofar string, hist List, c Chars, st *state, double 
 		// designator on it — the event was never written.
 		entry, ok := hist.at(hist.number())
 		if !ok {
-			return "", 0, false, &NotFound{Ref: ref(j + 1)}
+			return "", 0, false, &NotFoundError{Ref: ref(j + 1)}
 		}
 		words, raw = fields(entry, c.Words), entry
 		haveWords = true
@@ -676,7 +676,7 @@ func one(src []rune, i int, sofar string, hist List, c Chars, st *state, double 
 		}
 		entry, ok := search(hist, want, true)
 		if !ok {
-			return "", 0, false, &NotFound{Ref: ref(k)}
+			return "", 0, false, &NotFoundError{Ref: ref(k)}
 		}
 		st.matched = want
 		words, raw = fields(entry, c.Words), entry
@@ -694,14 +694,14 @@ func one(src []rune, i int, sofar string, hist List, c Chars, st *state, double 
 		if digits > k {
 			n, err := strconv.Atoi(string(src[j:digits]))
 			if err != nil {
-				return "", 0, false, &NotFound{Ref: ref(digits)}
+				return "", 0, false, &NotFoundError{Ref: ref(digits)}
 			}
 			if n < 0 {
 				n = hist.number() + 1 + n
 			}
 			entry, ok := hist.at(n)
 			if !ok {
-				return "", 0, false, &NotFound{Ref: ref(digits)}
+				return "", 0, false, &NotFoundError{Ref: ref(digits)}
 			}
 			words, raw = fields(entry, c.Words), entry
 			haveWords = true
@@ -740,14 +740,14 @@ func one(src []rune, i int, sofar string, hist List, c Chars, st *state, double 
 		want := string(src[j:k])
 		entry, ok := search(hist, want, false)
 		if !ok {
-			return "", 0, false, &NotFound{Ref: ref(k)}
+			return "", 0, false, &NotFoundError{Ref: ref(k)}
 		}
 		words, raw = fields(entry, c.Words), entry
 		haveWords = true
 		j = k
 	}
 	if !haveWords {
-		return "", 0, false, &NotFound{Ref: ref(j)}
+		return "", 0, false, &NotFoundError{Ref: ref(j)}
 	}
 
 	chosen, j, ok, err := designate(src, j, words, c, st)
@@ -1094,7 +1094,7 @@ func designate(src []rune, j int, words []string, c Chars, st *state) ([]string,
 	}
 	if j >= len(src) {
 		if colon {
-			return nil, j, false, &BadModifier{Mod: ""}
+			return nil, j, false, &BadModifierError{Mod: ""}
 		}
 		return nil, j, false, nil
 	}
@@ -1116,7 +1116,7 @@ func designate(src []rune, j int, words []string, c Chars, st *state) ([]string,
 	// ranged says a `-` or `*` after the start makes a range of it, which
 	// every start but `*` and `%` does.
 	ranged := true
-	bad := func(to int) error { return &BadWordSpecifier{Ref: string(src[from:to])} }
+	bad := func(to int) error { return &BadWordSpecifierError{Ref: string(src[from:to])} }
 	switch r := src[j]; {
 	case c.Quick != 0 && r == c.Quick:
 		start, end = 1, 1
@@ -1241,7 +1241,7 @@ func modifiers(src []rune, j int, text string, st *state, c Chars, abs func(stri
 	for j < len(src) && src[j] == ':' {
 		j++
 		if j >= len(src) {
-			return "", 0, false, &BadModifier{Mod: ""}
+			return "", 0, false, &BadModifierError{Mod: ""}
 		}
 		global, wordwise := false, false
 		for j < len(src) && (src[j] == 'g' || src[j] == 'a' || (c.WordwiseSubstitution && src[j] == 'G')) {
@@ -1250,7 +1250,7 @@ func modifiers(src []rune, j int, text string, st *state, c Chars, abs func(stri
 			// `!!:Ggs/o/0/` is `g: unrecognized history modifier`, so the
 			// letter that arrives second is the one named.
 			if wordwise || (global && src[j] == 'G') {
-				return "", 0, false, &BadModifier{Mod: string(src[j])}
+				return "", 0, false, &BadModifierError{Mod: string(src[j])}
 			}
 			if src[j] == 'G' {
 				wordwise = true
@@ -1260,7 +1260,7 @@ func modifiers(src []rune, j int, text string, st *state, c Chars, abs func(stri
 			j++
 		}
 		if j >= len(src) {
-			return "", 0, false, &BadModifier{Mod: ""}
+			return "", 0, false, &BadModifierError{Mod: ""}
 		}
 		switch src[j] {
 		case 'h', 't':
@@ -1282,7 +1282,7 @@ func modifiers(src []rune, j int, text string, st *state, c Chars, abs func(stri
 			j++
 		case 'P':
 			if !c.AbsolutePathModifier {
-				return "", 0, false, &BadModifier{Mod: "P"}
+				return "", 0, false, &BadModifierError{Mod: "P"}
 			}
 			// A nil resolver leaves the word alone rather than refusing: the
 			// dialect that has this modifier does not refuse, so a caller
@@ -1308,7 +1308,7 @@ func modifiers(src []rune, j int, text string, st *state, c Chars, abs func(stri
 				return "", 0, false, err
 			}
 		default:
-			return "", 0, false, &BadModifier{Mod: string(src[j])}
+			return "", 0, false, &BadModifierError{Mod: string(src[j])}
 		}
 	}
 	return quoteText(text, quote), j, doPrint, nil
@@ -1338,7 +1338,7 @@ func substitute(src []rune, j, chain int, text string, global, wordwise bool, st
 	if src[j] == '&' {
 		j++
 		if st.old == "" {
-			return "", 0, &NoPreviousSubstitution{Ref: chainRef(src, chain, j)}
+			return "", 0, &NoPreviousSubstitutionError{Ref: chainRef(src, chain, j)}
 		}
 		out, err := apply(text, st.old, st.new, global, wordwise, chainRef(src, chain, j))
 		return out, j, err
@@ -1346,7 +1346,7 @@ func substitute(src []rune, j, chain int, text string, global, wordwise bool, st
 	j++ // past the `s`
 	if j >= len(src) {
 		ref := chainRef(src, chain, len(src))
-		return "", 0, &SubstFailed{Ref: ref, Bare: ref}
+		return "", 0, &SubstFailedError{Ref: ref, Bare: ref}
 	}
 	delim := src[j]
 	j++
@@ -1373,7 +1373,7 @@ func substitute(src []rune, j, chain int, text string, global, wordwise bool, st
 		old = st.previousOld()
 	}
 	if old == "" {
-		return "", 0, &NoPreviousSubstitution{Ref: chainRef(src, chain, j)}
+		return "", 0, &NoPreviousSubstitutionError{Ref: chainRef(src, chain, j)}
 	}
 	repl = replacement(repl, old, c.SubstitutionUnescapesTheReplacement)
 	st.old, st.new = old, repl
@@ -1466,7 +1466,7 @@ func unescapeOnce(s string) string {
 // word changed once, and `foo` keeps its second `o` where a `g` would not.
 func apply(text, old, repl string, global, wordwise bool, ref string) (string, error) {
 	if !strings.Contains(text, old) {
-		return "", &SubstFailed{Ref: ref, Bare: ref}
+		return "", &SubstFailedError{Ref: ref, Bare: ref}
 	}
 	if wordwise {
 		words := strings.Split(text, " ")
@@ -1486,7 +1486,7 @@ func apply(text, old, repl string, global, wordwise bool, ref string) (string, e
 func quick(line string, hist List, c Chars, st *state) (Result, error) {
 	entry, ok := hist.at(hist.number())
 	if !ok {
-		return Result{}, &NotFound{Ref: line}
+		return Result{}, &NotFoundError{Ref: line}
 	}
 	src := []rune(line)
 	q := c.Quick
@@ -1513,10 +1513,10 @@ func quick(line string, hist List, c Chars, st *state) (Result, error) {
 		old = st.previousOld()
 	}
 	if old == "" {
-		return Result{}, &NoPreviousSubstitution{Ref: ":s" + written}
+		return Result{}, &NoPreviousSubstitutionError{Ref: ":s" + written}
 	}
 	if !strings.Contains(entry, old) {
-		return Result{}, &SubstFailed{Ref: ":s" + written, Bare: written}
+		return Result{}, &SubstFailedError{Ref: ":s" + written, Bare: written}
 	}
 	// The quick form `^old^new^` reads its right side by the same rule as
 	// `:s/old/new/`, which is measured rather than assumed: `echo one two
@@ -1596,7 +1596,7 @@ func headOrTail(s string, letter rune, n int) (string, error) {
 			// the answer is the whole trimmed text rather than a refusal.
 			return trimmed, nil
 		}
-		return "", &ModifierFailed{Mod: "t"}
+		return "", &ModifierFailedError{Mod: "t"}
 	}
 	return strings.Join(parts[len(parts)-n:], "/"), nil
 }

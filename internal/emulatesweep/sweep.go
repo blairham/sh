@@ -218,14 +218,14 @@ var Controls = []Control{
 	},
 }
 
-// ControlFailure is a control that did not answer what it must.
-type ControlFailure struct {
+// ControlFailureError is a control that did not answer what it must.
+type ControlFailureError struct {
 	Binary  string
 	Control Control
 	Got     Verdict
 }
 
-func (f ControlFailure) Error() string {
+func (f ControlFailureError) Error() string {
 	want := Verdict{Refused: f.Control.Want}
 	return fmt.Sprintf("control %q on %s: got %s, want %s — %s",
 		f.Control.Snippet, f.Binary, f.Got, want, f.Control.Why)
@@ -401,7 +401,7 @@ func fireControls(ctx context.Context, dir string, b Binary) error {
 			return err
 		}
 		if got.Unmeasured() || got.Refused != c.Want {
-			return ControlFailure{Binary: b.Name, Control: c, Got: got}
+			return ControlFailureError{Binary: b.Name, Control: c, Got: got}
 		}
 	}
 	return nil

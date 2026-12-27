@@ -594,7 +594,7 @@ const runnerPath = "/oraclerunner"
 var (
 	runnerOnce sync.Once
 	runnerBin  string
-	runnerErr  error
+	errRunner  error
 )
 
 // buildRunner cross-compiles the in-container half of the harness for the
@@ -605,8 +605,8 @@ var (
 // to be the *same tree* as the harness that sent the case. A runner built from
 // an older commit would measure an older corpus and record it under this one.
 func buildRunner(ctx context.Context) (string, error) {
-	runnerOnce.Do(func() { runnerBin, runnerErr = compileRunner(ctx) })
-	return runnerBin, runnerErr
+	runnerOnce.Do(func() { runnerBin, errRunner = compileRunner(ctx) })
+	return runnerBin, errRunner
 }
 
 func compileRunner(ctx context.Context) (string, error) {

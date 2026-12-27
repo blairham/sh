@@ -13,7 +13,7 @@ import (
 	"github.com/blairham/sh/syntax"
 )
 
-// condStatus is a condition operand that produced neither true nor false but
+// condStatusError is a condition operand that produced neither true nor false but
 // a status of its own — `[[ -o name ]]` in the one dialect that refuses a
 // name it does not have.
 //
@@ -25,9 +25,9 @@ import (
 // Error is never rendered — the complaint is written where the status is
 // produced, because it is said even in the arrangements where the status is
 // then thrown away.
-type condStatus struct{ code int }
+type condStatusError struct{ code int }
 
-func (c condStatus) Error() string { return "condition option status" }
+func (c condStatusError) Error() string { return "condition option status" }
 
 // testClause evaluates `[[ … ]]`. It exits 0 when the condition holds.
 func (r *Runner) testClause(ctx context.Context, c *syntax.TestClause) error {
@@ -71,7 +71,7 @@ func (r *Runner) testClause(ctx context.Context, c *syntax.TestClause) error {
 			// A status the condition produced for itself, already complained
 			// about where it happened; anything else is a failure this
 			// construct reports at 2.
-			var cs condStatus
+			var cs condStatusError
 			if errors.As(err, &cs) {
 				r.status = cs.code
 				return nil
@@ -123,7 +123,7 @@ func (r *Runner) evalCond(ctx context.Context, c syntax.CondExpr) (bool, error) 
 			// a regular expression that will not compile — is a plain false
 			// in all three shells, `!` flips it and `||` sees a false, so
 			// widening this would be a change nothing measured asked for.
-			var cs condStatus
+			var cs condStatusError
 			if x.Op == "||" && errors.As(err, &cs) {
 				r.traceConditionOp(x.Op)
 				return r.evalCond(ctx, x.Y)
@@ -211,9 +211,9 @@ func (r *Runner) condUnknown(x *syntax.CondUnknown) (bool, error) {
 	status := orDefault(d.UnknownConditionStatus, 2)
 	r.fatalAtStatus(status)
 	// A status rather than a message, because the complaint is already
-	// written: condStatus is the shape testClause takes the number from
+	// written: condStatusError is the shape testClause takes the number from
 	// without saying anything further, and the shell has been stopped above.
-	return false, condStatus{code: status}
+	return false, condStatusError{code: status}
 }
 
 // namedCondition answers an infix `-word` condition a dialect has, before the
@@ -243,7 +243,7 @@ func (r *Runner) namedCondition(x *syntax.CondUnknown) (ok, answered bool, err e
 		return false, false, nil
 	}
 	if r.unspecified {
-		return false, true, condStatus{code: r.status}
+		return false, true, condStatusError{code: r.status}
 	}
 	if !r.infixConditionPresent(x.Op) {
 		// The dialect has it and has not loaded it: the same refusal as a
@@ -337,7 +337,7 @@ func (r *Runner) evalCondCompletion(ctx context.Context, x *syntax.CondCompletio
 	r.diagf("%s\n", Wording(r.diag().CompletionConditionOutsideCompletion,
 		"condition can only be used in completion function"))
 	r.stopTheShell()
-	return false, condStatus{code: 1}
+	return false, condStatusError{code: 1}
 }
 
 func (r *Runner) evalCondUnary(x *syntax.CondUnary) (bool, error) {
@@ -475,7 +475,7 @@ func (r *Runner) evalCondUnary(x *syntax.CondUnary) (bool, error) {
 		// even when nothing downstream reports the status: `[[ -o zzz || 1
 		// == 1 ]]` is 0 in zsh with the complaint already written.
 		r.diagf("%s\n", Wording(d.UnknownConditionOption, "no such option: %s", s))
-		return false, condStatus{code: d.UnknownConditionOptionStatus}
+		return false, condStatusError{code: d.UnknownConditionOptionStatus}
 	case "-N":
 		// Written since last read — the same question `test -N` asks, the
 		// same answer, and the same helper, exactly as the file tests below
@@ -1232,7 +1232,7 @@ func (r *Runner) condArithFailed(msg string) error {
 	if r.ask(r.sem().ConditionArithmeticErrorIsFatal, "an unreadable operand of a `[[ ]]` comparison") {
 		r.abandonOverArithmetic()
 	}
-	return condStatus{code: 1}
+	return condStatusError{code: 1}
 }
 
 // condProcSubAllowed refuses a process substitution standing as a condition's
@@ -1274,7 +1274,7 @@ func (r *Runner) condProcSubAllowed(w *syntax.Word, rightIsInput bool) error {
 			// Unanswered: ask has already refused by name, and the refusal
 			// is the substrate's rather than a shell's, so it stops at the
 			// condition the way every other unanswered axis does.
-			return condStatus{code: 2}
+			return condStatusError{code: 2}
 		}
 		r.diagf("%s\n", Wording(r.diag().ProcessSubstitutionNotInCondition,
 			"process substitution %[1]s cannot be used here", procSubSource(s)))
@@ -1284,7 +1284,7 @@ func (r *Runner) condProcSubAllowed(w *syntax.Word, rightIsInput bool) error {
 		// status this dialect gives an ordinary fatal error, so it is
 		// written here rather than routed through either.
 		r.stopTheShell()
-		return condStatus{code: condProcSubRefusal(s.Kind, rightIsInput)}
+		return condStatusError{code: condProcSubRefusal(s.Kind, rightIsInput)}
 	}
 	return nil
 }
@@ -1360,7 +1360,7 @@ func (r *Runner) invalidRegex(pat string, err error) error {
 	if !d.InvalidRegexSaysNothing {
 		r.diagf("%s\n", Wording(d.InvalidRegex, "", unmarkRegex(pat), regexFailureReason(err)))
 	}
-	return condStatus{code: orDefault(d.InvalidRegexStatus, 2)}
+	return condStatusError{code: orDefault(d.InvalidRegexStatus, 2)}
 }
 
 // regexFailureReason is the reason POSIX regcomp gives for a pattern, read off
@@ -1368,7 +1368,7 @@ func (r *Runner) invalidRegex(pat string, err error) error {
 // reason, or the engine's own parse, whose error codes map onto the same
 // vocabulary. Empty for a code nothing here has been measured against.
 func regexFailureReason(err error) string {
-	var ne errNotAnERE
+	var ne notAnEREError
 	if errors.As(err, &ne) {
 		return ne.reason
 	}
@@ -1416,7 +1416,7 @@ func (r *Runner) regexMatch(pat, left string, digitClass bool) (bool, error) {
 		d := r.diag()
 		r.diagf("%s\n", Wording(d.EmptyRegexOperand,
 			"invalid regular expression: empty (sub)expression"))
-		return false, condStatus{code: orDefault(d.EmptyRegexOperandStatus, 2)}
+		return false, condStatusError{code: orDefault(d.EmptyRegexOperandStatus, 2)}
 	}
 	// The expression and the subject as the *engine* must see them,
 	// which is not always as the script wrote them: the case fold is

@@ -4404,8 +4404,6 @@ func isNameIn(s string, dot bool) bool {
 // They interleave in the source — `>b echo hi` and `echo one >b two` both work
 // — so redirections are lifted out wherever they appear rather than expected
 // as a suffix.
-//
-//nolint:gocognit // complexity outlier: refactor in #7907
 func (p *Parser) parseSimple() Command {
 	c := &SimpleCmd{Start: p.tok.Pos}
 	seenArg := false
@@ -4441,17 +4439,7 @@ func (p *Parser) parseSimple() Command {
 				c.Redirs = append(c.Redirs, r)
 			}
 		case inDoubleBracket && (p.at(TokAndAnd) || p.at(TokOrOr)):
-			// The connective of a `[[` that is a command, which ends nothing:
-			// it is an operand the builtin reads. A literal word of the
-			// operator's own spelling, so the tree prints back as written
-			// and the reprint reads the same way.
-			text := "&&"
-			if p.at(TokOrOr) {
-				text = "||"
-			}
-			p.lex.inArgument = true
-			c.Args = append(c.Args, p.newWord([]Span{{Value: text, Pos: p.tok.Pos}}, p.tok.Pos, p.tok.End))
-			p.next()
+			p.doubleBracketConnective(c)
 		case len(c.Args) == 0 && len(c.Assigns) == 0 && len(c.Precommands) == 0 &&
 			len(c.Redirs) > 0 && p.redirectionMayPrecedeThisCompound():
 			// Two dialects take a compound command's redirections in front
@@ -4477,23 +4465,7 @@ func (p *Parser) parseSimple() Command {
 				return p.parseFuncPosix()
 			}
 			if !seenArg && p.atReservedPrecommand() {
-				c.Precommands = append(c.Precommands, p.word())
-				// The word after it stands where a command word stands, so
-				// an alias there expands: `alias e=echo; nocorrect e hi`
-				// prints `hi`. parseCommand expanded the *first* word before
-				// dispatching here and this is the next one, so the call has
-				// to be made again — leaving it out made the alias an
-				// ordinary command name and `command not found` the answer.
-				if p.Aliases != nil || p.SuffixAliases != nil {
-					p.aliasNextWord = false
-					p.expandCommandWord(map[string]bool{})
-				}
-				// And only a simple command may follow. A reserved word has
-				// nowhere to go after it — `nocorrect if true; then echo hi;
-				// fi` is `parse error near `if'` in the shell that has the
-				// word, not an `if` with a modifier in front of it.
-				if p.atStopWord() || p.atReservedWord() {
-					p.failUnexpected("")
+				if p.readReservedPrecommand(c) {
 					return c
 				}
 				continue
@@ -4541,50 +4513,20 @@ func (p *Parser) parseSimple() Command {
 			// expanded again.
 			if (len(c.Assigns) > 0 || len(c.Redirs) > 0) && !seenArg && p.aliasSpliced == 0 &&
 				(p.Aliases != nil || p.SuffixAliases != nil) {
-				p.aliasNextWord = false
-				p.expandCommandWord(p.aliasDone)
-				if h, ok := p.isAssign(p.tok); ok {
-					// The value put an assignment where the command word was
-					// — `alias al='x=1 echo'` — and it is a prefix like the
-					// ones written out, so the word after it is the command
-					// word in turn. Measured `HI`, status 0.
-					c.Assigns = append(c.Assigns, p.parseAssign(h))
+				if assigned, refused := p.expandWordBehindAPrefix(c); refused {
+					return c
+				} else if assigned {
 					continue
 				}
-				if len(c.Assigns) > 0 && p.aliasSpliced > 0 && !p.tok.IsQuoted() &&
-					p.dialect.AliasedReservedWordStandsBehindAnAssignmentPrefix &&
-					p.tok.Kind == TokWord && p.reservedInDialect(p.tok.Literal()) {
-					// The value put a *reserved word* where the command word
-					// was, and one dialect keeps the reading there where a
-					// written-out word loses it. A compound command has
-					// nowhere to stand behind an assignment prefix, so the
-					// complaint is at the word itself rather than at the
-					// token that closes what it opened — `alias g="{ :; }";
-					// v=x g` quotes the `{` and not the `}`. See
-					// Dialect.AliasedReservedWordStandsBehindAnAssignmentPrefix.
-					p.failUnexpected("")
-					return c
-				}
-				// Otherwise the word stands as the command word, expanded or
-				// not, and the readings below are the ones it would have had.
-				// Falling through rather than looping is what keeps a word
-				// that names no alias from being offered here forever.
 			}
 			if !c.DeclaresByReservedWord && p.reservedDeclarationAssignment(c) {
 				c.DeclaresByReservedWord = true
 			}
-			if a, consumed := p.declarationArray(c); consumed {
-				if a != nil {
-					c.Assigns = append(c.Assigns, a)
-				}
+			if p.takeDeclarationArray(c) {
 				seenArg = true
 				continue
 			}
-			if p.dialect.TimesIsReserved && seenArg && len(c.Args) == 1 &&
-				c.Args[0].Literal() == "times" {
-				// A reserved word takes no arguments, so the word after it
-				// has nowhere to go.
-				p.failUnexpected("")
+			if seenArg && p.refuseAnArgumentToTimes(c) {
 				return c
 			}
 			if p.closeBraceReservedEverywhere() && p.atWord("}") {
@@ -4626,12 +4568,7 @@ func (p *Parser) parseSimple() Command {
 			}
 			seenArg = true
 			if p.dialect.DoubleBracketIsACommand {
-				switch {
-				case p.atWord("[["):
-					inDoubleBracket = true
-				case p.atWord("]]"):
-					inDoubleBracket = false
-				}
+				inDoubleBracket = p.doubleBracketAfter(inDoubleBracket)
 			}
 			// The token *after* this word stands where an argument may, and
 			// p.word() is what reads it — so the lexer is told before the
@@ -4668,31 +4605,157 @@ func (p *Parser) parseSimple() Command {
 			// `[[ ( -n x ) ]]` an error where `[[` is not a construct — both
 			// of which used to run as ordinary commands with surprising
 			// arguments.
-			if len(c.Assigns) == 0 && len(c.Redirs) == 0 && p.refuseParenAfterAName(c.Args) {
-				return c
-			}
-			if p.dialect.ParenAfterAWordEndsTheCommand {
-				// The command ends here and the list reading it refuses the
-				// `(`. See Dialect.ParenAfterAWordEndsTheCommand.
-				c.Stop = p.tok.Pos
-				return c
-			}
-			p.failUnexpected("")
-			return c
+			return p.parenAfterAWord(c)
 		default:
-			c.Stop = p.tok.Pos
-			// Precommands count towards the command existing. `nocorrect`
-			// with nothing after it is a command that runs nothing and
-			// succeeds in the shell that has the word, and returning nil
-			// here left the word consumed and the command gone — which
-			// parseCommand reads as end of input.
-			if len(c.Assigns) == 0 && len(c.Args) == 0 && len(c.Redirs) == 0 && len(c.Precommands) == 0 {
-				return nil
-			}
-			return c
+			return p.endSimple(c)
 		}
 	}
 	c.Stop = p.tok.Pos
+	return c
+}
+
+// doubleBracketConnective reads the `&&` or `||` at the cursor into c as an
+// argument. It is the connective of a `[[` that is a command, which ends
+// nothing: it is an operand the builtin reads. A literal word of the
+// operator's own spelling, so the tree prints back as written and the reprint
+// reads the same way.
+func (p *Parser) doubleBracketConnective(c *SimpleCmd) {
+	text := "&&"
+	if p.at(TokOrOr) {
+		text = "||"
+	}
+	p.lex.inArgument = true
+	c.Args = append(c.Args, p.newWord([]Span{{Value: text, Pos: p.tok.Pos}}, p.tok.Pos, p.tok.End))
+	p.next()
+}
+
+// takeDeclarationArray reads the array a declaration's operand opens, where
+// one does, into c. It reports whether the operand was consumed. See
+// Parser.declarationArray.
+func (p *Parser) takeDeclarationArray(c *SimpleCmd) bool {
+	a, consumed := p.declarationArray(c)
+	if consumed && a != nil {
+		c.Assigns = append(c.Assigns, a)
+	}
+	return consumed
+}
+
+// refuseAnArgumentToTimes refuses the word at the cursor where it would be an
+// argument to a reserved `times`. A reserved word takes no arguments, so the
+// word after it has nowhere to go.
+func (p *Parser) refuseAnArgumentToTimes(c *SimpleCmd) bool {
+	if p.dialect.TimesIsReserved && len(c.Args) == 1 && c.Args[0].Literal() == "times" {
+		p.failUnexpected("")
+		return true
+	}
+	return false
+}
+
+// endSimple ends c at the token that is no part of it, and answers it — or nil
+// where nothing at all was read.
+func (p *Parser) endSimple(c *SimpleCmd) Command {
+	c.Stop = p.tok.Pos
+	// Precommands count towards the command existing. `nocorrect`
+	// with nothing after it is a command that runs nothing and
+	// succeeds in the shell that has the word, and returning nil
+	// here left the word consumed and the command gone — which
+	// parseCommand reads as end of input.
+	if len(c.Assigns) == 0 && len(c.Args) == 0 && len(c.Redirs) == 0 && len(c.Precommands) == 0 {
+		return nil
+	}
+	return c
+}
+
+// readReservedPrecommand reads a reserved precommand word into c, and expands
+// an alias in the word after it. refused says what follows cannot stand there,
+// and has been refused.
+func (p *Parser) readReservedPrecommand(c *SimpleCmd) (refused bool) {
+	c.Precommands = append(c.Precommands, p.word())
+	// The word after it stands where a command word stands, so
+	// an alias there expands: `alias e=echo; nocorrect e hi`
+	// prints `hi`. parseCommand expanded the *first* word before
+	// dispatching here and this is the next one, so the call has
+	// to be made again — leaving it out made the alias an
+	// ordinary command name and `command not found` the answer.
+	if p.Aliases != nil || p.SuffixAliases != nil {
+		p.aliasNextWord = false
+		p.expandCommandWord(map[string]bool{})
+	}
+	// And only a simple command may follow. A reserved word has
+	// nowhere to go after it — `nocorrect if true; then echo hi;
+	// fi` is `parse error near `if'` in the shell that has the
+	// word, not an `if` with a modifier in front of it.
+	if p.atStopWord() || p.atReservedWord() {
+		p.failUnexpected("")
+		return true
+	}
+	return false
+}
+
+// expandWordBehindAPrefix offers the command word standing behind an
+// assignment prefix or a leading redirection to the alias tables; see the
+// comment at its call in parseSimple. assigned says the expansion put another
+// assignment there, now read into c; refused says it put a reserved word there
+// that cannot stand, and has been refused.
+func (p *Parser) expandWordBehindAPrefix(c *SimpleCmd) (assigned, refused bool) {
+	p.aliasNextWord = false
+	p.expandCommandWord(p.aliasDone)
+	if h, ok := p.isAssign(p.tok); ok {
+		// The value put an assignment where the command word was
+		// — `alias al='x=1 echo'` — and it is a prefix like the
+		// ones written out, so the word after it is the command
+		// word in turn. Measured `HI`, status 0.
+		c.Assigns = append(c.Assigns, p.parseAssign(h))
+		return true, false
+	}
+	if len(c.Assigns) > 0 && p.aliasSpliced > 0 && !p.tok.IsQuoted() &&
+		p.dialect.AliasedReservedWordStandsBehindAnAssignmentPrefix &&
+		p.tok.Kind == TokWord && p.reservedInDialect(p.tok.Literal()) {
+		// The value put a *reserved word* where the command word
+		// was, and one dialect keeps the reading there where a
+		// written-out word loses it. A compound command has
+		// nowhere to stand behind an assignment prefix, so the
+		// complaint is at the word itself rather than at the
+		// token that closes what it opened — `alias g="{ :; }";
+		// v=x g` quotes the `{` and not the `}`. See
+		// Dialect.AliasedReservedWordStandsBehindAnAssignmentPrefix.
+		p.failUnexpected("")
+		return false, true
+	}
+	// Otherwise the word stands as the command word, expanded or
+	// not, and the readings below are the ones it would have had.
+	// Falling through rather than looping is what keeps a word
+	// that names no alias from being offered here forever.
+	return false, false
+}
+
+// doubleBracketAfter is whether a `[[` that is a command is open once the
+// current word is read, given whether one was open before it. See
+// Dialect.DoubleBracketIsACommand.
+func (p *Parser) doubleBracketAfter(open bool) bool {
+	switch {
+	case p.atWord("[["):
+		return true
+	case p.atWord("]]"):
+		return false
+	}
+	return open
+}
+
+// parenAfterAWord is parseSimple meeting a `(` after a word, an assignment or a
+// redirection, which opens nothing; see the comment at its call. It always
+// answers c, ended or refused.
+func (p *Parser) parenAfterAWord(c *SimpleCmd) Command {
+	if len(c.Assigns) == 0 && len(c.Redirs) == 0 && p.refuseParenAfterAName(c.Args) {
+		return c
+	}
+	if p.dialect.ParenAfterAWordEndsTheCommand {
+		// The command ends here and the list reading it refuses the
+		// `(`. See Dialect.ParenAfterAWordEndsTheCommand.
+		c.Stop = p.tok.Pos
+		return c
+	}
+	p.failUnexpected("")
 	return c
 }
 
@@ -4831,7 +4894,6 @@ func (p *Parser) touchesPrevious(after Pos) bool {
 	return p.tok.Pos.Offset == after.Offset
 }
 
-//nolint:gocognit,nestif // complexity outlier: refactor in #7907
 func (p *Parser) parseAssign(h assignHead) *Assign {
 	a := &Assign{Name: h.name, Member: h.member, Start: p.tok.Pos, Append: h.append}
 	if h.index != nil {
@@ -4995,130 +5057,13 @@ func (p *Parser) parseAssign(h assignHead) *Assign {
 		// `q=(p r)` in `typeset -C c=(a=1 q=(p r))` is an array member.
 		reading := p.literalReading
 		p.literalReading = literalWordDecides
+		held := heldArrayLex{saved, savedArray, savedDecl}
 		if p.opensACompoundVariableBody(reading) {
-			a.Members = p.compoundVariableBody()
-			if p.err == nil && !p.at(TokRightParen) {
-				p.lex.inArgument = saved
-				p.lex.inArrayLiteral = savedArray
-				p.lex.inDeclarationOperand = savedDecl
-				p.failUnexpected(")")
-				return a
-			}
-			p.lex.inArgument = saved
-			p.lex.inArrayLiteral = savedArray
-			p.lex.inDeclarationOperand = savedDecl
-			if p.err != nil {
-				return a
-			}
-			a.Stop = p.tok.End
-			p.next()
+			p.compoundVariableValue(a, held)
 			return a
 		}
-		// The shape one dialect settles on its first element, and the token
-		// it settled it on. Asked here rather than after the loop because
-		// both consequences are ahead of the elements that follow: the
-		// lexer's spanning has to be turned off before the *next* token is
-		// read, and a bare element the shape has already refused has to be
-		// named where it stands. See
-		// [Dialect.ArrayLiteralShapeFollowsTheFirstElement].
-		shaped := p.dialect.ArrayLiteralShapeFollowsTheFirstElement
-		subscripted := false
-		// Whether an element opening with `(` may be a **compound variable's
-		// body** rather than the nested array — the name's own literal alone,
-		// for the reason [Parser.nestedArrayLiteral] states: the members of
-		// such an element are ordinary names spelled with the element's own
-		// subscript in front, and the element is only known where the literal
-		// belongs to the name. `a[1]=( (p=1) )` writes into `a[1]` and its
-		// nested element's spelling would be `a[1][0]`, which is the deeper
-		// row recorded there.
-		elementCompound := a.Index == nil && len(a.Leading) == 0
-		for p.err == nil {
-			if p.dialect.NestedArrayLiteral && p.at(TokLeftParen) {
-				if shaped && subscripted {
-					// The literal took its keyed shape from a first element
-					// that named a subscript, and there a parenthesis is a
-					// **value** and nothing else: `a=( [0]=(1 2) )` is one
-					// element under a key, where the two read apart would be
-					// a key holding nothing and a nested element beside it.
-					// Anywhere else in that shape it is refused, which is
-					// measured — see subscriptedHeadAwaitingALiteral.
-					head := subscriptedHeadAwaitingALiteral(a.Elems)
-					if head == nil {
-						p.lex.inArgument = saved
-						p.lex.inArrayLiteral = savedArray
-						p.lex.inDeclarationOperand = savedDecl
-						p.failUnexpected("")
-						return a
-					}
-					head.Nested = p.nestedArrayLiteral(elementCompound)
-					if p.err != nil {
-						break
-					}
-					if p.skipArrayElementSeparators(true) {
-						break
-					}
-					continue
-				}
-				// A literal standing where an element goes, which is that
-				// dialect's multi-dimensional array. Read before the word
-				// branch because the parenthesis is a token here and not the
-				// front of a word: `a=( (1 2)x )` is two elements, the
-				// literal and `x`, so the close paren ends the element
-				// wherever it falls. See [Dialect.NestedArrayLiteral].
-				a.Elems = append(a.Elems, &ArrayElem{Nested: p.nestedArrayLiteral(elementCompound)})
-				if p.err != nil {
-					break
-				}
-				if p.skipArrayElementSeparators(true) {
-					break
-				}
-				continue
-			}
-			if p.tok.Kind != TokWord {
-				break
-			}
-			// Saved before p.word(), which reads the token after this one on
-			// its way out: by the time the element is a word the parser has
-			// moved past it, and a refusal has to quote what was written
-			// here and blame the line it was written on.
-			at := p.tok
-			if shaped {
-				if len(a.Elems) == 0 {
-					subscripted = subscriptedElementSpans(at.Spans)
-					if !subscripted {
-						// A bare first element makes every bracket in this
-						// literal text, and text is lexed by the ordinary
-						// rules — `a=(p [1 2]=A)` is three words from here
-						// on. Restored with the rest at the end of the
-						// literal, so a nested one is unaffected.
-						p.lex.inArrayLiteral = false
-					}
-				} else if subscripted && !subscriptedElementSpans(at.Spans) {
-					p.lex.inArgument = saved
-					p.lex.inArrayLiteral = savedArray
-					p.lex.inDeclarationOperand = savedDecl
-					p.failUnexpectedAt(at, "", false)
-					return a
-				}
-			}
-			el := p.word()
-			// An element is not a word a command takes, and one dialect
-			// refuses a process substitution there while reading (#930).
-			if p.refuseProcSubstOutOfPlace(el) {
-				break
-			}
-			if subscripted && p.dialect.EmptyAssignSubscriptIsASyntaxError && emptyElementSubscript(el) {
-				// `g=([]=x)`: the same brackets with nothing between them that
-				// `a[]=v` is refused for, and refused the same way, while the
-				// program is read. Only in the keyed shape — after a bare
-				// first element `[]=x` is text, and is taken as text. See
-				// [Dialect.EmptyAssignSubscriptIsASyntaxError] (#6607).
-				p.failEmptyAssignSubscript(at.Pos)
-			}
-			a.Elems = append(a.Elems, WordElem(el))
-			if p.skipArrayElementSeparators(true) {
-				break
-			}
+		if p.arrayLiteralElements(a, held) {
+			return a
 		}
 		p.wordListStoppedAt, p.wordListReadFrom = p.tok.Pos, Pos{}
 		if p.tok.Pos.Offset == opening.Offset+1 {
@@ -5149,6 +5094,155 @@ func (p *Parser) parseAssign(h assignHead) *Assign {
 		p.foldCompoundAssignmentPastItsParenthesis(a, opening, closing)
 	}
 	return a
+}
+
+// heldArrayLex is what the lexer's three position flags held before an array
+// literal set them; see the comments in Parser.parseAssign where each is set.
+type heldArrayLex struct {
+	inArgument, inArrayLiteral, inDeclarationOperand bool
+}
+
+// restoreArrayLex puts the lexer's flags back as an array literal found them.
+func (p *Parser) restoreArrayLex(h heldArrayLex) {
+	p.lex.inArgument = h.inArgument
+	p.lex.inArrayLiteral = h.inArrayLiteral
+	p.lex.inDeclarationOperand = h.inDeclarationOperand
+}
+
+// compoundVariableValue reads the body of a compound variable written where an
+// array literal opened, through its closing parenthesis, and puts the lexer's
+// flags back. See Parser.opensACompoundVariableBody.
+func (p *Parser) compoundVariableValue(a *Assign, held heldArrayLex) {
+	a.Members = p.compoundVariableBody()
+	p.restoreArrayLex(held)
+	if p.err != nil {
+		return
+	}
+	if !p.at(TokRightParen) {
+		p.failUnexpected(")")
+		return
+	}
+	a.Stop = p.tok.End
+	p.next()
+}
+
+// arrayLiteralElements reads the elements of an array literal into a.Elems, up
+// to whatever ends them. refused says it refused one where it stood, with the
+// lexer's flags already put back, and the caller returns at once.
+func (p *Parser) arrayLiteralElements(a *Assign, held heldArrayLex) (refused bool) {
+	// The shape one dialect settles on its first element, and the token
+	// it settled it on. Asked here rather than after the loop because
+	// both consequences are ahead of the elements that follow: the
+	// lexer's spanning has to be turned off before the *next* token is
+	// read, and a bare element the shape has already refused has to be
+	// named where it stands. See
+	// [Dialect.ArrayLiteralShapeFollowsTheFirstElement].
+	shaped := p.dialect.ArrayLiteralShapeFollowsTheFirstElement
+	subscripted := false
+	// Whether an element opening with `(` may be a **compound variable's
+	// body** rather than the nested array — the name's own literal alone,
+	// for the reason [Parser.nestedArrayLiteral] states: the members of
+	// such an element are ordinary names spelled with the element's own
+	// subscript in front, and the element is only known where the literal
+	// belongs to the name. `a[1]=( (p=1) )` writes into `a[1]` and its
+	// nested element's spelling would be `a[1][0]`, which is the deeper
+	// row recorded there.
+	elementCompound := a.Index == nil && len(a.Leading) == 0
+	for p.err == nil {
+		if p.dialect.NestedArrayLiteral && p.at(TokLeftParen) {
+			if !p.nestedArrayElement(a, shaped && subscripted, elementCompound) {
+				p.restoreArrayLex(held)
+				p.failUnexpected("")
+				return true
+			}
+			if p.err != nil || p.skipArrayElementSeparators(true) {
+				break
+			}
+			continue
+		}
+		if p.tok.Kind != TokWord {
+			break
+		}
+		// Saved before p.word(), which reads the token after this one on
+		// its way out: by the time the element is a word the parser has
+		// moved past it, and a refusal has to quote what was written
+		// here and blame the line it was written on.
+		at := p.tok
+		if shaped {
+			if len(a.Elems) == 0 {
+				subscripted = p.settleArrayLiteralShape(at)
+			} else if subscripted && !subscriptedElementSpans(at.Spans) {
+				p.restoreArrayLex(held)
+				p.failUnexpectedAt(at, "", false)
+				return true
+			}
+		}
+		el := p.word()
+		// An element is not a word a command takes, and one dialect
+		// refuses a process substitution there while reading (#930).
+		if p.refuseProcSubstOutOfPlace(el) {
+			break
+		}
+		if subscripted && p.dialect.EmptyAssignSubscriptIsASyntaxError && emptyElementSubscript(el) {
+			// `g=([]=x)`: the same brackets with nothing between them that
+			// `a[]=v` is refused for, and refused the same way, while the
+			// program is read. Only in the keyed shape — after a bare
+			// first element `[]=x` is text, and is taken as text. See
+			// [Dialect.EmptyAssignSubscriptIsASyntaxError] (#6607).
+			p.failEmptyAssignSubscript(at.Pos)
+		}
+		a.Elems = append(a.Elems, WordElem(el))
+		if p.skipArrayElementSeparators(true) {
+			break
+		}
+	}
+	return false
+}
+
+// settleArrayLiteralShape is the keyed-or-bare question asked of the first
+// element of an array literal, which at stands at: whether it names a
+// subscript. See [Dialect.ArrayLiteralShapeFollowsTheFirstElement].
+func (p *Parser) settleArrayLiteralShape(at Token) (subscripted bool) {
+	subscripted = subscriptedElementSpans(at.Spans)
+	if !subscripted {
+		// A bare first element makes every bracket in this
+		// literal text, and text is lexed by the ordinary
+		// rules — `a=(p [1 2]=A)` is three words from here
+		// on. Restored with the rest at the end of the
+		// literal, so a nested one is unaffected.
+		p.lex.inArrayLiteral = false
+	}
+	return subscripted
+}
+
+// nestedArrayElement reads a nested array literal standing where an element
+// of a goes. keyed says the literal took its keyed shape from its first
+// element; false says that shape refuses the parenthesis here, and nothing has
+// been read.
+func (p *Parser) nestedArrayElement(a *Assign, keyed, elementCompound bool) bool {
+	if keyed {
+		// The literal took its keyed shape from a first element
+		// that named a subscript, and there a parenthesis is a
+		// **value** and nothing else: `a=( [0]=(1 2) )` is one
+		// element under a key, where the two read apart would be
+		// a key holding nothing and a nested element beside it.
+		// Anywhere else in that shape it is refused, which is
+		// measured — see subscriptedHeadAwaitingALiteral.
+		head := subscriptedHeadAwaitingALiteral(a.Elems)
+		if head == nil {
+			return false
+		}
+		head.Nested = p.nestedArrayLiteral(elementCompound)
+		return true
+	}
+	// A literal standing where an element goes, which is that
+	// dialect's multi-dimensional array. Read before the word
+	// branch because the parenthesis is a token here and not the
+	// front of a word: `a=( (1 2)x )` is two elements, the
+	// literal and `x`, so the close paren ends the element
+	// wherever it falls. See [Dialect.NestedArrayLiteral].
+	a.Elems = append(a.Elems, &ArrayElem{Nested: p.nestedArrayLiteral(elementCompound)})
+	return true
 }
 
 // subscriptedHeadAwaitingALiteral is the element a nested literal belongs to

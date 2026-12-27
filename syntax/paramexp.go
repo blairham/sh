@@ -806,6 +806,221 @@ type ParamPad struct {
 // specialParams are the one-character parameters that are not names.
 const specialParams = "@*#?-$!0123456789"
 
+// refuseAFlagGroup refuses the flag group src opens, in a grammar without the
+// group. The whole expansion is a bad substitution there, and *when* that is
+// said follows the same split every other unreadable expansion follows: one
+// dialect refuses while reading, the rest defer to the run — measured, a flag
+// group in a branch never taken is never diagnosed there.
+func (p *Parser) refuseAFlagGroup(e *ParamExpr, src string, start Pos) {
+	if !p.dialect.BadSubstitutionAtParseTime {
+		e.Bad, e.Src = true, src
+		return
+	}
+	first := p.err == nil
+	p.failKind(ErrBadSubstitution, "unknown operator in ${%s}", src)
+	pe, isErr := errors.AsType[*Error](p.err)
+	if !isErr || !first {
+		return
+	}
+	pe.Token = "("
+	// The dialect that refuses here quotes the rest of the
+	// word back rather than the `(`, and only newWord knows
+	// where the word ends — see Error.FlagGroupWordTail.
+	//
+	// The word's *first* group and no later one: what that
+	// shell quotes back runs from the first group's `)` and
+	// carries every later group in it as text, so `${(U)x}${(U)y}`
+	// is `x}${(U)y}` and never `y}`. The refusal was carried
+	// past the parse, so nothing else says a group has been
+	// seen in this word — flagGroupAt does.
+	if p.flagGroupAt == 0 {
+		p.flagGroupAt = start.Offset + 1
+		p.blameTheFlagGroup(pe, src, start)
+	}
+	if p.dialect.FlagGroupRefusedAtExpansion {
+		// The same failure, carried past the parse instead
+		// of ending it: the shell that defers this one still
+		// refuses every other unreadable expansion where it
+		// stands, so the deferral is the group's and not the
+		// brace's. See
+		// Dialect.FlagGroupRefusedAtExpansion for the rows
+		// and for the branch-never-taken control.
+		e.RefusedAtExpansion, p.err = pe, nil
+	}
+}
+
+// blameTheFlagGroup settles what the refusal of the first flag group in a word
+// is blamed on: the token its text stopped at, where that shell cannot read
+// the text, and otherwise the rest of the word from the group's `)`.
+func (p *Parser) blameTheFlagGroup(pe *Error, src string, start Pos) {
+	n := flagGroupClose(src)
+	if n < 0 {
+		return
+	}
+	// And a group whose text that shell cannot read
+	// is blamed on the token it stopped at instead.
+	if tok := flagGroupBodyRefusal(src[1:n]); tok != "" {
+		pe.Token = tok
+	} else {
+		p.flagTailFrom = start.Offset + int32(len("${")+n+1)
+	}
+}
+
+// refuseIndirection refuses `${!name}` in a dialect without indirection.
+// Refused rather than guessed: ksh93 accepts this and means something else, so
+// a dialect without it cannot pretend.
+func (p *Parser) refuseIndirection(e *ParamExpr, src string) {
+	if p.dialect.IndirectionRefusedAtExpansion {
+		// Carried past the parse instead of ending it, which is
+		// what every other unreadable expansion in this grammar
+		// does — measured with `set -n`, where `{ echo "${!x}"; }`
+		// is silent and `echo "${!x}"` is not. See
+		// [Dialect.IndirectionRefusedAtExpansion].
+		e.Bad, e.Src = true, src
+		return
+	}
+	p.failKind(ErrBadSubstitution, "${!name} is not available in this dialect")
+}
+
+// refuseAMissingName refuses an expansion with no parameter name in it, where
+// nothing in front of the name lets it be absent. s is what stands where the
+// name belonged.
+func (p *Parser) refuseAMissingName(e *ParamExpr, src, s string) {
+	if !p.dialect.BadSubstitutionAtParseTime {
+		// The majority defers an unreadable expansion to the run, the
+		// same way an unknown operator is deferred: a `${%x}` in a
+		// branch never taken is not an error at all.
+		e.Bad, e.Src = true, src
+		return
+	}
+	first := p.err == nil
+	p.failKind(ErrBadSubstitution, "expected a parameter name in ${%s}", src)
+	// Only the failure this raised: an earlier one in the same word has
+	// already said what the line is refused for, and naming this one's
+	// character on it put the last refusal's token on the first one's
+	// sentence — `"${:-a}${%x}"` blamed `%` where ksh93 blames `:`.
+	if pe, isErr := errors.AsType[*Error](p.err); isErr && first {
+		// The character standing where the name belonged, for the one
+		// dialect that words this as a syntax error naming the token —
+		// left empty, it printed `' unexpected.
+		//
+		// With nothing at all between the braces the character standing
+		// there is the brace that closed them: measured, `${}` in ksh93
+		// is `syntax error at line 1: `}' unexpected`, naming the `}`
+		// rather than the nothing in front of it.
+		pe.Token = "}"
+		if s != "" {
+			pe.Token = firstRune(s)
+		}
+	}
+}
+
+// paramSubscripts reads the subscripts written at the front of s into e and
+// answers what is left. See parseParamExp.
+func (p *Parser) paramSubscripts(e *ParamExpr, s string, start Pos, q Quoting, bare bool) string {
+	// A loop rather than one read, because a grammar with
+	// ChainedSubscript writes several: `${m[k][2]}` is the value under
+	// `k` and then the second character of it. Without the flag the loop
+	// runs once and the second bracket is left unconsumed, which is what
+	// makes the whole expansion a bad substitution in the four grammars
+	// that call it one.
+	for strings.HasPrefix(s, "[") {
+		i := closingBracket(s, p.dialect.SubscriptQuoteProtectsTheClosingBracket)
+		if i <= 0 {
+			break
+		}
+		inner := s[1:i]
+		// A `<(` between the brackets is the arithmetic `<` and a
+		// grouping rather than a substitution, which the *text* reading
+		// below deliberately does not do: see BareIndexText, and
+		// ProcSubstInSubscriptAsText for the rows.
+		idx := ProcSubstInSubscriptAsText(
+			p.wordFrom(inner, start, Unquoted),
+			true,
+			p.dialect.ProcSubstInSubscriptIsReprinted,
+		)
+		g, rng := p.paramSubscriptFlags(inner, start)
+		if e.Index != nil {
+			// The one already read is not the last after all — see
+			// Leading, which is where every subscript but the final one
+			// goes.
+			e.Leading = append(e.Leading, LeadingIndex{
+				Index: e.Index, Flags: e.IndexFlags,
+				Range: e.IndexRange, Text: e.IndexText,
+			})
+		}
+		e.Index, e.IndexFlags, e.IndexRange, e.IndexText = idx, g, rng, inner
+		markInsideASubscript(idx, e.EnclosedInDoubleQuotes)
+		if g != nil {
+			markInsideASubscript(g.Arg, e.EnclosedInDoubleQuotes)
+		}
+		e.IndexDots = nil
+		if p.dialect.SubscriptDotRange && rng == nil && g == nil {
+			e.IndexDots = dotRangeOf(idx)
+		}
+		if bare {
+			// The same brackets read the other way: as the text they
+			// would be if nothing here had taken them for a subscript.
+			// Both readings are kept because the choice between them is
+			// not the grammar's — see the field.
+			//
+			// Lexed in the expansion's own quoting, so what is inside is
+			// performed exactly as the surrounding word would perform
+			// it: `$a[$b]` where the brackets are text still expands the
+			// `$b` between them, measured.
+			e.BareIndexText = p.wordFrom(s[:i+1], start, q)
+		}
+		s = s[i+1:]
+		if !p.dialect.ChainedSubscript {
+			break
+		}
+	}
+	return s
+}
+
+// paramSubscriptFlags reads the flag group or the pair of ends at the front of
+// a subscript's text, in a grammar that has them.
+func (p *Parser) paramSubscriptFlags(inner string, start Pos) (*SubscriptFlags, *SubscriptRange) {
+	if !p.dialect.ArraySubscriptFlags {
+		return nil, nil
+	}
+	// The pair is asked about first, because the group at the
+	// front of `(r)l,(r)o` is the *first end's* and reading it
+	// as the whole subscript's is what left the second one
+	// inside its operand.
+	if pair, isPair := p.subscriptRange(inner, start); isPair {
+		return nil, pair
+	}
+	if group, rest, isGroup := scanSubscriptFlags(inner); isGroup {
+		// The operand is lexed as a word of its own, so a
+		// substitution inside it is performed exactly as one in
+		// the subscript would be: `${path[(re)${ZPFX}/bin]}` is
+		// the whole of why this construct is worth having.
+		group.Arg = p.wordFrom(rest, start, Unquoted)
+		return group, nil
+	}
+	return nil, nil
+}
+
+// elementMemberPath reads the dotted member path written after an element's
+// last subscript into e and answers what is left of s.
+func elementMemberPath(e *ParamExpr, s string) string {
+	if member, rest := memberPath(s, true); member != "" {
+		e.Member = member
+		return rest
+	}
+	if e.Indirect && strings.HasPrefix(s, ".") && (s == ".@" || s == ".*") {
+		// `${!a[1].@}` — the names under the element, where the dot
+		// is the whole path and the `@` is the prefix form. The
+		// memberPath scan declines a dot with nothing readable after
+		// it, which is right for an assignment and is exactly this
+		// row on the reading side.
+		e.Member = "."
+		return s[1:]
+	}
+	return s
+}
+
 // parseParamExp parses the text between `${` and `}`.
 //
 // The lexer already found the matching brace, tracking quoting so a `}` inside
@@ -817,60 +1032,13 @@ const specialParams = "@*#?-$!0123456789"
 // of the two it is (see ParamExpr.BareIndexText), and the spelling itself is
 // kept on the node, because one refusal writes the `$` back only for it (see
 // ParamExpr.Bare).
-//
-//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func (p *Parser) parseParamExp(src string, start Pos, q Quoting, bare bool) *ParamExpr {
 	e := &ParamExpr{Start: start, Stop: start, Bare: bare, EnclosedInDoubleQuotes: q == DoubleQuoted}
 	s := src
 
 	if strings.HasPrefix(s, "(") {
 		if !p.dialect.ParamExpansionFlags {
-			// The whole expansion is a bad substitution to a grammar without
-			// the group, and *when* that is said follows the same split every
-			// other unreadable expansion follows: one dialect refuses while
-			// reading, the rest defer to the run — measured, a flag group in
-			// a branch never taken is never diagnosed there.
-			if p.dialect.BadSubstitutionAtParseTime {
-				first := p.err == nil
-				p.failKind(ErrBadSubstitution, "unknown operator in ${%s}", src)
-				if pe, isErr := errors.AsType[*Error](p.err); isErr && first {
-					pe.Token = "("
-					// The dialect that refuses here quotes the rest of the
-					// word back rather than the `(`, and only newWord knows
-					// where the word ends — see Error.FlagGroupWordTail.
-					//
-					// The word's *first* group and no later one: what that
-					// shell quotes back runs from the first group's `)` and
-					// carries every later group in it as text, so `${(U)x}${(U)y}`
-					// is `x}${(U)y}` and never `y}`. The refusal was carried
-					// past the parse, so nothing else says a group has been
-					// seen in this word — flagGroupAt does.
-					if p.flagGroupAt == 0 {
-						p.flagGroupAt = start.Offset + 1
-						if n := flagGroupClose(src); n >= 0 {
-							// And a group whose text that shell cannot read
-							// is blamed on the token it stopped at instead.
-							if tok := flagGroupBodyRefusal(src[1:n]); tok != "" {
-								pe.Token = tok
-							} else {
-								p.flagTailFrom = start.Offset + int32(len("${")+n+1)
-							}
-						}
-					}
-					if p.dialect.FlagGroupRefusedAtExpansion {
-						// The same failure, carried past the parse instead
-						// of ending it: the shell that defers this one still
-						// refuses every other unreadable expansion where it
-						// stands, so the deferral is the group's and not the
-						// brace's. See
-						// Dialect.FlagGroupRefusedAtExpansion for the rows
-						// and for the branch-never-taken control.
-						e.RefusedAtExpansion, p.err = pe, nil
-					}
-				}
-				return e
-			}
-			e.Bad, e.Src = true, src
+			p.refuseAFlagGroup(e, src, start)
 			return e
 		}
 		s = p.scanParamFlags(e, src)
@@ -942,18 +1110,7 @@ scan:
 		// [Dialect.ParamBangNameContinues] for the seven columns measured a
 		// character at a time (#3966).
 		if !p.dialect.ParamIndirection {
-			// Refused rather than guessed: ksh93 accepts this and means
-			// something else, so a dialect without it cannot pretend.
-			if p.dialect.IndirectionRefusedAtExpansion {
-				// Carried past the parse instead of ending it, which is
-				// what every other unreadable expansion in this grammar
-				// does — measured with `set -n`, where `{ echo "${!x}"; }`
-				// is silent and `echo "${!x}"` is not. See
-				// [Dialect.IndirectionRefusedAtExpansion].
-				e.Bad, e.Src = true, src
-				return e
-			}
-			p.failKind(ErrBadSubstitution, "${!name} is not available in this dialect")
+			p.refuseIndirection(e, src)
 			return e
 		}
 		e.Indirect = true
@@ -1024,33 +1181,7 @@ scan:
 	}
 	if e.Name == "" && !e.HasFlags && e.TildeFlags == 0 && e.SplitFlags == 0 &&
 		e.RcExpandFlags == 0 && e.Inner == nil && !p.dialect.NamelessParamExpansion {
-		if !p.dialect.BadSubstitutionAtParseTime {
-			// The majority defers an unreadable expansion to the run, the
-			// same way an unknown operator is deferred: a `${%x}` in a
-			// branch never taken is not an error at all.
-			e.Bad, e.Src = true, src
-			return e
-		}
-		first := p.err == nil
-		p.failKind(ErrBadSubstitution, "expected a parameter name in ${%s}", src)
-		// Only the failure this raised: an earlier one in the same word has
-		// already said what the line is refused for, and naming this one's
-		// character on it put the last refusal's token on the first one's
-		// sentence — `"${:-a}${%x}"` blamed `%` where ksh93 blames `:`.
-		if pe, isErr := errors.AsType[*Error](p.err); isErr && first {
-			// The character standing where the name belonged, for the one
-			// dialect that words this as a syntax error naming the token —
-			// left empty, it printed `' unexpected.
-			//
-			// With nothing at all between the braces the character standing
-			// there is the brace that closed them: measured, `${}` in ksh93
-			// is `syntax error at line 1: `}' unexpected`, naming the `}`
-			// rather than the nothing in front of it.
-			pe.Token = "}"
-			if s != "" {
-				pe.Token = firstRune(s)
-			}
-		}
+		p.refuseAMissingName(e, src, s)
 		return e
 	}
 	// With a flag group the name may be empty — `${(U)}` is an empty string
@@ -1080,97 +1211,14 @@ scan:
 	// says the grammar cannot read what the grammar plainly can.
 	if p.dialect.ArraySubscript && strings.HasPrefix(s, "[") &&
 		(e.Inner != nil || p.subscriptableName(e.Name)) {
-		// A loop rather than one read, because a grammar with
-		// ChainedSubscript writes several: `${m[k][2]}` is the value under
-		// `k` and then the second character of it. Without the flag the loop
-		// runs once and the second bracket is left unconsumed, which is what
-		// makes the whole expansion a bad substitution in the four grammars
-		// that call it one.
-		for strings.HasPrefix(s, "[") {
-			i := closingBracket(s, p.dialect.SubscriptQuoteProtectsTheClosingBracket)
-			if i <= 0 {
-				break
-			}
-			inner := s[1:i]
-			// A `<(` between the brackets is the arithmetic `<` and a
-			// grouping rather than a substitution, which the *text* reading
-			// below deliberately does not do: see BareIndexText, and
-			// ProcSubstInSubscriptAsText for the rows.
-			idx := ProcSubstInSubscriptAsText(
-				p.wordFrom(inner, start, Unquoted),
-				true,
-				p.dialect.ProcSubstInSubscriptIsReprinted,
-			)
-			var g *SubscriptFlags
-			var rng *SubscriptRange
-			if p.dialect.ArraySubscriptFlags {
-				// The pair is asked about first, because the group at the
-				// front of `(r)l,(r)o` is the *first end's* and reading it
-				// as the whole subscript's is what left the second one
-				// inside its operand.
-				if pair, isPair := p.subscriptRange(inner, start); isPair {
-					rng = pair
-				} else if group, rest, isGroup := scanSubscriptFlags(inner); isGroup {
-					// The operand is lexed as a word of its own, so a
-					// substitution inside it is performed exactly as one in
-					// the subscript would be: `${path[(re)${ZPFX}/bin]}` is
-					// the whole of why this construct is worth having.
-					group.Arg = p.wordFrom(rest, start, Unquoted)
-					g = group
-				}
-			}
-			if e.Index != nil {
-				// The one already read is not the last after all — see
-				// Leading, which is where every subscript but the final one
-				// goes.
-				e.Leading = append(e.Leading, LeadingIndex{
-					Index: e.Index, Flags: e.IndexFlags,
-					Range: e.IndexRange, Text: e.IndexText,
-				})
-			}
-			e.Index, e.IndexFlags, e.IndexRange, e.IndexText = idx, g, rng, inner
-			markInsideASubscript(idx, e.EnclosedInDoubleQuotes)
-			if g != nil {
-				markInsideASubscript(g.Arg, e.EnclosedInDoubleQuotes)
-			}
-			e.IndexDots = nil
-			if p.dialect.SubscriptDotRange && rng == nil && g == nil {
-				e.IndexDots = dotRangeOf(idx)
-			}
-			if bare {
-				// The same brackets read the other way: as the text they
-				// would be if nothing here had taken them for a subscript.
-				// Both readings are kept because the choice between them is
-				// not the grammar's — see the field.
-				//
-				// Lexed in the expansion's own quoting, so what is inside is
-				// performed exactly as the surrounding word would perform
-				// it: `$a[$b]` where the brackets are text still expands the
-				// `$b` between them, measured.
-				e.BareIndexText = p.wordFrom(s[:i+1], start, q)
-			}
-			s = s[i+1:]
-			if !p.dialect.ChainedSubscript {
-				break
-			}
-		}
+		s = p.paramSubscripts(e, s, start, q, bare)
 		// A dotted member path after the last subscript names a member of
 		// the compound the element holds — `${a[1].p}`. Read here rather
 		// than in the name scan because the name scan is long since past:
 		// `a` ended at the `[`, and the dot behind the `]` has nothing left
 		// to run on. See Member.
 		if e.Index != nil && p.dialect.DottedName {
-			if member, rest := memberPath(s, true); member != "" {
-				e.Member, s = member, rest
-			} else if e.Indirect && strings.HasPrefix(s, ".") &&
-				(s == ".@" || s == ".*") {
-				// `${!a[1].@}` — the names under the element, where the dot
-				// is the whole path and the `@` is the prefix form. The
-				// memberPath scan declines a dot with nothing readable after
-				// it, which is right for an assignment and is exactly this
-				// row on the reading side.
-				e.Member, s = ".", s[1:]
-			}
+			s = elementMemberPath(e, s)
 		}
 	}
 	// The prefix form again, now that a subscript and a member path have been

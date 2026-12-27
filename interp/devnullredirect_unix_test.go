@@ -44,20 +44,39 @@ plain=$(echo <(true)); nulled=$(echo <(true) 2>/dev/null)
 func TestTheNullDeviceLandsInTheBand(t *testing.T) {
 	floor, ceiling := PrivateBandForTest()
 	r := &Runner{}
-	for _, flags := range []int{os.O_RDONLY, os.O_WRONLY | os.O_CREATE | os.O_TRUNC, os.O_WRONLY | os.O_CREATE | os.O_APPEND} {
+	modes := []int{
+		os.O_RDONLY,
+		os.O_WRONLY | os.O_CREATE | os.O_TRUNC,
+		os.O_WRONLY | os.O_CREATE | os.O_APPEND,
+	}
+	for _, flags := range modes {
 		f, done := r.OpenNullRaisedForTest(flags)
 		if !done || f == nil {
 			t.Fatalf("flags %#x: not opened here", flags)
 		}
-		fd := int(f.Fd())
+		// Through Control rather than Fd, which would put the file in
+		// blocking mode as a side effect and so answer the question asked
+		// below on its own.
+		var fd int
+		var fdFlags, flFlags uintptr
+		var fdErr, flErr syscall.Errno
+		conn, err := f.SyscallConn()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = conn.Control(func(raw uintptr) {
+			fd = int(raw)
+			fdFlags, _, fdErr = syscall.Syscall(syscall.SYS_FCNTL, raw, syscall.F_GETFD, 0)
+			flFlags, _, flErr = syscall.Syscall(syscall.SYS_FCNTL, raw, syscall.F_GETFL, 0)
+		})
 		if fd < floor || fd >= ceiling {
 			t.Errorf("flags %#x: descriptor %d, outside the band [%d, %d)", flags, fd, floor, ceiling)
 		}
-		if got, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_GETFD, 0); errno != 0 || got&syscall.FD_CLOEXEC == 0 {
-			t.Errorf("flags %#x: not closed on exec (%#x, %v)", flags, got, errno)
+		if fdErr != 0 || fdFlags&syscall.FD_CLOEXEC == 0 {
+			t.Errorf("flags %#x: not closed on exec (%#x, %v)", flags, fdFlags, fdErr)
 		}
-		if got, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_GETFL, 0); errno != 0 || got&syscall.O_NONBLOCK != 0 {
-			t.Errorf("flags %#x: non-blocking (%#x, %v)", flags, got, errno)
+		if flErr != 0 || flFlags&syscall.O_NONBLOCK != 0 {
+			t.Errorf("flags %#x: non-blocking (%#x, %v)", flags, flFlags, flErr)
 		}
 		if f.Name() != "/dev/null" {
 			t.Errorf("flags %#x: named %q", flags, f.Name())

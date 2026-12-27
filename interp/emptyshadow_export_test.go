@@ -27,6 +27,16 @@ func CellStateForTest(r *Runner, name string) string {
 	return fmt.Sprintf("%s:has=%b attrs=%b scalar=%q", name, c.has, c.attrs, c.scalar)
 }
 
+// SetPlainScalarShadowShortcutForTest switches the route for a `local`
+// operand over a plain scalar on or off and returns what it was.
+func SetPlainScalarShadowShortcutForTest(on bool) (was bool) {
+	was, plainScalarShadowShortcut = plainScalarShadowShortcut, on
+	return was
+}
+
+// PlainScalarShadowsForTest is how many `local` operands took that route.
+func PlainScalarShadowsForTest(r *Runner) int { return r.plainScalarShadows }
+
 // EmptyReturnsForTest is how many names a scope's return put back through
 // the route for an empty shadow over a still-plain name.
 func EmptyReturnsForTest(r *Runner) int { return r.emptyReturns }

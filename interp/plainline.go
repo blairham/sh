@@ -162,10 +162,22 @@ func (r *Runner) localOverNothing(
 	// road's store and not this one's. Conservative rather than measured —
 	// TestAContainerLineAnswersAsTheFullRoadDoes finds both roads agreeing
 	// on that operand — so the route claims only what the test can see.
-	if appends || (hasValue && (f.array || f.assoc)) || !r.shadowsNothing(sc, name) {
+	if appends || (hasValue && (f.array || f.assoc)) {
 		return false, false
 	}
-	r.declareOverNothing(sc, name, value, hasValue, f, asked, assignedAnyhow)
+	switch r.plainShadow(sc, name) {
+	case shadowsNothingAtAll:
+		r.declareOverNothing(sc, name, value, hasValue, f, asked, assignedAnyhow)
+	case shadowsAPlainScalar:
+		// A container letter over a scalar retypes it, which is the full
+		// road's.
+		if f.array || f.assoc {
+			return false, false
+		}
+		r.declareOverAPlainScalar(name, value, hasValue, f, asked, assignedAnyhow)
+	default:
+		return false, false
+	}
 	if hasValue && r.ctl == controlExit {
 		return true, true
 	}

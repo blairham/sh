@@ -142,56 +142,136 @@ func (r *Runner) plainTypesetLine(f declareFlags) bool {
 // shell's, and not yet shadowed by this scope. It writes nothing, so a no
 // leaves the operand to the full road exactly as it found it.
 func (r *Runner) shadowsNothing(sc *scope, name string) bool {
+	return r.plainShadow(sc, name) == shadowsNothingAtAll
+}
+
+// plainShadowKind is what a declaration on a line plainLocalLine accepted
+// would shadow, where the route may take it at all.
+type plainShadowKind uint8
+
+const (
+	// shadowsSomething leaves the operand to the full road.
+	shadowsSomething plainShadowKind = iota
+	// shadowsNothingAtAll is a name with nothing standing under it.
+	shadowsNothingAtAll
+	// shadowsAPlainScalar is a name holding a scalar value and nothing else:
+	// no slot but the scalar, no attribute but the declared-empty mark.
+	shadowsAPlainScalar
+)
+
+// plainShadow answers shadowsNothing's questions, and one more: whether a
+// name that does hold something holds only a plain scalar, which Runner.shadow
+// saves and takes off with every other question answering "nothing to do"
+// (see declareOverAPlainScalar). It writes nothing, so shadowsSomething leaves
+// the operand to the full road exactly as it found it.
+func (r *Runner) plainShadow(sc *scope, name string) plainShadowKind {
 	// Every question the store asks of the name and of what the runner is in
 	// the middle of — an identifier, none of the names the store treats
 	// specially, no registered guard, refusal, writer, tie or fixed kind, no
 	// reference anywhere, no float or width record. The registered names are
 	// also every name a kind letter, the private scope, the tie and the
 	// value refusal ask about, so those four gates answer no for it as well.
-	if !r.storesPlainly(name, 0) {
-		return false
+	// The cell may carry the declared-empty mark, which a cell holding
+	// nothing never does, since a cell with an attribute is a live one.
+	if !r.storesPlainly(name, plainStoreClears) {
+		return shadowsSomething
 	}
 	// Nothing standing under the name: no value of any kind, no producer,
 	// and no attribute — the freeze, the export record, `unset`'s removal,
-	// the hide letter and the compound records all live in the cell.
+	// the hide letter and the compound records all live in the cell. Or a
+	// scalar and nothing else, which storesPlainly has just limited to the
+	// declared-empty mark among the attributes. A cell holding the mark and
+	// no value is left to the full road: no state reaches it that the test
+	// can show, so the route does not claim it.
+	kind := shadowsNothingAtAll
 	if c := r.cell(name); c != nil && c.live() {
-		return false
+		if c.has != slotScalar || !plainScalarShadowShortcut {
+			return shadowsSomething
+		}
+		kind = shadowsAPlainScalar
 	}
 	// Not shadowed by this scope already, for any reason: a second
 	// declaration is not fresh, and a record a tie's mirror or an `unset`
 	// left is the full road's to read.
 	if rec := sc.record(name); rec != nil && rec.has != 0 {
-		return false
+		return shadowsSomething
 	}
 	// Not in the environment either, which is a value the cell does not
 	// hold and the export attribute a local may inherit (Runner.isExported).
 	if _, born := r.bornWith(name); born {
-		return false
+		return shadowsSomething
 	}
 	// The payload tables captureAttributes reads that storesPlainly does
 	// not, and what a produced parameter was last assigned.
 	if _, ok := r.integerBaseOf(name); ok {
-		return false
+		return shadowsSomething
 	}
 	if keyedIn(r.floatExact, name) || keyedIn(r.caseListing, name) || keyedIn(r.assigned, name) {
-		return false
+		return shadowsSomething
 	}
 	// An array literal for the name on this line, a local that keeps the
 	// outer value, and a frozen name in restricted mode, each a road of its
 	// own.
 	if flagIn(r.literalOperands, name) || r.keepsOuterMarked(name) || (r.restricted && r.restrictedFrozen[name]) {
-		return false
+		return shadowsSomething
 	}
 	// A live assignment prefix holding the name, whose entry the shadow
 	// takes over (Runner.prefixEntryShadowed), and a compound's members,
 	// which the shadow displaces with it (shadowCompoundNamespace).
 	if slices.Contains(r.prefixHeldNames, name) || slices.Contains(r.functionPrefixNames, name) ||
 		(r.memberNamesInUse && isMemberParent(name)) {
-		return false
+		return shadowsSomething
 	}
 	// A shadow over a name an enclosing scope hid is a hidden one, which
 	// suspends a producer and is recorded as such.
-	return !r.shadowIsHidden(name)
+	if r.shadowIsHidden(name) {
+		return shadowsSomething
+	}
+	return kind
+}
+
+// plainScalarShadowShortcut switches on the half of the route that takes an
+// operand over a plain scalar. A variable so a test can run the same script
+// with that half answered by the full road and the rest of the route left on.
+var plainScalarShadowShortcut = true
+
+// declareOverAPlainScalar is declareOverNothing for an operand plainShadow
+// found over a plain scalar: Runner.shadow itself rather than the empty
+// shadow, since there is a value and a declared-empty mark to save and take
+// off, and then the same store.
+//
+// What the route skips is the full road's line setup and its per-operand
+// gates, and those are inert here for the reason they are inert over nothing:
+// every one of them asks about a letter the line does not carry, a table
+// plainShadow found the name absent from, or an attribute the cell does not
+// hold — no freeze, no export, no hide letter, no reference, no fixed kind.
+// The one thing the outer binding has that a name over nothing has not is its
+// value and the declared-empty mark, and shadow is the full road's own step
+// for saving both; after it the name carries no attribute, as a name over
+// nothing does, so the store that follows is the one declareOverNothing
+// makes. The return is the full road's, reading the records shadow wrote.
+//
+// A highlighter's nested functions declare the names their caller declared —
+// `__start`, `__style`, `REPLY` — and each of those, and every operand after
+// it on the line, went to the full road (#6423).
+func (r *Runner) declareOverAPlainScalar(name, value string, hasValue bool, f declareFlags, asked lettersAsked,
+	form assignForm,
+) {
+	r.plainScalarShadows++
+	r.shadow(name)
+	if f.integer {
+		// The one letter onlyTheIntegerLetter lets a line carry, landed after
+		// the shadow and ahead of the store, as declareOverNothing lands it.
+		r.applyAttributes(name, f)
+	}
+	if hasValue {
+		r.setVarAs(name, value, form)
+		return
+	}
+	born := r.nothingStandsUnder(name, true)
+	r.declareEmpty(name, true, f.export || f.readonly, asked.any, f.leavesAnAttribute(),
+		f.inherit || r.LocalInheritsTheOuterValue(), false)
+	r.markADeclaredNameForAllexport(name, born, true)
 }
 
 // takeAnEmptyShadow is Runner.shadow for a name shadowsNothing accepted: the

@@ -13458,6 +13458,22 @@ func CoreDiagnostics() Diagnostics { return Diagnostics{} }
 // see diag.
 var coreDiagnostics = CoreDiagnostics()
 
+// diagVector is the runner's own vector, or the core's, without the
+// location reading diag makes of it. For an axis no reading moves: every one
+// diag can hand back is a Clone of this vector with the location fields and
+// the prompt's wordings rewritten (ForPrompt, and the two body-location
+// copies), so a field outside those reads the same through either. Two such
+// fields are asked at every command, and working out which reading applies —
+// a prompt, a borrowed file, a function's origin, eval text — was most of
+// what asking them cost (#6423). TestALocationReadingMovesNoPerCommandAxis
+// holds the two to it.
+func (r *Runner) diagVector() *Diagnostics {
+	if r.Diagnostics != nil {
+		return r.Diagnostics
+	}
+	return &coreDiagnostics
+}
+
 // promptLocated reports whether a message belongs to a line the person typed
 // rather than to a line of a file. One expression rather than two, because
 // diag asks it twice — once to decide whether the runner's own vector can be

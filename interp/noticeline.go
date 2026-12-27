@@ -48,7 +48,7 @@ import "github.com/blairham/sh/syntax"
 
 // marksANoticeLine says this dialect keeps the mark at all.
 func (r *Runner) marksANoticeLine() bool {
-	return r.diag().KilledNoticeIsLocatedAtTheEnclosingMark
+	return r.diagVector().KilledNoticeIsLocatedAtTheEnclosingMark
 }
 
 // markATopLevelStatement moves the mark to the line st ends on, where st is a

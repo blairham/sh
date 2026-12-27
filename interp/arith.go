@@ -1455,7 +1455,15 @@ func (r *Runner) storePlace(p arithPlace, v arithNum, from syntax.ArithExpr) err
 	// the refusal every other writer gets in one column. See
 	// Semantics.ArithStoreRefusedByAFreezeSetsTheArray.
 	r.arithStoreInFlight++
+	// Around storePlaceRun so the defer is open-coded: with the body's dozen
+	// returns beside it, every `(( x = … ))` paid for a deferred-call record
+	// (#6423).
 	defer func() { r.arithStoreInFlight-- }()
+	return r.storePlaceRun(p, v, from)
+}
+
+// storePlaceRun is storePlace with the store marked as in flight.
+func (r *Runner) storePlaceRun(p arithPlace, v arithNum, from syntax.ArithExpr) error {
 	// The expression's output format reaches the value an assignment stores,
 	// not only the answer an expansion produces: measured, `x=5; (( x = [#16]
 	// 255 ))` leaves x holding the six characters `16#FF`.

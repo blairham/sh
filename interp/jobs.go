@@ -3388,6 +3388,13 @@ func (r *Runner) nextJobNumber() int {
 	// Runner.holdACommandsJobSlot), so it allocates nothing: the table and
 	// the held slots are a handful of numbers, and a membership scan over
 	// them is cheaper than the map it used to build per command (#5873).
+	floor := 1
+	if r.ownJobsStartAtTwo {
+		floor = 2
+	}
+	if n, ok := r.slotsHeldInOrder(floor); ok {
+		return n
+	}
 	high := 0
 	for _, j := range r.jobs {
 		high = max(high, j.num)
@@ -3410,10 +3417,6 @@ func (r *Runner) nextJobNumber() int {
 	// Where this table's numbers begin. One ordinarily; two in a `( … )`
 	// subshell of the dialect that makes one a job of its own, which holds
 	// number one itself. See Semantics.SubshellIsAJobInItsOwnTable.
-	floor := 1
-	if r.ownJobsStartAtTwo {
-		floor = 2
-	}
 	lowest := floor
 	for taken(lowest) {
 		lowest++
@@ -3442,6 +3445,38 @@ func (r *Runner) nextJobNumber() int {
 		return lowest
 	}
 	return high + 1
+}
+
+// slotsHeldInOrder answers nextJobNumber for the shape nearly every nested
+// command is in: no job in the table, and the slots the enclosing commands
+// hold numbered floor, floor+1, … in order, which is what they are when each
+// took the lowest free number with no job in the way. Every number up to the
+// last held one is then taken and none past it, so there is no hole to ask
+// about and the next is one past the last. The general scan below asked
+// whether each candidate was held by walking the whole stack, once per
+// candidate, at every command of every nested body (#6423).
+//
+// False where the shape is anything else, and the scan decides.
+func (r *Runner) slotsHeldInOrder(floor int) (int, bool) {
+	if len(r.jobs) != 0 {
+		return 0, false
+	}
+	n := len(r.outerSlots)
+	if n == 0 {
+		if r.commandSlot == 0 {
+			return floor, true
+		}
+		return 0, false
+	}
+	if r.commandSlot != r.outerSlots[n-1] {
+		return 0, false
+	}
+	for i, s := range r.outerSlots {
+		if s != floor+i {
+			return 0, false
+		}
+	}
+	return floor + n, true
 }
 
 // becomeCurrentJob puts a job on top of the order the markers are read from:

@@ -50,8 +50,11 @@ func (r *Runner) nextJobNumberByMap() int {
 // both floors, under both answers to the hole question.
 func TestNextJobNumberAgreesWithTheMap(t *testing.T) {
 	tables := [][]int{{}, {1}, {2}, {1, 2}, {1, 3}, {3, 1}, {2, 3, 5}, {1, 2, 3, 4}, {4}}
-	slots := []int{0, 1, 2, 4, 6}
-	outers := [][]int{nil, {1}, {2}, {3, 1}, {5}}
+	slots := []int{0, 1, 2, 3, 4, 6}
+	// The in-order stacks — {1, 2, 3} and, from the floor of two, {2, 3} —
+	// are slotsHeldInOrder's shape, so the scan's shortcut is graded here
+	// beside the shapes that fall through it (#6423).
+	outers := [][]int{nil, {1}, {2}, {3, 1}, {5}, {1, 2}, {2, 3}, {1, 2, 3}, {1, 3}, {2, 1}}
 	for _, refills := range []Answer{Yes, No} {
 		for _, two := range []bool{false, true} {
 			for _, table := range tables {

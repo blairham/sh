@@ -42,7 +42,7 @@ import "github.com/blairham/sh/syntax"
 // which is why this is the flag and not a rule about bodies — see
 // Runner.substRunBase for what is and is not held.
 func (r *Runner) commandLine(c syntax.Command) int {
-	if !r.diag().CommandIsLocatedWhereItsFirstWordEnds || r.inSubstBody {
+	if !r.diagVector().CommandIsLocatedWhereItsFirstWordEnds || r.inSubstBody {
 		return r.lineOf(c.Pos())
 	}
 	x, simple := c.(*syntax.SimpleCmd)

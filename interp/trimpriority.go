@@ -101,7 +101,7 @@ func compilePriority(pattern string, o patternOpts) (*prioProgram, bool) {
 	}
 	o.where = nil
 	c := &prioCompiler{}
-	ok := false
+	var ok bool
 	if o.topGroup {
 		if arms, _ := topAlternatives(pattern, o.emptyBracket, o.bareParenIsText); len(arms) > 1 {
 			ok = c.alt(arms, o)

@@ -2093,7 +2093,7 @@ func conditionPosition(inCondition bool) separatorPosition {
 // to know and not the token's — the same `;` is taken in one and refused in
 // another — and the wider value takes all four.
 func (p *Parser) skipSeparators(at separatorPosition) bool {
-	limit := 0
+	var limit int
 	crossNewlines := false
 	switch p.dialect.SeparatorWhereACommandBelongs {
 	case OneSeparatorExceptAfterABarOrBeforeACondition:

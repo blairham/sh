@@ -27,7 +27,8 @@ import (
 // shell's afterwards. zsh 5.9.3 hands the child nothing. See
 // Semantics.SubscriptedPrefixHandsAProgramItsArray (#7669).
 func (r *Runner) prefixElementBaseForAChild(ex *Runner, a *syntax.Assign) (string, bool) {
-	base, key := "", ""
+	var base string
+	key := ""
 	if prefixIsSubscripted(a) {
 		base = ex.inTurnName(a)
 		if ex.assocDeclared(base) {

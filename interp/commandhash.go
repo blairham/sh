@@ -183,15 +183,14 @@ func (r *Runner) listedHashPath(name string, e hashedCommand) string {
 // it where it is. So the count is of times the table saved a PATH walk, which
 // is what a table exists to be judged on — a listing walks nothing.
 func (r *Runner) hashCommandHit(name string) {
-	e, ok := r.cmdHash[name]
-	if !ok {
+	if _, ok := r.cmdHash[name]; !ok {
 		return
 	}
 	if r.countSharedHit(name) {
 		return
 	}
 	r.ownCommandHash()
-	e = r.cmdHash[name]
+	e := r.cmdHash[name]
 	e.hits++
 	r.cmdHash[name] = e
 }

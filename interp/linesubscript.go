@@ -395,7 +395,7 @@ func (r *Runner) lineTargetSpan(e *syntax.ParamExpr, refuse func(flag, where str
 	base := r.arrayBase()
 	var at int
 	if search := lastOf(g.Flags, searchSubscriptFlags); search != 0 {
-		found := false
+		var found bool
 		at, _, found = r.lineSearchAt(g, orderedSearchLetter(search), lines, starts)
 		if !found {
 			refuse("f", " where a search over the lines of a string matched nothing")

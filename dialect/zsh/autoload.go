@@ -1400,7 +1400,7 @@ func autoloadBodyRunsPastItsCloser(err error) bool {
 // from no file — `functions[f]=…` — and leaves the origin where the
 // definition itself put it.
 func zshDefineFromText(r *interp.Runner, name, body, file string, keepAliases bool) bool {
-	defined := false
+	var defined bool
 	expand := !keepAliases && !recordedDeviates(r, "aliases")
 	switch {
 	case file != "":

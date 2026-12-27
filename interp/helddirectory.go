@@ -544,7 +544,7 @@ func (r *Runner) cdFromTheDirectoryHeld(operand, built string) (arrived string, 
 	if !ok {
 		return "", false, false
 	}
-	settled := ""
+	var settled string
 	switch r.cdDestinationIsNotThere() {
 	case CdDestinationNotThereEntersAndTakesTheKernelsName:
 		// An empty name is the move happening somewhere the kernel cannot

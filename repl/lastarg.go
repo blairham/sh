@@ -135,7 +135,7 @@ func (e *editor) insertLastWordWith(args []string, numeric *int, prompt drawnPro
 	// The count is spent here, whatever it picked: a key pressed with one
 	// is performed once and not played again.
 	e.countRepeat = 0
-	offset, word, fromCurrent := -1, -1, false
+	offset, word := -1, -1
 	if numeric != nil {
 		if n := *numeric; n > 0 {
 			word = -n
@@ -158,7 +158,7 @@ func (e *editor) insertLastWordWith(args []string, numeric *int, prompt drawnPro
 			word = -1
 		}
 	}
-	fromCurrent = len(args) > 2
+	fromCurrent := len(args) > 2
 	walking := e.lastArg.walkingBefore
 	start := 0
 	if walking && !fromCurrent {

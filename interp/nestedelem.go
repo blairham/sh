@@ -111,7 +111,8 @@ func (r *Runner) nestElemLiteral(a *syntax.Assign) {
 	// The subscript as written is what a boundary refusal quotes back, and it
 	// is not the text the arithmetic reads — see subscriptSubject.
 	subject := subscriptSubject(r.writtenIndex(a), text)
-	idx, err := 0, error(nil)
+	var idx int
+	var err error
 	if at, ok := r.indexReadAhead(a); ok {
 		idx = at
 	} else {

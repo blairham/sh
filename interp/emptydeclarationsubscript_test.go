@@ -54,7 +54,7 @@ func TestAnEmptySubscriptInADeclarationIsAnsweredLikeAnEmptyOneInAnExpression(t 
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out, st := emptySubRun(t, c.p, Diagnostics{}, src)
-			said := ""
+			var said string
 			if i := strings.Index(out, "same="); i >= 0 {
 				said, out = out[:i], out[i:]
 			} else {

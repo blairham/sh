@@ -12793,7 +12793,8 @@ func (d *Diagnostics) condPreamble(name, input string, err error) string {
 	form, verb := d.CondSyntaxPreamble, se.Token
 	line := se.ConstructLine
 	closerWanted := false
-	if se.Kind == syntax.ErrUnterminated {
+	switch {
+	case se.Kind == syntax.ErrUnterminated:
 		form, verb = d.CondUnterminatedPreamble, se.Expected
 		if se.CondGroupCloserWanted && d.CondGroupCloserExpected != "" {
 			// The input ran out where a group's closer was wanted, so it is
@@ -12811,7 +12812,7 @@ func (d *Diagnostics) condPreamble(name, input string, err error) string {
 			form, verb = d.CondCommandPreamble, "EOF"
 			line = se.EndLine
 		}
-	} else if se.Kind == syntax.ErrCondOperand {
+	case se.Kind == syntax.ErrCondOperand:
 		// An operand a conditional operator cannot take is the same shape as
 		// a token it did not want: the dialect that words it as a statement
 		// about the *operator* writes that sentence **in front of** the
@@ -12827,19 +12828,19 @@ func (d *Diagnostics) condPreamble(name, input string, err error) string {
 		// which is what leaves them with the one line they have. See
 		// Diagnostics.CondOperand.
 		form = d.CondOperand
-	} else if se.Kind != syntax.ErrUnexpected {
+	case se.Kind != syntax.ErrUnexpected:
 		return ""
-	} else if se.CondTermUndecided && d.CondTermUndecidedPreamble != "" {
+	case se.CondTermUndecided && d.CondTermUndecidedPreamble != "":
 		// A newline behind a term whose shape is not yet settled, which this
 		// dialect words as a statement about the operator it was waiting for.
 		// See CondTermUndecidedPreamble.
 		form = d.CondTermUndecidedPreamble
-	} else if se.CondGroupCloserWanted && d.CondGroupCloserExpected != "" {
+	case se.CondGroupCloserWanted && d.CondGroupCloserExpected != "":
 		// A token where a group's closer was wanted, which the same dialect
 		// words as a statement about that closer. See
 		// CondGroupCloserExpected.
 		form, closerWanted = d.CondGroupCloserExpected, true
-	} else if se.CondTermMissing {
+	case se.CondTermMissing:
 		// A token where the condition was to begin, which this dialect words
 		// differently — and for the closer itself does not word at all. See
 		// CondCommandPreamble.

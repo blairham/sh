@@ -444,7 +444,7 @@ func (r *reachSet) alternation(arms []string, armAt []int, o patternOpts) (reach
 // handled here refuses.
 func (r *reachSet) branch(p string, pp int, o patternOpts) (reachFrag, bool) {
 	f := reachFrag{start: -1}
-	for len(p) > 0 {
+	for p != "" {
 		if o.extended {
 			if _, _, ok := splitExclusion(p, &o); ok {
 				return reachFrag{}, false
@@ -531,7 +531,7 @@ func (r *reachSet) branch(p string, pp int, o patternOpts) (reachFrag, bool) {
 		switch p[0] {
 		case '*':
 			p, pp = p[1:], pp+1
-			for len(p) > 0 && p[0] == '*' && !quantifierOpensAGroup(p, o) {
+			for p != "" && p[0] == '*' && !quantifierOpensAGroup(p, o) {
 				p, pp = p[1:], pp+1
 			}
 			f = r.concat(f, r.star(r.unit(reachNode{kind: reachUnit})))
@@ -649,7 +649,7 @@ func (r *reachSet) ends(value string, i int, stop, end []bool, marked []int) ([]
 				if x == len(value) {
 					continue
 				}
-				if stop != nil && !stop[x] {
+				if x < len(stop) && !stop[x] {
 					return marked, false
 				}
 				w := r.o.unitWidth(value[x:])

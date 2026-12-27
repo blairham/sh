@@ -302,7 +302,7 @@ func (r *Runner) expandWordFieldsTracked(w *syntax.Word, track bool) ([]string, 
 			break
 		}
 		r.expandingSpan = i
-		r.braceStopsGlob = stopsGlob != nil && stopsGlob[i]
+		r.braceStopsGlob = i < len(stopsGlob) && stopsGlob[i]
 		if r.quotedSubscriptKeepsTheField(s) {
 			// The subscript's quoting counts for the word, as a quoted null
 			// written in front of the expansion would. See
@@ -327,7 +327,7 @@ func (r *Runner) expandWordFieldsTracked(w *syntax.Word, track bool) ([]string, 
 		// and not inside either. See subscriptSubstHold (#3240).
 		release := r.armSubscriptSubsts(s)
 		policy := splitByDialect
-		if unsplit != nil && unsplit[i] {
+		if i < len(unsplit) && unsplit[i] {
 			policy = splitNever
 		}
 		parts, marks, atList := r.expandAt(s, policy, head)
@@ -765,7 +765,7 @@ func leadingSeparatorEdge(text string, boundary []bool, ifs string, ifsSet bool)
 	// field, so it is not a boundary to record here.
 	whitespace := false
 	for i := 0; i < len(text); i++ {
-		if boundary != nil && boundary[i] {
+		if i < len(boundary) && boundary[i] {
 			whitespace = true
 			continue
 		}
@@ -3931,7 +3931,8 @@ func (r *Runner) badSubstitutionSubject(e *syntax.ParamExpr) string {
 		return e.Src
 	}
 	var text string
-	if names == NamesTheWholeWord {
+	switch {
+	case names == NamesTheWholeWord:
 		// The outermost word, because that dialect names the word the
 		// command line holds however deeply the failure was nested:
 		// `"${u:-${x@Z}}"` and `"${v#x${x@Z}y}"` are each blamed entire,
@@ -3943,14 +3944,14 @@ func (r *Runner) badSubstitutionSubject(e *syntax.ParamExpr) string {
 			// ksh93u+ 2026-10-03, where an array literal's element is not.
 			text = r.assignmentWrittenBefore(r.expandingOuterWord, text) + text
 		}
-	} else if r.expandingArith != "" && r.diag().BadSubstitutionInArithmeticNamesTheExpression {
+	case r.expandingArith != "" && r.diag().BadSubstitutionInArithmeticNamesTheExpression:
 		// Inside an arithmetic expansion the run is the expression itself,
 		// blanks and all. See the field.
 		return r.expandingArith
-	} else if r.diag().BadSubstitutionRunIsListed {
+	case r.diag().BadSubstitutionRunIsListed:
 		// The run as this shell lists it. See the field.
 		text = syntax.PrintWordQuotingRunWith(r.expandingWord, r.expandingSpan, r.functionLayout)
-	} else {
+	default:
 		text = syntax.PrintWordQuotingRun(r.expandingWord, r.expandingSpan)
 	}
 	if text == "" {
@@ -7086,7 +7087,8 @@ func spanByLength(value, pattern string, op syntax.ParamOp, o patternOpts,
 				spanAsked(lo, hi)
 			}
 			if ok, m := matchPatternIn(pattern, piece, value, lo, o); ok {
-				if want--; want == 0 {
+				want--
+				if want == 0 {
 					return lo, hi, m, true
 				}
 				if !found {
@@ -8193,8 +8195,8 @@ func splitFieldsAt(s string, literal, boundary []bool, ifs, space string, ifsSet
 	// stands in for it: it is a delimiter the *word* put there, and the one
 	// question about it is whether this dialect made it one. See
 	// interp/listboundary.go, which is the only caller that passes a mask.
-	isBoundary := func(i int) bool { return boundary != nil && boundary[i] }
-	isMark := func(i int) bool { return marks != nil && marks[i] && !isBoundary(i) }
+	isBoundary := func(i int) bool { return i < len(boundary) && boundary[i] }
+	isMark := func(i int) bool { return i < len(marks) && marks[i] && !isBoundary(i) }
 	// A backslash the *value* held is written as a mark of its own rather
 	// than as itself, so the byte standing at its position is not the byte
 	// the splitter has to test. valueBackslashSeparator is what reads it, and
@@ -8209,7 +8211,7 @@ func splitFieldsAt(s string, literal, boundary []bool, ifs, space string, ifsSet
 		return !escaped || (i > 0 && marks != nil && marks[i-1])
 	}
 	valueBS := func(i int) int {
-		if isBoundary(i) || isMark(i) || (literal != nil && literal[i]) || dataNUL(i) {
+		if isBoundary(i) || isMark(i) || (i < len(literal) && literal[i]) || dataNUL(i) {
 			return 0
 		}
 		return valueBackslashSeparator(s, i, ifs)
@@ -8233,7 +8235,7 @@ func splitFieldsAt(s string, literal, boundary []bool, ifs, space string, ifsSet
 	// IFS and isIFSWhitespace admits only space, tab and newline. The
 	// separator test is where the mark has to be read, and that is isSep.
 	valueBSPos := func(i int) bool {
-		if isBoundary(i) || isMark(i) || (literal != nil && literal[i]) || dataNUL(i) {
+		if isBoundary(i) || isMark(i) || (i < len(literal) && literal[i]) || dataNUL(i) {
 			return false
 		}
 		return s[i] == valueBackslashMark
@@ -8243,7 +8245,7 @@ func splitFieldsAt(s string, literal, boundary []bool, ifs, space string, ifsSet
 			return true
 		}
 		c := s[i]
-		return !isMark(i) && (literal == nil || !literal[i]) &&
+		return !isMark(i) && (i >= len(literal) || !literal[i]) &&
 			strings.IndexByte(ifs, c) >= 0 && isIFSWhitespace(c, space)
 	}
 	// How many bytes of a separator begin at each byte of s. Nil is one byte
@@ -8254,7 +8256,7 @@ func splitFieldsAt(s string, literal, boundary []bool, ifs, space string, ifsSet
 		if isBoundary(i) {
 			return true
 		}
-		if isMark(i) || (literal != nil && literal[i]) {
+		if isMark(i) || (i < len(literal) && literal[i]) {
 			return false
 		}
 		if valueBSPos(i) {
@@ -8274,7 +8276,7 @@ func splitFieldsAt(s string, literal, boundary []bool, ifs, space string, ifsSet
 		if w := valueBS(i); w > 0 {
 			return w
 		}
-		if widths != nil && widths[i] > 0 {
+		if i < len(widths) && widths[i] > 0 {
 			return widths[i]
 		}
 		return 1

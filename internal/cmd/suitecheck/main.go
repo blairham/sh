@@ -119,16 +119,16 @@ func main() {
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
+	var code int
 	if *own {
-		if code := runOwn(ctx, *ownRoot, ownBins, *timeout, *jobs, *only, names(*ownColumn)); code != 0 {
-			os.Exit(code)
-		}
-		return
+		code = runOwn(ctx, *ownRoot, ownBins, *timeout, *jobs, *only, names(*ownColumn))
+	} else {
+		code = run(ctx, *dialect, *bin, *buildDir, *timeout, *jobs, *refetch, *only)
 	}
-
-	if code := run(ctx, *dialect, *bin, *buildDir, *timeout, *jobs, *refetch, *only); code != 0 {
+	// Stopped before the exit rather than deferred, because os.Exit runs no
+	// deferred call.
+	stop()
+	if code != 0 {
 		os.Exit(code)
 	}
 }

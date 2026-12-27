@@ -689,7 +689,7 @@ func scanExtendedPattern(p string, o patternOpts) (patternFault, bool) {
 	// `bad pattern: #foo` in real zsh, where the same pattern written as
 	// `$p` matches, because an expansion's characters are not operators.
 	closable := false
-	for len(p) > 0 {
+	for p != "" {
 		if p[0] == '^' {
 			p, closable = p[1:], false
 			continue

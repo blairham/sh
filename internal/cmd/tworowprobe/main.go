@@ -53,7 +53,11 @@ func ps1(one bool) string {
 	return "PS1=" + upper + "\n" + ready
 }
 
-func main() {
+func main() { os.Exit(run()) }
+
+// run is the program, returning its exit status so that the deferred cleanup
+// runs before the process ends.
+func run() int {
 	bin := flag.String("bin", "", "the dialect binary to drive")
 	name := flag.String("name", "bash", "argv[0] to invoke it under")
 	one := flag.Bool("one", false, "use a one-row prompt instead of two")
@@ -61,13 +65,13 @@ func main() {
 	flag.Parse()
 	if *bin == "" {
 		fmt.Fprintln(os.Stderr, "tworowprobe: -bin is required")
-		os.Exit(2)
+		return 2
 	}
 
 	home, err := os.MkdirTemp("", "tworow")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
 	// Discarded on purpose, and the same way every other cleanup here
 	// discards: this is a scratch home under the system temporary directory
@@ -78,11 +82,11 @@ func main() {
 	control, terminal, err := pty.Open()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
 	if err := pty.SetSize(terminal, 24, 80); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
 
 	cmd := exec.CommandContext(context.Background(), *bin)
@@ -98,14 +102,14 @@ func main() {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 	if err := cmd.Start(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		return 1
 	}
 	_ = terminal.Close()
 
 	screen := smoke.Watch(control)
 	if err := screen.Await(ready, 15*time.Second); err != nil {
 		fmt.Fprintf(os.Stderr, "no two-row prompt arrived: %v\nscreen so far:\n%s\n", err, smoke.Readable(screen.Text()))
-		os.Exit(1)
+		return 1
 	}
 	atPrompt := strings.Count(screen.Text(), upper)
 
@@ -135,7 +139,7 @@ func main() {
 		send("\x03")
 		send("exit\r")
 		_ = cmd.Wait()
-		return
+		return 0
 	}
 	before := strings.Count(screen.Text(), upper)
 	send("\x1b[A")
@@ -165,4 +169,5 @@ func main() {
 		txt = txt[n-260:]
 	}
 	fmt.Printf("\nraw tail: %q\n", txt)
+	return 0
 }

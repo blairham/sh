@@ -409,17 +409,18 @@ const (
 func regionTransition(layers []regionLayer, was, now []int, before, after regionAttrs, codes regionCodes) string {
 	var off regionAttrs
 	for _, j := range was {
-		if !slices.Contains(now, j) {
-			l := layers[j].attrs
-			off.bold = off.bold || l.bold
-			off.standout = off.standout || l.standout
-			off.underline = off.underline || l.underline
-			if l.fg != "" {
-				off.fg = "off"
-			}
-			if l.bg != "" {
-				off.bg = "off"
-			}
+		if slices.Contains(now, j) {
+			continue
+		}
+		l := layers[j].attrs
+		off.bold = off.bold || l.bold
+		off.standout = off.standout || l.standout
+		off.underline = off.underline || l.underline
+		if l.fg != "" {
+			off.fg = "off"
+		}
+		if l.bg != "" {
+			off.bg = "off"
 		}
 	}
 	off.bold = off.bold || (before.bold && !after.bold)

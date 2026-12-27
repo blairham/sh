@@ -77,7 +77,8 @@ func (e *editor) beginningSearch(dir int, prompt drawnPrompt) int {
 		if !ok || candidate == current || !strings.HasPrefix(candidate, prefix) {
 			continue
 		}
-		if left--; left > 0 {
+		left--
+		if left > 0 {
 			continue
 		}
 		// Through browse's own step, so the drafts and what the bottom of

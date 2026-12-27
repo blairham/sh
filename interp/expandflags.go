@@ -612,7 +612,7 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 				// all — the empty value going the way an unquoted empty
 				// value goes once the group is done with it.
 				split = append(split, "")
-				splitBare = append(splitBare, bare != nil && bare[i])
+				splitBare = append(splitBare, i < len(bare) && bare[i])
 				continue
 			}
 			if ifsSplit {
@@ -701,7 +701,7 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 	if n := strings.Count(e.Flags, "q"); n > 0 {
 		for i, w := range words {
 			doubled := r.DoubledQuoteInSingleQuotes()
-			empty := nothing || bare != nil && bare[i]
+			empty := nothing || i < len(bare) && bare[i]
 			if r.liveMarksRead(w) {
 				// An operand's own pattern characters: the single `q`
 				// leaves them as they are, live, and every other style
@@ -958,19 +958,20 @@ func (r *Runner) assignThroughFlags(e *syntax.ParamExpr, indirect *indirectTarge
 	// interp/arrayassignflag.go.
 	if arrayAssignFlag(e) && indirect == nil && !writesOneElement(e, r) {
 		elems := r.assignedArrayElements(e, quoted)
-		if took, refused := r.storeAWholeArrayAtAPosition(e.Name, elems, false); refused {
+		switch took, refused := r.storeAWholeArrayAtAPosition(e.Name, elems, false); {
+		case refused:
 			// `$0` takes no array, as `set -A 0` meets it.
 			return nil, false, false
-		} else if took {
+		case took:
 			// `argv[N]` takes the words, as `N=(words)` gives them to it.
 			// See Runner.StoreAWholeArrayAtAPosition.
-		} else if !r.assignableTarget(e.Op, e.Name) {
+		case !r.assignableTarget(e.Op, e.Name):
 			return nil, false, false
-		} else if r.fixedSlotRefusesAnArrayValue(e.Name) {
+		case r.fixedSlotRefusesAnArrayValue(e.Name):
 			// The store's refusal, as `set -A` meets it. See
 			// interp/privatekindfixed.go.
 			return nil, false, false
-		} else {
+		default:
 			r.setArrayForgettingARetypedHide(e.Name, elems)
 		}
 		// The group's `=` has split the operand already, element by element

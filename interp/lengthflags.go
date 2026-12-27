@@ -327,7 +327,7 @@ func trailingRunSeparates(w string, literal []bool, ifs, space string, ifsSet, e
 	}
 	found := false
 	for i := len(w) - 1; i >= 0; i-- {
-		if literal != nil && literal[i] {
+		if i < len(literal) && literal[i] {
 			break
 		}
 		c := w[i]

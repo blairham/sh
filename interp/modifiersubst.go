@@ -525,7 +525,7 @@ func (r *Runner) resolvePending(v string) string {
 	}
 	orig := v
 	var b strings.Builder
-	for len(v) > 0 {
+	for v != "" {
 		if strings.HasPrefix(v, pendingMark) {
 			b.WriteByte('$')
 			v = v[len(pendingMark):]

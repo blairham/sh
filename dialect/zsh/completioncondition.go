@@ -139,7 +139,7 @@ func (cs *completionState) matchedLength(
 // -N ';'` on a line with two of them complete the command after the second.
 func (cs *completionState) matchingIndex(r *interp.Runner, pattern string) int {
 	for i := cs.current - 1; i >= 1; i-- {
-		if i-1 < len(cs.words) && r.MatchPattern(pattern, cs.words[i-1]) {
+		if i <= len(cs.words) && r.MatchPattern(pattern, cs.words[i-1]) {
 			return i + 1
 		}
 	}
@@ -160,7 +160,7 @@ func (cs *completionState) endPatternIsAhead(r *interp.Runner, pattern string) b
 		}
 		// One-based, and the first match on the line is the one the answer
 		// turns on.
-		return i+1 > cs.current
+		return i >= cs.current
 	}
 	return true
 }

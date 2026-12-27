@@ -107,7 +107,7 @@ func (r *Runner) declinesRmStar(c *syntax.SimpleCmd) bool {
 	if yes {
 		answer = "y"
 	}
-	_, _ = f.Write([]byte(answer + "\r\n"))
+	_, _ = f.WriteString(answer + "\r\n")
 	return !yes
 }
 

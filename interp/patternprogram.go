@@ -119,16 +119,6 @@ func readingOf(o *patternOpts) patternReading {
 	}
 }
 
-// withMatchState is o with the fields a match carries as state taken from the
-// match now running — the other half of patternReading.
-func (x *cexec) withMatchState(o patternOpts) patternOpts {
-	o.pieceBase, o.pieceEnd = x.pieceBase, x.pieceEnd
-	o.period = x.period
-	o.bad, o.where = x.bad, x.w
-	o.askBracketAfterSub = x.ask
-	return o
-}
-
 // stateless is o with the match state cleared, for a copy a program keeps.
 func stateless(o patternOpts) patternOpts {
 	o.pieceBase, o.pieceEnd, o.period = 0, 0, false
@@ -374,7 +364,7 @@ func (c *compiler) branch(p string, pp int, o patternOpts) *cnode {
 		cp := stateless(o)
 		opts = &cp
 	}
-	for len(p) > 0 {
+	for p != "" {
 		if c.nodes > compileNodeLimit {
 			return head
 		}
@@ -473,7 +463,7 @@ func (c *compiler) branch(p string, pp int, o patternOpts) *cnode {
 		switch p[0] {
 		case '*':
 			p, pp = p[1:], pp+1
-			for len(p) > 0 && p[0] == '*' && !quantifierOpensAGroup(p, o) {
+			for p != "" && p[0] == '*' && !quantifierOpensAGroup(p, o) {
 				p, pp = p[1:], pp+1
 			}
 			emit(&cnode{op: opStar, rest: c.piece(p, pp, o)})
@@ -662,6 +652,16 @@ type cexec struct {
 	pieceBase, pieceEnd int
 	bad                 *bool
 	ask                 func() BracketPolicy
+}
+
+// withMatchState is o with the fields a match carries as state taken from the
+// match now running — the other half of patternReading.
+func (x *cexec) withMatchState(o patternOpts) patternOpts {
+	o.pieceBase, o.pieceEnd = x.pieceBase, x.pieceEnd
+	o.period = x.period
+	o.bad, o.where = x.bad, x.w
+	o.askBracketAfterSub = x.ask
+	return o
 }
 
 func (x *cexec) sub(at, end int) string { return x.piece[at-x.base : end-x.base] }

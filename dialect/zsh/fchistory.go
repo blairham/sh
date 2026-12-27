@@ -5,7 +5,6 @@ package zsh
 
 import (
 	"context"
-	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -692,7 +691,7 @@ func fcWriteFile(r *interp.Runner, name string, entries []string, appendTo bool)
 	// session's writer and `dialect/bash`'s make. An entry holding a newline
 	// used to go down as two physical lines here, which read back as two
 	// entries and lost one every time the file went round (#4034).
-	if _, err := io.WriteString(f, repl.HistoryText(HistoryStyle(), entries)); err != nil {
+	if _, err := f.WriteString(repl.HistoryText(HistoryStyle(), entries)); err != nil {
 		r.Diagnosef("fc: %s: %s\n", name, err)
 		return 1
 	}

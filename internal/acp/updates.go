@@ -211,7 +211,7 @@ func (c *chunker) Write(p []byte) (int, error) {
 	n := len(p)
 	buf := p
 	if len(c.tail) > 0 {
-		buf = append(c.tail, p...)
+		buf = append(c.tail, p...) //nolint:gocritic // the tail's array is reused, and it is cleared next
 		c.tail = nil
 	}
 	// Hold back a final rune that has not all arrived. RuneError with a width

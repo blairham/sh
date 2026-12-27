@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -1347,7 +1346,7 @@ func historyWriteFile(r *interp.Runner, name string, entries, times []string, ap
 	// answer and is measured, not a gap left here. Going through the one
 	// encoder is what stops the next fact about the file from landing in one
 	// writer and not the others (#4034).
-	if _, err := io.WriteString(f, repl.HistoryTextTimed(historyStyle(r), entries, times)); err != nil {
+	if _, err := f.WriteString(repl.HistoryTextTimed(historyStyle(r), entries, times)); err != nil {
 		historyFileComplaint(r, quiet, name, err)
 		return 1
 	}

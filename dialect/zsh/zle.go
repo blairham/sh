@@ -1129,8 +1129,11 @@ func protectedName(r *interp.Runner, name string) bool {
 }
 
 func accepts(name string) bool {
+	if name != "accept-line" {
+		return false
+	}
 	for _, widget := range editorControlKeys {
-		if widget == name && widget == "accept-line" {
+		if widget == name {
 			return true
 		}
 	}
@@ -1765,7 +1768,7 @@ func runWidgetCall(
 // widget written against a shell that let it rewrite the line is a widget
 // that does not work in zsh.
 func openWidgetParameters(r *interp.Runner, opened widgetOpening) {
-	r.SetDynamic("BUFFER", func(rr *interp.Runner) string { return widgetBuffer(rr) })
+	r.SetDynamic("BUFFER", widgetBuffer)
 	r.SetDynamicWriter("BUFFER", func(rr *interp.Runner, value string) {
 		// The stored cursor is left alone and every *read* of it clamps — see
 		// widgetCursor. Clamping here as well was a second copy of the same

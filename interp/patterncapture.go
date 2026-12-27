@@ -583,7 +583,7 @@ func planWalk(p string, base int, capturing, whole bool, o patternOpts, pl *capt
 		}
 		return whole
 	}
-	for len(p) > 0 {
+	for p != "" {
 		if p[0] == '^' {
 			p, base = p[1:], base+1
 			continue

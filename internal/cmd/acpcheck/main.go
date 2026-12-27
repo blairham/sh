@@ -28,7 +28,11 @@ import (
 	"github.com/blairham/sh/internal/acpcheck"
 )
 
-func main() {
+func main() { os.Exit(run()) }
+
+// run is the program, returning its exit status so that the deferred cleanup
+// runs before the process ends.
+func run() int {
 	var (
 		bin  = flag.String("bin", "", "the shell binary to drive")
 		root = flag.String("dir", "", "where to make the scratch directories; a temporary one by default")
@@ -56,12 +60,12 @@ func main() {
 	flag.Parse()
 
 	if *asAgent != "" {
-		os.Exit(acpcheck.RunAgent(*asAgent))
+		return acpcheck.RunAgent(*asAgent)
 	}
 
 	if *bin == "" {
 		fmt.Fprintln(os.Stderr, "acpcheck: name the binary to drive with -bin")
-		os.Exit(2)
+		return 2
 	}
 	// Resolved here, because every row runs the binary from a scratch
 	// directory of its own: a relative path that worked on the command line
@@ -70,20 +74,20 @@ func main() {
 	shell, err := filepath.Abs(*bin)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "acpcheck:", err)
-		os.Exit(2)
+		return 2
 	}
 	dir := *root
 	if dir == "" {
 		d, err := os.MkdirTemp("", "acpcheck")
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "acpcheck:", err)
-			os.Exit(2)
+			return 2
 		}
 		defer func() { _ = os.RemoveAll(d) }()
 		dir = d
 	} else if err := os.MkdirAll(dir, 0o755); err != nil {
 		fmt.Fprintln(os.Stderr, "acpcheck:", err)
-		os.Exit(2)
+		return 2
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
@@ -93,10 +97,10 @@ func main() {
 		t, err := acpcheck.Transcript(ctx, shell, filepath.Join(dir, "transcript"), *dialect)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "acpcheck:", err)
-			os.Exit(1)
+			return 1
 		}
 		fmt.Print(t)
-		return
+		return 0
 	}
 
 	// The path to this binary is how the client rows get an agent to drive.
@@ -128,8 +132,9 @@ func main() {
 		}
 	}
 	if res.Failed() {
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
 
 // table renders the graded rows.

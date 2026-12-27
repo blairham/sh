@@ -2178,7 +2178,7 @@ func (sh *Shell) optionWord(a string, args []string, inv *invocation) (rest []st
 			return args, nil
 		}
 		if text := sh.Diagnostics.InvocationPosixWordWritesTheOptionString; text != "" &&
-			len(a) > 2 && strings.HasPrefix("posix", a[2:]) {
+			len(a) > 2 && strings.HasPrefix("posix", a[2:]) { //nolint:gocritic // an abbreviation of "posix"
 			// The one name that shell answers with its option string rather
 			// than with a refusal. See the field.
 			return nil, &verbatimRefusalError{text: text, status: usageStatus}

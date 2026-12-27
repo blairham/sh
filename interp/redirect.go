@@ -1629,7 +1629,7 @@ func (r *Runner) heredocReader(body string) (io.Reader, io.Closer) {
 	// rather than raising SIGPIPE, which it does only for the two standard
 	// streams.
 	go func() {
-		_, _ = io.WriteString(pw, body)
+		_, _ = pw.WriteString(body)
 		_ = pw.Close()
 	}()
 	return pr, pr

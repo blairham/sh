@@ -220,8 +220,7 @@ func (c *Reader) begin(mode byte) {
 	if err != nil || e.mode != mode || e.dialect != fp || e.sum != c.textSum() {
 		return
 	}
-	switch {
-	case e.flags&entryFailed != 0:
+	if e.flags&entryFailed != 0 {
 		// Parsed every time, and not recorded: the entry already says
 		// everything there is to say about this text.
 		c.stopped = true
@@ -501,7 +500,7 @@ func (c *Reader) recordRead(f *syntax.File, ok, set bool) {
 		return
 	}
 	c.recBufs()
-	b := append(c.scratch[:0], 0, 0, 0, 0)
+	b := append(c.scratch[:0], 0, 0, 0, 0) //nolint:gocritic // the scratch buffer's array is reused on purpose
 	b = appendChunkHead(b, set, !ok, fp)
 	b = c.appendDeps(b, rec)
 	c.rbuf = c.rbuf[:0]
@@ -825,7 +824,7 @@ func (c *Reader) appendDeps(b []byte, d *readDeps) []byte {
 // appendText writes s as an offset into the text where it is a slice of it,
 // and spelled out where it is not.
 func (c *Reader) appendText(b []byte, s string) []byte {
-	if len(s) > 0 && len(c.src) > 0 {
+	if len(s) > 0 && c.src != "" {
 		lo := uintptr(unsafe.Pointer(unsafe.StringData(c.src)))
 		at := uintptr(unsafe.Pointer(unsafe.StringData(s)))
 		if at >= lo && at+uintptr(len(s)) <= lo+uintptr(len(c.src)) {

@@ -617,11 +617,13 @@ func sysSubscriptEnd(text string) (sub string, closed bool) {
 		case '[', '(':
 			depth++
 		case ')':
-			if depth--; depth < 0 {
+			depth--
+			if depth < 0 {
 				return "", false
 			}
 		case ']':
-			if depth--; depth < 0 {
+			depth--
+			if depth < 0 {
 				return text[:i], true
 			}
 		}

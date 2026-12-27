@@ -83,6 +83,22 @@ const DefaultLimit = 32 << 20
 // the last.
 const DefaultBudget = 64 << 10
 
+// Store is a parse cache in one directory, for one build.
+type Store struct {
+	dir   string
+	build string
+	limit int64
+
+	prepare sync.Once
+	ready   bool
+
+	budget atomic.Int64
+	marked sync.Once
+
+	listed sync.Once
+	held   map[string]bool
+}
+
 // Spend asks to record a text of size bytes out of what is left of this
 // process's allowance. One that does not fit is put off — unless an earlier
 // start of this build has been here before, and anything at all is left:
@@ -161,22 +177,6 @@ var BuildIdentity = sync.OnceValue(func() string {
 	}
 	return b.String()
 })
-
-// Store is a parse cache in one directory, for one build.
-type Store struct {
-	dir   string
-	build string
-	limit int64
-
-	prepare sync.Once
-	ready   bool
-
-	budget atomic.Int64
-	marked sync.Once
-
-	listed sync.Once
-	held   map[string]bool
-}
 
 // Open is the store in dir for the build named build. Nothing is touched on
 // disk until the first Load or Store.

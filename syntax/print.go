@@ -775,21 +775,6 @@ func PrintExprWith(e Expr, l Layout) string {
 	return p.b.String()
 }
 
-// printed writes the command a caller handed in, put in a brace group first
-// where the arrangement asks for a body that is always one.
-//
-// The wrapping is here rather than in command because it is about the
-// outermost command alone: a subshell *inside* a body is written as the
-// subshell it is, and it is only the body itself that a listing spells with
-// braces however it was declared.
-func (p *printer) printed(c Command) {
-	if _, braced := c.(*Group); p.layout.BodyIsAlwaysBraced && !braced {
-		p.braceGroup([]*Stmt{{Expr: &Pipeline{Cmds: []Command{c}}}})
-		return
-	}
-	p.command(c)
-}
-
 type printer struct {
 	b strings.Builder
 	// after is the text that will follow the span being written, which is
@@ -866,6 +851,21 @@ type printer struct {
 	// word's blank was, so that blank and no other can stand in for a
 	// separator. See endsInAnAssignmentsBlank.
 	assignmentBlankAt int
+}
+
+// printed writes the command a caller handed in, put in a brace group first
+// where the arrangement asks for a body that is always one.
+//
+// The wrapping is here rather than in command because it is about the
+// outermost command alone: a subshell *inside* a body is written as the
+// subshell it is, and it is only the body itself that a listing spells with
+// braces however it was declared.
+func (p *printer) printed(c Command) {
+	if _, braced := c.(*Group); p.layout.BodyIsAlwaysBraced && !braced {
+		p.braceGroup([]*Stmt{{Expr: &Pipeline{Cmds: []Command{c}}}})
+		return
+	}
+	p.command(c)
 }
 
 func (p *printer) str(s string) { p.b.WriteString(s) }
@@ -1442,11 +1442,12 @@ func (p *printer) command(c Command) {
 		// A name the dialect will refuse is source text already and goes
 		// back as it came — quoting it would hand back a program the shell
 		// refuses for a different reason, or accepts.
-		if x.RefusedName != "" {
+		switch {
+		case x.RefusedName != "":
 			p.str(x.RefusedName)
-		} else if x.NameWord != nil {
+		case x.NameWord != nil:
 			p.word(x.NameWord)
-		} else {
+		default:
 			p.str(printedFuncName(x.Name))
 		}
 		// And the names after it, where one body was given several. Each is

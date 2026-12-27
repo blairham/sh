@@ -133,7 +133,7 @@ func echoedRun(ls []string) int {
 	n := 0
 	for _, line := range ls {
 		m := echoedWord.FindStringSubmatch(line)
-		if m == nil || m[1] != fmt.Sprint(n+1) {
+		if len(m) < 2 || m[1] != fmt.Sprint(n+1) {
 			break
 		}
 		n++

@@ -3693,7 +3693,7 @@ func editingOption(base, keymap string) zshOption {
 	read := interp.NewOptionReader(base)
 	return zshOption{
 		base: base, def: false,
-		get: func(r *interp.Runner) bool { return read.Read(r) },
+		get: read.Read,
 		set: func(r *interp.Runner, on bool) int {
 			code := r.ApplyNamedOption(base, on)
 			if code == 0 && on {

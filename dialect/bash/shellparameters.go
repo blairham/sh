@@ -42,7 +42,7 @@ import (
 // would have it kill the shell (#2046).
 func registerShellParameters(r *interp.Runner) {
 	// The pid of *this* shell, which is `$$` everywhere but a subshell.
-	r.SetDynamic("BASHPID", func(rr *interp.Runner) string { return shellPid(rr) })
+	r.SetDynamic("BASHPID", shellPid)
 	r.SetDynamicWriter("BASHPID", func(*interp.Runner, string) {})
 	// Its `local` is an ordinary local, as RANDOM's is — see apply.go (#7838);
 	// so are SRANDOM's and HISTCMD's below.

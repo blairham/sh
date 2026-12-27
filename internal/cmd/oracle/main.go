@@ -30,7 +30,11 @@ const (
 	exitFailure = 2
 )
 
-func main() {
+func main() { os.Exit(oracleMain()) }
+
+// oracleMain is the program, returning its exit status so that the deferred
+// shutdown runs before the process ends.
+func oracleMain() int {
 	var (
 		check  = flag.Bool("check", false, "compare against the golden record instead of rewriting it")
 		golden = flag.String("golden", "internal/oracle/testdata/golden.json", "path to the golden record")
@@ -82,23 +86,23 @@ func main() {
 	// full `make oracle`. Leaving the flag off is how to ask for everything.
 	if onlyGivenEmpty(flag.CommandLine, *only) {
 		fmt.Fprintln(os.Stderr, "oracle: -only names no case; leave the flag off to mean the whole corpus")
-		os.Exit(exitFailure)
+		return exitFailure
 	}
 
 	// Whatever routes the panel opened are closed here, however this command
 	// returns. A container column is the only one that holds anything, and a
 	// stray container on a machine running a dozen sessions is exactly the
-	// kind of leftover nobody can tell from live work. The paths below that
-	// end in os.Exit close it themselves, since a deferred call does not run
-	// through one.
+	// kind of leftover nobody can tell from live work. Every path here
+	// returns its status rather than calling os.Exit, so this runs on all of
+	// them; the helpers that do exit close it themselves.
 	defer oracle.Shutdown()
 
 	if *gated {
 		if err := runGated(*bin, strings.Fields(*bargs), *pol, *vrb); err != nil {
 			fmt.Fprintln(os.Stderr, "oracle:", err)
-			os.Exit(exitFailure)
+			return exitFailure
 		}
-		return
+		return exitOK
 	}
 
 	if *bin != "" {
@@ -107,7 +111,7 @@ func main() {
 			var err error
 			if cases, err = oracle.Select(cases, ids); err != nil {
 				fmt.Fprintln(os.Stderr, "oracle:", err)
-				os.Exit(exitFailure)
+				return exitFailure
 			}
 		}
 		target := oracle.Target{Path: *bin, Pkg: *pkg, Args: strings.Fields(*bargs)}
@@ -125,22 +129,22 @@ func main() {
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "oracle:", err)
-			os.Exit(exitFailure)
+			return exitFailure
 		}
 		fmt.Print(rep.Summary(*vrb))
 		if *base != "" {
 			if code := ratchet(rep, *base, *ref, *wbase, len(cases) != len(oracle.Corpus)); code != exitOK {
-				oracle.Shutdown()
-				os.Exit(code)
+				return code
 			}
 		}
-		return
+		return exitOK
 	}
 
 	if err := run(*check, *golden, *doc, *drop, splitIDs(*only)); err != nil {
 		fmt.Fprintln(os.Stderr, "oracle:", err)
-		os.Exit(exitFailure)
+		return exitFailure
 	}
+	return exitOK
 }
 
 // ratchet checks a grade against its committed baseline, or rewrites it.
@@ -187,9 +191,9 @@ func ratchet(rep *oracle.Report, path, against string, write, narrowed bool) int
 
 // onlyGivenEmpty reports whether -only was passed on the command line and
 // names no case once its commas and blanks are taken out.
-func onlyGivenEmpty(fs *flag.FlagSet, only string) bool {
+func onlyGivenEmpty(flags *flag.FlagSet, only string) bool {
 	given := false
-	fs.Visit(func(f *flag.Flag) {
+	flags.Visit(func(f *flag.Flag) {
 		if f.Name == "only" {
 			given = true
 		}

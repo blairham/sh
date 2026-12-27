@@ -38,7 +38,7 @@ func hideTheParametersAnEmulationDoesNotHave(r *interp.Runner) {
 	if mode == "sh" || mode == "ksh" {
 		seedTheStandardsStartupValues(r)
 	}
-	for _, name := range parametersOnlyZshStartsWith {
+	for _, name := range parametersOnlyZshStartsWith[:] {
 		r.ForgetParameter(name)
 	}
 	if mode == "csh" {

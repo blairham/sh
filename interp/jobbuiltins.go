@@ -570,13 +570,14 @@ func (r *Runner) jobRows(jobs []*Job, explicit bool) ([]jobRow, int) {
 	// in every shell in the panel — `jobs %1 %2` lists 1 then 2 in dash and
 	// ksh93 too, whose bare listing starts from the other end.
 	if len(rows) > 1 && !explicit {
-		if r.ask(r.sem().JobsListNewestFirst, "a `jobs` listing starting with the most recent") {
+		switch {
+		case r.ask(r.sem().JobsListNewestFirst, "a `jobs` listing starting with the most recent"):
 			for i, j := 0, len(rows)-1; i < j; i, j = i+1, j-1 {
 				rows[i], rows[j] = rows[j], rows[i]
 			}
-		} else if r.unspecified {
+		case r.unspecified:
 			return nil, 2
-		} else {
+		default:
 			// Oldest first is by number, which is the start order until a
 			// job refills a hole. Measured 2026-10-01: zsh 5.9.2 lists
 			// `sleep 1 & sleep 1 & sleep 1 & kill %1; wait %1; sleep 1 &

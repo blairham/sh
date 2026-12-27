@@ -31,7 +31,11 @@ import (
 
 type interval struct{ lo, hi rune }
 
-func main() {
+func main() { os.Exit(run()) }
+
+// run is the program, returning its exit status so that the deferred close
+// runs before the process ends.
+func run() int {
 	in := flag.String("in", "EastAsianWidth.txt", "path to EastAsianWidth.txt")
 	out := flag.String("out", "internal/eastasian/eastasianwidth.go", "Go file to write")
 	flag.Parse()
@@ -39,7 +43,7 @@ func main() {
 	f, err := os.Open(*in)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "widthgen:", err)
-		os.Exit(1)
+		return 1
 	}
 	defer func() { _ = f.Close() }()
 
@@ -80,12 +84,13 @@ func main() {
 	}
 	if err := sc.Err(); err != nil {
 		fmt.Fprintln(os.Stderr, "widthgen:", err)
-		os.Exit(1)
+		return 1
 	}
 	if err := write(*out, version, merge(wide)); err != nil {
 		fmt.Fprintln(os.Stderr, "widthgen:", err)
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
 
 func parseRange(s string) (lo, hi rune, ok bool) {

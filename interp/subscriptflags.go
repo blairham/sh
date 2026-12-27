@@ -285,7 +285,8 @@ func (r *Runner) searchElements(
 		if !matches(elems[i]) {
 			continue
 		}
-		if want--; want == 0 {
+		want--
+		if want == 0 {
 			return i, true, missNone
 		}
 	}
@@ -366,7 +367,8 @@ func (r *Runner) scalarSearchIndex(g *syntax.SubscriptFlags, search byte, chars 
 		if !matches(v[offs[i]:]) {
 			continue
 		}
-		if want--; want == 0 {
+		want--
+		if want == 0 {
 			return base + i
 		}
 	}
@@ -1403,7 +1405,8 @@ func (r *Runner) scalarSearchEnd(g *syntax.SubscriptFlags, search byte, chars []
 		if !endsHere(end) {
 			continue
 		}
-		if want--; want == 0 {
+		want--
+		if want == 0 {
 			return base - 1 + end
 		}
 	}

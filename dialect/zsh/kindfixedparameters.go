@@ -50,7 +50,7 @@ func markTheKindFixedParameters(r *interp.Runner) {
 	for _, name := range identityParameters {
 		r.MarkParameterKindFixed(name, interp.IntegerParameter)
 	}
-	for _, name := range scalarSlotParameters {
+	for _, name := range scalarSlotParameters[:] {
 		r.MarkParameterKindFixed(name, interp.ScalarParameter)
 	}
 	// And `0`, which is not a name and so was never a row of the sweep, but

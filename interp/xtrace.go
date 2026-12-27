@@ -848,7 +848,7 @@ func (r *Runner) traceArrayLiteral(elems []*syntax.ArrayElem, parsed []literalEl
 			continue
 		}
 		w := e.Word
-		if parsed == nil || parsed[i].subscripted {
+		if i >= len(parsed) || parsed[i].subscripted {
 			// The words as written, which is one dialect's whole answer —
 			// and, in the dialect that prints the values, the fallback for a
 			// `[sub]=value` element, whose own shape is #2866's.
@@ -1483,7 +1483,7 @@ func (r *Runner) tracePrefixDepth(prefix string) string {
 	if r.indirection == 0 || prefix == "" || !r.diag().TracePrefixRepeatsAtIndirection {
 		return prefix
 	}
-	first := []rune(prefix)[0]
+	first, _ := utf8.DecodeRuneInString(prefix)
 	return strings.Repeat(string(first), r.indirection) + prefix
 }
 

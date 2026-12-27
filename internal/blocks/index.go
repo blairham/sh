@@ -150,7 +150,7 @@ func digits(s string) bool {
 			return false
 		}
 	}
-	return len(s) > 0
+	return s != ""
 }
 
 // tail reads the last records of one shard, newest first, appending to out
@@ -202,7 +202,7 @@ func tailRecords(r io.ReaderAt, size int64, n int, out []Record) []Record {
 		if _, err := r.ReadAt(buf, pos); err != nil {
 			return out
 		}
-		region := append(buf, pending...)
+		region := append(buf, pending...) //nolint:gocritic // buf was made with room for pending
 
 		var complete []byte
 		switch i := bytes.IndexByte(region, '\n'); {

@@ -35,7 +35,7 @@ import "github.com/blairham/sh/interp"
 // the same. A script's own tie is taken too: `typeset -T TT tt` in front, and
 // `private tt` and `private TT` inside a function are both 0.
 func markTheScopeFixedParameters(r *interp.Runner) {
-	for _, name := range scopeFixedParameters {
+	for _, name := range scopeFixedParameters[:] {
 		r.MarkParameterScopeFixed(name)
 	}
 	// The four names that say who the process is, walked rather than repeated

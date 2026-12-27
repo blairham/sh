@@ -140,7 +140,7 @@ func parseMatcher(word string) (matcher, bool) {
 		}
 		rest = rest[n+1:]
 		if len(rest) > 0 && rest[0] == '|' {
-			// l:anchor||coanchor=match
+			// The form `l:anchor||coanchor=match`.
 			co, k, ok := parseMatchPattern(rest[1:], '=')
 			if !ok {
 				return m, false
@@ -160,7 +160,7 @@ func parseMatcher(word string) (matcher, bool) {
 		}
 		rest = rest[n+1:]
 		if len(rest) > 0 && rest[0] == '|' {
-			// r:coanchor||anchor=match
+			// The form `r:coanchor||anchor=match`.
 			an, k, ok := parseMatchPattern(rest[1:], '=')
 			if !ok {
 				return m, false

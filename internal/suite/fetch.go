@@ -233,7 +233,7 @@ var fetchClient = &http.Client{Timeout: fetchTimeout}
 // holding one is cheaper than a partial file on disk that a later run would
 // have to decide about.
 func download(ctx context.Context, url string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
 		return nil, err
 	}

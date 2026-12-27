@@ -542,8 +542,7 @@ func emulateArguments(r *interp.Runner, args []string) (e emulateCall, status in
 			continue
 		case len(a) > 1 && a[0] == '-':
 			for _, letter := range a[1:] {
-				switch letter {
-				case 'l':
+				if letter == 'l' {
 					// The listing (#5249). Not a flag the count check below
 					// counts: `emulate -l` alone prints the current mode like
 					// a bare `emulate`, where `emulate -lR` and `emulate -lL`
@@ -618,6 +617,29 @@ func emulateArguments(r *interp.Runner, args []string) (e emulateCall, status in
 		return e, 1
 	}
 	return e, -1
+}
+
+// emulateCall is one command line, read.
+type emulateCall struct {
+	mode string
+	// hasMode says a mode word was written, which the mode alone cannot:
+	// `emulate ""` names the empty mode and `emulate` names none, and only
+	// the second prints the current one. Measured 2026-09-18 on zsh 5.9.2.
+	hasMode bool
+	code    string
+	hasCode bool
+	// local is `-L`: the emulation, and every option moved after it, last
+	// only as long as the function it stands in.
+	local bool
+	// strict is `-R`: the emulation resets the options a bare one leaves
+	// where it found them. See emulateoptions.go for which those are.
+	strict bool
+	// list is `-l`: print the options this emulation would set instead of
+	// setting them. See listEmulation.
+	list bool
+	// options are the `-o name` and `+o name` pairs, in the order written —
+	// order matters, because the same name may appear twice.
+	options []emulateOption
 }
 
 // readOptionWord reads one option word after the mode, args[i], the way
@@ -782,29 +804,6 @@ func knownEmulateOption(r *interp.Runner, name string) bool {
 	}
 	r.Diagnosef("no such option: %s\n", name)
 	return false
-}
-
-// emulateCall is one command line, read.
-type emulateCall struct {
-	mode string
-	// hasMode says a mode word was written, which the mode alone cannot:
-	// `emulate ""` names the empty mode and `emulate` names none, and only
-	// the second prints the current one. Measured 2026-09-18 on zsh 5.9.2.
-	hasMode bool
-	code    string
-	hasCode bool
-	// local is `-L`: the emulation, and every option moved after it, last
-	// only as long as the function it stands in.
-	local bool
-	// strict is `-R`: the emulation resets the options a bare one leaves
-	// where it found them. See emulateoptions.go for which those are.
-	strict bool
-	// list is `-l`: print the options this emulation would set instead of
-	// setting them. See listEmulation.
-	list bool
-	// options are the `-o name` and `+o name` pairs, in the order written —
-	// order matters, because the same name may appear twice.
-	options []emulateOption
 }
 
 // emulateOption is one `{+|-}o name`.

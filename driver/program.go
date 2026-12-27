@@ -463,7 +463,7 @@ type blockReader struct {
 func (b *blockReader) read(in io.Reader) string {
 	for {
 		n, err := in.Read(b.buf)
-		data := append(b.carry, b.buf[:n]...)
+		data := append(b.carry, b.buf[:n]...) //nolint:gocritic // the carry's array is reused, and it is cleared next
 		b.carry = nil
 		if err != nil || n == 0 {
 			return string(data)

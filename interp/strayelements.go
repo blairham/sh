@@ -94,7 +94,7 @@ func (s *strayElements) add(owner *Runner, done <-chan struct{}) {
 		}
 	}
 	clear(s.list[len(kept):])
-	s.list = append(kept, strayElement{owner: owner, done: done})
+	s.list = append(kept, strayElement{owner: owner, done: done}) //nolint:gocritic // kept is s.list filtered in place
 }
 
 // of is the channels of the elements owner left running.

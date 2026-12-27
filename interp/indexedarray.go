@@ -83,7 +83,7 @@ func (a *IndexedArray) Len() int {
 // heldAt reports whether position i of dense holds an element. i must be in
 // range.
 func (a *IndexedArray) heldAt(i int) bool {
-	return a.missing == nil || a.missing[i>>6]&(1<<(uint(i)&63)) == 0
+	return i>>6 >= len(a.missing) || a.missing[i>>6]&(1<<(uint(i)&63)) == 0
 }
 
 // Get is the element at pos, and the zero element where nothing is there.

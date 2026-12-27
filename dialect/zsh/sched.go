@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/blairham/sh/interp"
 )
@@ -146,7 +147,8 @@ func schedBuiltin(r *interp.Runner, ctx context.Context, args []string) int {
 		return deleteScheduled(r, item)
 	}
 	if strings.HasPrefix(args[0], "-") {
-		r.Diagnosef("bad option: -%c\n", []rune(args[0][1:] + " ")[0])
+		letter, _ := utf8.DecodeRuneInString(args[0][1:] + " ")
+		r.Diagnosef("bad option: -%c\n", letter)
 		return 1
 	}
 	if args[0] == "--" {

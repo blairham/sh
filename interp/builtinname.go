@@ -346,11 +346,12 @@ func (r *Runner) builtinNames(
 			// what the shells that refuse it say: two of them otherwise
 			// quote a bad operand back in full, and for this one they do
 			// not. So the name and the operand are the same text here.
-			if r.ask(r.declarationAppendOperandAxis(builtin, base)) {
+			switch {
+			case r.ask(r.declarationAppendOperandAxis(builtin, base)):
 				name = base
-			} else if r.unspecified {
+			case r.unspecified:
 				return nil, 2, false
-			} else {
+			default:
 				// One shell lands the operand as the statement it spells
 				// before it refuses the name, and a store that refuses is
 				// then the line's whole complaint: `readonly x+=5` over a
@@ -717,7 +718,7 @@ func (r *Runner) badBuiltinName(builtin, operand, name string, fatal Answer) int
 	// the two apart: zsh says "not an identifier: 1x" for `1x` and "not valid
 	// in this context: a-b" for `a-b`. An empty entry means the dialect says
 	// the same thing to both, which is three of the four.
-	if len(name) > 0 && name[0] >= '0' && name[0] <= '9' {
+	if name != "" && name[0] >= '0' && name[0] <= '9' {
 		if numeric := d.BuiltinBadNameNumeric[key]; numeric != "" {
 			wording = numeric
 		}
@@ -750,21 +751,22 @@ func (r *Runner) badBuiltinName(builtin, operand, name string, fatal Answer) int
 		defer func() { r.inBuiltin = outer }()
 	}
 	line := Wording(wording, "%[1]s: `%[2]s': not a valid identifier", builtin, shown)
-	if d.BadNameRefusalOmitsTheLine[builtin] {
+	switch {
+	case d.BadNameRefusalOmitsTheLine[builtin]:
 		// The file half of the ordinary location and no count after it. Its
 		// own branch rather than BuiltinBadNameNamesTheShellAlone below,
 		// which writes the name the *shell* was invoked by: this one writes
 		// the script's, which is what the reference does.
 		who, _, _ := r.locationNameAndLine(r.speaker == "" || r.speakerAtTheCall)
 		r.errf("%s%s\n", d.prefixWithoutLine(who, r.inBuiltin), line)
-	} else if d.BuiltinBadNameNamesTheShellAlone[key] {
+	case d.BuiltinBadNameNamesTheShellAlone[key]:
 		// This one complaint reports as the shell itself, where the same
 		// builtin's other refusals are located — see
 		// Diagnostics.BuiltinBadNameNamesTheShellAlone. The builtin's name
 		// stays in the sentence, which is what parts this from
 		// BuiltinNamesTheShellAlone next door.
 		r.errf("%s: %s\n", path.Base(r.invokedAs()), line)
-	} else {
+	default:
 		r.diagf("%s\n", line)
 	}
 	status := orDefault(d.BuiltinBadNameStatus, 1)

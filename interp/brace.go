@@ -566,7 +566,7 @@ func alternativesInBodyRead(
 	from := cursor{0, 0}
 	for i, s := range body {
 		syntaxHere := read(s)
-		if !syntaxHere && (deep == nil || !deep[i]) {
+		if !syntaxHere && (i >= len(deep) || !deep[i]) {
 			continue
 		}
 		v := s.Value

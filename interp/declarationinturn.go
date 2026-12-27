@@ -278,7 +278,7 @@ func (t *operandsInTurn) wasRefused(a *syntax.Assign) bool {
 }
 
 // markLiteral records what the walk did with a literal operand at its turn.
-func markLiteral(set *map[*syntax.Assign]bool, a *syntax.Assign) {
+func markLiteral(set *map[*syntax.Assign]bool, a *syntax.Assign) { //nolint:gocritic // makes the map when nil
 	if *set == nil {
 		*set = map[*syntax.Assign]bool{}
 	}

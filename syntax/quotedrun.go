@@ -61,8 +61,7 @@ func QuotedRunBoundary(spans []Span, i int) (opens, known bool) {
 // an expansion — and a literal beside a list keeps the word whatever run it is
 // in, so nothing is lost by not measuring one.
 func spanSourceEnd(s Span) (int32, bool) {
-	switch s.Kind {
-	case ParamExp:
+	if s.Kind == ParamExp {
 		// `$name` is the sigil and the name; `${ … }` is the braces and
 		// everything between them, which is what a span's value holds for this
 		// kind. A subscript the word carried away is not in the value, so a

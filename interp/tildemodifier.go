@@ -440,11 +440,12 @@ func (x tildeExpr) matchesSpan(piece string, start, end int) bool {
 	for _, alt := range x.alts {
 		all := true
 		for _, operand := range alt {
-			if operand.atSubjectStart && start != 0 {
+			switch {
+			case operand.atSubjectStart && start != 0:
 				all = false
-			} else if operand.atSubjectEnd && end != len(piece) {
+			case operand.atSubjectEnd && end != len(piece):
 				all = false
-			} else if !operand.re.MatchString(span) {
+			case !operand.re.MatchString(span):
 				all = false
 			}
 			if !all {

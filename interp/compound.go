@@ -2673,7 +2673,8 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	// #7007).
 	held := heldExitTrap{outerTrap, outerDepth, outerLocal, outerTrapFn, outerTrapDecl}
 	losing := enteredHoldingTheTrap && (outerTrap != nil || outerTrapFn != "") && r.heldExitTrapIsLost()
-	if tableTaken {
+	switch {
+	case tableTaken:
 		// The call had a table of its own, so anything standing under EXIT
 		// now is this call's: it fires here, and the caller's comes back
 		// whether or not there was one to fire — unless the shell ended
@@ -2688,14 +2689,15 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 			exitTrapReturned = fireInTheCaller(*body)
 		}
 		r.restoreTheExitTrapFunction(outerTrapFn, outerTrapDecl)
-	} else if r.exitTrap != nil && r.exitTrap != outerTrap && r.trapDepth == r.depth+1 {
+	case r.exitTrap != nil && r.exitTrap != outerTrap && r.trapDepth == r.depth+1:
 		// The call set an EXIT trap of its own. Whether it fires here is
 		// the answer the axis gave when the `trap` command ran — recorded
 		// then rather than asked now, because one dialect spells the axis
 		// as an option a body can move after setting the trap and the two
 		// moments disagree. See Runner.exitTrapLocal for the pair that
 		// separates them.
-		if r.ask(r.exitTrapLocal, "an EXIT trap set in a function firing when it returns") {
+		switch {
+		case r.ask(r.exitTrapLocal, "an EXIT trap set in a function firing when it returns"):
 			body := *r.exitTrap
 			if losing {
 				// The call's own fires and nothing comes back under it:
@@ -2710,13 +2712,13 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 				exitTrapReturned = fireInTheCaller(body)
 				r.restoreTheExitTrapFunction(outerTrapFn, outerTrapDecl)
 			}
-		} else if losing {
+		case losing:
 			// It does not fire here, and the held trap does not come back
 			// over it either, so the body's stands and fires at the end:
 			// measured, `f() { setopt posixtraps; trap 'echo F' EXIT;
 			// false; }` under `set -e` writes F where T was set at the top.
 			r.loseTheHeldExitTrap(held)
-		} else if enteredHoldingTheTrap && outerTrap != nil {
+		case enteredHoldingTheTrap && outerTrap != nil:
 			// It does not fire, and the call was nonetheless entered with
 			// the scoping on — so the trap it inherited was held for it and
 			// comes back now, over the top of the one the body set.
@@ -2738,7 +2740,7 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 			r.exitTrap, r.trapDepth, r.exitTrapLocal = outerTrap, outerDepth, outerLocal
 			r.restoreTheExitTrapFunction(outerTrapFn, outerTrapDecl)
 		}
-	} else if enteredHoldingTheTrap && r.exitTrap == nil && (outerTrap != nil || outerTrapFn != "") {
+	case enteredHoldingTheTrap && r.exitTrap == nil && (outerTrap != nil || outerTrapFn != ""):
 		// The body set nothing, or took away what it had: the handler set
 		// aside at the entry comes back. See the entry.
 		if losing {

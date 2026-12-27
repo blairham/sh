@@ -139,7 +139,7 @@ func (sh *Shell) addGate(g interp.Gate) {
 	case nil:
 		sh.Gate = g
 	case Gates:
-		sh.Gate = append(had, g)
+		sh.Gate = append(had, g) //nolint:gocritic // had is sh.Gate, typed by the switch
 	default:
 		sh.Gate = Gates{had, g}
 	}
@@ -167,7 +167,7 @@ func (sh *Shell) addSink(s interp.Sink) {
 	case nil:
 		sh.Events = s
 	case Sinks:
-		sh.Events = append(had, s)
+		sh.Events = append(had, s) //nolint:gocritic // had is sh.Events, typed by the switch
 	default:
 		sh.Events = Sinks{had, s}
 	}
@@ -189,7 +189,8 @@ func LoadPolicy(path string) (interp.Gate, []string, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("policy: %w", err)
 	}
-	return p, p.NormalizedText(), nil
+	text := p.NormalizedText()
+	return p, text, nil
 }
 
 // OpenAudit opens the destination for the event stream and returns it as a

@@ -169,7 +169,8 @@ func substitutionSpan(text string, i int) int {
 		case opener:
 			depth++
 		case closer:
-			if depth--; depth == 0 {
+			depth--
+			if depth == 0 {
 				return j - i + 1
 			}
 		case '\\':

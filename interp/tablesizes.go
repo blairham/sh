@@ -68,7 +68,7 @@ func (r *Runner) ReserveTables(s TableSizes) {
 
 // reserve makes the table behind m at room for n names, if it is not made
 // yet and n asks for any.
-func reserve[K comparable, V any](m *map[K]V, n int) {
+func reserve[K comparable, V any](m *map[K]V, n int) { //nolint:gocritic // makes the map when nil
 	if *m == nil && n > 0 {
 		*m = make(map[K]V, n)
 	}

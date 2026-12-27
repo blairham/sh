@@ -944,7 +944,8 @@ func letGoOfSignal(sig syscall.Signal, putBack bool) {
 	if h == nil {
 		return
 	}
-	if h.holders--; h.holders > 0 {
+	h.holders--
+	if h.holders > 0 {
 		return
 	}
 	delete(heldSignals.by, sig)

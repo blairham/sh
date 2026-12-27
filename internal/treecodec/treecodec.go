@@ -506,7 +506,7 @@ func NewEncoder(src string) *Encoder {
 func (e *Encoder) SetSource(src string) {
 	e.src, e.lo, e.hi = src, 0, 0
 	e.buf = e.buf[:0]
-	if len(src) > 0 {
+	if src != "" {
 		e.lo = uintptr(unsafe.Pointer(unsafe.StringData(src)))
 		e.hi = e.lo + uintptr(len(src))
 	}
@@ -817,7 +817,7 @@ func (e *Encoder) write(p *plan, at unsafe.Pointer) {
 		e.buf = uvarint(e.buf, x)
 	case opString:
 		s := *(*string)(at)
-		if len(s) == 0 {
+		if s == "" {
 			e.buf = append(e.buf, strInSource, 0)
 			return
 		}

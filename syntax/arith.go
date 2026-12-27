@@ -519,8 +519,7 @@ var arithLadderShiftsAndBitwiseFirstWithXor = withXorOnTheLooseRung(arithLadderS
 // withXorRung is the C ladder with `^^` inserted as its own rung below `||`.
 func withXorRung(base []arithLevel) []arithLevel {
 	out := make([]arithLevel, 0, len(base)+1)
-	out = append(out, base[0])
-	out = append(out, arithLevel{ops: []string{"^^=", "^^"}})
+	out = append(out, base[0], arithLevel{ops: []string{"^^=", "^^"}})
 	return append(out, base[1:]...)
 }
 
@@ -531,20 +530,6 @@ func withXorOnTheLooseRung(base []arithLevel) []arithLevel {
 	copy(out, base)
 	out[0] = arithLevel{ops: []string{"||", "^^=", "^^"}}
 	return out
-}
-
-// arithLadder is the ladder this dialect reads binary operators with.
-func (a *arithParser) arithLadder() []arithLevel {
-	if a.dial.ArithPrecedence == ArithPrecedenceShiftsAndBitwiseBindTighter {
-		if a.dial.ArithLogicalXor {
-			return arithLadderShiftsAndBitwiseFirstWithXor
-		}
-		return arithLadderShiftsAndBitwiseFirst
-	}
-	if a.dial.ArithLogicalXor {
-		return arithLaddersCWithXor
-	}
-	return arithLaddersC
 }
 
 var assignOps = []string{"<<=", ">>=", "*=", "/=", "%=", "+=", "-=", "&=", "^=", "|=", "="}
@@ -575,19 +560,6 @@ var (
 
 func withPowAssign(base []string) []string {
 	return append([]string{"**="}, base...)
-}
-
-// assignOps is the compound-assignment spellings this dialect has.
-func (a *arithParser) assignOps() []string {
-	switch {
-	case a.dial.ArithLogicalXor && a.dial.ArithExponentAssign:
-		return assignOpsWithXorAndPow
-	case a.dial.ArithLogicalXor:
-		return assignOpsWithXor
-	case a.dial.ArithExponentAssign:
-		return assignOpsWithPow
-	}
-	return assignOps
 }
 
 // arithParser is a precedence-climbing parser over one expression's text.
@@ -631,6 +603,33 @@ type arithParser struct {
 	// re-blame from *after* a quote the first had stepped over. -1 rather
 	// than 0 so that the first call at the start of the text still runs.
 	stopped int
+}
+
+// arithLadder is the ladder this dialect reads binary operators with.
+func (a *arithParser) arithLadder() []arithLevel {
+	if a.dial.ArithPrecedence == ArithPrecedenceShiftsAndBitwiseBindTighter {
+		if a.dial.ArithLogicalXor {
+			return arithLadderShiftsAndBitwiseFirstWithXor
+		}
+		return arithLadderShiftsAndBitwiseFirst
+	}
+	if a.dial.ArithLogicalXor {
+		return arithLaddersCWithXor
+	}
+	return arithLaddersC
+}
+
+// assignOps is the compound-assignment spellings this dialect has.
+func (a *arithParser) assignOps() []string {
+	switch {
+	case a.dial.ArithLogicalXor && a.dial.ArithExponentAssign:
+		return assignOpsWithXorAndPow
+	case a.dial.ArithLogicalXor:
+		return assignOpsWithXor
+	case a.dial.ArithExponentAssign:
+		return assignOpsWithPow
+	}
+	return assignOps
 }
 
 // hasExpansion reports whether an arithmetic expression contains something
@@ -2032,11 +2031,12 @@ func (a *arithParser) floatTail(begin int) {
 		a.decimalDigits()
 	}
 	next := a.off
-	if a.off < len(a.src) && (a.src[a.off] == 'e' || a.src[a.off] == 'E') {
+	switch {
+	case a.off < len(a.src) && (a.src[a.off] == 'e' || a.src[a.off] == 'E'):
 		next++
-	} else if a.off > begin && (a.src[a.off-1] == 'e' || a.src[a.off-1] == 'E') {
+	case a.off > begin && (a.src[a.off-1] == 'e' || a.src[a.off-1] == 'E'):
 		// Already swallowed by the digit scan, which reads `e` as hex.
-	} else {
+	default:
 		return
 	}
 	if next < len(a.src) && (a.src[next] == '+' || a.src[next] == '-') {

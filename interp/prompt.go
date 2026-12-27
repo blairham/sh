@@ -1547,7 +1547,7 @@ func (w *promptWalk) walk(runes []rune) {
 				}
 				arg = num
 			}
-			if len(arg) > 0 && arg[0] == '#' {
+			if arg != "" && arg[0] == '#' {
 				// A 24-bit color the shell writes as a palette one instead,
 				// where it does. See Runner.SetNearestColors.
 				if n, near := w.field(FieldNearestColor, arg, true); near {
@@ -1845,7 +1845,7 @@ func promptHexByte(st PromptStyle, runes []rune, i int) (byte, int, bool) {
 // two questions are separate, since it draws the same direct-color sequence
 // under *every* TERM including `dumb`.
 func colorSequence(layer PromptColor, arg string) string {
-	if len(arg) > 0 && arg[0] == '#' {
+	if arg != "" && arg[0] == '#' {
 		if rgb, ok := directColor(arg); ok {
 			// The direct-color form, which is its own answer rather than an
 			// index into anything: `%F{#ff8800}` drew `\e[38;2;255;136;0m`
@@ -1907,7 +1907,7 @@ func colorSequence(layer PromptColor, arg string) string {
 // isHexDigit and hexValue are builtin.go's, shared rather than written twice:
 // `$'\x41'` and `%F{#ff8800}` read the same digits.
 func directColor(arg string) ([3]int, bool) {
-	if len(arg) == 0 || arg[0] != '#' {
+	if arg == "" || arg[0] != '#' {
 		return [3]int{}, false
 	}
 	h := arg[1:]
@@ -1959,7 +1959,7 @@ func directColor(arg string) ([3]int, bool) {
 // first color. Out of the range 0 to 255 is the default: `%F{256}` and
 // `%F{-1}` drew `\e[39m`.
 func colorIndex(arg string) (int, bool) {
-	if len(arg) > 0 && isLetter(arg[0]) {
+	if arg != "" && isLetter(arg[0]) {
 		return colorNamed(arg)
 	}
 	n, ok := decimalAtTheFront(arg)
@@ -2761,18 +2761,18 @@ func countedHostComponents(host, arg string) string {
 // The minus was refused by name everywhere but the conditional until #1699, on
 // the grounds that a plausible wrong answer is worse than a gap. It is not a
 // gap any more, so the refusal has nothing left to protect.
-func countedComponents(path, arg string, whenNought int) string {
+func countedComponents(pathname, arg string, whenNought int) string {
 	n := promptCount(arg)
 	if n == 0 {
 		n = whenNought
 	}
 	switch {
 	case n < 0:
-		return leadingComponents(path, -n)
+		return leadingComponents(pathname, -n)
 	case n == 0:
-		return path
+		return pathname
 	default:
-		return trailingComponents(path, n)
+		return trailingComponents(pathname, n)
 	}
 }
 
@@ -2790,13 +2790,13 @@ func countedComponents(path, arg string, whenNought int) string {
 //     `/Users` — the first *segment* with its slash in front of it. So a home
 //     path of three segments is four units and an absolute one of five
 //     segments is five, and `n` at or past that count is the whole path.
-func leadingComponents(path string, n int) string {
-	if path == "" || n <= 0 {
-		return path
+func leadingComponents(pathname string, n int) string {
+	if pathname == "" || n <= 0 {
+		return pathname
 	}
-	lead, rest := pathLeader(path)
+	lead, rest := pathLeader(pathname)
 	if rest == "" {
-		return path
+		return pathname
 	}
 	parts := strings.Split(rest, "/")
 	if strings.HasPrefix(lead, "~") {
@@ -2804,7 +2804,7 @@ func leadingComponents(path string, n int) string {
 		// one — is the first unit, so `%-1~` is the marker on its own and the
 		// segments start at two.
 		if n > len(parts) {
-			return path
+			return pathname
 		}
 		if n == 1 {
 			return lead
@@ -2812,7 +2812,7 @@ func leadingComponents(path string, n int) string {
 		return lead + "/" + strings.Join(parts[:n-1], "/")
 	}
 	if n >= len(parts) {
-		return path
+		return pathname
 	}
 	return lead + strings.Join(parts[:n], "/")
 }
@@ -2829,18 +2829,18 @@ func leadingComponents(path string, n int) string {
 // — so `~jd` counts as one thing exactly as `~` does, and the segments start
 // after it. Reading only the tilde made `%-1~` `~` and `%c` at a named root
 // `jd`, neither of which is a directory anybody could type back (#4541).
-func pathLeader(path string) (lead, rest string) {
+func pathLeader(pathname string) (lead, rest string) {
 	switch {
-	case strings.HasPrefix(path, "~"):
-		named := path[1:]
+	case strings.HasPrefix(pathname, "~"):
+		named := pathname[1:]
 		if cut := strings.IndexByte(named, '/'); cut >= 0 {
 			return "~" + named[:cut], named[cut+1:]
 		}
 		return "~" + named, ""
-	case strings.HasPrefix(path, "/"):
-		return "/", path[1:]
+	case strings.HasPrefix(pathname, "/"):
+		return "/", pathname[1:]
 	}
-	return "", path
+	return "", pathname
 }
 
 // trailingComponents keeps the last n components of a path, where n is the
@@ -2860,16 +2860,16 @@ func pathLeader(path string) (lead, rest string) {
 //     six-unit path is the whole thing, tilde included.
 //   - `0`, and no argument at all, mean no limit — which countedComponents
 //     answers before this is called, since `%c` reads nought as one instead.
-func trailingComponents(path string, n int) string {
-	if path == "" || n <= 0 {
-		return path
+func trailingComponents(pathname string, n int) string {
+	if pathname == "" || n <= 0 {
+		return pathname
 	}
 	// The leading marker is not a component to be counted from the right, but
 	// it is one of the units that decides whether the whole path is asked
 	// for: `/` and `~` each stand for a level above the segments after them.
-	lead, rest := pathLeader(path)
+	lead, rest := pathLeader(pathname)
 	if rest == "" {
-		return path
+		return pathname
 	}
 	parts := strings.Split(rest, "/")
 	if strings.HasPrefix(lead, "~") {
@@ -2877,10 +2877,10 @@ func trailingComponents(path string, n int) string {
 		// one — is a unit of its own, so a path of five segments under a home
 		// is six things and `%6~` is all of it.
 		if n > len(parts) {
-			return path
+			return pathname
 		}
 	} else if n >= len(parts) {
-		return path
+		return pathname
 	}
 	return strings.Join(parts[len(parts)-n:], "/")
 }

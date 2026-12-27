@@ -706,6 +706,15 @@ func (r *Runner) testOneOperand(word string) (bool, error) {
 	return word != "", nil
 }
 
+// testParser is the grammar that takes over past four arguments: `-a` binds
+// tighter than `-o`, `!` binds tighter still, and `( )` groups.
+type testParser struct {
+	r    *Runner
+	form testForm
+	args []string
+	pos  int
+}
+
 // shortGroup is how many words stand between the parenthesis just consumed
 // and a closing one, where that is **one, two or three** — and 0 for every
 // other shape, the empty group and the unclosed one included.
@@ -733,15 +742,6 @@ func (p *testParser) lastTaken() string {
 		return ""
 	}
 	return p.args[p.pos-1]
-}
-
-// testParser is the grammar that takes over past four arguments: `-a` binds
-// tighter than `-o`, `!` binds tighter still, and `( )` groups.
-type testParser struct {
-	r    *Runner
-	form testForm
-	args []string
-	pos  int
 }
 
 func (p *testParser) peek() string {

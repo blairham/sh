@@ -676,12 +676,13 @@ func (r *Runner) evalCondBinary(x *syntax.CondBinary) (bool, error) {
 		// costs nothing, since re-expanding the word to print it would run a
 		// substitution in it twice (#1915). ksh93 quotes the unexpanded value
 		// instead and is recorded rather than modeled.
-		if r.condTrace == nil {
+		switch {
+		case r.condTrace == nil:
 			// Not tracing: quoting both operands for a line nobody prints
 			// was most of what a long comparison cost (#6363).
-		} else if r.diag().TraceConditionAsKsh93 {
+		case r.diag().TraceConditionAsKsh93:
 			r.traceConditionPrimary(r.traceCondOperand(left), ksh93TraceOperator(x.Op), r.ksh93TracePattern(x.Y, tracedPat))
-		} else {
+		default:
 			r.traceConditionPrimary(r.traceCondOperand(left), x.Op, r.tracePattern(tracedPat))
 		}
 		got := r.matchPatternR(pat, left, patternInACondition)

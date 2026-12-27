@@ -274,7 +274,7 @@ func (h *Host) begin(r *interp.Runner) *call {
 func (h *Host) end(c *call) {
 	c.done.Store(true)
 	c.state.Lock()
-	c.state.Unlock() //nolint:staticcheck // waiting for a handler to leave, not guarding
+	c.state.Unlock() //nolint:staticcheck,gocritic // waiting for a handler to leave, not guarding
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	delete(h.calls, c.id)

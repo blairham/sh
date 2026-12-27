@@ -893,7 +893,7 @@ func (s Shell) Run(ctx context.Context) (int, error) {
 	// prompt for a new command or for the rest of an unfinished one.
 	ed.rerender = s.rerender(&pending)
 	ed.promptAgain = s.promptAgain(&pending)
-	ed.prebuffer = func() string { return pending.String() }
+	ed.prebuffer = pending.String
 	for {
 		// Whether this read has a line editor at all, asked once per read
 		// because the option that decides it is one a person can type — see

@@ -284,7 +284,7 @@ func zparseoptsSpecs(r *interp.Runner, opts zparseoptsOpts, words []string) ([]z
 // parseZparseoptsSpec reads one description.
 func parseZparseoptsSpec(word string) (zparseoptsSpec, bool) {
 	name, i := scanZparseoptsSpecName(word)
-	if len(word) > 0 && (word[0] == '+' || word[0] == ':' || word[0] == '=') {
+	if word != "" && (word[0] == '+' || word[0] == ':' || word[0] == '=') {
 		// No `name == ""` beside this, although the branch is only about a
 		// description whose name scan found nothing: the scan breaks at
 		// these three characters, so a word starting with one *always*

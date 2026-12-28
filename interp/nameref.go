@@ -1201,17 +1201,30 @@ func (r *Runner) declareNameref(builtin, name, target string, df declareFlags,
 		// core's answer and no axis is asked. There is nowhere for the name
 		// to refer *out* to, which is the whole of why it is refused.
 		//
-		// Inside a function there is somewhere, and `local -n r=r` is the
-		// ordinary spelling of "give me a handle on the outer variable of
-		// the same name". bash takes it, says so twice, and resolves it
-		// outward; ksh93 refuses it in the same words it uses at the top
-		// level and ends the script. That is exactly the split
-		// [Semantics.NamerefCycleIsRefused] already records for the pair
-		// `typeset -n a=b; typeset -n b=a` — refuse at the declaration, or
-		// make it and complain at the read — so it is asked here rather than
-		// given a second field of its own (#3048).
-		if len(r.scopes) == 0 ||
-			r.ask(r.sem().NamerefCycleIsRefused, "a name reference that reaches itself") {
+		// Where the declaration makes a local there is somewhere, and
+		// `local -n r=r` is the ordinary spelling of "give me a handle on the
+		// outer variable of the same name". **Whether the declaration makes a
+		// local decides**, and the two shells agree on it: bash takes the
+		// reference, says so twice, and resolves it outward; ksh93 takes it
+		// silently inside a `function`-form body, or a POSIX-form one called
+		// from such a body, and resolves it to the outer `r`. A POSIX-form
+		// function with no `function` caller makes no local in ksh93, so
+		// there it is the top level's refusal, and that is what #3048
+		// measured. Measured 2026-12-27 on ksh93u+ 2012-08-01, five runs a
+		// row, every run identical (#7950):
+		//
+		//	r=5; function f { typeset -n r=r; echo $r; r=7; }; f; echo $r   5, 7
+		//	r=5; f() { typeset -n r=r; }; f                              invalid self reference
+		//	r=5; function g { f; }; f() { typeset -n r=r; echo $r; }; g   5
+		//
+		// So inside a function the question is asked only of a dialect that
+		// refuses a cycle ([Semantics.NamerefCycleIsRefused], the split over
+		// the *pair* `typeset -n a=b; typeset -n b=a` that the branch below
+		// reaches): one that takes a cycle takes this as well, and one that
+		// refuses a cycle still takes a self reference with somewhere outer
+		// to refer to, which is whether the declaration made a local.
+		if len(r.scopes) == 0 || (r.ask(r.sem().NamerefCycleIsRefused, "a name reference that reaches itself") &&
+			!r.typesetDeclaresALocalHere()) {
 			return refuseAs(selfSpeaker, Wording(d.NamerefSelfReference,
 				"%[1]s: invalid self reference", name))
 		}

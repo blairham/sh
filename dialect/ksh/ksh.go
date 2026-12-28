@@ -6529,8 +6529,11 @@ func Diagnostics() interp.Diagnostics {
 		NamerefCannotBeAnArray: "%[1]s: reference variable cannot be an array",
 		// NamerefCircularWarning is deliberately empty and is not a gap: a
 		// cycle is refused at the declaration here — see
-		// Semantics.NamerefCycleIsRefused — so there is never a read through
-		// one for this shell to warn about.
+		// Semantics.NamerefCycleIsRefused — and the one self reference this
+		// shell takes, `typeset -n r=r` where the declaration makes a local,
+		// is taken in silence: measured 2026-12-27 on ksh93u+ 2012-08-01,
+		// `r=5; function f { typeset -n r=r; echo $r; }; f` writes `5` and
+		// nothing on stderr (#7950).
 		// `getopts` is the one bad-name refusal here that keeps neither the
 		// builtin nor the line: `<file>: 1bad: invalid variable name`,
 		// where `unset 1bad` is `<file>[N]: unset: 1bad: …`.

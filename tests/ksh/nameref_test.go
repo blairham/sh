@@ -74,11 +74,12 @@ func TestACycleIsRefusedAtTheDeclaration(t *testing.T) {
 			want: "ksh: typeset: r: invalid self reference\n", status: 1,
 		},
 		{
-			// **Inside a function too**, which is where bash parts company:
-			// there `local -n r=r` is a warning and a handle on the outer
-			// variable, and here it is the same refusal that ends the same
-			// script. Measured 2026-09-15 on ksh93u+ 2012-08-01 (#3048).
-			name: "a self reference inside a function is refused as well",
+			// **Inside a POSIX-form function too**, because `typeset` makes
+			// no local there: the function shares the top level's scope, so
+			// there is nothing to refer out to. Measured 2026-09-15 on ksh93u+
+			// 2012-08-01 (#3048). A `function`-form body is the other half of
+			// the pair; see TestASelfReferenceWhereTypesetMakesALocal.
+			name: "a self reference inside a POSIX-form function is refused as well",
 			src:  `r=OUTER; f(){ typeset -n r=r; echo "in=[$r]"; r=SET; }; f; echo "after=[$r]"`,
 			want: "ksh: typeset: r: invalid self reference\n", status: 1,
 		},
@@ -102,6 +103,78 @@ func TestACycleIsRefusedAtTheDeclaration(t *testing.T) {
 			// shell's answer rather than the reference's (#3956).
 			name: "a bad name speaks as typeset", src: `nameref 1x=v; echo after`,
 			want: "ksh: typeset: 1x=v: is not an identifier\n", status: 1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, st := runKsh(t, dir, tc.src)
+			if out != tc.want || st != tc.status {
+				t.Errorf("%s = %q at %d, want %q at %d", tc.src, out, st, tc.want, tc.status)
+			}
+		})
+	}
+}
+
+// `typeset -n r=r` is taken where the declaration makes a local, in silence,
+// and refers out to the `r` outside the function (#7950). **Whether the
+// declaration makes a local decides**: a `function`-form body makes one, and
+// so does a POSIX-form function called from such a body; a POSIX-form
+// function with no `function` caller makes none, and refuses as the top level
+// does (see TestACycleIsRefusedAtTheDeclaration).
+//
+// Every want is ksh93u+ 2012-08-01's own, byte for byte, measured 2026-12-27
+// with a script file, five runs a row, every run identical.
+func TestASelfReferenceWhereTypesetMakesALocal(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		name, src, want string
+		status          int
+	}{
+		{
+			name: "a function-form body reads and writes the outer name",
+			src:  `r=5; function f { typeset -n r=r; echo "in=$r"; r=7; }; f; echo "out=$r"`,
+			want: "in=5\nout=7\n",
+		},
+		{
+			name: "and makes it where there was none",
+			src:  `function f { typeset -n r=r; r=7; }; f; echo "out=$r"`,
+			want: "out=7\n",
+		},
+		{
+			name: "under nameref",
+			src:  `r=5; function f { nameref r=r; echo "$r"; }; f`,
+			want: "5\n",
+		},
+		{
+			// Over a local of the same name the reference still reaches the
+			// outer one, not the local it replaces.
+			name: "over a local of its own name",
+			src:  `r=5; function f { typeset r=3; typeset -n r=r; echo "in=$r"; }; f; echo "st=$?"`,
+			want: "in=5\nst=0\n",
+		},
+		{
+			// And past a caller's local: a function-form call does not see
+			// its caller's locals, so the outer name is the global.
+			name: "nested under a caller with a local",
+			src:  `r=5; function g { typeset -n r=r; echo "g=$r"; }; function f { typeset r=3; g; }; f`,
+			want: "g=5\n",
+		},
+		{
+			name: "a POSIX-form function inside a function-form one",
+			src:  `r=5; function f { f2() { typeset -n r=r; echo "p=$r"; }; f2; }; f; echo "st=$?"`,
+			want: "p=5\nst=0\n",
+		},
+		{
+			name: "a POSIX-form function called from a function-form one",
+			src:  `r=5; f() { typeset -n r=r; }; function h { f; echo "st=$?"; }; h`,
+			want: "st=0\n",
+		},
+		{
+			// The minimal pair: the same body with no function-form call
+			// below it is the top level's refusal.
+			name:   "a POSIX-form function called from the top level",
+			src:    `r=5; f() { typeset -n r=r; echo in; }; f; echo "st=$?"`,
+			want:   "ksh: typeset: r: invalid self reference\n",
+			status: 1,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

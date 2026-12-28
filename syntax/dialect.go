@@ -6813,6 +6813,34 @@ type Dialect struct {
 	// which is ksh93's answer given to two columns that refuse it (#3351).
 	DeclarationArrayFromTheCommandWord DeclarationArrayWord
 
+	// DeclarationThroughCommand lets a declaration utility keep its array
+	// operands behind `command`: `command typeset c=(a=1)` is the same
+	// declaration `typeset c=(a=1)` is. The word *after* `command` decides,
+	// and it decides by the rule above; `command` itself is written by that
+	// rule too, and may be repeated.
+	//
+	// Measured 2026-12-28, five runs each from `-c` and from a script file:
+	//
+	//	probe                          bash 5.3      zsh 5.9.3          ksh93u+
+	//	command typeset c=(1 2)        syntax error  a glob qualifier   c[1] is 2
+	//	command readonly c=(1 2)       syntax error  a glob qualifier   c[1] is 2
+	//	command export c=(1 2)         syntax error  a glob qualifier   c is 1
+	//	builtin typeset c=(1 2)        syntax error  a glob qualifier   syntax error
+	//	command command typeset c=(…)  syntax error  a glob qualifier   c[1] is 2
+	//	'command' typeset c=(a=1)      —             —                  c.a is 1
+	//	command 'typeset' c=(a=1)      —             —                  c.a is 1
+	//	x=command; $x typeset c=(a=1)  —             —                  syntax error
+	//	command -p typeset c=(a=1)     —             —                  syntax error
+	//	command -- typeset c=(a=1)     —             —                  syntax error
+	//	command echo c=(a=1)           —             —                  syntax error
+	//
+	// So it is ksh93's alone, and it reaches `command` with no option only:
+	// a `-p` or a `--` ends the reading as an expansion does.
+	// `command integer c=(1 2)` is taken too, but by another road — the
+	// predefined alias `command='command '` expands the next word, and
+	// `'command' integer c=(1 2)` is the syntax error that shows it.
+	DeclarationThroughCommand bool
+
 	// ReservedPrecommands are words that may stand in front of a simple
 	// command, are taken away before it runs, and change nothing the command
 	// can see. zsh's `nocorrect` is the only one measured: it turns off

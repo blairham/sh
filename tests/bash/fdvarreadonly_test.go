@@ -63,3 +63,16 @@ func TestAFrozenNameIsFoundOutAfterTheOpen(t *testing.T) {
 		})
 	}
 }
+
+// A store the frozen name refuses gives back the number the open picked,
+// under `exec` as well as on a command, so the next pick is the one it would
+// have been. Measured 2026-12-28 on bash 5.3.20, `-c`: `readonly v=42` and
+// three refused `exec {v}>/dev/null`, then `exec {q}</dev/null`, leaves q at
+// 10. Keeping the refused numbers would leave it at 13.
+func TestARefusedStoreGivesThePickedNumberBack(t *testing.T) {
+	src := "readonly v=42\nexec {v}>/dev/null\nexec {v}>/dev/null\nexec {v}>/dev/null\n" +
+		"exec {q}</dev/null\necho \"q=$q\"\n"
+	if out, _ := runBashSplit(t, src); out != "q=10\n" {
+		t.Errorf("out %q, want q=10", out)
+	}
+}

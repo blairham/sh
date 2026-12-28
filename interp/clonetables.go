@@ -416,6 +416,11 @@ func (c *Runner) ownTables(r *Runner) {
 	// for the tables and the test seeds these too.
 	c.frames = slices.Clone(r.frames)
 	c.evalUnits = slices.Clone(r.evalUnits)
+	// The same shape inside a struct, which the stack test cannot reach: an
+	// arithmetic element access pushes a lifted name and pops it, so `f | f`
+	// with one in each would write one array from two goroutines.
+	c.arithOutward.lifted = slices.Clone(r.arithOutward.lifted)
+	c.arithOutward.letPending = slices.Clone(r.arithOutward.letPending)
 	// And the record beside it, for the same reason and with the same shape:
 	// a call pushes into it and its return pops, so a subshell started inside
 	// a call would share the array and both would write [len-1]. Measured to

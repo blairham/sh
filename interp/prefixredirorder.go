@@ -261,7 +261,12 @@ func (r *Runner) walkThePrefixBeforeTheRedirections(
 		// cell breaks the cycle for the entries behind. See
 		// interp/namerefprefix.go.
 		cycle := r.outputParameterIsACycle(a.Name)
-		if cycle {
+		if cycle || (a.Index == nil && r.referenceResolvesOutward(a.Name)) {
+			// A reference resolving outward says the same one, and the
+			// entry is held for the command as any other: measured
+			// 2026-12-27 on bash 5.3.20, `x=G; g(){ declare -n x=y y=x; x=1
+			// env | grep ^x=; }; g` is one circular warning and `x=1`, and
+			// the shell's own x is still G afterwards (#7932).
 			r.warnAboutACycle(a.Name)
 		}
 		inTurn, _ := r.readPrefixSubscriptBeforeTheValue(a)

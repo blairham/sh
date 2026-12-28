@@ -7448,6 +7448,11 @@ func (r *Runner) readStoreTheArray(
 	defaulted bool,
 	refused *bool,
 ) (int, bool) {
+	if putBack := r.arrayFillResolvesOutward(array); putBack != nil {
+		// The shell's own cell takes the words. See
+		// Runner.arrayFillResolvesOutward.
+		defer putBack()
+	}
 	gaveUp := 0
 	switch {
 	case !echo.elements(r, elems):

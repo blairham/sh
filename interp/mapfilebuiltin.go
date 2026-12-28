@@ -139,6 +139,11 @@ func biMapfile(r *Runner, ctx context.Context, name string, args []string) int {
 	if len(args) > 0 {
 		target = args[0]
 	}
+	if putBack := r.arrayFillResolvesOutward(target); putBack != nil {
+		// The shell's own cell takes the lines. See
+		// Runner.arrayFillResolvesOutward.
+		defer putBack()
+	}
 	// Through a reference, if the name is one: the array this fills is the
 	// one the reference points at, and a reference aimed at an *element* is
 	// refused by the check below rather than quietly making a parameter whose

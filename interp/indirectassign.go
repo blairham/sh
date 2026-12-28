@@ -139,12 +139,21 @@ func (r *Runner) reference(text string) (*syntax.ParamExpr, bool) {
 	if !ok || !isNameLike(base) {
 		return nil, false
 	}
-	e := syntax.NewParser("", r.dialect()).ParseReference(text, syntax.Pos{})
+	// A text read before, in this grammar, is the expansion it was read as
+	// then. See referenceCache.
+	e, k, keep := r.keptReference(text)
+	if e != nil {
+		return e, true
+	}
+	e = syntax.NewParser("", r.dialect()).ParseReference(text, syntax.Pos{})
 	if e == nil || e.Bad || e.Index == nil || e.Name != base {
 		// A grammar without subscripts, or a text the reader would call a
 		// bad substitution. Left to the plain-name lookup, which is what it
 		// got before there was a parse here at all.
 		return nil, false
+	}
+	if keep {
+		keepReference(k, e)
 	}
 	return e, true
 }

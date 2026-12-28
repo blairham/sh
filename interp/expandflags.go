@@ -1383,8 +1383,6 @@ func splitFlagEdges(e *syntax.ParamExpr, quoted bool) bool {
 
 // flagBase is the value the pipeline starts from: the words, whether the
 // parameter was set, and whether the value is a list rather than a scalar.
-//
-//nolint:nestif // complexity outlier: refactor in #7907
 func (r *Runner) flagBase(e *syntax.ParamExpr) (words []string, set, isList bool) {
 	if e.Inner != nil {
 		// An expansion standing where a name would. The flags then apply to
@@ -1400,86 +1398,96 @@ func (r *Runner) flagBase(e *syntax.ParamExpr) (words []string, set, isList bool
 		return words, set, isList
 	}
 	if e.Index != nil {
-		if keys, ok := r.wholeTableKeys(e); ok {
-			return keys, len(keys) > 0, true
-		}
-		if list, lok := r.arraySubscript(e); lok {
-			if r.wholeArrayIndex(e) {
-				if isAssoc := r.assocDeclared(e.Name); isAssoc {
-					// `${(kv)m[@]}` is `${(kv)m}`: a whole-array subscript
-					// on an association selects every pair, and `k` and `v`
-					// then say which half of each pair is substituted.
-					// namedBase is where that is decided, and reaching it is
-					// what keeps the subscripted spelling from having a
-					// second answer of its own — this path took the *values*
-					// whatever the letters said, so `${(qkv)ICE[@]}` came
-					// back one field per value, half the list, at status 0.
-					return r.namedBase(e.Name, baseFlags(e.Flags))
-				}
-			} else if key, kok := r.assocSubscriptKey(e, list); kok {
-				// `${(k)m[key]}` substitutes the *key* rather than what it
-				// holds — measured, `${(k)m[b]}` is `b` where `${m[b]}` is
-				// `2` — and only `k` on its own does: `${(kv)m[b]}` and
-				// `${(v)m[b]}` are both the value, so `v` beside `k` puts
-				// the pair's other half back. An absent key is nothing at
-				// all under either spelling and never reaches here.
-				return []string{key}, true, false
-			}
-			// Whether the subscript named several elements is
-			// subscriptYieldsAList's question and nobody else's. This asked
-			// `wholeArrayIndex` instead, which is that predicate with its
-			// range clause missing, so a group in front of a range was
-			// handed one word with the elements joined — and joined with a
-			// hard space at that, where rule 5 next door joins with the
-			// group's own `j` separator. Measured on `a=(x y z)`:
-			// `"${(j:-:)a[1,3]}"` is `x-y-z` and `set -- "${(@)a[1,3]}"`
-			// leaves three parameters, where this reading gave `x y z` and
-			// one. The length question was already right — `${#a[1,3]}` is
-			// 3 — because it consults subscriptYieldsAList, so the two
-			// readings of one subscript disagreed inside this
-			// implementation; there is one of them now.
-			//
-			// The join below is what remains: a subscript naming a single
-			// element, and a range over a *scalar*, which is a substring and
-			// one value however many characters it holds. Both arrive as one
-			// element already, and so does everything else that gets here —
-			// an association's key, and a search over an *indexed* array,
-			// which names one element in the shell however its operand
-			// looks.
-			//
-			// **A surviving mutant lives on that join, deliberately.**
-			// Changing its separator — a space to an empty string, or to
-			// anything else — passes the whole suite, because nothing ever
-			// reaches it with two elements to put a separator between. A
-			// test pinning the space would be a test asserting that this
-			// branch can see a list, which is the bug this line was on the
-			// wrong side of. What keeps it honest is the predicate above,
-			// not the separator here; if a construct ever does arrive here
-			// as a list, rule 5 next door is what should join it, with the
-			// group's own `j` separator or IFS.
-			//
-			// `list != nil` is the set-ness for all three constructs this
-			// covers, measured rather than assumed. A range over a live
-			// array is set even when it names nothing — `${(U)a[3,1]-D}` and
-			// `${(U)a[5,6]-D}` are both empty, not `D` — and over an unset
-			// name it is unset; a search always answers, `${(U)m[(I)zz]-D}`
-			// being empty where `${(U)m[zz]-D}` is `D`. The two are the same
-			// fact here: what a live name yields comes from `make` and is
-			// never nil, and only an unset name yields nil at all.
-			if r.subscriptYieldsAList(e) {
-				return list, list != nil, true
-			}
-			if len(list) == 0 && r.subscriptBeforeTheFirst {
-				// The place before the first element, which is no value
-				// rather than an empty one: a group that keeps its fields
-				// makes no word of it in quotes. See
-				// Runner.subscriptBeforeTheFirst.
-				return []string{}, false, true
-			}
-			return []string{strings.Join(list, " ")}, list != nil, false
+		if words, set, isList, ok := r.subscriptedFlagBase(e); ok {
+			return words, set, isList
 		}
 	}
 	return r.namedBase(e.Name, baseFlags(e.Flags))
+}
+
+// subscriptedFlagBase is flagBase for a subscripted name. False is a subscript
+// this does not answer, which the name's own base then does.
+func (r *Runner) subscriptedFlagBase(e *syntax.ParamExpr) (words []string, set, isList, ok bool) {
+	if keys, whole := r.wholeTableKeys(e); whole {
+		return keys, len(keys) > 0, true, true
+	}
+	if list, lok := r.arraySubscript(e); lok {
+		if r.wholeArrayIndex(e) {
+			if isAssoc := r.assocDeclared(e.Name); isAssoc {
+				// `${(kv)m[@]}` is `${(kv)m}`: a whole-array subscript
+				// on an association selects every pair, and `k` and `v`
+				// then say which half of each pair is substituted.
+				// namedBase is where that is decided, and reaching it is
+				// what keeps the subscripted spelling from having a
+				// second answer of its own — this path took the *values*
+				// whatever the letters said, so `${(qkv)ICE[@]}` came
+				// back one field per value, half the list, at status 0.
+				words, set, isList = r.namedBase(e.Name, baseFlags(e.Flags))
+				return words, set, isList, true
+			}
+		} else if key, kok := r.assocSubscriptKey(e, list); kok {
+			// `${(k)m[key]}` substitutes the *key* rather than what it
+			// holds — measured, `${(k)m[b]}` is `b` where `${m[b]}` is
+			// `2` — and only `k` on its own does: `${(kv)m[b]}` and
+			// `${(v)m[b]}` are both the value, so `v` beside `k` puts
+			// the pair's other half back. An absent key is nothing at
+			// all under either spelling and never reaches here.
+			return []string{key}, true, false, true
+		}
+		// Whether the subscript named several elements is
+		// subscriptYieldsAList's question and nobody else's. This asked
+		// `wholeArrayIndex` instead, which is that predicate with its
+		// range clause missing, so a group in front of a range was
+		// handed one word with the elements joined — and joined with a
+		// hard space at that, where rule 5 next door joins with the
+		// group's own `j` separator. Measured on `a=(x y z)`:
+		// `"${(j:-:)a[1,3]}"` is `x-y-z` and `set -- "${(@)a[1,3]}"`
+		// leaves three parameters, where this reading gave `x y z` and
+		// one. The length question was already right — `${#a[1,3]}` is
+		// 3 — because it consults subscriptYieldsAList, so the two
+		// readings of one subscript disagreed inside this
+		// implementation; there is one of them now.
+		//
+		// The join below is what remains: a subscript naming a single
+		// element, and a range over a *scalar*, which is a substring and
+		// one value however many characters it holds. Both arrive as one
+		// element already, and so does everything else that gets here —
+		// an association's key, and a search over an *indexed* array,
+		// which names one element in the shell however its operand
+		// looks.
+		//
+		// **A surviving mutant lives on that join, deliberately.**
+		// Changing its separator — a space to an empty string, or to
+		// anything else — passes the whole suite, because nothing ever
+		// reaches it with two elements to put a separator between. A
+		// test pinning the space would be a test asserting that this
+		// branch can see a list, which is the bug this line was on the
+		// wrong side of. What keeps it honest is the predicate above,
+		// not the separator here; if a construct ever does arrive here
+		// as a list, rule 5 next door is what should join it, with the
+		// group's own `j` separator or IFS.
+		//
+		// `list != nil` is the set-ness for all three constructs this
+		// covers, measured rather than assumed. A range over a live
+		// array is set even when it names nothing — `${(U)a[3,1]-D}` and
+		// `${(U)a[5,6]-D}` are both empty, not `D` — and over an unset
+		// name it is unset; a search always answers, `${(U)m[(I)zz]-D}`
+		// being empty where `${(U)m[zz]-D}` is `D`. The two are the same
+		// fact here: what a live name yields comes from `make` and is
+		// never nil, and only an unset name yields nil at all.
+		if r.subscriptYieldsAList(e) {
+			return list, list != nil, true, true
+		}
+		if len(list) == 0 && r.subscriptBeforeTheFirst {
+			// The place before the first element, which is no value
+			// rather than an empty one: a group that keeps its fields
+			// makes no word of it in quotes. See
+			// Runner.subscriptBeforeTheFirst.
+			return []string{}, false, true, true
+		}
+		return []string{strings.Join(list, " ")}, list != nil, false, true
+	}
+	return nil, false, false, false
 }
 
 // wholeTableKeys is `${(k)m[@]}` on a produced association that can name its

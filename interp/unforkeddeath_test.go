@@ -73,10 +73,7 @@ func handedOverWhileWaiting(
 	go func() {
 		var answers []bool
 		defer func() { offered <- answers }()
-		for {
-			if allExist(marks) {
-				break
-			}
+		for !allExist(marks) {
 			select {
 			case <-ran:
 				return

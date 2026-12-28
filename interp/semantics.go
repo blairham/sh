@@ -3401,6 +3401,43 @@ type Semantics struct {
 	// TestAGlobalNamedReferenceIsRefusedALocalAim.
 	GlobalNamedReferenceAimsOnlyOutward Answer
 
+	// ProgramsPrefixAimingTheCallsOwnReferenceIsRefused refuses a prefix in
+	// front of a program whose name is the running `function` body's own
+	// unaimed reference and whose value names anything but a name the shell's
+	// own scope holds: the reference itself, a local of the call, or a name
+	// that is nowhere yet. Yes writes Diagnostics.NamerefGlobalReachesALocal,
+	// does not run the program, and leaves the status at 1 with the body going
+	// on and the reference still unaimed. No hands the program the prefix as
+	// for any other name.
+	//
+	// **Whether the shell's own scope holds the name the value names
+	// decides**, and not whether the shell has a name the reference's name,
+	// which is where this parts from GlobalNamedReferenceAimsOnlyOutward.
+	// Measured 2026-12-28 on ksh93u+ 2012-08-01, from script files and `-c`
+	// alike, five runs a row, every run identical, each as `function f {
+	// typeset -n x; LINE; echo "st=$?"; typeset -p x; }; f` (#8004):
+	//
+	//	before f   LINE                            ksh93u+
+	//	x=5        x=x /bin/echo RAN               refused, st=1, typeset -n x
+	//	x=5        x=x printenv x                  refused, nothing printed
+	//	(nothing)  x=x /bin/echo RAN               refused, st=1
+	//	x=5        typeset y=1; x=y /bin/echo RAN  refused, st=1
+	//	x=5        x=y /bin/echo RAN, no y         refused, st=1
+	//	x=5; y=7   x=y /bin/echo RAN               RAN, st=0, typeset -n x
+	//
+	// bash 5.3.20 runs the program in every row: `x=5; f() { local -n x;
+	// x=x /bin/echo RAN; echo "st=$?"; declare -p x; }; f` is `RAN`, `st=0`
+	// and `declare -n x`, and so is `x=y` with no `y`. See
+	// Runner.programsPrefixAimsTheCallsOwnReferenceInward.
+	//
+	// unpinned ksh: no corpus row puts a program's prefix on a function
+	// body's reference. Pinned by
+	// TestAProgramsPrefixAimingTheCallsOwnReferenceIsRefused.
+	//
+	// unpinned bash: the same reach. Pinned by
+	// TestAProgramsPrefixOverAnUnaimedLocalReferenceRuns.
+	ProgramsPrefixAimingTheCallsOwnReferenceIsRefused Answer
+
 	// UnsetThroughASelfReferenceReachesTheShellsOwnName makes a plain `unset`
 	// of a call's reference aimed at its own name remove the shell's own name
 	// the reference reads, and leave the reference standing. No removes the

@@ -1207,6 +1207,11 @@ func Semantics() interp.Semantics {
 	// local -n x; x=nosuch; }; f` is 0 with nothing said (#7951). See
 	// interp.Semantics.GlobalNamedReferenceAimsOnlyOutward.
 	s.GlobalNamedReferenceAimsOnlyOutward = interp.No
+	// A program's prefix over the function's own unaimed reference runs the
+	// program: measured 2026-12-28 on 5.3.20, `x=5; f() { local -n x; x=x
+	// /bin/echo RAN; echo "st=$?"; }; f` is `RAN` and `st=0` (#8004). See
+	// interp.Semantics.ProgramsPrefixAimingTheCallsOwnReferenceIsRefused.
+	s.ProgramsPrefixAimingTheCallsOwnReferenceIsRefused = interp.No
 	// A plain `unset` of a call's own self reference takes the call's
 	// reference and leaves the shell's own name: measured 2026-12-27 on
 	// 5.3.20, `x=5; f() { local -n x=x; unset x; }; f; echo ${x-unset}` warns

@@ -1062,6 +1062,8 @@ func Semantics() interp.Semantics {
 	// references, and no `typeset` to declare through one (#7352).
 	// unanswered ValueThroughAReferenceAimsTheUnaimedEnd: no references (#7114).
 	// unanswered GlobalNamedReferenceAimsOnlyOutward: no references (#7951).
+	// unanswered ProgramsPrefixAimingTheCallsOwnReferenceIsRefused: no
+	// references (#8004).
 	// unanswered UnsetThroughASelfReferenceReachesTheShellsOwnName: no
 	// references (#7961).
 	// unanswered WriteThroughAReferenceToASelfReferenceReachesTheShellsOwnName:

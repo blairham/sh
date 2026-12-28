@@ -11076,11 +11076,17 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		// parentheses can hold and it answers the same way in every column.
 		// Asked only where there is an operand, so a command with none asks
 		// nothing. See interp/prefixoperandorder.go.
+		walk := r.beginPrefixWalk(c.Assigns)
 		if !r.prefixBeforeADeclarationsOperand(c.Assigns, argv, &prefixHeld) {
 			// Unanswered, or a frozen entry refused with a status of its own.
 			if r.unspecified {
 				r.status = 2
 			}
+			return nil
+		}
+		// A value that would not expand gives the command up here, in
+		// front of the operand. See interp/prefixcompoundoperand.go.
+		if r.prefixFailedInFrontOfTheOperands(walk, argv) {
 			return nil
 		}
 	}

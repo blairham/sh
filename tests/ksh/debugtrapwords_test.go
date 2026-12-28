@@ -46,8 +46,16 @@ func checkKshDebugRows(t *testing.T, rows []kshDebugRow) {
 func TestADebugTrapFiresOnceTheWordsAreExpanded(t *testing.T) {
 	checkKshDebugRows(t, []kshDebugRow{
 		{"a word", `i=0; trap 'echo "T i=$i"' DEBUG; echo $((i+=1))`, "T i=1\n1\n", 0},
-		{"a function's argument", `i=0; trap 'echo "T i=$i"' DEBUG; f() { :; }; f $((i+=1))`, "T i=1\nT i=1\n", 0},
-		{"assignments alone, once stored", `i=0; trap 'echo "T i=$i x=$x"' DEBUG; x=$((i+=1)); :`, "T i=1 x=1\nT i=1 x=1\n", 0},
+		{
+			"a function's argument",
+			`i=0; trap 'echo "T i=$i"' DEBUG; f() { :; }; f $((i+=1))`,
+			"T i=1\nT i=1\n", 0,
+		},
+		{
+			"assignments alone, once stored",
+			`i=0; trap 'echo "T i=$i x=$x"' DEBUG; x=$((i+=1)); :`,
+			"T i=1 x=1\nT i=1 x=1\n", 0,
+		},
 		// The controls: a redirection is expanded after the firing, and a
 		// word that fails to expand ends the command with no firing. The
 		// redirection is one that cannot open, since one that opens fires a

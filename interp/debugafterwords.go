@@ -26,9 +26,17 @@ func (r *Runner) fireDebugTrapOverTheWords(ctx context.Context, running RunningC
 	if r.ctl != controlNone || r.expandErr {
 		// A word that failed to expand ended the command before any firing:
 		// measured, `trap "echo T" DEBUG; echo ${x?boom}` is the refusal
-		// alone.
-		return false
+		// alone. The command goes on to its own handling of the failure,
+		// which is what ends a trap action at `: $((1/0))`.
+		return true
 	}
+	// The command's own words are expanded already, so what the action's
+	// commands leave in the per-command flags is theirs and not this
+	// command's: a `: $((1/0))` that ends the action must not read as this
+	// command's failed expansion. Runner.startSimpleCommand clears the same
+	// flags after the firing it makes ahead of the words.
+	flags := r.saveCommandFlags()
+	defer r.restoreCommandFlags(flags)
 	if r.inTrapBody {
 		// A trap body's commands record nothing, as Runner.recordRunning
 		// says, and must not clear what the firing that is running set.
@@ -40,6 +48,26 @@ func (r *Runner) fireDebugTrapOverTheWords(ctx context.Context, running RunningC
 	r.runDebugTrap(ctx)
 	r.running.Words = nil
 	return !r.debugTrapStopped()
+}
+
+// commandFlags is what one simple command records about its own expansion,
+// the flags Runner.startSimpleCommand clears.
+type commandFlags struct {
+	unspecified, expandErr, badSubscript, assignFailed, badRange      bool
+	lettersRefusedTheOperand, arithNounsetNamedTheParameter, substRan bool
+}
+
+func (r *Runner) saveCommandFlags() commandFlags {
+	return commandFlags{
+		r.unspecified, r.expandErr, r.badSubscript, r.assignFailed, r.badRange,
+		r.lettersRefusedTheOperand, r.arithNounsetNamedTheParameter, r.substRan,
+	}
+}
+
+func (r *Runner) restoreCommandFlags(f commandFlags) {
+	r.unspecified, r.expandErr, r.badSubscript, r.assignFailed = f.unspecified, f.expandErr, f.badSubscript, f.assignFailed
+	r.badRange, r.lettersRefusedTheOperand = f.badRange, f.lettersRefusedTheOperand
+	r.arithNounsetNamedTheParameter, r.substRan = f.arithNounsetNamedTheParameter, f.substRan
 }
 
 // storedAssignmentWords is what a command of assignments alone came to, each

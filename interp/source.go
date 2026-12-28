@@ -566,9 +566,8 @@ func (r *Runner) runSourced(ctx context.Context, src string, s sourced) int {
 	return st
 }
 
-// runSourcedText is runSourced's work.
-//
-//nolint:funlen,gocognit // complexity outlier: refactor in #7907
+// runSourcedText is runSourced's work: it settles what the text is and where
+// its lines sit, and readBorrowedText reads and runs it.
 func (r *Runner) runSourcedText(ctx context.Context, src string, s sourced) int {
 	// Code run by a builtin holds a job slot, where a command does: `eval`
 	// and `.` as much as a brace group. See Semantics.ACommandHoldsAJobSlot.
@@ -817,6 +816,14 @@ func (r *Runner) runSourcedText(ctx context.Context, src string, s sourced) int 
 		r.fileLineOffset = 0
 		defer func() { r.fileLineOffset = outerOffset }()
 	}
+	return r.readBorrowedText(ctx, src, s)
+}
+
+// readBorrowedText is the second half of runSourcedText: the text read and
+// run, once the first half has settled what the text is and where its lines
+// sit. Its own deferred restores run before the first half's, which is the
+// order they ran in as one function.
+func (r *Runner) readBorrowedText(ctx context.Context, src string, s sourced) int {
 	d := r.dialect().On(s.route())
 	// With this shell's alias tables, because borrowed text is text this
 	// shell reads: `alias t=echo` before an `eval "t hi"` or a `. f.sh` that
@@ -1057,50 +1064,7 @@ func (r *Runner) runSourcedText(ctx context.Context, src string, s sourced) int 
 				return 2
 			}
 			if r.ctl == controlAbandon {
-				if r.abandonPassesBorrowedText && !r.inSubshell {
-					// A give-up this text does not stop: it goes on out
-					// and takes the caller's line, which is the line the
-					// caller was reading. See Runner.giveUpPastBorrowedText.
-					if outerInputLine != 0 {
-						r.abandonLine = outerInputLine
-					}
-					stopped = true
-					break
-				}
-				if r.inSubshell {
-					// Except inside a subshell, where the give-up is not
-					// caught here at all: it goes on out and the subshell
-					// ends with it. Measured 2026-09-15 on bash 5.3.15 and
-					// bash 3.2.57 with a reassignment to a readonly name and
-					// again with `shopt -s failglob` and an unmatched
-					// pattern, in a two-line `eval` so that giving up the
-					// line and giving up the text are different outcomes:
-					//
-					//	readonly r=1
-					//	( eval 'r=2
-					//	echo inner'
-					//	echo sub )
-					//	echo after
-					//
-					// writes `after` alone, where the same `eval` at the top
-					// level writes `inner` and then `after` — so this is the
-					// subshell changing the answer and not bash's `eval`
-					// never catching a give-up. The `!r.inSubshell` half is
-					// what the row above it needs.
-					//
-					// Not an axis: no other column has a give-up to ask it
-					// about. Every route to controlAbandon that a script can
-					// reach is answered the abandoning way by one preset
-					// only — a reassignment to a readonly name, a failed
-					// expansion, a refused compound-kind change, a whole-array
-					// subscript and an empty table key are all fatal in dash,
-					// ksh93, zsh and BusyBox ash — and a fatal error inside
-					// borrowed text is FatalErrorEndsBorrowedTextOnly's
-					// question, already measured and answered. Measured all
-					// the same: ksh93 and zsh both reach the statement after
-					// the subshell's `eval`, and dash, BusyBox ash and bash
-					// under the name `sh` end the shell over the refusal
-					// before the question arises (#2747).
+				if r.giveUpLeavesBorrowedText(outerInputLine) {
 					stopped = true
 					break
 				}
@@ -1117,6 +1081,72 @@ func (r *Runner) runSourcedText(ctx context.Context, src string, s sourced) int 
 			}
 		}
 	}
+	return r.finishBorrowedText(ctx, p, s, src, stopped, ran, consume)
+}
+
+// giveUpLeavesBorrowedText reports whether a give-up raised inside borrowed
+// text goes on out of it rather than costing only the text's own line.
+// outerInputLine is the line the caller was reading.
+func (r *Runner) giveUpLeavesBorrowedText(outerInputLine int) bool {
+	if r.abandonPassesBorrowedText && !r.inSubshell {
+		// A give-up this text does not stop: it goes on out
+		// and takes the caller's line, which is the line the
+		// caller was reading. See Runner.giveUpPastBorrowedText.
+		if outerInputLine != 0 {
+			r.abandonLine = outerInputLine
+		}
+		return true
+	}
+	if r.inSubshell {
+		// Except inside a subshell, where the give-up is not
+		// caught here at all: it goes on out and the subshell
+		// ends with it. Measured 2026-09-15 on bash 5.3.15 and
+		// bash 3.2.57 with a reassignment to a readonly name and
+		// again with `shopt -s failglob` and an unmatched
+		// pattern, in a two-line `eval` so that giving up the
+		// line and giving up the text are different outcomes:
+		//
+		//	readonly r=1
+		//	( eval 'r=2
+		//	echo inner'
+		//	echo sub )
+		//	echo after
+		//
+		// writes `after` alone, where the same `eval` at the top
+		// level writes `inner` and then `after` — so this is the
+		// subshell changing the answer and not bash's `eval`
+		// never catching a give-up. The `!r.inSubshell` half is
+		// what the row above it needs.
+		//
+		// Not an axis: no other column has a give-up to ask it
+		// about. Every route to controlAbandon that a script can
+		// reach is answered the abandoning way by one preset
+		// only — a reassignment to a readonly name, a failed
+		// expansion, a refused compound-kind change, a whole-array
+		// subscript and an empty table key are all fatal in dash,
+		// ksh93, zsh and BusyBox ash — and a fatal error inside
+		// borrowed text is FatalErrorEndsBorrowedTextOnly's
+		// question, already measured and answered. Measured all
+		// the same: ksh93 and zsh both reach the statement after
+		// the subshell's `eval`, and dash, BusyBox ash and bash
+		// under the name `sh` end the shell over the refusal
+		// before the question arises (#2747).
+		return true
+	}
+	return false
+}
+
+// finishBorrowedText is the end of readBorrowedText, once its statement loop
+// has stopped or run out: the failure the reader reached, the lines after the
+// last command, and the status the text leaves.
+func (r *Runner) finishBorrowedText(
+	ctx context.Context,
+	p textReader,
+	s sourced,
+	src string,
+	stopped, ran bool,
+	consume func(through, body int, whole bool),
+) int {
 	// A failure the reader reached only because everything before it ran. The
 	// text that was parsed through first has already been reported and
 	// returned above, so this is the incremental reader alone — and never

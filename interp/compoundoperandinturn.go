@@ -79,7 +79,12 @@ import (
 // performed at their turn: the container letters the declaration at the turn
 // takes, and the attributes that wait for the utility without changing what
 // the members are.
-const lettersAtACompoundsTurn = lettersStoredAhead + "rxt"
+const lettersAtACompoundsTurn = lettersStoredAhead + "rxt" + lettersFoldingACompound
+
+// The value letters, which fold a compound into its text at the utility
+// behind the walk (interp/compoundundervalueletter.go), and the digits a
+// base, a precision or a width is written with.
+const lettersFoldingACompound = "iluEFLRZ0123456789"
 
 // performCompoundOperandInTurn performs one compound operand where the walk
 // reached it. Reports whether the walk goes on; handled is false where the

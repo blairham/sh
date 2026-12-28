@@ -2615,6 +2615,8 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 				if r.unspecified {
 					return r.status
 				}
+			} else if r.compoundOperandStoredAtItsTurn(name) && r.foldACompoundUnderAValueLetter(name) && r.unspecified {
+				return r.status
 			}
 		}
 		if df.readonly && !df.readonlyOff {
@@ -5856,6 +5858,11 @@ func (r *Runner) declareEmpty(name string, fresh, keepsTheEnvironmentEntry, name
 	owned := namesAnAttribute && !fresh && r.attrHas(name, attrDeclaredEmpty)
 	if owned {
 		r.declarationOwnsTheStandingEmpty(name)
+	}
+	if !fresh && r.foldACompoundUnderAValueLetter(name) {
+		// A compound variable holds nothing of its own, so the branch below
+		// never sees it. See interp/compoundundervalueletter.go.
+		return
 	}
 	if !fresh && r.declaredNameHolds(name) {
 		if r.declarationStartsAnInheritedNameOver(name, keepsTheEnvironmentEntry) {

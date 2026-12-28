@@ -533,6 +533,17 @@ func TestZparseoptsRefusesAnArrayNameWhereItWritesIt(t *testing.T) {
 			want:    "zsh:1: not an identifier: 1bad\nst=1\nzsh:1: not an identifier: 1bad\nwrote=1\n",
 		},
 		{
+			// But under -K with nothing matched there is nothing to write,
+			// and whether something is written decides whether the name is
+			// checked: a non-identifier and a position alike are passed over
+			// in silence, as the array side does (#7918). Measured on zsh
+			// 5.9.3, five runs each; the matched control is the minimal pair.
+			name: "an-association-under-keep-with-nothing-matched-is-not-checked",
+			snippet: `zparseopts -K -A 1bad a 2>&1; echo "st=$?"; zparseopts -K -A 1 a 2>&1; echo "pos=$?"; ` +
+				`set -- -a; zparseopts -K -A 1bad a 2>&1; echo "wrote=$?"`,
+			want: "st=0\npos=0\nzsh:1: not an identifier: 1bad\nwrote=1\n",
+		},
+		{
 			name:    "an-association-name-loses-to-an-array-name",
 			snippet: `set -- -a; zparseopts -a 2bad -A 1bad a 2>&1; echo "st=$?"`,
 			want:    "zsh:1: not an identifier: 2bad\nst=1\n",

@@ -29471,6 +29471,23 @@ the command or the script as a value that will not expand does in the same
 place. `.sh` is not listed by `readonly -p` for all that it refuses stores.
 See interp/dottednoparent.go.
 
+A name reference's target meets a parent rule of its own on a declaration,
+and a target that **ends in a dot** has none: its last member is empty, so
+what stands before the dot decides and whether it exists does not. Measured
+2026-12-28 on ksh93u+ from script files and `-c`, five runs a row (#7974):
+
+| written | ksh93u+ |
+|---|---|
+| `zz=1; typeset -n c=zz.`, `typeset -n c=nosuch.` | `typeset: zz.: no parent` (`nosuch.:`), ends at 1 |
+| `typeset -n c=.sh.`, `=.nosuch.`, `=zz.b.`, `=a.1.`, `=a...` | `… : no parent`, ends at 1 |
+| `function f { typeset -n c=q.; }; f` | `f[1]: typeset: q.: no parent`, the call returns 1 |
+| `namespace foo {…}; typeset -n x=.foo`, `typeset -n x=.nosuch` | taken at 0 — a dotted name with nothing under it |
+| `typeset -n c=1a.`, `=.`, `=..`, `=a..b`, `=.1a` | `invalid variable name` |
+
+Not followed: ksh93 takes `=.sh.version.` and the other set members of `.sh`
+with a dot after them, and `=a..` and `=.sh..`, all at 0, where this shell
+says they have no parent. See interp/namerefmember.go.
+
 **`FdVariableStoredAfterThePrefix`** — bash yes · dash — · ksh93 yes · zsh no
 
 Whether a `{name}` store on a function or builtin is what the command sees

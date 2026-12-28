@@ -154,6 +154,43 @@ func (r *Runner) namerefTargetIsAMember(target string) bool {
 // [Runner.namerefTargetIsAName] either — the parent is half of what makes it
 // one — so behind it the sentence would never be reached.
 func (r *Runner) namerefMemberWithoutAParent(target string) bool {
+	if r.namerefEndsInAnEmptyMember(target) {
+		return true
+	}
 	base, ok := r.namerefMemberPath(target)
 	return ok && !r.namerefMemberParentIsThere(base)
+}
+
+// namerefEndsInAnEmptyMember reports a target that is a path ending in a dot:
+// the member after the dot is empty, so it has no parent whatever stands
+// before it.
+//
+// **What stands before the dot decides, and whether it exists does not.**
+// Measured 2026-12-28 on ksh93u+ 2012-08-01 under `-c`, five runs a row,
+// every run identical (#7974):
+//
+//	zz=1;  typeset -n c=zz.          zz.: no parent
+//	       typeset -n c=nosuch.      nosuch.: no parent
+//	       typeset -n c=.sh.         .sh.: no parent
+//	       =.nosuch.  =.a.  =.sh.nosuch.  =a.b.  =a.1.  =a...   no parent
+//	zz=(b=1); typeset -n c=zz.b.     zz.b.: no parent
+//	       typeset -n c=1a.  =..  =.  invalid variable name
+//
+// So the path's first name has to be a name, and nothing else is asked of
+// it. Two shapes ksh93 takes at 0 are not followed, because no rule these
+// rows show reaches them, and this shell says they have no parent: a set
+// member of its own namespace with a dot after it (`=.sh.version.`,
+// `=.sh.level.`, and `=.sh.foo.` once `.sh.foo=1`), and a path whose last
+// two members are both empty (`=a..`, `=.sh..`) — while `=a...`, with three,
+// has no parent there as well as here.
+func (r *Runner) namerefEndsInAnEmptyMember(target string) bool {
+	if r.diag().NamerefTargetHasNoParent == "" {
+		return false
+	}
+	path, ok := strings.CutSuffix(target, memberSep)
+	if !ok {
+		return false
+	}
+	first, _, _ := strings.Cut(strings.TrimPrefix(path, memberSep), memberSep)
+	return isNameLike(first)
 }

@@ -6074,6 +6074,12 @@ type Runner struct {
 	// compound may not be exported and an index array may. See
 	// Runner.exportRefusesACompound.
 	compoundOperands map[string]bool
+	// exportPassesOverCompounds is set while an `export` line is stored ahead
+	// of the utility that refuses its compound operands: the store passes
+	// over those names, and the operand store behind it performs them. Read
+	// and cleared by the first `export` to run. See
+	// interp/declarationstoredahead.go (#8064).
+	exportPassesOverCompounds bool
 	// compoundOperandUnset is, for each of those names, whether it held no
 	// value when the command started. The declaration's own letters can give
 	// it one before the operand lands — `typeset -C c=(a=1)` marks the name

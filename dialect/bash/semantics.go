@@ -951,7 +951,8 @@ func Semantics() interp.Semantics {
 	s.PersistingPrefixStoredBeforeTheRedirections = interp.No
 	// Nor a declaration's scalar operand: measured 2026-12-28 on 5.3.20,
 	// `x=0; typeset x=1 >/nope/x; echo $x` is 0, and inside a function the
-	// caller's value stands (#8053). An array literal is placed by
+	// caller's value stands (#8053); `command export x=1 >/nope/x` is 0 as
+	// well (#8064). An array literal is placed by
 	// DeclarationArrayOperandsAreStoredInTurn, not by this.
 	s.DeclarationStoredBeforeTheRedirections = interp.No
 	// Whether a command's trace line waits for its redirections. See

@@ -60,6 +60,34 @@ import (
 // behind the redirections over the bare names, as the reference's own trace
 // line spells it. The held line is released by the first half, which is
 // where the members are; no line is moved.
+//
+// # An export over a compound
+//
+// The same store stands in front of a refusal that has no redirection to
+// wait for: an export letter over a compound literal (#8064). Measured
+// 2026-12-28 on the same panel, five runs each from a file and from `-c`:
+//
+//	                                                   ksh93u+          ours, before
+//	command export c=(a=1) d=2; echo ${c.a} $d; env    1 2, d exported  (empty) (empty)
+//	trap 'echo "$c $d"' EXIT; export c=(a=1) d=2       both stored      neither
+//	command typeset -x c=(a=1) d=2                     both, d not exp. neither
+//	c=(a=1); d=2; e=3; command export e c d            e exported, d not  the same
+//	f() { command export y=1 >/nope/x; }; f; echo $y   1                (empty)
+//	set -x; command export c=(a=1) d=2                 `+ c.a=1` `+ d=2` `+ command export c d`
+//
+// Every row refuses `c` in the same words as before. So the store is made
+// first — `export`'s exports its scalars as it stores them, which is why `d`
+// is exported though the utility stops at `c` — and the utility, run over
+// the bare names, refuses the compound and stops there, as the fourth row
+// shows it stopping when the compound was already standing. bash 5.3.20,
+// zsh 5.9.3 and dash have no compound, and leave `y` unset in the fifth row;
+// the same axis is asked.
+//
+// `export`'s store passes over the compound's name rather than refusing it
+// (Runner.exportPassesOverCompounds): the literal is performed by the operand
+// store behind the builtin, in the scope `export` gives it, and only the
+// utility behind the store refuses it. A line writing a letter to `export`
+// keeps its old route.
 
 // declarationAhead is the command the route behind the redirections runs
 // once a declaration has been stored ahead of them: the utility over its
@@ -98,11 +126,17 @@ func (r *Runner) storeTheDeclarationAheadOfTheRedirections(
 	argv []string,
 	holdsItsLine bool,
 ) (declarationAhead, bool) {
-	if len(c.Redirs) == 0 || (len(r.arrayOperands) == 0 && len(r.declarationOperands) == 0) {
+	if len(r.arrayOperands) == 0 && len(r.declarationOperands) == 0 {
 		return declarationAhead{}, false
 	}
-	pre, post, preAt, dropped, ok := r.declarationSplitForTheRedirections(argv)
-	if !ok {
+	if len(c.Redirs) == 0 && (!exportsOnThisLine(argv) || !r.namesACompound(argv)) {
+		return declarationAhead{}, false
+	}
+	pre, post, preAt, split, ok := r.declarationSplitForTheRedirections(argv)
+	if !ok || (len(c.Redirs) == 0 && !split.exports) {
+		// With no redirection, only the refusal of a compound an export
+		// letter meets puts anything behind the store: see "An export over a
+		// compound" above.
 		return declarationAhead{}, false
 	}
 	fn, isBuiltin := r.lookupBuiltin(argv[0])
@@ -126,7 +160,11 @@ func (r *Runner) storeTheDeclarationAheadOfTheRedirections(
 	// says of the prefix's.
 	forBuiltin, forWord := r.redirectForBuiltin, r.redirForCommandWord
 	r.redirectForBuiltin, r.redirForCommandWord = "", ""
+	// `export`'s store passes over a compound's name, which the operand
+	// store behind it then performs; the utility behind refuses the name.
+	r.exportPassesOverCompounds = split.export
 	err := r.runABuiltinUnderItsLinesRecords(ctx, c, pre, fn, holdsItsLine)
+	r.exportPassesOverCompounds = false
 	r.redirectForBuiltin, r.redirForCommandWord = forBuiltin, forWord
 	if err != nil || r.status != 0 || r.ctl == controlExit || r.unspecified {
 		return declarationAhead{}, true
@@ -142,8 +180,44 @@ func (r *Runner) storeTheDeclarationAheadOfTheRedirections(
 	}
 	return declarationAhead{
 		c: &behind, argv: post, made: true,
-		nothingBehind: !dropped && len(behind.Assigns) == 0,
+		nothingBehind: !split.dropped && !split.exports && len(behind.Assigns) == 0,
 	}, false
+}
+
+// declarationSplit is what declarationSplitForTheRedirections found besides
+// the two word lists.
+type declarationSplit struct {
+	// dropped says a letter or a bare word was left for the utility behind.
+	dropped bool
+	// export says the utility is `export`.
+	export bool
+	// exports says the line exports a compound literal operand — `export`,
+	// or an `x` letter — which the utility behind the store refuses.
+	exports bool
+}
+
+// exportsOnThisLine is the cheap half of declarationSplit.exports, asked of
+// a line with no redirection before anything is split: the utility is
+// `export`, or a `typeset` writing an `x` letter.
+func exportsOnThisLine(argv []string) bool {
+	u := 0
+	if len(argv) > 1 && argv[0] == "command" {
+		u = 1
+	}
+	switch argv[u] {
+	case "export":
+		return true
+	case "typeset":
+		for _, w := range argv[u+1:] {
+			if len(w) < 2 || w[0] != '-' {
+				break
+			}
+			if strings.IndexByte(w, 'x') >= 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // declarationSplitForTheRedirections splits a `typeset` line — written alone
@@ -158,13 +232,21 @@ func (r *Runner) storeTheDeclarationAheadOfTheRedirections(
 // and to refuse, behind the redirections: `typeset -El 3 c=1.5 2>&1` stores
 // `c` and refuses `3` into the redirection, and a detached number a letter
 // takes is the same bare word to the store.
-func (r *Runner) declarationSplitForTheRedirections(argv []string) (pre, post []string, preAt []int, dropped, ok bool) {
+//
+// `export` takes no letter here: a line writing one keeps its old route.
+func (r *Runner) declarationSplitForTheRedirections(
+	argv []string,
+) (pre, post []string, preAt []int, split declarationSplit, ok bool) {
 	u := 0
 	if len(argv) > 1 && argv[0] == "command" {
 		u = 1
 	}
-	if argv[u] != "typeset" {
-		return nil, nil, nil, false, false
+	switch argv[u] {
+	case "typeset":
+	case "export":
+		split.export = true
+	default:
+		return nil, nil, nil, split, false
 	}
 	valued := make([]bool, len(argv))
 	for _, at := range r.declarationOperands {
@@ -176,7 +258,7 @@ func (r *Runner) declarationSplitForTheRedirections(argv []string) (pre, post []
 			// as the name `x+`, and that refusal belongs behind the
 			// redirections — the store ahead would make it in front of them.
 			// The line keeps its old route. See interp/appendoperandread.go.
-			return nil, nil, nil, false, false
+			return nil, nil, nil, split, false
 		}
 		valued[at] = true
 	}
@@ -194,28 +276,70 @@ func (r *Runner) declarationSplitForTheRedirections(argv []string) (pre, post []
 			break
 		}
 		kept, letters := lettersOfADeclarationWord(w[1:])
-		if !letters {
-			return nil, nil, nil, false, false
+		if !letters || split.export {
+			return nil, nil, nil, split, false
 		}
 		if kept != "" {
 			pre = append(pre, "-"+kept)
 		}
 		if len(kept) != len(w)-1 {
-			dropped = true
+			split.dropped = true
+		}
+		if strings.IndexByte(w, 'x') >= 0 {
+			split.exports = true
 		}
 	}
+	split.exports = (split.exports || split.export) && r.namesACompound(argv[i:])
 	post = slices.Clone(argv)
 	for ; i < len(argv); i++ {
 		if !valued[i] {
 			// A bare word is left for post, which may refuse it.
-			dropped = true
+			split.dropped = true
 			continue
 		}
 		preAt[i] = len(pre)
 		pre = append(pre, argv[i])
 		post[i] = declarationOperandName(argv[i])
 	}
-	return pre, post, preAt, dropped, true
+	return pre, post, preAt, split, true
+}
+
+// compoundsPassedOver is `export`'s operands without the compound literals
+// its store ahead passes over — stored behind the builtin, and refused by the
+// utility behind the store — or the operands as they are where passOver is
+// false.
+func (r *Runner) compoundsPassedOver(args []string, passOver bool) []string {
+	if !passOver {
+		return args
+	}
+	kept := make([]string, 0, len(args))
+	for _, a := range args {
+		if name, _, _, _ := r.declarationOperand(a); !r.compoundOperands[name] {
+			kept = append(kept, a)
+		}
+	}
+	return kept
+}
+
+// namesACompound reports whether a declaration's words name a compound an
+// export letter refuses: a compound literal operand, or a bare word naming
+// one that stands. Cheap enough to ask before anything is split: an option
+// or an assignment word is never a compound's name.
+func (r *Runner) namesACompound(words []string) bool {
+	for _, op := range r.arrayOperands {
+		if op.assign.Members != nil {
+			return true
+		}
+	}
+	if len(r.compoundVariable) == 0 {
+		return false
+	}
+	for _, w := range words {
+		if w != "" && w[0] != '-' && strings.IndexByte(w, '=') < 0 && r.isCompoundVariable(w) {
+			return true
+		}
+	}
+	return false
 }
 
 // lettersOfADeclarationWord reads one option word's letters, without its

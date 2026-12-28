@@ -70,7 +70,7 @@ func (t *indirectTarget) name(written string) string {
 // does and are the assignment's own refusal to make rather than this split's.
 func (r *Runner) indirectElement(name string) (base, sub string, ok bool) {
 	base, sub, ok = r.subscriptOperand(name)
-	if !ok || !(isNameLike(base) || r.dottedName(base)) {
+	if !ok || !isNameLike(base) && !r.dottedName(base) {
 		// A dotted base is a base like any other where the dialect reads a
 		// dotted name as one. Measured 2026-12-28 on ksh93u+ 2012-08-01,
 		// under `-c` and from a script file, five runs a row: with

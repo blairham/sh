@@ -2022,6 +2022,11 @@ func Semantics() interp.Semantics {
 	// 2026-12-28 on ksh93u+, `typeset c=$((1/0)) 2>/dev/null` writes the
 	// complaint and `typeset c=$(echo s >&2) 2>/dev/null` writes `s` (#8089).
 	s.RedirectionsOpenAtADeclarationsFirstAssignment = interp.No
+	// A declaration's plain words expand ahead of its assignment operands
+	// and its prefix, wherever each is written: measured 2026-12-28 on
+	// ksh93u+, `typeset c=$(echo A >&2) $(echo W >&2)w` writes W then A, as
+	// `typeset $(echo W >&2)w c=$(echo A >&2)` does (#8100).
+	s.DeclarationPlainWordsExpandFirst = interp.Yes
 	// Whether a command's trace line waits for its redirections. See
 	// interp.Semantics.TraceLineFollowsTheRedirections (#5547).
 	s.TraceLineFollowsTheRedirections = interp.No

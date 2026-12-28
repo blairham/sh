@@ -1261,6 +1261,19 @@ type Semantics struct {
 	// interp/declarationredirsahead.go (#8089).
 	RedirectionsOpenAtADeclarationsFirstAssignment Answer
 
+	// DeclarationPlainWordsExpandFirst expands every word of a declaration
+	// that is not an assignment operand before the command reaches its
+	// first assignment operand: ahead of the prefix walked there and of
+	// every operand's value, whichever order they are written in. No
+	// expands the words in written order.
+	//
+	// Yes in ksh93u+; No in bash 5.3.20, zsh 5.9.3, dash and BusyBox ash,
+	// measured 2026-12-28: `typeset c=$(echo A >&2) $(echo W >&2)w` writes
+	// W then A in ksh93 and A then W in the others, and `export` and
+	// `readonly` answer alike. See interp/declarationplainwordsahead.go
+	// (#8100).
+	DeclarationPlainWordsExpandFirst Answer
+
 	// PrefixExpandedBeforeADeclarationsOperand decides whether a command's
 	// assignment prefix is worked through **before** a declaration utility's
 	// operand is expanded, so that a substitution in a prefix value runs
@@ -40976,6 +40989,10 @@ func PosixSemantics() Semantics {
 		// redirections of step 3, a declaration's assignment operand among
 		// them (#8089).
 		RedirectionsOpenAtADeclarationsFirstAssignment: No,
+		// Step 1 expands the words in the order they are written, an
+		// assignment operand among them, which is four of the five columns
+		// (#8100).
+		DeclarationPlainWordsExpandFirst: No,
 		// The same section puts the command's words in step 1 and the
 		// assignments in step 4, so the standard's answer is that the operand
 		// is reached first — which is what dash, the shell in the panel that
@@ -43024,6 +43041,9 @@ func CoreSemantics() Semantics {
 		// redirections of step 3, a declaration's assignment operand among
 		// them (#8089).
 		RedirectionsOpenAtADeclarationsFirstAssignment: No,
+		// And in the order they are written, an assignment operand among
+		// them, for the same reason and in four of the five columns (#8100).
+		DeclarationPlainWordsExpandFirst: No,
 		// And the operand of a declaration utility is expanded before the
 		// prefix, which is five of the seven columns and is the order the
 		// standard's own steps give — XCU 2.9.1 expands the command's words

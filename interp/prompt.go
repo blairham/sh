@@ -1419,8 +1419,6 @@ const unaskedWidth = -1 << 30
 // walk draws one run of prompt text, which is the whole of it or one arm of a
 // conditional. Recursive for the arm, so that the column an arm draws is the
 // same column the next conditional counts.
-//
-//nolint:gocognit // complexity outlier: refactor in #7907
 func (w *promptWalk) walk(runes []rune) {
 	for i := 0; i < len(runes); i++ {
 		if w.refused != "" {
@@ -1468,54 +1466,14 @@ func (w *promptWalk) walk(runes []rune) {
 			continue
 		}
 		if fld, ok := w.st.Codes[code]; ok {
-			arg, braced := num, false
-			if w.st.Formats[code] {
-				var next int
-				group, next, hasGroup := promptArgument(runes, i+1)
-				i = next
-				if hasGroup {
-					arg, braced = group, true
-				}
-			}
-			v, answered := w.field(fld, arg, braced)
-			if !answered {
-				w.refused = string(code)
+			var refused bool
+			if i, refused = w.fieldCode(runes, i, num, code, fld); refused {
 				return
 			}
-			switch fld {
-			case FieldNonPrintingStart:
-				w.hidden++
-			case FieldNonPrintingEnd:
-				if w.hidden > 0 {
-					w.hidden--
-				}
-			case FieldCountedColumn:
-				// Draws nothing and occupies a column, which is what it is
-				// for: measured, `%G` alone leaves the text empty and puts
-				// the line one column along, and `%{a%Gb%}` — where the
-				// markers say nothing is drawn — is one column and not none.
-				w.b.WriteString(v)
-				w.cell(' ')
-				continue
-			}
-			w.draw(v)
 			continue
 		}
-		if name, ok := w.st.SequenceCapabilities[code]; ok {
-			// The terminal's own string for the code, where the dialect draws
-			// one and the runner can read it; none at all writes nothing and
-			// restores nothing, measured: under `TERM=dumb`, `%F{red}%Ba` is
-			// `\e[31m` and `a`.
-			if seq, known := w.field(FieldTerminalCapability, name, false); known {
-				if seq != "" {
-					w.unmeasured(seq)
-					if v, ok := w.st.Visual[code]; ok && v.Attribute == AttributeStandout {
-						w.cookie()
-					}
-					w.visualWritten(code, seq)
-				}
-				continue
-			}
+		if name, ok := w.st.SequenceCapabilities[code]; ok && w.capabilityCode(code, name) {
+			continue
 		}
 		if seq, ok := w.st.Sequences[code]; ok {
 			// Bytes the terminal reads rather than draws, so they are written
@@ -1526,53 +1484,7 @@ func (w *promptWalk) walk(runes []rune) {
 			continue
 		}
 		if layer, ok := w.st.Colors[code]; ok {
-			// A count in front of a color code is the index it paints, and
-			// braces after it win over the count: measured, `%2F` is
-			// `\e[32m`, `%30F` is `\e[38;5;30m` and `%2F{red}` is `\e[31m`.
-			// The two are read here in the order the Codes branch above reads
-			// them, and for the same reason — a code takes one argument, and
-			// which spelling it arrived in is what the third result says.
-			//
-			// This branch dropped the count until #2087, so every unbraced
-			// numeric color drew the *empty* argument, which colorIndex reads
-			// as nought and paints black. A wrong color at status 0 with
-			// nothing said.
-			arg, next, braced := promptArgument(runes, i+1)
-			i = next
-			if !braced {
-				if promptCount(num) < 0 {
-					// A *negative* index is not a color out of range, it is
-					// no color at all: measured, `%-2F` and `%-1F` write
-					// nothing whatever — where `%F{-1}` writes the terminal's
-					// default. So the two readings of the argument part
-					// company here and only here, and a bare `%-F` is minus
-					// one and writes nothing too.
-					//
-					// It still **clears the layer**, which is the half that
-					// cannot be inferred from "it writes nothing" and is
-					// measured on its own: `%F{red}a%-2Fb%b` restores nothing
-					// after the reset, where `%F{red}ab%b` restores the red —
-					// and `%K{blue}%F{red}%-2Ka%b` restores the foreground
-					// alone, so it is that layer and not both. #1699.
-					w.visual[attributeOf(layer)] = ""
-					continue
-				}
-				arg = num
-			}
-			if arg != "" && arg[0] == '#' {
-				// A 24-bit color the shell writes as a palette one instead,
-				// where it does. See Runner.SetNearestColors.
-				if n, near := w.field(FieldNearestColor, arg, true); near {
-					arg = n
-				}
-			}
-			seq := colorSequence(layer, arg)
-			w.b.WriteString(seq)
-			// A color code is the one that is always a setting: it names the
-			// layer it paints, so the walker knows what is in effect without
-			// the dialect saying anything. It never restores; see
-			// PromptStyle.Visual.
-			w.visual[attributeOf(layer)] = seq
+			i = w.colorCode(runes, i, num, layer)
 			continue
 		}
 		if v, n, ok := promptOctalByte(w.st.Octal, runes, i); ok {
@@ -1629,6 +1541,117 @@ func (w *promptWalk) walk(runes []rune) {
 		}
 		w.draw(v)
 	}
+}
+
+// fieldCode draws a code the table answers with a field, reading the braced
+// argument after it where the code takes one. It returns where the walk goes
+// on from, and true where the resolver refused the field, which ends the walk.
+func (w *promptWalk) fieldCode(runes []rune, i int, num string, code rune, fld PromptField) (int, bool) {
+	arg, braced := num, false
+	if w.st.Formats[code] {
+		var next int
+		group, next, hasGroup := promptArgument(runes, i+1)
+		i = next
+		if hasGroup {
+			arg, braced = group, true
+		}
+	}
+	v, answered := w.field(fld, arg, braced)
+	if !answered {
+		w.refused = string(code)
+		return i, true
+	}
+	switch fld {
+	case FieldNonPrintingStart:
+		w.hidden++
+	case FieldNonPrintingEnd:
+		if w.hidden > 0 {
+			w.hidden--
+		}
+	case FieldCountedColumn:
+		// Draws nothing and occupies a column, which is what it is
+		// for: measured, `%G` alone leaves the text empty and puts
+		// the line one column along, and `%{a%Gb%}` — where the
+		// markers say nothing is drawn — is one column and not none.
+		w.b.WriteString(v)
+		w.cell(' ')
+		return i, false
+	}
+	w.draw(v)
+	return i, false
+}
+
+// capabilityCode writes the terminal's own string for a code, where the dialect
+// draws one and the runner can read it; none at all writes nothing and
+// restores nothing, measured: under `TERM=dumb`, `%F{red}%Ba` is `\e[31m` and
+// `a`. False is a runner that cannot read the capability, and the walk asks
+// the rest of the table.
+func (w *promptWalk) capabilityCode(code rune, name string) bool {
+	seq, known := w.field(FieldTerminalCapability, name, false)
+	if !known {
+		return false
+	}
+	if seq != "" {
+		w.unmeasured(seq)
+		if v, ok := w.st.Visual[code]; ok && v.Attribute == AttributeStandout {
+			w.cookie()
+		}
+		w.visualWritten(code, seq)
+	}
+	return true
+}
+
+// colorCode writes a color code's sequence and records it as the setting in
+// effect for the layer it paints. It returns where the walk goes on from.
+func (w *promptWalk) colorCode(runes []rune, i int, num string, layer PromptColor) int {
+	// A count in front of a color code is the index it paints, and
+	// braces after it win over the count: measured, `%2F` is
+	// `\e[32m`, `%30F` is `\e[38;5;30m` and `%2F{red}` is `\e[31m`.
+	// The two are read here in the order the Codes branch above reads
+	// them, and for the same reason — a code takes one argument, and
+	// which spelling it arrived in is what the third result says.
+	//
+	// This branch dropped the count until #2087, so every unbraced
+	// numeric color drew the *empty* argument, which colorIndex reads
+	// as nought and paints black. A wrong color at status 0 with
+	// nothing said.
+	arg, next, braced := promptArgument(runes, i+1)
+	i = next
+	if !braced {
+		if promptCount(num) < 0 {
+			// A *negative* index is not a color out of range, it is
+			// no color at all: measured, `%-2F` and `%-1F` write
+			// nothing whatever — where `%F{-1}` writes the terminal's
+			// default. So the two readings of the argument part
+			// company here and only here, and a bare `%-F` is minus
+			// one and writes nothing too.
+			//
+			// It still **clears the layer**, which is the half that
+			// cannot be inferred from "it writes nothing" and is
+			// measured on its own: `%F{red}a%-2Fb%b` restores nothing
+			// after the reset, where `%F{red}ab%b` restores the red —
+			// and `%K{blue}%F{red}%-2Ka%b` restores the foreground
+			// alone, so it is that layer and not both. #1699.
+			w.visual[attributeOf(layer)] = ""
+			return i
+		}
+		arg = num
+	}
+	if arg != "" && arg[0] == '#' {
+		// A 24-bit color the shell writes as a palette one instead,
+		// where it does. See Runner.SetNearestColors.
+		if n, near := w.field(FieldNearestColor, arg, true); near {
+			arg = n
+		}
+	}
+	seq := colorSequence(layer, arg)
+	w.b.WriteString(seq)
+	// A color code is the one that is always a setting: it names the
+	// layer it paints, so the walker knows what is in effect without
+	// the dialect saying anything. It never restores; see
+	// PromptStyle.Visual.
+	w.visual[attributeOf(layer)] = seq
+	return i
 }
 
 // visualWritten records what a sequence did to the terminal's visual state,

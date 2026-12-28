@@ -3875,8 +3875,6 @@ func (r *Runner) applyAttributesOver(name string, f declareFlags, value *string)
 }
 
 // applyLetters is applyAttributes without the produced parameter's half.
-//
-//nolint:gocognit // complexity outlier: refactor in #7907
 func (r *Runner) applyLetters(name string, f declareFlags) {
 	// What the name was before this line's numeric letters land, which the
 	// case letters below ask. See caseLettersKeptApart.
@@ -3884,206 +3882,13 @@ func (r *Runner) applyLetters(name string, f declareFlags) {
 	numericBefore := r.attrHas(name, attrInteger) || floatBefore
 	defer r.noteAFloatLetterArriving(name, floatBefore)
 	if f.integer {
-		if f.integerComesOff() && !f.integerForced {
-			r.attrClear(name, attrInteger)
-			// The base goes with the attribute — measured, `typeset +i j`
-			// leaves the text the name is holding alone and a *later* `j=3`
-			// is plain, so what the plus form takes off is the rendering of
-			// what comes next and not what is already there.
-			delete(r.integerBase, name)
-		} else {
-			r.attrSet(name, attrInteger)
-			// See the float branch below: the later declaration speaks, and
-			// `typeset -F 3 x=1.5; typeset -i x` reads `1`.
-			if floatBefore && r.localInTheInnermostScope(name) {
-				// A local the script had made a float, retyped: the letter
-				// owns the base as it does on a fresh local. See
-				// Runner.localIntegerLetterOwnsTheBase.
-				r.localIntegerLetterOwnsTheBase(name, f)
-			}
-			delete(r.floatPrecision, name)
-			r.markFloatExponent(name, false)
-			r.numericLetterReplacesTheCase(name)
-			switch {
-			case f.baseNamed && f.base == 10 && r.integerBaseTenIsNone():
-				// Ten written down where ten is the letter's default
-				// records nothing at all, so a name that had a base loses
-				// it: measured, `typeset -i16 h=255; typeset -i10 h` reads
-				// `255` in ksh93 and lists back without a base word.
-				delete(r.integerBase, name)
-				r.rerenderInTheNewBase(name)
-			case f.baseNamed && f.base == 0:
-				// Zero is not a base and is not "no base" either: it leaves
-				// the one the name already has exactly where it is.
-				// Measured 2026-09-12 on ksh93u+, `typeset -i16 e=255;
-				// typeset -i0 e` still reads `16#ff` — where the same line
-				// with `-i1` reads `255`, which is the row that says the two
-				// are not one rule.
-			case f.baseNamed && f.base < 2:
-				// Anything else below two records nothing, so a name that
-				// had a base loses it and one that had none never gets one:
-				// `typeset -i1 b=5` lists as `typeset -i b=5` and
-				// `typeset -i-5 j=100` does too. Same shape as the ten
-				// branch above, and reached for the same reason — this is
-				// the base that is not written down.
-				delete(r.integerBase, name)
-				r.rerenderInTheNewBase(name)
-			case f.baseNamed:
-				r.setIntegerBase(name, f.base)
-				// The base applies to what the name already holds, not only
-				// to what is written next: measured, `typeset -i i=5;
-				// typeset -i16 i` reads back `16#5`, and `typeset -i16
-				// h=255; typeset -i8 h` re-renders to `8#377`. A declaration
-				// that also assigns stores its value after this runs, so the
-				// one line covers both spellings — the same shape `-U` has
-				// just below.
-				r.rerenderInTheNewBase(name)
-			case r.integerBaseNamed(name) != 0 && r.integerBaseTenIsNone():
-				// The letter with no base is the letter naming ten, where
-				// ten is what it names by default — so it takes the base off
-				// a name that had one and re-renders what is standing there:
-				// measured, `typeset -i16 a=255; typeset -i a` is `255` in
-				// ksh93 and `16#FF` in zsh, and `integer a` is the same
-				// declaration under another word. Another letter is not this
-				// question: `typeset -x` over a based name leaves the base
-				// alone in both, which is why nothing is asked unless the
-				// integer letter itself was written.
-				delete(r.integerBase, name)
-				r.rerenderInTheNewBase(name)
-			}
-		}
+		r.applyIntegerLetter(name, f, floatBefore)
 	}
 	if f.widthLetter != 0 {
-		if f.lettersOff("LRZ") {
-			switch {
-			case r.widthLettersAreSeparable():
-				// Where the letters are two attributes rather than one, a
-				// plus form takes off the one it **names** and leaves the
-				// rest standing — see widthLettersTakenOff, where the rows
-				// are (#4828).
-				r.widthLettersTakenOff(name, widthLettersRemoved(f))
-			case r.sem().DeclareZeroFillLetter == DeclareZeroFillLetterRidesOnTheJustification:
-				// And where the fill rides on a justification the letters are
-				// still not one attribute: they are three, and each plus
-				// form clears the ones its letter writes — see
-				// widthLettersTakenOffRiding, where the rows are (#4841).
-				r.widthLettersTakenOffRiding(name, widthLettersRemoved(f))
-			default:
-				// `typeset +L e` takes the attribute off and reveals the text
-				// the name was holding all along — measured, `typeset -L 3
-				// e=abcd; typeset +L e` reads `abcd` and lists as a plain
-				// `typeset e=abcd`. Nothing is written back, exactly as
-				// `+F` and `+i` write nothing back, because this shell
-				// never stored the padded text in the first place.
-				//
-				// A zero fill is the one part of a presentation that does
-				// come back off, in the column that stored one — see
-				// widthZerosUnwound, where the measurement is. The other
-				// column's plus form was measured at the same time and is
-				// neither of these: `typeset -L5 a=7; typeset +Z a` leaves
-				// the `L` standing there where this takes the whole
-				// attribute off. Left as found, and filed.
-				r.widthZerosUnwound(name)
-				delete(r.fieldWidth, name)
-			}
-		} else {
-			// The attribute being replaced presented the text the name is
-			// holding, and the one arriving has to read the text rather than
-			// the presentation — see widthUnwound, where the measurements
-			// are.
-			r.widthUnwound(name)
-			if r.fieldWidth == nil {
-				r.fieldWidth = map[string]fieldWidth{}
-			}
-			had, hadOne := r.fieldWidth[name]
-			w := r.widthArriving(f, had, hadOne)
-			if n, named := r.declaredWidthNumber(f); named {
-				// A number written down replaces whatever the name had,
-				// including a width it had learned: measured, `typeset -L 3
-				// f=abcd; typeset -R 4 f` lists as `typeset -R4 f=abcd`. A
-				// written zero names no width and leaves the learning to
-				// the value, which is the branch widthLearned takes.
-				w.width = n
-			}
-			r.fieldWidth[name] = w
-			// The three letters and the float one are not exclusive in the
-			// panel — `typeset -lL 4 d=ABCD` is `abcd`, both letters acting
-			// — so nothing is taken off here. The integer letter is the one
-			// that swallows the number instead of sharing it, and the parse
-			// has already settled that: `typeset -iL 3 k=12345` reads the 3
-			// as a *base* in zsh and lists `typeset -i3`.
-		}
+		r.applyWidthLetters(name, f)
 	}
-	if f.float {
-		if f.lettersOff("EF") {
-			// `typeset +F x` takes the attribute off and leaves the text the
-			// name is holding alone: measured, `typeset -F 3 x=1.5; typeset
-			// +F x` reads `1.500` still and lists as a plain `typeset
-			// x=1.500`. What the plus form takes off is the rendering of
-			// what comes next, the same as `+i`.
-			delete(r.floatPrecision, name)
-			// And the letter beside it, which is the format rather than the
-			// places: `typeset +E x` leaves a plain name and not one that
-			// renders as `F`.
-			r.markFloatExponent(name, false)
-		} else {
-			if r.floatPrecision == nil {
-				r.floatPrecision = map[string]int{}
-			}
-			if _, had := r.floatPrecision[name]; !had {
-				// The attribute *arriving* at a name that did not carry it:
-				// whatever the name is holding is characters, and the number
-				// behind them can only be read out of those characters.
-				// Measured, `typeset -F1 f=3.14159265358979; typeset +F f;
-				// typeset -F1 f` reads `3.1000000000000001` from `$(( f ))`
-				// in zsh 5.9.2 — the plus form leaves a scalar, and every
-				// digit past the rendering is gone with it.
-				//
-				// The one place any of that is said, because every route
-				// that takes the attribute off — `+F`, `-i` over it, a case
-				// letter, `unset`, a shadow — has to pass through here
-				// before the number can be read again. See
-				// interp/floatformat.go.
-				r.forgetStoredFloat(name)
-			}
-			// Which of the two letters declared it. Written whichever way
-			// round, so `typeset -E 3 x; typeset -F 3 x` really is the plain
-			// rendering afterwards and the attribute is not half of each.
-			r.markFloatExponent(name, f.floatExponent)
-			// A bare `-F` or `-E` over a name that already has a precision
-			// keeps it in one shell and resets it to the letter's default in
-			// the other — measured, `typeset -F 3 x=1.5; typeset -F x` is
-			// `1.500` in zsh 5.9.2 and `typeset -E 3 a=1.23456789; typeset
-			// -E a` reads `1.23` and then `1.23456789` in ksh93u+. That was
-			// a note here while zsh was the only dialect given the attribute
-			// and is Semantics.BareFloatLetterResetsThePrecision since
-			// ksh93 gained the `E` letter (#2559).
-			if f.precisionNamed || r.floatPrecision[name] == 0 ||
-				r.ask(r.sem().BareFloatLetterResetsThePrecision,
-					"a bare float letter resetting a precision the name already had") {
-				r.floatPrecision[name] = f.precision
-			}
-			if r.unspecified {
-				return
-			}
-			// The two attributes cannot both stand and the later
-			// *declaration* speaks: measured, `typeset -i x=5; typeset -F 3
-			// x` reads `5.000` and the reverse reads `1`. Within one word it
-			// is the earlier letter, which the parse settled.
-			r.attrClear(name, attrInteger)
-			delete(r.integerBase, name)
-			// The precision applies to what the name already holds and not
-			// only to what is written next — `v=1.5; typeset -F 3 v` is
-			// `1.500` and `typeset -i16 v=255; typeset -F 3 v` is `255.000`
-			// — but nothing is written back here. That is
-			// rereadStandingValue's job, which declareEmpty reaches once
-			// these attributes are recorded, and going through it rather
-			// than around it is what makes the re-read meet
-			// AttributeRereadsTheValueItFinds and evaluate through the
-			// arithmetic. A re-render of its own read the standing text with
-			// strconv, which left `16#FF` exactly where it was.
-			r.numericLetterReplacesTheCase(name)
-		}
+	if f.float && r.applyFloatLetter(name, f) {
+		return
 	}
 	if f.export {
 		// A plus word takes the attribute off — unless the *name the command
@@ -4138,7 +3943,227 @@ func (r *Runner) applyLetters(name string, f declareFlags) {
 	if r.unspecified {
 		return
 	}
-	if f.lower && !canceled {
+	if !canceled {
+		r.applyCaseLetters(name, f, numeric)
+	}
+	r.applyFlagLetters(name, f)
+}
+
+// applyIntegerLetter is applyLetters for the integer letter and its base.
+func (r *Runner) applyIntegerLetter(name string, f declareFlags, floatBefore bool) {
+	if f.integerComesOff() && !f.integerForced {
+		r.attrClear(name, attrInteger)
+		// The base goes with the attribute — measured, `typeset +i j`
+		// leaves the text the name is holding alone and a *later* `j=3`
+		// is plain, so what the plus form takes off is the rendering of
+		// what comes next and not what is already there.
+		delete(r.integerBase, name)
+	} else {
+		r.attrSet(name, attrInteger)
+		// See the float branch below: the later declaration speaks, and
+		// `typeset -F 3 x=1.5; typeset -i x` reads `1`.
+		if floatBefore && r.localInTheInnermostScope(name) {
+			// A local the script had made a float, retyped: the letter
+			// owns the base as it does on a fresh local. See
+			// Runner.localIntegerLetterOwnsTheBase.
+			r.localIntegerLetterOwnsTheBase(name, f)
+		}
+		delete(r.floatPrecision, name)
+		r.markFloatExponent(name, false)
+		r.numericLetterReplacesTheCase(name)
+		switch {
+		case f.baseNamed && f.base == 10 && r.integerBaseTenIsNone():
+			// Ten written down where ten is the letter's default
+			// records nothing at all, so a name that had a base loses
+			// it: measured, `typeset -i16 h=255; typeset -i10 h` reads
+			// `255` in ksh93 and lists back without a base word.
+			delete(r.integerBase, name)
+			r.rerenderInTheNewBase(name)
+		case f.baseNamed && f.base == 0:
+			// Zero is not a base and is not "no base" either: it leaves
+			// the one the name already has exactly where it is.
+			// Measured 2026-09-12 on ksh93u+, `typeset -i16 e=255;
+			// typeset -i0 e` still reads `16#ff` — where the same line
+			// with `-i1` reads `255`, which is the row that says the two
+			// are not one rule.
+		case f.baseNamed && f.base < 2:
+			// Anything else below two records nothing, so a name that
+			// had a base loses it and one that had none never gets one:
+			// `typeset -i1 b=5` lists as `typeset -i b=5` and
+			// `typeset -i-5 j=100` does too. Same shape as the ten
+			// branch above, and reached for the same reason — this is
+			// the base that is not written down.
+			delete(r.integerBase, name)
+			r.rerenderInTheNewBase(name)
+		case f.baseNamed:
+			r.setIntegerBase(name, f.base)
+			// The base applies to what the name already holds, not only
+			// to what is written next: measured, `typeset -i i=5;
+			// typeset -i16 i` reads back `16#5`, and `typeset -i16
+			// h=255; typeset -i8 h` re-renders to `8#377`. A declaration
+			// that also assigns stores its value after this runs, so the
+			// one line covers both spellings — the same shape `-U` has
+			// just below.
+			r.rerenderInTheNewBase(name)
+		case r.integerBaseNamed(name) != 0 && r.integerBaseTenIsNone():
+			// The letter with no base is the letter naming ten, where
+			// ten is what it names by default — so it takes the base off
+			// a name that had one and re-renders what is standing there:
+			// measured, `typeset -i16 a=255; typeset -i a` is `255` in
+			// ksh93 and `16#FF` in zsh, and `integer a` is the same
+			// declaration under another word. Another letter is not this
+			// question: `typeset -x` over a based name leaves the base
+			// alone in both, which is why nothing is asked unless the
+			// integer letter itself was written.
+			delete(r.integerBase, name)
+			r.rerenderInTheNewBase(name)
+		}
+	}
+}
+
+// applyWidthLetters is applyLetters for the width letters, `L`, `R` and `Z`.
+func (r *Runner) applyWidthLetters(name string, f declareFlags) {
+	if f.lettersOff("LRZ") {
+		switch {
+		case r.widthLettersAreSeparable():
+			// Where the letters are two attributes rather than one, a
+			// plus form takes off the one it **names** and leaves the
+			// rest standing — see widthLettersTakenOff, where the rows
+			// are (#4828).
+			r.widthLettersTakenOff(name, widthLettersRemoved(f))
+		case r.sem().DeclareZeroFillLetter == DeclareZeroFillLetterRidesOnTheJustification:
+			// And where the fill rides on a justification the letters are
+			// still not one attribute: they are three, and each plus
+			// form clears the ones its letter writes — see
+			// widthLettersTakenOffRiding, where the rows are (#4841).
+			r.widthLettersTakenOffRiding(name, widthLettersRemoved(f))
+		default:
+			// `typeset +L e` takes the attribute off and reveals the text
+			// the name was holding all along — measured, `typeset -L 3
+			// e=abcd; typeset +L e` reads `abcd` and lists as a plain
+			// `typeset e=abcd`. Nothing is written back, exactly as
+			// `+F` and `+i` write nothing back, because this shell
+			// never stored the padded text in the first place.
+			//
+			// A zero fill is the one part of a presentation that does
+			// come back off, in the column that stored one — see
+			// widthZerosUnwound, where the measurement is. The other
+			// column's plus form was measured at the same time and is
+			// neither of these: `typeset -L5 a=7; typeset +Z a` leaves
+			// the `L` standing there where this takes the whole
+			// attribute off. Left as found, and filed.
+			r.widthZerosUnwound(name)
+			delete(r.fieldWidth, name)
+		}
+	} else {
+		// The attribute being replaced presented the text the name is
+		// holding, and the one arriving has to read the text rather than
+		// the presentation — see widthUnwound, where the measurements
+		// are.
+		r.widthUnwound(name)
+		if r.fieldWidth == nil {
+			r.fieldWidth = map[string]fieldWidth{}
+		}
+		had, hadOne := r.fieldWidth[name]
+		w := r.widthArriving(f, had, hadOne)
+		if n, named := r.declaredWidthNumber(f); named {
+			// A number written down replaces whatever the name had,
+			// including a width it had learned: measured, `typeset -L 3
+			// f=abcd; typeset -R 4 f` lists as `typeset -R4 f=abcd`. A
+			// written zero names no width and leaves the learning to
+			// the value, which is the branch widthLearned takes.
+			w.width = n
+		}
+		r.fieldWidth[name] = w
+		// The three letters and the float one are not exclusive in the
+		// panel — `typeset -lL 4 d=ABCD` is `abcd`, both letters acting
+		// — so nothing is taken off here. The integer letter is the one
+		// that swallows the number instead of sharing it, and the parse
+		// has already settled that: `typeset -iL 3 k=12345` reads the 3
+		// as a *base* in zsh and lists `typeset -i3`.
+	}
+}
+
+// applyFloatLetter is applyLetters for the float letters, `E` and `F`. True is
+// an unspecified question raised on the way, which ends the declaration's
+// letters there.
+func (r *Runner) applyFloatLetter(name string, f declareFlags) bool {
+	if f.lettersOff("EF") {
+		// `typeset +F x` takes the attribute off and leaves the text the
+		// name is holding alone: measured, `typeset -F 3 x=1.5; typeset
+		// +F x` reads `1.500` still and lists as a plain `typeset
+		// x=1.500`. What the plus form takes off is the rendering of
+		// what comes next, the same as `+i`.
+		delete(r.floatPrecision, name)
+		// And the letter beside it, which is the format rather than the
+		// places: `typeset +E x` leaves a plain name and not one that
+		// renders as `F`.
+		r.markFloatExponent(name, false)
+	} else {
+		if r.floatPrecision == nil {
+			r.floatPrecision = map[string]int{}
+		}
+		if _, had := r.floatPrecision[name]; !had {
+			// The attribute *arriving* at a name that did not carry it:
+			// whatever the name is holding is characters, and the number
+			// behind them can only be read out of those characters.
+			// Measured, `typeset -F1 f=3.14159265358979; typeset +F f;
+			// typeset -F1 f` reads `3.1000000000000001` from `$(( f ))`
+			// in zsh 5.9.2 — the plus form leaves a scalar, and every
+			// digit past the rendering is gone with it.
+			//
+			// The one place any of that is said, because every route
+			// that takes the attribute off — `+F`, `-i` over it, a case
+			// letter, `unset`, a shadow — has to pass through here
+			// before the number can be read again. See
+			// interp/floatformat.go.
+			r.forgetStoredFloat(name)
+		}
+		// Which of the two letters declared it. Written whichever way
+		// round, so `typeset -E 3 x; typeset -F 3 x` really is the plain
+		// rendering afterwards and the attribute is not half of each.
+		r.markFloatExponent(name, f.floatExponent)
+		// A bare `-F` or `-E` over a name that already has a precision
+		// keeps it in one shell and resets it to the letter's default in
+		// the other — measured, `typeset -F 3 x=1.5; typeset -F x` is
+		// `1.500` in zsh 5.9.2 and `typeset -E 3 a=1.23456789; typeset
+		// -E a` reads `1.23` and then `1.23456789` in ksh93u+. That was
+		// a note here while zsh was the only dialect given the attribute
+		// and is Semantics.BareFloatLetterResetsThePrecision since
+		// ksh93 gained the `E` letter (#2559).
+		if f.precisionNamed || r.floatPrecision[name] == 0 ||
+			r.ask(r.sem().BareFloatLetterResetsThePrecision,
+				"a bare float letter resetting a precision the name already had") {
+			r.floatPrecision[name] = f.precision
+		}
+		if r.unspecified {
+			return true
+		}
+		// The two attributes cannot both stand and the later
+		// *declaration* speaks: measured, `typeset -i x=5; typeset -F 3
+		// x` reads `5.000` and the reverse reads `1`. Within one word it
+		// is the earlier letter, which the parse settled.
+		r.attrClear(name, attrInteger)
+		delete(r.integerBase, name)
+		// The precision applies to what the name already holds and not
+		// only to what is written next — `v=1.5; typeset -F 3 v` is
+		// `1.500` and `typeset -i16 v=255; typeset -F 3 v` is `255.000`
+		// — but nothing is written back here. That is
+		// rereadStandingValue's job, which declareEmpty reaches once
+		// these attributes are recorded, and going through it rather
+		// than around it is what makes the re-read meet
+		// AttributeRereadsTheValueItFinds and evaluate through the
+		// arithmetic. A re-render of its own read the standing text with
+		// strconv, which left `16#FF` exactly where it was.
+		r.numericLetterReplacesTheCase(name)
+	}
+	return false
+}
+
+// applyCaseLetters is applyLetters for the case letters, `l`, `u` and `c`, on
+// a line where they do not cancel each other.
+func (r *Runner) applyCaseLetters(name string, f declareFlags, numeric bool) {
+	if f.lower {
 		if f.letterOff('l') {
 			r.attrClear(name, attrLower)
 		} else {
@@ -4152,7 +4177,7 @@ func (r *Runner) applyLetters(name string, f declareFlags) {
 			}
 		}
 	}
-	upperRecords := f.upper && !canceled
+	upperRecords := f.upper
 	if upperRecords && numeric {
 		// One shell writes nothing down for the upper letter beside a
 		// numeric type letter, where it writes the lower one down. Asked
@@ -4172,7 +4197,7 @@ func (r *Runner) applyLetters(name string, f declareFlags) {
 			}
 		}
 	}
-	if f.capital && !canceled {
+	if f.capital {
 		if r.capitalized == nil {
 			r.capitalized = map[string]bool{}
 		}
@@ -4189,6 +4214,11 @@ func (r *Runner) applyLetters(name string, f declareFlags) {
 			}
 		}
 	}
+}
+
+// applyFlagLetters is applyLetters for the letters that only set a flag on the
+// name: `U`, `t` and `H`.
+func (r *Runner) applyFlagLetters(name string, f declareFlags) {
 	if f.unique {
 		if f.letterOff('U') {
 			// `+U` drops the attribute and leaves the elements that are

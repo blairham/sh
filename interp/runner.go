@@ -2827,6 +2827,9 @@ type Runner struct {
 	// cycleWarns counts the name-reference cycle warnings one expansion has
 	// said. See cyclewarnings.go.
 	cycleWarns cycleWarnHold
+	// arithOutward is the arithmetic element accesses through a reference
+	// that resolves outward that are under way. See arithoutward.go.
+	arithOutward arithOutwardState
 	// braceFan is the work one word's expansions did, kept for the other
 	// names its braces made — see braceFanHold, which is why `{a,b}$(f)`
 	// runs `f` once in the columns that say so rather than once per name.

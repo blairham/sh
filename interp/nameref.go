@@ -2062,10 +2062,15 @@ func (r *Runner) containerWriteResolvesOutward(a *syntax.Assign) func() {
 		return nil
 	}
 	r.warnAboutACycle(a.Name)
-	if a.Index != nil {
+	putBack := r.liftToTheShellsOwnCell(a.Name)
+	if a.Index != nil && !r.assocDeclared(a.Name) {
+		// A table's element says one fewer: measured 2026-12-27 on bash
+		// 5.3.20, over `declare -A x=([k]=5)` in the same shapes, `x[k]=Q`
+		// and `x[1]=Q` are one circular warning each, as an arithmetic
+		// store into a table is two where an array's is three (#7939).
 		r.warnAboutACycle(a.Name)
 	}
-	return r.liftToTheShellsOwnCell(a.Name)
+	return putBack
 }
 
 // arrayFillResolvesOutward is the array `read -a` and `mapfile` fill, named
@@ -2217,7 +2222,12 @@ func (r *Runner) liftToTheShellsOwnCell(name string) func() {
 		// back.
 		r.unsetNameref(name)
 	}
+	// Kept where an arithmetic element access meanwhile can see it: the
+	// subscript of `${x[x[1]-6]}` or `x[x[1]-6]=Q` still reads its element
+	// through the reference, and says so. See arithoutward.go (#7939).
+	r.arithOutward.lifted = append(r.arithOutward.lifted, name)
 	return func() {
+		r.arithOutward.unlift(l.name)
 		writeBindingToScope(l.holder, l.name, r.captureBinding(l.name))
 		r.installBinding(l.name, l.held)
 	}
@@ -2361,7 +2371,13 @@ func (r *Runner) selfNamerefAssignment(name, value string, form assignForm) {
 // `body` and leaves `ref` the reference it was. Folding the cost in would have
 // meant one of the two spellings borrowing the other's.
 func (r *Runner) selfNamerefStored(name, value string) bool {
+	overAnArray := r.arithStoreOverTheShellsOwnArray(name)
 	if r.selfNamerefStore(name, value) {
+		if overAnArray {
+			// See Runner.arithStoreOverTheShellsOwnArray.
+			r.sayCycleWarning(name)
+			return true
+		}
 		r.warnAboutNamerefDepth(name)
 		return true
 	}

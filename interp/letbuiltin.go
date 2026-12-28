@@ -80,6 +80,9 @@ func biLet(r *Runner, _ context.Context, args []string) int {
 	last := false
 	for _, expr := range args {
 		r.unspecified = false
+		// Each operand says its own extra warning for an element reached
+		// through a reference resolving outward. See arithoutward.go.
+		r.arithOutward.letSaid = false
 		tree, text, perr := r.letOperandTree(expr)
 		if perr != nil {
 			r.mathDiagf("%s", r.diag().ParseFailure(perr))

@@ -396,6 +396,11 @@ func (r *Runner) evalNumNode(e syntax.ArithExpr) (arithNum, error) {
 // there is zero rather than an error, which is what every shell in the panel
 // does with a subscript past the end and with a name that was never an array.
 func (r *Runner) arithElement(x *syntax.ArithIndex) (arithNum, error) {
+	if putBack, _ := r.arithElementResolvesOutward(x.Name, false); putBack != nil {
+		// Through a reference resolving outward, the shell's own cell. See
+		// arithoutward.go (#7939).
+		defer putBack()
+	}
 	// The name first, where the dialect looks at the name first: one shell
 	// answers zero for a name that is not there without reading the brackets
 	// at all, so `$(( nodecl[1/0] ))` divides nothing and `$(( nodecl[i++] ))`
@@ -1431,7 +1436,21 @@ func (r *Runner) writePlace(p arithPlace, v arithNum, from syntax.ArithExpr) err
 	if p.modifies {
 		r.arithStoring = arithModifies
 	}
+	var putBack func()
+	outward := false
+	if p.subscripted {
+		// An element through a reference resolving outward is the shell's
+		// own cell's. See arithoutward.go (#7939).
+		putBack, outward = r.arithElementResolvesOutward(p.name, true)
+	}
 	err := r.storePlace(p, v, from)
+	if outward && err == nil && !r.assocDeclared(p.name) {
+		// The store's third warning, once the element is written.
+		r.sayCycleWarning(p.name)
+	}
+	if putBack != nil {
+		putBack()
+	}
 	r.arithStoring = route
 	if err == nil && !r.refusedInACommand && !p.subscripted && !p.empty {
 		// Every arithmetic store comes through here — `$(( ))`, `(( ))`,
@@ -1786,11 +1805,17 @@ func (r *Runner) evalUnary(x *syntax.ArithUnary) (arithNum, error) {
 		if err := r.constantIsNoPlace(place); err != nil {
 			return intNum(0), err
 		}
+		// The read says itself before the subscript is settled. See
+		// Runner.payOutwardRead.
+		paid := r.arithOutward.paidRead
+		r.payOutwardRead(place)
 		place, err := r.settlePlaceIndex(place)
 		if err != nil {
+			r.arithOutward.paidRead = paid
 			return intNum(0), err
 		}
 		old, err := r.readPlace(place)
+		r.arithOutward.paidRead = paid
 		if err != nil {
 			return intNum(0), err
 		}
@@ -1888,8 +1913,19 @@ func (r *Runner) evalAssign(x *syntax.ArithAssign) (arithNum, error) {
 	if err := r.constantIsNoPlace(place); err != nil {
 		return intNum(0), err
 	}
+	pending := r.letStoreResolvesOutward(place, x.Op)
+	paid := r.arithOutward.paidRead
+	if x.Op != "=" {
+		// The read of the target says itself before the right side runs.
+		// See Runner.payOutwardRead.
+		r.payOutwardRead(place)
+	}
 	v, err := r.evalNum(x.Value)
+	if pending {
+		r.popLetStore()
+	}
 	if err != nil {
+		r.arithOutward.paidRead = paid
 		return intNum(0), err
 	}
 	if x.Op != "=" {
@@ -1897,9 +1933,11 @@ func (r *Runner) evalAssign(x *syntax.ArithAssign) (arithNum, error) {
 		// The subscript once, for the read and the write both. See
 		// settlePlaceIndex.
 		if place, err = r.settlePlaceIndex(place); err != nil {
+			r.arithOutward.paidRead = paid
 			return intNum(0), err
 		}
 		old, err := r.readPlace(place)
+		r.arithOutward.paidRead = paid
 		if err != nil {
 			return intNum(0), err
 		}

@@ -5,6 +5,7 @@ package interp
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/blairham/sh/syntax"
@@ -105,6 +106,11 @@ type operandsInTurn struct {
 	// the walk over the literals alone, where the axis places them. See
 	// Runner.settleALiteralOperand.
 	placed, refused map[*syntax.Assign]bool
+	// applied is the compound operands performed at their turn, which the
+	// store after the utility passes over, and appliedBuf its first few on
+	// the walk's own frame. See interp/compoundoperandinturn.go.
+	applied    []*syntax.Assign
+	appliedBuf [2]*syntax.Assign
 	// literalsOnly is the walk that reaches a declaration's array-literal
 	// operands and leaves its scalar ones to the utility: a scalar operand is
 	// expanded in turn and neither held nor traced. Every column but the one
@@ -270,6 +276,11 @@ func (t *operandsInTurn) wasTraced(a *syntax.Assign) bool {
 // wasPlaced reports whether this literal operand was stored at its turn.
 func (t *operandsInTurn) wasPlaced(a *syntax.Assign) bool {
 	return t != nil && t.placed[a]
+}
+
+// wasApplied reports whether this compound operand was performed at its turn.
+func (t *operandsInTurn) wasApplied(a *syntax.Assign) bool {
+	return t != nil && slices.Contains(t.applied, a)
 }
 
 // wasRefused reports whether this literal operand was refused at its turn.
@@ -650,9 +661,15 @@ func (r *Runner) settleLiteralOperandsBefore(
 		}
 		turn.literals[a] = nil
 		if a.Members != nil {
-			// A compound body performs its members after the utility and
-			// the command's line waits for them (see
-			// interp/compoundoperandorder.go).
+			// A compound body is performed at its turn where the walk stores
+			// every operand (interp/compoundoperandinturn.go); otherwise its
+			// members wait for the utility and the command's line waits for
+			// them (interp/compoundoperandorder.go).
+			if !turn.literalsOnly {
+				if goesOn, handled := r.performCompoundOperandInTurn(ctx, c, a, argv, turn); handled && !goesOn {
+					return false
+				}
+			}
 			continue
 		}
 		if turn.literalsOnly {

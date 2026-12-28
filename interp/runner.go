@@ -11034,7 +11034,7 @@ func (r *Runner) finishTheWordsAndHandThemOn(
 		walked := *turn
 		r.arrayOperands = append(r.arrayOperands, arrayOperand{
 			assign: a, at: at, expanded: walked.literal(a), traced: walked.wasTraced(a),
-			placed: walked.wasPlaced(a), refused: walked.wasRefused(a),
+			placed: walked.wasPlaced(a), refused: walked.wasRefused(a), applied: walked.wasApplied(a),
 		})
 		argv = slices.Insert(argv, at, r.arrayOperandName(a))
 		inserted++

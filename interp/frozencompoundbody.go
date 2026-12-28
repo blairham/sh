@@ -81,7 +81,20 @@ func (r *Runner) frozenNameTakesACompoundBody(a *syntax.Assign) bool {
 		// in front of the builtin.
 		return unset
 	}
-	return !r.elementIsSet(r.assignmentLandsOn(a.Name), "", false)
+	return r.holdsNothingForACompoundBody(a.Name)
+}
+
+// holdsNothingForACompoundBody reports whether the name a compound body would
+// land on holds no value. A standing compound always holds one — its listing
+// — so it is answered without building that listing, which is what a set-ness
+// test over a compound otherwise costs: a compound line asks this every time
+// it runs (#8074).
+func (r *Runner) holdsNothingForACompoundBody(name string) bool {
+	landsOn := r.assignmentLandsOn(name)
+	if r.isCompoundVariable(landsOn) {
+		return false
+	}
+	return !r.elementIsSet(landsOn, "", false)
 }
 
 // compoundOperandsHoldingNothing records, for each name this command carries a
@@ -95,7 +108,7 @@ func (r *Runner) compoundOperandsHoldingNothing() map[string]bool {
 	}
 	unset := make(map[string]bool, len(r.compoundOperands))
 	for name := range r.compoundOperands {
-		unset[name] = !r.elementIsSet(r.assignmentLandsOn(name), "", false)
+		unset[name] = r.holdsNothingForACompoundBody(name)
 	}
 	return unset
 }

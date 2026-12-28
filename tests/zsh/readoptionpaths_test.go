@@ -54,6 +54,7 @@ func TestEveryReadOptionPathFills(t *testing.T) {
 		{"a bad later name", `read a 1bad c <<< 'X Y Z'; echo "[$a][$c] st=$?"`, "", "zsh:1: not an identifier: 1bad"},
 		{"-z", `print -z one two; read -z a b; echo "[$a][$b] st=$?"`, `[one][two] st=0`, ""},
 		{"-z with nothing pushed", `read -z l; echo "[$l] st=$?"`, `[] st=1`, ""},
+		{"-z into an array reports 1", `print -z one two; read -z -A arr; echo "[${arr[*]}] st=$?"`, `[one two] st=1`, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

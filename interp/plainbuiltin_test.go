@@ -364,7 +364,7 @@ var theRoadToAPlainBuiltin = []string{
 	"operandLocatedUnderTheCall", "operandWasRejoined", "operandsKeepTheirAssignments",
 	"operandsOverANonArray", "outsideTheEqualsContextWord", "pathnameStage", "pathnameStageStopped",
 	"plainLiteralFields", "plainLiteralWord", "plainParamWord", "plainScratch", "precommand",
-	"precommands", "prefixBeforeADeclarationsOperand", "prefixCheckedFirst", "prefixCommandOf",
+	"precommands", "prefixAheadOfTheOperandCarriesOn", "prefixCheckedFirst", "prefixCommandOf",
 	"prefixEntriesStay", "prefixExpandedBeforeTheRedirections", "prefixFailureSpeaker",
 	"prefixHeldAssigns", "prefixHeldNames", "prefixHeldUndo", "prefixKeptNames", "prefixLocalDeclaration",
 	"prefixShadowed", "prefixSpeaker", "prefixTraceStoppedForNoParent", "prefixWalkFailed",
@@ -399,11 +399,6 @@ var theRoadToAPlainBuiltin = []string{
 	// And whether it waits behind a prefix (#8019), which only a command
 	// that waits asks: plainBuiltinShape takes no prefix either.
 	"debugFiresBehindThePrefix",
-	// A prefix that would not expand in front of a declaration's
-	// parenthesized operand (#8052): asked only where the command has array
-	// operands, which come from its assignments, and plainBuiltinShape takes
-	// a command with none.
-	"prefixFailedInFrontOfTheOperands",
 }
 
 // TestThePlainBuiltinRoadIsTheOneItWasCheckedAgainst fails when what

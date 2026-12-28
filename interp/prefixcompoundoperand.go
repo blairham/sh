@@ -30,13 +30,7 @@ package interp
 // So the scalar row is the minimal pair: the same prefix with a word operand
 // already ended the script here, and only the body's route went on (#8052).
 // How far the failure reaches is the ordinary prefix question, answered by
-// Runner.givesUpForAFailedPrefix for every other route — this is that call,
-// made where this route's walk ends.
-
-// prefixFailedInFrontOfTheOperands gives the command up where the prefix
-// walked ahead of its parenthesized operands would not expand, and reports
-// whether it did. walk is the snapshot taken before that walk, so a failure
-// already on the record is not counted as this one.
-func (r *Runner) prefixFailedInFrontOfTheOperands(walk prefixWalk, argv []string) bool {
-	return r.givesUpForAFailedPrefix(walk, r.prefixCommandOf(argv))
-}
+// Runner.givesUpForAFailedPrefix for every other route — and that call is
+// made where this route's walk ends, by
+// Runner.prefixAheadOfTheOperandCarriesOn, which a word operand's walk shares
+// (#8066; see interp/prefixoperandfailure.go).

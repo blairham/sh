@@ -10537,8 +10537,11 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 				// earlier because *here* is where the word is known to be a
 				// declaration's operand at all, and an ordinary command's
 				// argument is expanded before its prefix everywhere. See
-				// interp/prefixoperandorder.go.
-				if !r.prefixBeforeADeclarationsOperand(c.Assigns, argv, &prefixHeld) {
+				// interp/prefixoperandorder.go. A value there that would not
+				// expand is the prefix's failure and not this word's, so it
+				// is given up under the rule outside the declaration's words
+				// (#8066). See interp/prefixoperandfailure.go.
+				if !r.prefixAheadOfTheOperandCarriesOn(c.Assigns, argv, &prefixHeld, statusBefore) {
 					prefixStopped = true
 					break
 				}
@@ -10604,7 +10607,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 			}
 			// The appending spelling of the same operand, so the same
 			// ordering question with the same answer.
-			if !r.prefixBeforeADeclarationsOperand(c.Assigns, argv, &prefixHeld) {
+			if !r.prefixAheadOfTheOperandCarriesOn(c.Assigns, argv, &prefixHeld, statusBefore) {
 				prefixStopped = true
 				break
 			}
@@ -11181,17 +11184,14 @@ func (r *Runner) runTheCommandItsWordsName(
 		// parentheses can hold and it answers the same way in every column.
 		// Asked only where there is an operand, so a command with none asks
 		// nothing. See interp/prefixoperandorder.go.
-		walk := r.beginPrefixWalk(c.Assigns)
-		if !r.prefixBeforeADeclarationsOperand(c.Assigns, argv, prefixHeld) {
-			// Unanswered, or a frozen entry refused with a status of its own.
+		//
+		// Unanswered, a frozen entry refused with a status of its own, or a
+		// value that would not expand, which gives the command up here in
+		// front of the operand. See interp/prefixcompoundoperand.go.
+		if !r.prefixAheadOfTheOperandCarriesOn(c.Assigns, argv, prefixHeld, r.failedExpansionStatus) {
 			if r.unspecified {
 				r.status = 2
 			}
-			return nil
-		}
-		// A value that would not expand gives the command up here, in
-		// front of the operand. See interp/prefixcompoundoperand.go.
-		if r.prefixFailedInFrontOfTheOperands(walk, argv) {
 			return nil
 		}
 	}

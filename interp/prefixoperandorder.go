@@ -106,8 +106,10 @@ import (
 // argv is the command's words so far, which name the utility.
 //
 // Reports whether the command may carry on. It may not where an axis went
-// unanswered, which r.unspecified says, or where a frozen entry was refused
-// and the refusal gave the command up, which has set its own status.
+// unanswered, which r.unspecified says, where a frozen entry was refused
+// and the refusal gave the command up, which has set its own status, or where
+// a value would not expand, which the caller gives up — see
+// Runner.prefixAheadOfTheOperandCarriesOn.
 func (r *Runner) prefixBeforeADeclarationsOperand(assigns []*syntax.Assign, argv []string, held *heldPrefix) bool {
 	if !aPrefixIsWritten(assigns) {
 		return true
@@ -178,9 +180,15 @@ func (r *Runner) prefixBeforeADeclarationsOperand(assigns []*syntax.Assign, argv
 	// where the store and the trace both read it back from. The holding form,
 	// because what it holds must outlive this call: the operand has not
 	// expanded yet.
-	r.expandPrefixTraceValuesHolding(assigns, held, local, r.prefixSubscriptsReadHere(assigns, argv, held.route))
+	//
+	// It stops at a value that would not expand, and the command does not
+	// carry on: the caller gives it up. See interp/prefixoperandfailure.go.
+	failed := r.expandThePrefixAheadOfTheOperand(assigns, held, local, r.prefixSubscriptsReadHere(assigns, argv, held.route))
+	if failed != nil {
+		r.holdThePrefixLineThatStoppedAheadOfTheOperand(assigns, argv, failed)
+	}
 	r.writeThePrefixAheadOfTheOperand(assigns, argv)
-	return true
+	return failed == nil
 }
 
 // writeThePrefixAheadOfTheOperand writes the prefix's lines where the walk

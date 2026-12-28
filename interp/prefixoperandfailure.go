@@ -50,8 +50,27 @@ import (
 // expandThePrefixAheadOfTheOperand is prefixBeforeADeclarationsOperand's
 // walk, an entry at a time, and stops at the first entry whose value would
 // not expand. It hands that entry back, or nil where every entry expanded.
+//
+// **Each entry's line is written as the entry is performed**, in the column
+// that writes one line per entry, so a failure behind it lands after it and
+// the entry that failed has no line at all. Measured 2026-12-28 on ksh93u+
+// 2012-08-01 (`/bin/ksh`), five runs each from `-c` and from a script file:
+//
+//	set -x; v=1 w=$((1/0)) typeset c=1        `+ v=1`, then the division
+//	set -x; v=$((1/0)) typeset c=1            the division alone
+//	set -x; v=1 w=2 x=$((1/0)) typeset c=1    `+ v=1`, `+ w=2`, the division
+//	set -x; v=$(echo s >&2) w=$((1/0)) typeset c=1
+//	                                          the substitution's lines, `s`,
+//	                                          `+ v=''`, then the division
+//
+// `export`, `readonly`, `typeset -a c=(1 2)`, `typeset c=(a=1)` and a value
+// that unwinds, `${u?boom}`, answer the same, and so does `typeset c`, whose
+// prefix the ordinary walk performs. This walk wrote every entry's line once
+// all were expanded, so the complaint came first and the failed entry was
+// written with an empty value (#8065).
 func (r *Runner) expandThePrefixAheadOfTheOperand(
 	assigns []*syntax.Assign,
+	argv []string,
 	held *heldPrefix,
 	local string,
 	subscripts prefixSubscriptTurn,
@@ -65,6 +84,7 @@ func (r *Runner) expandThePrefixAheadOfTheOperand(
 		if r.prefixWalkFailed(walk) {
 			return a
 		}
+		r.writeThePrefixAheadOfTheOperand(assigns, argv)
 	}
 	return nil
 }

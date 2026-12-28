@@ -182,13 +182,13 @@ func (r *Runner) prefixBeforeADeclarationsOperand(assigns []*syntax.Assign, argv
 	// expanded yet.
 	//
 	// It stops at a value that would not expand, and the command does not
-	// carry on: the caller gives it up. See interp/prefixoperandfailure.go.
+	// carry on: the caller gives it up. Each entry's line is written as the
+	// entry is performed. See interp/prefixoperandfailure.go.
 	subscripts := r.prefixSubscriptsReadHere(assigns, argv, held.route)
-	failed := r.expandThePrefixAheadOfTheOperand(assigns, held, local, subscripts)
+	failed := r.expandThePrefixAheadOfTheOperand(assigns, argv, held, local, subscripts)
 	if failed != nil {
 		r.holdThePrefixLineThatStoppedAheadOfTheOperand(assigns, argv, failed)
 	}
-	r.writeThePrefixAheadOfTheOperand(assigns, argv)
 	return failed == nil
 }
 

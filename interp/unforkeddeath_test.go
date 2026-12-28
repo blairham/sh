@@ -38,8 +38,20 @@ func handedOverWhileWaiting(
 ) (got leaving, taken []bool) {
 	t.Helper()
 	const sig = syscall.SIGTERM
-	ready := filepath.Join(t.TempDir(), "ready")
+	dir := t.TempDir()
+	ready := filepath.Join(dir, "ready")
 	src = strings.ReplaceAll(src, "P", `/bin/sh -c ': >"$1"; exec /bin/sleep 0.5' sh `+ready)
+	// A `/bin/cat` ending a pipeline marks itself running too, and the offer
+	// waits for both: `P` in an element but the last runs beside the shell's
+	// own process, so its being up says nothing of how far the shell has got.
+	// A death handed over before the shell has started the `cat` is one it
+	// takes at that command's door, as it takes one at a builtin's (#8043).
+	marks := []string{ready}
+	if strings.Contains(src, "| /bin/cat") {
+		catReady := filepath.Join(dir, "cat-ready")
+		src = strings.ReplaceAll(src, "| /bin/cat", `| /bin/sh -c ': >"$1"; exec /bin/cat' sh `+catReady)
+		marks = append(marks, catReady)
+	}
 	f, err := syntax.Parse(src, syntax.Core())
 	if err != nil {
 		t.Fatalf("parse %q: %v", src, err)
@@ -61,10 +73,7 @@ func handedOverWhileWaiting(
 	go func() {
 		var answers []bool
 		defer func() { offered <- answers }()
-		for {
-			if _, statErr := os.Stat(ready); statErr == nil {
-				break
-			}
+		for !allExist(marks) {
 			select {
 			case <-ran:
 				return
@@ -92,6 +101,16 @@ func handedOverWhileWaiting(
 	}
 	got.out, got.errs = o.String(), e.String()
 	return got, taken
+}
+
+// allExist reports whether every one of paths has been made.
+func allExist(paths []string) bool {
+	for _, p := range paths {
+		if _, err := os.Stat(p); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // A fatal signal from outside that lands while a `( … )` or `$( … )` the

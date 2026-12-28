@@ -109,7 +109,8 @@ func (r *Runner) setPseudoTrap(name, body string) {
 	// so the trap is this runner's own: it fires and lists like one set at
 	// the top level.
 	r.clearPseudoInherited(name)
-	if body == "-" {
+	if body == "-" || body == "" && r.ask(r.sem().EmptyActionTakesAPseudoTrapAway,
+		"`trap \"\" "+name+"` taking the trap away") {
 		*slot = nil
 		return
 	}

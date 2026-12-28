@@ -35155,6 +35155,62 @@ type Semantics struct {
 	// and has no `-P` at all.
 	TrapPrintsBareWithConditions Answer
 
+	// TrapBareListingQuotesAPseudoCondition writes a pseudo-condition's
+	// action, DEBUG's or ERR's, as the full listing quotes it when the
+	// listing is the bare one (`-p condition` in one dialect, `-P` in
+	// another). No writes it as it was set, as a signal's is.
+	//
+	// **Whether the condition is a signal decides the quoting.** Measured
+	// 2026-12-28, `-c`, five runs a row, every run identical (#8021):
+	//
+	//	trap ACTION COND; trap -p COND   ksh93u+ 2012-08-01
+	//	'echo T' USR1                    echo T
+	//	'x' EXIT                         x
+	//	'echo T' DEBUG                   'echo T'
+	//	"echo 'q'" ERR                   $'echo \'q\''
+	//	$'a\nb' ERR                      $'a\nb'
+	//
+	// bash 5.3.20's `trap -P` writes `echo T` and `echo 'q'` for DEBUG and
+	// ERR alike. See Runner.printNamedTrap.
+	//
+	// unpinned ksh: no corpus row lists a pseudo-condition bare. Pinned by
+	// TestABareListingQuotesAPseudoConditionsAction.
+	//
+	// unpinned bash: the same reach. Pinned by
+	// TestTrapPWritesAPseudoConditionsActionBare.
+	TrapBareListingQuotesAPseudoCondition Answer
+
+	// EmptyActionTakesAPseudoTrapAway makes `trap "" DEBUG` and `trap ""
+	// ERR` take the trap away, as `trap - DEBUG` does, so neither listing
+	// shows it. No stores the empty action, which the listing shows as `''`.
+	// A signal and EXIT keep the empty action in every dialect.
+	//
+	// **Whether the condition is a pseudo-condition decides.** Measured
+	// 2026-12-28, `-c`, five runs a row, every run identical (#8021):
+	//
+	//	trap "" COND; trap   ksh93u+   bash 5.3.20, zsh 5.9.3, BusyBox 1.37.0
+	//	DEBUG                (nothing) trap -- '' DEBUG (ash has no DEBUG)
+	//	ERR                  (nothing) trap -- '' ERR
+	//	EXIT                 trap -- '' EXIT, in all four
+	//	USR1                 trap -- '' USR1, in all four
+	//
+	// The empty action a `function` body hands its caller is not this route,
+	// and ksh93u+ lists it as `''`. See
+	// Runner.debugTrapAtTheReturnOfAKeywordCall and Runner.setPseudoTrap.
+	//
+	// unpinned ksh: no corpus row lists a pseudo-condition set to the empty
+	// action. Pinned by TestAnEmptyActionTakesAPseudoTrapAway.
+	//
+	// unpinned bash: the same reach. Pinned by
+	// TestAnEmptyActionKeepsAPseudoTrap.
+	//
+	// unpinned zsh: the same reach. Pinned by
+	// TestAnEmptyActionKeepsAPseudoTrap.
+	//
+	// unpinned ash: the same reach, for ERR. Pinned by
+	// TestAnEmptyActionKeepsTheErrTrap.
+	EmptyActionTakesAPseudoTrapAway Answer
+
 	// TrapOneArgumentIsACondition reads `trap EXIT` as "put EXIT back"
 	// rather than as an action with no condition to attach it to.
 	//

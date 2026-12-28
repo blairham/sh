@@ -284,6 +284,7 @@ ash   ReadLeftByAHandlersReturnAssignsWhatArrived
 ash   ReadTypedValueFailureIsAnAssignmentFailure
 ash   RefusedPlacementKeepsWhatTheLiteralPlaced
 ash   RefusedReferenceAimIsFatal
+ash   TrapBareListingQuotesAPseudoCondition
 ash   TypedValueFailureGivesUpTheLine
 ash   ReadonlyAttributeCanBeRemoved
 ash   ReadonlyElement
@@ -596,6 +597,7 @@ dash  EmptyAssociativeKeyIsAnError
 dash  EmptyAssociativeKeyIsReportedWhenRead
 dash  EmptyAssociativeKeyRefusesTheLength
 dash  EmptyKeyInATableLiteral
+dash  EmptyActionTakesAPseudoTrapAway
 dash  EmptyParamSubscriptIsAnError
 dash  EmptyReplacementPattern
 dash  EmptySubscriptTextIsAMathError
@@ -745,6 +747,7 @@ dash  ReadTimeoutKeepsWhatArrived
 dash  ReadTypedValueFailureIsAnAssignmentFailure
 dash  RefusedPlacementKeepsWhatTheLiteralPlaced
 dash  RefusedReferenceAimIsFatal
+dash  TrapBareListingQuotesAPseudoCondition
 dash  TypedValueFailureGivesUpTheLine
 dash  ReadZeroTimeout
 dash  ReadonlyAttributeCanBeRemoved
@@ -990,6 +993,7 @@ zsh   SubscriptedPrefixToABuiltinIsAFreshArray
 zsh   SubstringRangeThirdColonIsABadSubstitution
 zsh   TableLetterReachesItsOwnOperandsSubscript
 zsh   TransformLetterCheckedOnlyWhenValued
+zsh   TrapBareListingQuotesAPseudoCondition
 zsh   TrapListsSignalsWithL
 zsh   TrapPrintsBareWithConditions
 zsh   TrapPrintsBareWithP

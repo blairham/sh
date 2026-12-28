@@ -286,11 +286,23 @@ func (r *Runner) printNamedTrap(c string, kept []savedTrap, bare bool) (int, boo
 		return 0, false
 	}
 	if bare {
-		r.printf("%s\n", *action)
+		r.printf("%s\n", r.bareTrapAction(name, *action))
 		return 0, false
 	}
 	r.printTrapEntry(name, *action)
 	return 0, false
+}
+
+// bareTrapAction is the action a bare listing writes for the condition name:
+// as it was set, or for a pseudo-condition in the dialect that quotes one,
+// as the full listing writes it. See
+// Semantics.TrapBareListingQuotesAPseudoCondition.
+func (r *Runner) bareTrapAction(name, action string) string {
+	if r.pseudoTrapSlot(name) == nil ||
+		!r.ask(r.sem().TrapBareListingQuotesAPseudoCondition, "a bare `trap` listing quoting "+name+"'s action") {
+		return action
+	}
+	return r.quotedTrapAction(action)
 }
 
 // printTrapEntry writes one row of a listing.

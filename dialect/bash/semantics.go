@@ -3061,6 +3061,14 @@ func Semantics() interp.Semantics {
 	s.TrapParsesOptions = interp.Yes
 	s.TrapPrintsWithP = interp.Yes
 	s.TrapPrintsBareWithConditions = interp.No
+	// `-P` writes a pseudo-condition's action as it was set: measured
+	// 2026-12-28 on 5.3.20, `trap "echo 'q'" ERR; trap -P ERR` is `echo 'q'`
+	// (#8021). See interp.Semantics.TrapBareListingQuotesAPseudoCondition.
+	s.TrapBareListingQuotesAPseudoCondition = interp.No
+	// And `trap "" DEBUG` keeps the empty action: `trap` then lists
+	// `trap -- '' DEBUG`, measured the same day (#8021). See
+	// interp.Semantics.EmptyActionTakesAPseudoTrapAway.
+	s.EmptyActionTakesAPseudoTrapAway = interp.No
 	s.TrapPrintsBareWithP = interp.Yes
 	s.TrapListsSignalsWithL = interp.Yes
 	s.TrapOneArgumentIsACondition = interp.Yes

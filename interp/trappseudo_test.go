@@ -38,6 +38,9 @@ func pseudoSem() Semantics {
 	// four columns give — the fourth is TestTheDebugTrapRefiringOnAFunctionCall
 	// below, and it sets its own.
 	s.DebugTrapRefiresOnEnteringAFunction = No
+	// And `trap '' ERR` stores the empty action, which is what "an empty
+	// action ignores rather than fires" below exercises.
+	s.EmptyActionTakesAPseudoTrapAway = No
 	return s
 }
 

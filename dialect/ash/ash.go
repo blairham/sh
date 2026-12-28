@@ -2105,6 +2105,12 @@ func Semantics() interp.Semantics {
 	s.TrapPrintsWithP = interp.No
 	s.TrapPrintsBareWithConditions = interp.No
 	s.TrapPrintsBareWithP = interp.No
+	// unanswered TrapBareListingQuotesAPseudoCondition: no bare listing,
+	// `trap -p` being an illegal option here (#8021).
+	// `trap "" ERR` keeps the empty action: measured 2026-12-28 on BusyBox
+	// 1.37.0 in the pinned alpine image, `trap` then lists `trap -- '' ERR`
+	// (#8021). See interp.Semantics.EmptyActionTakesAPseudoTrapAway.
+	s.EmptyActionTakesAPseudoTrapAway = interp.No
 	s.TrapListsSignalsWithL = interp.No
 	s.TrapOneArgumentIsACondition = interp.Yes
 	// A number this kernel delivers that no name in the table covers is a

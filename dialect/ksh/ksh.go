@@ -3816,6 +3816,16 @@ func Semantics() interp.Semantics {
 	s.TrapParsesOptions = interp.Yes
 	s.TrapPrintsWithP = interp.Yes
 	s.TrapPrintsBareWithConditions = interp.Yes
+	// And that bare listing writes DEBUG's and ERR's action quoted, a
+	// signal's as it was set: measured 2026-12-28, `trap "echo T" DEBUG;
+	// trap -p DEBUG` is `'echo T'` and the same for USR1 is `echo T` (#8021).
+	// See interp.Semantics.TrapBareListingQuotesAPseudoCondition.
+	s.TrapBareListingQuotesAPseudoCondition = interp.Yes
+	// `trap "" DEBUG` and `trap "" ERR` take the trap away, where EXIT and a
+	// signal keep the empty action: measured 2026-12-28, `trap "" ERR;
+	// trap` lists nothing (#8021). See
+	// interp.Semantics.EmptyActionTakesAPseudoTrapAway.
+	s.EmptyActionTakesAPseudoTrapAway = interp.Yes
 	s.TrapPrintsBareWithP = interp.No
 	s.TrapListsSignalsWithL = interp.No
 	// The one dialect that refuses `trap EXIT`, and the refusal is fatal.

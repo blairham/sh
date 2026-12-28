@@ -3,7 +3,11 @@
 
 package interp
 
-import "github.com/blairham/sh/syntax"
+import (
+	"strings"
+
+	"github.com/blairham/sh/syntax"
+)
 
 // The open trace line of a prefix walked ahead of a declaration's operand.
 //
@@ -34,6 +38,9 @@ type prefixLineAheadOfTheOperand struct {
 	line, outer *openTraceLine
 	// so is the line's text ahead of the entry being expanded.
 	so string
+	// failedBefore is whether an expansion had failed before the operand
+	// took the line, so that close can tell the operand's own failure.
+	failedBefore bool
 }
 
 // openThePrefixLineAheadOfTheOperand opens the walk's line, in the dialect
@@ -111,17 +118,62 @@ func (t *prefixLineAheadOfTheOperand) holdForTheOperand() *prefixLineAheadOfTheO
 func (r *Runner) takeThePrefixLineForTheOperand() *prefixLineAheadOfTheOperand {
 	t := r.prefixLineForTheOperand
 	r.prefixLineForTheOperand = nil
+	if t != nil {
+		t.failedBefore = r.expandErr
+	}
 	return t
 }
 
+// An operand that would not expand leaves the line where it is.
+//
+// **Whether the command was given up decides, and not which operand failed
+// or how: the whole prefix, with the space behind it, is held for the
+// shell's end**, as a prefix entry's failure holds the part it reached
+// (interp/prefixoperandfailure.go). Measured 2026-12-28 on zsh 5.9.3 under
+// `-f`, five runs each from `-c` and from a script file (#8087):
+//
+//	set -x; v=1 w=2 typeset c=$((1/0))
+//	        the division, then `+zsh:1> v=1 w=2 ` with no newline
+//	set -x; typeset c=$((1/0))
+//	        the division alone: no prefix, nothing held, the control
+//	set -x; v=1 typeset c=$(exit 3)
+//	        nothing failed, so the declaration's line takes the prefix up
+//	set -x; v=1 typeset c=${u?boom}
+//	        the complaint, then `+zsh:1> v=1 `
+//	set -x; v=1 typeset c=$(echo t >&2) d=$((1/0))
+//	        `+zsh:1> v=1 +zsh:1> echo t`, `t`, the division, `+zsh:1> v=1 `
+//	set -x; { v=1 typeset c=$((1/0)) } always { TRY_BLOCK_ERROR=0 }
+//	        the division, then `+zsh:1> v=1 +zsh:1> TRY_BLOCK_ERROR=0 `: the
+//	        held text is where the next trace line starts
+//
+// and the same for `export`, `readonly`, `local` in a function, `c+=`, a
+// failure in the middle of several operands, `typeset -a c=($((1/0)))`,
+// `typeset -a c=(/nonexist*)` and `~nosuchuser`. A `( … )` a `${u?}` stops
+// writes nothing, as the ordinary walk's does (see
+// Runner.writeHeldPrefixTrace). This shell dropped the line (#8087).
+
 // close puts back the line that was open before the walk, with what the
 // child was handed still on it where nothing wrote it, for the declaration's
-// own line or the complaint to take up as it did before.
+// own line or the complaint to take up as it did before. Where the operand
+// gave the command up, what is left of the line is held and written instead.
 func (t *prefixLineAheadOfTheOperand) close(r *Runner) {
 	if t == nil {
 		return
 	}
 	r.openTrace = t.outer
+	if r.ctl != controlNone || r.expandErr && !t.failedBefore {
+		// Written here where the failure has already unwound, and otherwise
+		// once the failed expansion has decided what it ends. See
+		// Runner.failedExpansion's caller in Runner.simpleCommand.
+		r.heldPrefix = heldPrefixTrace{
+			text: t.line.lead + strings.TrimPrefix(t.so, t.line.flushed),
+			to:   r.traceTo,
+		}
+		if r.ctl != controlNone {
+			r.writeHeldPrefixTrace()
+		}
+		return
+	}
 	if t.line.lead != "" && t.outer != nil {
 		t.outer.pending = t.line.lead
 	}

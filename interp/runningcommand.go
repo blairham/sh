@@ -99,6 +99,10 @@ type RunningCommand struct {
 	// each `name=value` as stored. Nil for every other firing. See
 	// Semantics.DebugTrapFiresOnceTheWordsAreExpanded.
 	Words []string
+	// Redirect is the redirection a firing stands for, in the dialect where
+	// each one fires again, with Words holding its one expanded target. Nil
+	// for every other firing. See Semantics.DebugTrapFiresForEachRedirection.
+	Redirect *syntax.Redirect
 }
 
 // RunningCommand reports the command the shell is running.

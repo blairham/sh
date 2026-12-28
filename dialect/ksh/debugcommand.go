@@ -32,7 +32,13 @@ func registerDebugCommand(r *interp.Runner) {
 	// interp.Runner.WriteTheCommandsLine.
 	r.SetBeforeDebugTrap(func(rr *interp.Runner) { rr.WriteTheCommandsLine() })
 	r.SetDynamic(".sh.command", func(rr *interp.Runner) string {
-		if words := rr.RunningCommand().Words; words != nil {
+		running := rr.RunningCommand()
+		if rd := running.Redirect; rd != nil {
+			// A redirection's own firing: `1> /dev/null`, `2>& 1`, and a
+			// target written back as one field, `1> 's p'` (#8019).
+			return interp.RedirectionText(rd, debugCommandField(running.Words[0]))
+		}
+		if words := running.Words; words != nil {
 			quoted := make([]string, len(words))
 			for i, w := range words {
 				quoted[i] = debugCommandField(w)

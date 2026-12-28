@@ -3594,6 +3594,11 @@ func Semantics() interp.Semantics {
 	// `i=0; trap 'echo "T i=$i"' DEBUG; echo $((i+=1))` is `T i=0` (#8001).
 	// See interp.Semantics.DebugTrapFiresOnceTheWordsAreExpanded.
 	s.DebugTrapFiresOnceTheWordsAreExpanded = interp.No
+	// And once whatever the redirections: measured 2026-12-28 on 5.9.3,
+	// `trap 'echo "T[$ZSH_DEBUG_CMD]" >&2' DEBUG; echo a 2>/dev/null
+	// 3>/dev/null` is the one line `T[echo a 2> /dev/null 3> /dev/null]`
+	// (#8019). See interp.Semantics.DebugTrapFiresForEachRedirection.
+	s.DebugTrapFiresForEachRedirection = interp.No
 	// The listing least is kept of: `(trap)` and `$(trap)` show nothing the
 	// parent had — not even an ignored signal, though it stays ignored in
 	// fact and one the subshell sets itself is shown. A pipeline element is

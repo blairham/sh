@@ -35481,6 +35481,41 @@ type Semantics struct {
 	// TestADebugTrapFiresAheadOfTheWords.
 	DebugTrapFiresOnceTheWordsAreExpanded Answer
 
+	// DebugTrapFiresForEachRedirection fires the DEBUG trap again for each
+	// redirection a command or a compound command makes, once its target is
+	// open and before it is installed, with RunningCommand.Redirect naming
+	// it. A here-document or a here-string fires nothing, and neither does a
+	// redirection that fails. No fires once per command whatever its
+	// redirections.
+	//
+	// **Whether the redirection is a firing of its own decides.** Measured
+	// 2026-12-28, `-c` and a script, five runs a row, every run identical,
+	// with the action printing the command it fired for to stdout (#8019):
+	//
+	//	LINE                          ksh93u+ 2012-08-01          bash 5.3.20, zsh 5.9.3
+	//	echo a 2>/dev/null            [echo a], [2> /dev/null]    one firing
+	//	echo b 2>/dev/null >&2        [echo b], [2> /dev/null],   one firing
+	//	                              [1>& 2]
+	//	cat </dev/null                [cat], [0< /dev/null]       one firing
+	//	{ :; } 2>/dev/null >&2        [2> /dev/null], [1>& 2]     the body's
+	//	echo a <<<hi                  [echo a]                    one firing
+	//	echo hi >nodir/f              [echo hi], the refusal      one firing
+	//
+	// The action runs under the streams the redirection found: after
+	// `>/dev/null 2>&1` the second firing is written into /dev/null, and the
+	// next target is expanded after the firing, so `echo a 2>/dev/null
+	// >g$((i+=1))` fires `[2> /dev/null]` with `i` still 0.
+	//
+	// unpinned ksh: no corpus row sets a DEBUG trap over a redirection.
+	// Pinned by TestADebugTrapFiresForEachRedirection.
+	//
+	// unpinned bash: the same reach. Pinned by
+	// TestADebugTrapFiresOnceWhateverTheRedirections.
+	//
+	// unpinned zsh: the same reach. Pinned by
+	// TestADebugTrapFiresOnceWhateverTheRedirections.
+	DebugTrapFiresForEachRedirection Answer
+
 	// DebugTrapSublists is whether an `&&`/`||` list fires the DEBUG trap
 	// once for the whole list or once per operand. The layer outside
 	// DebugTrapPipelines, and the last one a statement has.

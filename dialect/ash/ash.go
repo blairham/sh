@@ -2087,6 +2087,7 @@ func Semantics() interp.Semantics {
 	// either — the sibling of zsh's `DEBUG_BEFORE_CMD` does not exist here.
 	// unanswered DebugTrapFiresOnceTheWordsAreExpanded: no DEBUG trap fires
 	// here, for the reason above (#8001).
+	// unanswered DebugTrapFiresForEachRedirection: the same (#8019).
 	// No DEBUG condition, so no head to fire one at. Not an unanswered
 	// axis — DebugTrapHeads has no unspecified value, because a head
 	// either fires or does not and there is no third thing for a

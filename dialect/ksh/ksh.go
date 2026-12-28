@@ -3944,6 +3944,10 @@ func Semantics() interp.Semantics {
 	// `i=0; trap 'echo "T i=$i"' DEBUG; echo $((i+=1))` is `T i=1`
 	// (#8001). See interp.Semantics.DebugTrapFiresOnceTheWordsAreExpanded.
 	s.DebugTrapFiresOnceTheWordsAreExpanded = interp.Yes
+	// And again for each redirection: `echo b 2>/dev/null >&2` fires
+	// `[echo b]`, `[2> /dev/null]` and `[1>& 2]` (#8019). See
+	// interp.Semantics.DebugTrapFiresForEachRedirection.
+	s.DebugTrapFiresForEachRedirection = interp.Yes
 	// `(trap)` and `$(trap)` still list the parent's traps, EXIT included —
 	// measured, and the working state is still reset: `trap 'echo x' USR1;
 	// (trap)` prints the trap it will not fire. A pipeline element or a

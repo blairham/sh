@@ -44,6 +44,12 @@ func TestTheListingWidgetReachesTheTerminal(t *testing.T) {
 
 	s.typeLine(": uniq\a")
 	waitFor(t, s.screen, "uniq_gamma", "the listing")
+	// The listing's last match is not the end of the draw: the prompt and the
+	// line are drawn again under it in writes of their own, and the rows read
+	// below are those. Wait for the line's row itself (#7930).
+	s.waitForScreen("the line drawn again under the listing", func(rows []string) bool {
+		return len(rows) > 4 && rows[4] == "[1]: uniq"
+	})
 
 	if got := s.row(0); got != "UPPER" {
 		t.Errorf("row 0 is %q, want the upper prompt row untouched", got)

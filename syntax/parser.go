@@ -4582,7 +4582,7 @@ func (p *Parser) parseSimple() Command {
 			// thing that says which. Set once, on the command word, and it
 			// lasts as long as the command — `typeset a=(1) b=(2)` is two
 			// arrays. See Lexer.arrayLiteralCouldStandHere.
-			if len(c.Args) == 0 && p.declarationWordWritten(p.tok.Spans) {
+			if p.declarationMayStandAfter(c.Args) && p.declarationWordWritten(p.tok.Spans) {
 				p.lex.inDeclarationOperand = true
 			}
 			p.lex.inArgument = true
@@ -5511,7 +5511,8 @@ func (p *Parser) declarationArray(c *SimpleCmd) (a *Assign, consumed bool) {
 	if len(c.Args) == 0 || len(p.dialect.DeclarationUtilities) == 0 {
 		return nil, false
 	}
-	if !p.declarationWordWritten(c.Args[0].Spans) {
+	at := p.declaringWord(c.Args)
+	if at < 0 {
 		return nil, false
 	}
 	h, ok := p.isAssign(p.tok)
@@ -5529,7 +5530,7 @@ func (p *Parser) declarationArray(c *SimpleCmd) (a *Assign, consumed bool) {
 	// around the one call because parseAssign consumes it: see
 	// [compoundLiteralReading].
 	saved := p.literalReading
-	p.literalReading = declarationLiteralReading(c.Args)
+	p.literalReading = declarationLiteralReading(c.Args[at:])
 	a = p.parseAssign(h)
 	p.literalReading = saved
 	if a != nil && a.IsArray {
@@ -5621,21 +5622,28 @@ func (p *Parser) declarationWordWritten(spans []Span) bool {
 	// Joined in a buffer of its own and looked up from it, which does not
 	// allocate: this is asked of every command's first word (#6381).
 	var buf [32]byte
-	b := buf[:0]
+	b, ok := p.declarationSpelling(buf[:0], spans)
+	return ok && p.dialect.DeclarationUtilities[string(b)]
+}
+
+// declarationSpelling appends the text a command word is written as to b,
+// and reports false where the word is not written the way
+// [Dialect.DeclarationArrayFromTheCommandWord] requires.
+func (p *Parser) declarationSpelling(b []byte, spans []Span) ([]byte, bool) {
 	for _, s := range spans {
 		// An expansion anywhere in the word takes the reading away under
 		// both readings: `cmd=typeset; $cmd a=(x y)` is refused in bash and
 		// in ksh93 and is a glob qualifier in zsh.
 		if s.Kind != Literal {
-			return false
+			return b, false
 		}
 		if p.dialect.DeclarationArrayFromTheCommandWord == DeclarationArrayFromAnUnquotedLiteralWord &&
 			s.Quoting != Unquoted {
-			return false
+			return b, false
 		}
 		b = append(b, s.Value...)
 	}
-	return p.dialect.DeclarationUtilities[string(b)]
+	return b, true
 }
 
 // looksLikeFuncDef reports whether the current word begins `name()`.

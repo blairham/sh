@@ -456,6 +456,10 @@ func Dialect() syntax.Dialect {
 	// here too — `cmd=typeset; $cmd a=(x y)` is `` `(' unexpected `` — which
 	// is the line between this reading and the core's.
 	d.DeclarationArrayFromTheCommandWord = syntax.DeclarationArrayFromAWrittenWord
+	// And behind `command`, written the same way: `command typeset c=(a=1)`
+	// declares where bash refuses it and zsh reads a glob qualifier.
+	// Measured 2026-12-28 on 93u+ (#8054).
+	d.DeclarationThroughCommand = true
 	// A function body that is not compound may carry no redirection here:
 	// `f() echo hi` runs and `f() >out`, `f() echo hi >out` and `f() x=1
 	// >out` are all a syntax error at the operator. A braced body is not

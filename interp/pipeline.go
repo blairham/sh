@@ -325,8 +325,6 @@ func (r *Runner) lockReader(in io.Reader) io.Reader {
 // quiet says the pipeline is an operand of an `&&`/`||` list that has
 // already fired for the whole list, so neither the pipeline nor its elements
 // fire anything of their own — see Semantics.DebugTrapSublists.
-//
-//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pipelineTiming, timed, quiet bool) error {
 	r.pipeLast = pipelineLast{}
 	n := len(p.Cmds)
@@ -337,26 +335,9 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 	readers := make([]*os.File, n)
 	writers := make([]*os.File, n)
 	// The number each end is registered under as a private copy, or -1. See
-	// raiseShellEnd, and closeEnd, which is the only way an end is closed.
-	readerCopies := make([]int, n)
-	writerCopies := make([]int, n)
-	for i := range n {
-		readerCopies[i], writerCopies[i] = -1, -1
-	}
-	// closeEnd closes one end, releasing its registration first — the order
-	// releasePrivateCopy asks for — and only once, so that a number the
-	// kernel has since handed to somebody else is never released on their
-	// behalf.
-	closeEnd := func(f *os.File, copyFd *int) {
-		if f == nil {
-			return
-		}
-		if *copyFd >= 0 {
-			releasePrivateCopy(*copyFd)
-			*copyFd = -1
-		}
-		_ = f.Close()
-	}
+	// raiseShellEnd, and closePipelineEnd, which is the only way an end is
+	// closed.
+	readerCopies, writerCopies := unregisteredPipelineEnds(n), unregisteredPipelineEnds(n)
 
 	// Element i reads from readers[i] and writes to writers[i]; the ends the
 	// shell itself uses are left nil and fall back to the runner's streams.
@@ -387,23 +368,8 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 	// Made and moved inside transientFds, because between the two the ends
 	// are on the lowest free numbers — and a pipeline nested in one element
 	// is made while a sibling element may be choosing a number (#6454).
-	for i := 0; i < n-1; i++ {
-		err := withTransientFds(func() error {
-			pr, pw, err := os.Pipe()
-			if err != nil {
-				return err
-			}
-			writers[i], writerCopies[i] = raiseShellEnd(pw, want)
-			readers[i+1], readerCopies[i+1] = raiseShellEnd(pr, want)
-			return nil
-		})
-		if err != nil {
-			for j := range i {
-				closeEnd(writers[j], &writerCopies[j])
-				closeEnd(readers[j+1], &readerCopies[j+1])
-			}
-			return err
-		}
+	if err := makePipelineEnds(want, readers, writers, readerCopies, writerCopies); err != nil {
+		return err
 	}
 
 	// The streams the shell itself supplied are shared by every element that
@@ -412,7 +378,6 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 	sharedOut := r.lockedStdout()
 	sharedErr := r.lockedStderr()
 
-	var wg sync.WaitGroup
 	statuses := make([]int, n)
 	// Beside each status, what ended that element — zero unless a signal
 	// did. A status alone cannot say: 143 is `exit 143` as readily as it is
@@ -426,14 +391,10 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 	if r.unspecified {
 		// No dialect answered, so the pipeline does not run at all. Running
 		// it and reporting afterwards would pick a side and say it had not.
-		for i := range readers {
-			closeEnd(readers[i], &readerCopies[i])
-			closeEnd(writers[i], &writerCopies[i])
-		}
+		closeEveryPipelineEnd(readers, writers, readerCopies, writerCopies)
 		r.status = 2
 		return nil
 	}
-	var hereBodyRan bool
 	last := n
 	if inCurrent {
 		last = n - 1
@@ -452,10 +413,7 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		// state and decline on its own, but a pipeline that spawns three
 		// copies to have each of them decline is not the same shape as one
 		// that never started.
-		for i := range readers {
-			closeEnd(readers[i], &readerCopies[i])
-			closeEnd(writers[i], &writerCopies[i])
-		}
+		closeEveryPipelineEnd(readers, writers, readerCopies, writerCopies)
 		return nil
 	}
 
@@ -465,13 +423,7 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 	// a race the detector catches and a corrupted stream in production.
 	// One gate per element, so element i prints after i-1 has. Only the
 	// trace point is ordered; the commands still run at the same time.
-	var gates []chan struct{}
-	if r.tracing() {
-		gates = make([]chan struct{}, n)
-		for i := range gates {
-			gates[i] = make(chan struct{})
-		}
-	}
+	gates := r.pipelineTraceGates(n)
 	// The job that lists this pipeline a row per element, if it is one.
 	var tracked *Job
 	if r.bg.tracksPipeline(p) {
@@ -497,9 +449,8 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 	// and `kill %1` reach. See jobOfItsLastElement (#7235).
 	var tail *pipelineTail
 	bgTail := r.bg != nil && p == r.jobsPipeline
-	if skip == nil && timing == nil && !timed && tracked == nil && fgJob == nil && (r.bg == nil || bgTail) &&
-		!r.monitor && !r.pipefail && r.sem().PipelineEndsWithItsLastElement == Yes && r.streamsAreDescriptors() {
-		tail = newPipelineTail(n, !inCurrent)
+	if skip == nil && timing == nil && !timed && tracked == nil && fgJob == nil {
+		tail = r.aPipelineThatMayEndWithItsLastElement(n, inCurrent, bgTail)
 	}
 	bgTail = bgTail && tail != nil
 	// The reading end of every pipe, as the shell being imitated numbers it:
@@ -532,264 +483,20 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 	// every element here — before any of them runs — is what keeps it from
 	// reaching zero in between. See Job.expectPart.
 	if r.bg != nil {
-		parts := last
-		if bgTail {
-			// Only the last element is a piece of the job, and only where a
-			// copy runs it. See jobOfItsLastElement.
-			parts = last - (n - 1)
-		}
-		r.bg.expectPart(parts)
+		r.bg.expectPart(aPipelinesPartsOfItsJob(last, n, bgTail))
+	}
+	pl := &pipelineRun{
+		p: p, n: n,
+		readers: readers, writers: writers, readerCopies: readerCopies, writerCopies: writerCopies,
+		sharedOut: sharedOut, sharedErr: sharedErr,
+		skip: skip, fired: fired, timing: timing, gates: gates,
+		tracked: tracked, fgJob: fgJob, tail: tail, bgTail: bgTail,
+		reads: reads, heldBefore: heldBefore, holdLast: holdLast,
+		subs: subs, releaseFds: releaseFds,
+		statuses: statuses, signals: signals, errs: errs,
 	}
 	for i := 0; i < last; i++ {
-		sub := r.clone()
-		// A stage is a process of its own, except the last where the shell
-		// runs that itself. Read, not asked, as the stage is a copy either
-		// way. See subshellcount.go.
-		if i == n-1 && r.sem().LastPipelineElementInCurrentShell == Yes {
-			sub.countAsTheSameShell(r)
-		} else {
-			sub.countAsAFork(r)
-		}
-		if reads != nil {
-			sub.enterAsAnElement(heldBefore, reads, i, p.Cmds[i])
-		} else if r.savesRedirectedStreams() {
-			// A fork with no pipes to account for, whose own list saves
-			// nothing all the same: `{ … } </dev/null | cat` is 10 in bash
-			// 5.3.20, as it is outside the pipeline with no redirection.
-			sub.entering = elementEntry{pending: true, forked: true}
-		}
-		if holdLast && i == n-1 {
-			// The last element as a fork of its own — a `( … )`, an
-			// external command — holds it as the shell would have.
-			sub.holdNumber(true)
-		}
-		// The last element, in the dialect that holds a number for its input,
-		// is the shell's own and not a fork, though it runs on a copy here:
-		// `echo x | ( exec {v}</dev/null; echo $v ); :` is 12 in ksh93u+,
-		// the input on 10 and the parentheses' own hold on 11.
-		standsForTheShell := holdLast && i == n-1
-		if commandIsParenthesized(p.Cmds[i]) {
-			// A stage is a fork and a `( … )` standing as one is that fork,
-			// so the parentheses' own clone is not a second boundary — the
-			// same rule `( … ) &` follows, and measured on the same grid.
-			// See theForkIsTheParentheses.
-			sub.subshellDepth = r.subshellDepth
-		}
-		if !standsForTheShell || r.tailPipelinePutsNothingBack(p) {
-			// And the element is the last thing its fork runs — or, standing
-			// for the shell, the last thing the shell runs where the pipeline
-			// is. See Runner.handForkTail and Runner.tailPutsNothingBack.
-			sub.handForkTail(p.Cmds[i], nil)
-		}
-		if r.bg != nil {
-			sub.part = &jobPart{job: r.bg}
-		}
-		if bgTail && i < n-1 {
-			sub.jobOfItsLastElement()
-		}
-		if r.bg.tracksPipeline(p) {
-			// The element of a pipeline the job lists a row at a time.
-			// See jobelements.go.
-			sub.jobElem = i + 1
-			sub.part.elem = i + 1
-		}
-		if fgJob != nil {
-			sub.inJob, sub.jobElem = fgJob, i+1
-			sub.part = &jobPart{job: fgJob, elem: i + 1}
-		}
-		// Every element runs at once, so each one's descriptors are its own
-		// copies rather than one table's. An element that closes a parked
-		// descriptor — `{ exec {a}<&-; } | { read v <&$a; }` — is a real
-		// shell closing its own process's name for the file and nobody
-		// else's. See ownDescriptors (#2116).
-		// And what a fork inside a command substitution's body holds in the
-		// dialect that holds one. See Runner.forkInABody.
-		r.forkInABody(sub)
-		releaseFds[i] = sub.ownDescriptors()
-		// And the group a fork would have given this element. Released with
-		// the descriptors below, because it has the same lifetime they do:
-		// the element's own run. Only the elements that are *cloned* get one,
-		// which is what leaves the last element of a zsh pipeline answering
-		// the shell's own number — measured, that is what real zsh answers
-		// there, because that element really is the shell.
-		releaseAnchor := sub.anchorForkedBody()
-		// And what a real shell forks it as: an element of the pipeline's
-		// job, the first one leading the job's group, where the dialect gives
-		// the pipeline one under the monitor. Read rather than asked: see
-		// jobgroupsignal.go (#7318).
-		sub.process.job = aPipelineElement
-		if i == 0 {
-			sub.process.job = aPipelineLeader
-		}
-		if commandIsParenthesized(p.Cmds[i]) {
-			// And a `( … )` standing as the element is this fork, so its own
-			// clone is forked under this shell's job control and not under
-			// the none a forked body has. See Runner.monitorInherited
-			// (#7329).
-			sub.monitorInherited = r.monitorInherited
-			// And it is that fork for the group it is in, too: see
-			// Process.isTheElement (#7332).
-			sub.elementIsTheParentheses = true
-		}
-		release := releaseFds[i]
-		// And its hold on the tables it shares with this shell, which the
-		// element is done reading by then. See sharedtable.go.
-		releaseFds[i] = func() { release(); releaseAnchor(); sub.releaseSharedTables() }
-		// A pipeline element is a subshell whose trap listing survives in a
-		// different pair of shells than `( … )` does, so the boundary says
-		// what kind it is.
-		sub.retagTrapBoundary(loneTrapBoundary(trapContextPipeline, loneCommandIn(p.Cmds[i], "trap")))
-		// And in the dialect whose element keeps the parent's traps working
-		// rather than only listed, the handlers come back (#7327).
-		sub.keepTheParentsTraps(r, p.Cmds[i])
-		// And a different question again for the job table, which one
-		// dialect answers by the *shape* of the element: `jobs -p | cat`
-		// lists the parent's jobs there and `{ jobs -p; } | cat` does not.
-		sub.inheritJobsFor(pipelineJobBoundary(p.Cmds[i]), loneCommandIn(p.Cmds[i], "jobs"))
-		// And whether the element is parentheses, which is a different
-		// question again from the two above: `( … ) | cat` numbers a job it
-		// starts from two and `{ … } | cat` from one, so this is keyed on
-		// the node and not on the element being a subshell at all. See
-		// Runner.runAsItsOwnJob.
-		if _, paren := p.Cmds[i].(*syntax.Subshell); paren {
-			sub.runAsItsOwnJob(r)
-		} else {
-			// Any other element is a fork with its own reading of the
-			// numbers. See Runner.runAsAForkedBody (#5321).
-			sub.runAsAForkedBody(r, p.Cmds[i])
-		}
-		// Each element is its own job component, so the copy running it
-		// names it rather than inheriting whatever the shell last ran.
-		sub.killed, sub.elementCmd = p.Cmds[i], p.Cmds[i]
-		// And, where its fork would exec the program it ends on, which
-		// programs those are. Read directly rather than asked, because it is
-		// read for every pipeline; see Semantics.APipelineElementExecsItsTail.
-		sub.elementTails = nil
-		if i != n-1 && r.sem().APipelineElementExecsItsTail == Yes {
-			sub.elementTails = tailsOfABody(p.Cmds[i])
-		}
-		// And, where the pipeline is a job's whole body, the last element's
-		// fork is the job's: a program it would exec is the job, and any
-		// other it runs is a child it reports. See jobbodykilled.go (#7653).
-		sub.jobsLastElement = i == n-1 && p == r.jobsPipeline
-		if sub.jobsLastElement {
-			sub.jobTails = r.tailsOfAJobsCommand(p.Cmds[i])
-		}
-		// And the last one is a pipeline's last element, which one answer
-		// about a held interrupt reads. See unforkeddeath.go.
-		sub.runningAPipelinesLastElement = i == n-1
-		// And whether `set -e` stands live around the last, for what a
-		// death a `( … )` there sends the shell shows. See
-		// Runner.copysSelfAimedDeathShows.
-		if !r.inSubshell {
-			sub.copyUnderErrexit = i == n-1 && r.errexit && r.tested == 0
-		}
-		// And the last element of a pipeline a `( … )` body runs is that
-		// body still, as far as an interrupt it holds goes. See
-		// holdingInterrupts (#7673).
-		sub.inParensBody = i == n-1 && r.inParensBody && !r.midPipeline
-		// And which pipeline that is, with the signals this shell traps,
-		// for the dialect whose notice for the element's own death reads
-		// them. See Runner.diedAsTheLastElement (#7597).
-		sub.lastElementOf, sub.shellTrapsAtTheElement = nil, 0
-		if dg := r.diag(); i == n-1 && (dg.KilledCommandNoticeForATrappedSignal != "" || dg.KilledPipelineJobRow != "") {
-			sub.lastElementOf, sub.shellTrapsAtTheElement = p, r.trappedSignals()
-		}
-		// And a record of how the element itself ends, for the dialect that
-		// lists the whole pipeline when its last element's death ends it.
-		// See killedpipeline.go (#7575).
-		sub.elementEnd = nil
-		if r.diag().KilledPipelineJobRow != "" {
-			sub.elementEnd = &pipelineElementEnd{}
-		}
-		// And, where the shell keeps the last element, the list a program
-		// that element runs holds its notice on — the shell's own, which this
-		// copy stands in for. See lastpipenotice.go (#7617).
-		sub.lastpipeHeld = nil
-		if i == n-1 && r.keepsTheLastElementForNotices() {
-			sub.lastpipeHeld, sub.lastpipeDepth = r.ownHeldNotices(), sub.subshellDepth
-		}
-		// Every element but the first is drawn as inside the pipe. See
-		// openruntime.go.
-		if i > 0 {
-			sub.openRun = r.openRunWith("|")
-			// And reads a zero `$?`, in the dialect whose later elements do.
-			// See Semantics.LaterPipelineElementsReadAZeroStatus.
-			if r.sem().LaterPipelineElementsReadAZeroStatus == Yes {
-				sub.status = 0
-			}
-		}
-		// And the element fires no DEBUG trap of its own where the pipeline
-		// has already fired for it, which is the half of that rule a dialect
-		// carrying the trap into a subshell would otherwise double.
-		sub.elementFired = fired
-		if gates != nil {
-			if i > 0 {
-				sub.traceWait = gates[i-1]
-			}
-			sub.traceDone, sub.traceOnce = gates[i], &sync.Once{}
-		}
-		sub.Stderr = sharedErr
-		sub.Stdout = sharedOut
-		if i != n-1 {
-			// Not the element whose status the pipeline reports, which is
-			// what decides whether a signal that ends it is remarked on.
-			sub.midPipeline = true
-			// Only the last element is the job. A backgrounded pipeline is
-			// one job with one pid, and bash and zsh both report the *last*
-			// element's — `sleep 1 | cat &` sets `$!` to the `cat`. Every
-			// element carrying the job meant every element writing the same
-			// Job.PID from its own goroutine: a data race, and wrong for all
-			// but one of them.
-			sub.bg = nil
-		}
-		if readers[i] != nil {
-			// What the pipe replaced is kept, because one dialect's process
-			// substitutions read it rather than the pipe. See
-			// Runner.shellStdin for the whole of why, and procSub for the
-			// axis that decides whether anything looks.
-			sub.shellStdin = r.stdin()
-			sub.Stdin = readers[i]
-		}
-		if writers[i] != nil {
-			// A pipe end is this element's alone, so it needs no guard.
-			sub.Stdout = writers[i]
-			sub.pipeMultio.out = writers[i]
-		}
-		if readers[i] != nil {
-			sub.pipeMultio.in = readers[i]
-		}
-		if tail != nil && i < n-1 {
-			// The process ksh93 forks for it is one a signal sent to the
-			// shell never reaches. See Runner.leftByItsPipeline.
-			sub.leftByItsPipeline = true
-			// An element the pipeline may leave running holds its own copy
-			// of its error stream, as the process ksh93 forks for it does.
-			// What it writes after it has been left then still reaches a
-			// file a redirection around the pipeline has closed since, and
-			// a reader waiting for that stream to end waits for it: `{ {
-			// sleep 0.3; echo first >&2; } | :; echo after; } 2>&1 | cat`
-			// is `after`, `first` in ksh93u+. Its input and the rest of its
-			// table are already copies; see ownDescriptors. A copy that
-			// could not be made leaves the element sharing the shell's, and
-			// the pipeline then waits for it.
-			if out, release, ok := sub.ownWritingSubstOutput(sharedErr); ok {
-				sub.Stderr = out
-				held := releaseFds[i]
-				releaseFds[i] = func() { held(); release() }
-			} else if _, discard := sharedErr.(closedFd); !discard && sharedErr != io.Discard {
-				tail.shared = true
-			}
-		}
-		if timing != nil {
-			// The element's externals bill its own slot, wherever inside
-			// it they run — the clone hands the pointer down.
-			sub.elemCPU = &timing.elems[i].cpu
-			// A copy of the shell is a process of its own in the shell
-			// this layout was measured from, whatever it runs.
-			timing.elems[i].forked = true
-		}
-		subs[i] = sub
+		r.setUpAPipelineElement(pl, i)
 	}
 
 	for i, cmd := range p.Cmds[:last] {
@@ -798,7 +505,7 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 			// the ones before it have ended. See Runner.noticeElementEnds.
 			listed.noticeElementsBefore(i)
 		}
-		wg.Add(1)
+		pl.wg.Add(1)
 		// A failing status until this element has one of its own, so an
 		// element that stops without finishing is not read as having
 		// succeeded. It is the pipeline's whole answer when it is the last
@@ -815,108 +522,9 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		// snapshot, and never through a name the shell is reassigning.
 		elemStatuses, elemSignals, elemErrs := statuses, signals, errs
 		r.spawn(func() {
-			if i < len(skip) && skip[i] {
-				// A DEBUG action refused this element. The pipe is still
-				// plumbed and still closed below, so the element upstream
-				// of it sees an output nobody reads and the one downstream
-				// sees an input that ends, as they do for an element that
-				// ran and wrote nothing.
-				//
-				// One measured departure, and it is deliberate: bash keeps
-				// the refused element's read end open for as long as the
-				// pipeline lasts, so an upstream that fills the pipe blocks
-				// there **forever** — `yes | head -1` with the `head`
-				// refused never returns in bash 5.3.15. Closing it instead
-				// costs the writer 141 for a write nobody could ever have
-				// read, which is the answer this shell gives a broken pipe
-				// everywhere else. A hang is not a behavior worth copying.
-				elemStatuses[i] = 0
-				return
-			}
-			start := time.Now()
-			// An element opens on its own line and not the pipeline's:
-			// measured 2026-10-27 on zsh 5.9.2, `: |` on line 2 over `(` on
-			// line 3 counts the element's EXIT trap from 3 (#6899). See
-			// Runner.subshellOpenLine.
-			subs[i].subshellOpenLine = subs[i].commandLine(cmd)
-			elemErrs[i] = subs[i].command(ctx, cmd)
-			if i == n-1 && subs[i].subshellElementJudgesItself(cmd) {
-				// One column judges a subshell written as the last element
-				// of a pipeline *inside* the element's own process, where
-				// the trap is still set, and then judges the pipeline in the
-				// shell — see
-				// Semantics.ASubshellAsTheLastPipelineElementJudgesItself.
-				// On the clone, because that is the process the firing
-				// belongs to; the parent's own flag is untouched and the
-				// pipeline is judged again for itself.
-				subs[i].judgeAsTheLastPipelineElement(ctx)
-			}
-			// A pipeline element is a subshell, so it ends like one — here,
-			// while its end of the pipe is still open, because that is where
-			// the handler writes. See Runner.endSubshell.
-			subs[i].forkedBodyIsOneSimpleCommand = isOneSimpleCommand(cmd)
-			// A give-up over a refused store in an expansion settles
-			// first, as it does at the end of parentheses.
-			subs[i].settleAForkedStoreGiveUp(cmd)
-			subs[i].endSubshell(ctx)
-			// Every element is a fork of its own, and the shell reaps every
-			// one of them — a pipeline of two counts two. See
-			// Runner.childReaped. An earlier element of a pipeline that may
-			// end without it asks first whether the pipeline has gone.
-			if tail != nil && i < n-1 {
-				tail.reaped(r)
-			} else {
-				r.childReapedWithoutNoticing()
-			}
-			if timing != nil {
-				timing.elems[i].wall = time.Since(start)
-			}
-			elemStatuses[i] = subs[i].status
-			elemSignals[i] = subs[i].diedOfSig
-			if subs[i].bg != nil {
-				// The element that names a backgrounded pipeline has ended
-				// without settling its pid — it started no program — so it
-				// settles at none now, rather than when every element has.
-				// See the in-current element below (#5530).
-				subs[i].bg.settleNoPID()
-			}
-			if tracked != nil {
-				tracked.elementEnded(i, elemStatuses[i], elemSignals[i])
-			}
-			if fgJob != nil {
-				fgJob.pipelineElementEnded(i, elemStatuses[i], elemSignals[i])
-			}
+			r.runAPipelineElement(ctx, pl, i, cmd, elemStatuses, elemSignals, elemErrs)
 		}, func() {
-			// Done last, because it is what releases the shell to read
-			// everything above.
-			defer wg.Done()
-			// An element that ended without ever starting a process is as
-			// started as it is going to get, and the shell that ran `&` is
-			// waiting on exactly that.
-			subs[i].part.started()
-			// An element that never reached a trace point must still let the
-			// next one print, or the pipeline deadlocks on its own logging.
-			subs[i].releaseTraceTurn()
-
-			// Closing the write end is what tells the next element its input
-			// has finished. Without it the pipeline deadlocks, which is the
-			// classic way to get this wrong — and however this element
-			// ended, because the element downstream is reading and the shell
-			// is waiting for both.
-			closeEnd(writers[i], &writerCopies[i])
-			closeEnd(readers[i], &readerCopies[i])
-			// And this element's copies of the table, which nothing after
-			// the element is entitled to.
-			releaseFds[i]()
-			if tail != nil {
-				// Last, so that an element is not counted as ended before
-				// its pipe and its copies are gone.
-				if i == n-1 {
-					close(tail.lastEnded)
-				} else {
-					tail.handedOver(i, subs[i], elemErrs[i])
-				}
-			}
+			handOverAPipelineElement(pl, i, elemErrs)
 		})
 	}
 	if inCurrent {
@@ -947,7 +555,7 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 			r.traceWait, r.traceDone, r.traceOnce = gates[i-1], gates[i], &sync.Once{}
 			defer func() { r.traceWait, r.traceDone, r.traceOnce = nil, nil, nil }()
 		}
-		// In a scope of its own so its defer runs *here* and not at the end
+		// In a function of its own so its defer runs *here* and not at the end
 		// of the pipeline. What it puts back is the shell's own — this
 		// element runs on the shell rather than on a copy — and it has to be
 		// put back before the wait below: the element upstream may be
@@ -960,99 +568,7 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		// everything else in this file is: a bug in the element leaves a
 		// session with a standard output that is a closed pipe, and the
 		// element upstream writing into one nothing will ever read.
-		func() {
-			savedIn, savedOut, savedErr := r.Stdin, r.Stdout, r.Stderr
-			savedCPU, savedElem := r.elemCPU, r.timedElem
-			savedShellIn := r.shellStdin
-			defer func() {
-				r.Stdin, r.Stdout, r.Stderr = savedIn, savedOut, savedErr
-				// Cleared whether or not the element took it: an element
-				// that ran no redirection list at all would otherwise leave
-				// the reading end for whatever the shell does next.
-				r.pipeMultio = pipeAsAMultioTarget{}
-				r.elemCPU, r.timedElem = savedCPU, savedElem
-				// Put back with the streams, and for a sharper reason than
-				// tidiness: this element runs on the shell itself, so a
-				// record left behind would outlive the pipeline and tell
-				// every later substitution to read a pipe that is closed.
-				r.shellStdin = savedShellIn
-				closeEnd(readers[i], &readerCopies[i])
-			}()
-			if readers[i] != nil {
-				r.shellStdin = r.stdin()
-				r.Stdin = readers[i]
-				// The last element's standard *output* is the pipeline's
-				// own rather than a pipe, so only the reading end is a
-				// target here. Put back with the streams by the defer
-				// above, which is why it is set after them.
-				r.pipeMultio.in = readers[i]
-			}
-			r.Stdout, r.Stderr = sharedOut, sharedErr
-			if timing != nil {
-				r.elemCPU, r.timedElem = &timing.elems[i].cpu, &timing.elems[i]
-			}
-			if i < len(skip) && skip[i] {
-				// Refused by a DEBUG action, like any other element — and
-				// this is the one that would otherwise run on the shell
-				// itself, so a refusal that was not honored here would be
-				// the only one a script could not see.
-				statuses[i] = 0
-				return
-			}
-			// No naming needed here: this element runs on the shell itself
-			// rather than on a copy, so the dispatch records it the way it
-			// records any other command. Verified by mutation, not assumed.
-			//
-			// Its own DEBUG firing is the exception, because it is the shell
-			// and not a copy: the pipeline has already fired for it, so the
-			// dispatch must not fire again.
-			r.elementFired = fired
-			if reads != nil {
-				// The shell itself, entered as the last element: its own
-				// first list installs the last pipe. See elementEntry.
-				r.entering = elementEntry{pending: true, input: reads[i-1]}
-			}
-			if holdLast {
-				defer r.letGoOfNumber(r.holdNumber(true))
-			}
-			start := time.Now()
-			serialBefore := r.stmtSerial
-			popOpen := r.openRuntime("|")
-			if tracked != nil {
-				outerElem := r.jobElem
-				r.jobElem = i + 1
-				defer func() { r.jobElem = outerElem }()
-			}
-			if fgJob != nil {
-				outerPending := r.pendingPipeJob
-				r.pendingPipeJob = fgJob
-				defer func() { r.pendingPipeJob = outerPending }()
-			}
-			if r.tailPipelinePutsNothingBack(p) {
-				// The last element of the shell's last pipeline is its last
-				// command, as far as putting streams back goes. See
-				// tailPutsNothingBack.
-				defer r.handTailToPutNothingBack(p.Cmds[i], nil)()
-			}
-			errs[i] = r.command(ctx, p.Cmds[i])
-			popOpen.undo()
-			hereBodyRan = r.stmtSerial != serialBefore
-			if timing != nil {
-				timing.elems[i].wall = time.Since(start)
-			}
-			statuses[i] = r.status
-			signals[i] = r.diedOfSig
-			if r.bg != nil {
-				// The same for the last element run here, in the job's own
-				// runner (#5530): measured 2026-10-02, `/bin/sleep 1 | true &`
-				// returns at once in zsh 5.9.2 and bash 5.3.20, and took the
-				// whole second here.
-				r.bg.settleNoPID()
-			}
-			if tracked != nil {
-				tracked.elementEnded(i, statuses[i], signals[i])
-			}
-		}()
+		r.runTheLastPipelineElementHere(ctx, pl)
 	}
 	left := false
 	if tail != nil {
@@ -1071,8 +587,159 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		}
 	}
 	if !left {
-		wg.Wait()
+		pl.wg.Wait()
 	}
+	r.noticeWhatAPipelineLeft(pl, last, left, statuses)
+
+	for _, err := range errs {
+		if err != nil {
+			return err
+		}
+	}
+	if skip != nil {
+		// An element a DEBUG action refused leaves no entry at all, so the
+		// record is shorter than the pipeline and the status the pipeline
+		// reports is the last element that actually ran. Measured under
+		// `shopt -s extdebug` on bash 5.3.15: `false | /bin/sh -c 'echo B;
+		// exit 7'` with the second element refused answers `st=1 ps=1`, and
+		// with the first refused answers `st=7 ps=7`.
+		ran, sigs := whatTheElementsThatRanLeft(skip, statuses, signals)
+		if len(ran) == 0 {
+			// Every element refused. Nothing ran, and a refused command
+			// leaves 0 behind everywhere else this rule reaches.
+			r.recordPipeStatus(nil)
+			r.status = 0
+			return nil
+		}
+		statuses, signals, n = ran, sigs, len(ran)
+	}
+	// A pipeline reports its *last* command, not its first failure — which
+	// is exactly why the others are worth keeping.
+	r.recordPipeStatus(statuses)
+	r.status = statuses[n-1]
+	if !inCurrent && skip == nil {
+		// Parentheses ending the shell's last pipeline end the shell as
+		// they would alone. See adoptATailElementsSignalStatus.
+		r.adoptATailElementsSignalStatus(p, subs[len(p.Cmds)-1])
+		// And they end it there inside a `function name { … }` call's own
+		// table. See keywordcalltail.go.
+		r.endTheShellAtATailCopy(r.aPipelinesLastElementIsATailCopy(p))
+	}
+	r.pipeLast = pipelineLast{
+		cmd:     p.Cmds[len(p.Cmds)-1],
+		ranHere: r.lastElementsRunHere(),
+		bodyRan: inCurrent && pl.hereBodyRan && commandReportsItsBody(p.Cmds[len(p.Cmds)-1]),
+		onPath:  !inCurrent || r.lastSimpleRanOnPath,
+		status:  r.status,
+	}
+	r.judgeLastElement(ctx)
+	if r.pipefail && r.status == 0 {
+		// Recorded before the status changes, because "only pipefail saw it"
+		// means exactly that the last element did not.
+		for _, st := range statuses {
+			if st != 0 {
+				r.pipefailRaised = true
+				break
+			}
+		}
+	}
+	if r.pipefail {
+		r.settleAPipefailStatus(statuses, signals)
+	}
+	return nil
+}
+
+// settleAPipefailStatus is the status a pipeline reports under pipefail: the
+// last failure rather than the first. `false | false | true` is 1 either way,
+// but where two elements fail with different statuses it is the rightmost one
+// that is reported. Measured against bash, ksh93 and zsh, which agree.
+func (r *Runner) settleAPipefailStatus(statuses []int, signals []syscall.Signal) {
+	chosen := -1
+	for i, st := range statuses {
+		if st != 0 {
+			r.status, chosen = st, i
+		}
+	}
+	if chosen >= 0 && chosen != len(statuses)-1 {
+		// An element pipefail went looking for, rather than the one the
+		// pipeline reports anyway. Where it died of a signal, one shell
+		// gives the number alone.
+		r.status = r.substitutedSignalStatus(r.status, signals[chosen])
+	}
+}
+
+// makePipelineEnds makes the pipes between a pipeline's elements: element i
+// writes to writers[i] and element i+1 reads from readers[i+1]. Each pair is
+// made and moved inside transientFds, because between the two the ends are on
+// the lowest free numbers — and a pipeline nested in one element is made
+// while a sibling element may be choosing a number (#6454). On a failure the
+// ends already made are closed.
+func makePipelineEnds(want []int, readers, writers []*os.File, readerCopies, writerCopies []int) error {
+	for i := 0; i < len(readers)-1; i++ {
+		err := withTransientFds(func() error {
+			pr, pw, err := os.Pipe()
+			if err != nil {
+				return err
+			}
+			writers[i], writerCopies[i] = raiseShellEnd(pw, want)
+			readers[i+1], readerCopies[i+1] = raiseShellEnd(pr, want)
+			return nil
+		})
+		if err != nil {
+			for j := range i {
+				closePipelineEnd(writers[j], &writerCopies[j])
+				closePipelineEnd(readers[j+1], &readerCopies[j+1])
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+// aPipelinesPartsOfItsJob is how many pieces of a backgrounded pipeline's job
+// its copies are: every element a copy runs, or where the job is its last
+// element alone, only that one and only where a copy runs it. See
+// jobOfItsLastElement.
+func aPipelinesPartsOfItsJob(last, n int, bgTail bool) int {
+	if bgTail {
+		return last - (n - 1)
+	}
+	return last
+}
+
+// pipelineTraceGates is one gate per element when the shell is tracing, so
+// element i prints after i-1 has. Only the trace point is ordered; the
+// commands still run at the same time.
+func (r *Runner) pipelineTraceGates(n int) []chan struct{} {
+	var gates []chan struct{}
+	if r.tracing() {
+		gates = make([]chan struct{}, n)
+		for i := range gates {
+			gates[i] = make(chan struct{})
+		}
+	}
+	return gates
+}
+
+// aPipelineThatMayEndWithItsLastElement is the tail of a pipeline that may end
+// with its last element, or nil where the pipeline waits for every element:
+// the rest of the question, asked once nothing above lists, refuses or times
+// the elements one at a time. See runPipeline.
+func (r *Runner) aPipelineThatMayEndWithItsLastElement(n int, inCurrent, bgTail bool) *pipelineTail {
+	if (r.bg == nil || bgTail) &&
+		!r.monitor && !r.pipefail && r.sem().PipelineEndsWithItsLastElement == Yes && r.streamsAreDescriptors() {
+		return newPipelineTail(n, !inCurrent)
+	}
+	return nil
+}
+
+// noticeWhatAPipelineLeft is what the shell notices once a pipeline's
+// elements have been waited for, or left running: what else has ended, the
+// job the forked elements made, a coprocess, a finished background job, and
+// an element a signal ended. statuses is what the pipeline reports, which is
+// a snapshot when it left elements running.
+func (r *Runner) noticeWhatAPipelineLeft(pl *pipelineRun, last int, left bool, statuses []int) {
+	p, n, fgJob, subs := pl.p, pl.n, pl.fgJob, pl.subs
 	// The forked elements have been reaped, which is a moment the shell
 	// notices what else has ended. See Runner.noticeElementEnds.
 	if last > 0 {
@@ -1105,83 +772,573 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 		}
 		r.reportKilledElements(p, subs[:last], n)
 	}
+}
 
-	for _, err := range errs {
-		if err != nil {
-			return err
+// whatTheElementsThatRanLeft is the statuses and signals of the elements a
+// DEBUG action did not refuse, in order. A refused element leaves no entry.
+func whatTheElementsThatRanLeft(skip []bool, statuses []int, signals []syscall.Signal) ([]int, []syscall.Signal) {
+	ran, sigs := statuses[:0:0], signals[:0:0]
+	for i := range statuses {
+		if !skip[i] {
+			ran, sigs = append(ran, statuses[i]), append(sigs, signals[i])
 		}
 	}
-	if skip != nil {
-		// An element a DEBUG action refused leaves no entry at all, so the
-		// record is shorter than the pipeline and the status the pipeline
-		// reports is the last element that actually ran. Measured under
-		// `shopt -s extdebug` on bash 5.3.15: `false | /bin/sh -c 'echo B;
-		// exit 7'` with the second element refused answers `st=1 ps=1`, and
-		// with the first refused answers `st=7 ps=7`.
-		ran, sigs := statuses[:0:0], signals[:0:0]
-		for i := range statuses {
-			if !skip[i] {
-				ran, sigs = append(ran, statuses[i]), append(sigs, signals[i])
-			}
-		}
-		if len(ran) == 0 {
-			// Every element refused. Nothing ran, and a refused command
-			// leaves 0 behind everywhere else this rule reaches.
-			r.recordPipeStatus(nil)
-			r.status = 0
-			return nil
-		}
-		statuses, signals, n = ran, sigs, len(ran)
+	return ran, sigs
+}
+
+// closeEveryPipelineEnd closes every end of a pipeline that will not run.
+func closeEveryPipelineEnd(readers, writers []*os.File, readerCopies, writerCopies []int) {
+	for i := range readers {
+		closePipelineEnd(readers[i], &readerCopies[i])
+		closePipelineEnd(writers[i], &writerCopies[i])
 	}
-	// A pipeline reports its *last* command, not its first failure — which
-	// is exactly why the others are worth keeping.
-	r.recordPipeStatus(statuses)
-	r.status = statuses[n-1]
-	if !inCurrent && skip == nil {
-		// Parentheses ending the shell's last pipeline end the shell as
-		// they would alone. See adoptATailElementsSignalStatus.
-		r.adoptATailElementsSignalStatus(p, subs[len(p.Cmds)-1])
-		// And they end it there inside a `function name { … }` call's own
-		// table. See keywordcalltail.go.
-		r.endTheShellAtATailCopy(r.aPipelinesLastElementIsATailCopy(p))
+}
+
+// runTheLastPipelineElementHere runs a pipeline's last element on the shell
+// itself, so what it assigns survives the pipeline. Everything it borrows is
+// put back by its own defers, which run when it returns and so before the
+// pipeline waits for the elements upstream: one of them may be blocked
+// writing into the pipe this element was reading.
+func (r *Runner) runTheLastPipelineElementHere(ctx context.Context, pl *pipelineRun) {
+	i := pl.n - 1
+	readers, readerCopies, sharedOut, sharedErr := pl.readers, pl.readerCopies, pl.sharedOut, pl.sharedErr
+	timing, skip, statuses, signals, errs := pl.timing, pl.skip, pl.statuses, pl.signals, pl.errs
+	fired, reads, holdLast, tracked, fgJob, p := pl.fired, pl.reads, pl.holdLast, pl.tracked, pl.fgJob, pl.p
+	savedIn, savedOut, savedErr := r.Stdin, r.Stdout, r.Stderr
+	savedCPU, savedElem := r.elemCPU, r.timedElem
+	savedShellIn := r.shellStdin
+	defer func() {
+		r.Stdin, r.Stdout, r.Stderr = savedIn, savedOut, savedErr
+		// Cleared whether or not the element took it: an element
+		// that ran no redirection list at all would otherwise leave
+		// the reading end for whatever the shell does next.
+		r.pipeMultio = pipeAsAMultioTarget{}
+		r.elemCPU, r.timedElem = savedCPU, savedElem
+		// Put back with the streams, and for a sharper reason than
+		// tidiness: this element runs on the shell itself, so a
+		// record left behind would outlive the pipeline and tell
+		// every later substitution to read a pipe that is closed.
+		r.shellStdin = savedShellIn
+		closePipelineEnd(readers[i], &readerCopies[i])
+	}()
+	if readers[i] != nil {
+		r.shellStdin = r.stdin()
+		r.Stdin = readers[i]
+		// The last element's standard *output* is the pipeline's
+		// own rather than a pipe, so only the reading end is a
+		// target here. Put back with the streams by the defer
+		// above, which is why it is set after them.
+		r.pipeMultio.in = readers[i]
 	}
-	r.pipeLast = pipelineLast{
-		cmd:     p.Cmds[len(p.Cmds)-1],
-		ranHere: r.lastElementsRunHere(),
-		bodyRan: inCurrent && hereBodyRan && commandReportsItsBody(p.Cmds[len(p.Cmds)-1]),
-		onPath:  !inCurrent || r.lastSimpleRanOnPath,
-		status:  r.status,
+	r.Stdout, r.Stderr = sharedOut, sharedErr
+	if timing != nil {
+		r.elemCPU, r.timedElem = &timing.elems[i].cpu, &timing.elems[i]
 	}
-	r.judgeLastElement(ctx)
-	if r.pipefail && r.status == 0 {
-		// Recorded before the status changes, because "only pipefail saw it"
-		// means exactly that the last element did not.
-		for _, st := range statuses {
-			if st != 0 {
-				r.pipefailRaised = true
-				break
-			}
+	if i < len(skip) && skip[i] {
+		// Refused by a DEBUG action, like any other element — and
+		// this is the one that would otherwise run on the shell
+		// itself, so a refusal that was not honored here would be
+		// the only one a script could not see.
+		statuses[i] = 0
+		return
+	}
+	// No naming needed here: this element runs on the shell itself
+	// rather than on a copy, so the dispatch records it the way it
+	// records any other command. Verified by mutation, not assumed.
+	//
+	// Its own DEBUG firing is the exception, because it is the shell
+	// and not a copy: the pipeline has already fired for it, so the
+	// dispatch must not fire again.
+	r.elementFired = fired
+	if reads != nil {
+		// The shell itself, entered as the last element: its own
+		// first list installs the last pipe. See elementEntry.
+		r.entering = elementEntry{pending: true, input: reads[i-1]}
+	}
+	if holdLast {
+		defer r.letGoOfNumber(r.holdNumber(true))
+	}
+	start := time.Now()
+	serialBefore := r.stmtSerial
+	popOpen := r.openRuntime("|")
+	if tracked != nil {
+		outerElem := r.jobElem
+		r.jobElem = i + 1
+		defer func() { r.jobElem = outerElem }()
+	}
+	if fgJob != nil {
+		outerPending := r.pendingPipeJob
+		r.pendingPipeJob = fgJob
+		defer func() { r.pendingPipeJob = outerPending }()
+	}
+	if r.tailPipelinePutsNothingBack(p) {
+		// The last element of the shell's last pipeline is its last
+		// command, as far as putting streams back goes. See
+		// tailPutsNothingBack.
+		defer r.handTailToPutNothingBack(p.Cmds[i], nil)()
+	}
+	errs[i] = r.command(ctx, p.Cmds[i])
+	popOpen.undo()
+	pl.hereBodyRan = r.stmtSerial != serialBefore
+	if timing != nil {
+		timing.elems[i].wall = time.Since(start)
+	}
+	statuses[i] = r.status
+	signals[i] = r.diedOfSig
+	if r.bg != nil {
+		// The same for the last element run here, in the job's own
+		// runner (#5530): measured 2026-10-02, `/bin/sleep 1 | true &`
+		// returns at once in zsh 5.9.2 and bash 5.3.20, and took the
+		// whole second here.
+		r.bg.settleNoPID()
+	}
+	if tracked != nil {
+		tracked.elementEnded(i, statuses[i], signals[i])
+	}
+}
+
+// runAPipelineElement runs element i of a pipeline on the copy made for it,
+// on the element's own goroutine, and records how it ended into the slices
+// it was handed: the ones the element writes into, which a pipeline that
+// leaves it running no longer reads through pl.
+func (r *Runner) runAPipelineElement(
+	ctx context.Context, pl *pipelineRun, i int, cmd syntax.Command,
+	elemStatuses []int, elemSignals []syscall.Signal, elemErrs []error,
+) {
+	skip, subs, n, tail, timing, tracked, fgJob := pl.skip, pl.subs, pl.n, pl.tail, pl.timing, pl.tracked, pl.fgJob
+	if i < len(skip) && skip[i] {
+		// A DEBUG action refused this element. The pipe is still
+		// plumbed and still closed below, so the element upstream
+		// of it sees an output nobody reads and the one downstream
+		// sees an input that ends, as they do for an element that
+		// ran and wrote nothing.
+		//
+		// One measured departure, and it is deliberate: bash keeps
+		// the refused element's read end open for as long as the
+		// pipeline lasts, so an upstream that fills the pipe blocks
+		// there **forever** — `yes | head -1` with the `head`
+		// refused never returns in bash 5.3.15. Closing it instead
+		// costs the writer 141 for a write nobody could ever have
+		// read, which is the answer this shell gives a broken pipe
+		// everywhere else. A hang is not a behavior worth copying.
+		elemStatuses[i] = 0
+		return
+	}
+	start := time.Now()
+	// An element opens on its own line and not the pipeline's:
+	// measured 2026-10-27 on zsh 5.9.2, `: |` on line 2 over `(` on
+	// line 3 counts the element's EXIT trap from 3 (#6899). See
+	// Runner.subshellOpenLine.
+	subs[i].subshellOpenLine = subs[i].commandLine(cmd)
+	elemErrs[i] = subs[i].command(ctx, cmd)
+	if i == n-1 && subs[i].subshellElementJudgesItself(cmd) {
+		// One column judges a subshell written as the last element
+		// of a pipeline *inside* the element's own process, where
+		// the trap is still set, and then judges the pipeline in the
+		// shell — see
+		// Semantics.ASubshellAsTheLastPipelineElementJudgesItself.
+		// On the clone, because that is the process the firing
+		// belongs to; the parent's own flag is untouched and the
+		// pipeline is judged again for itself.
+		subs[i].judgeAsTheLastPipelineElement(ctx)
+	}
+	// A pipeline element is a subshell, so it ends like one — here,
+	// while its end of the pipe is still open, because that is where
+	// the handler writes. See Runner.endSubshell.
+	subs[i].forkedBodyIsOneSimpleCommand = isOneSimpleCommand(cmd)
+	// A give-up over a refused store in an expansion settles
+	// first, as it does at the end of parentheses.
+	subs[i].settleAForkedStoreGiveUp(cmd)
+	subs[i].endSubshell(ctx)
+	// Every element is a fork of its own, and the shell reaps every
+	// one of them — a pipeline of two counts two. See
+	// Runner.childReaped. An earlier element of a pipeline that may
+	// end without it asks first whether the pipeline has gone.
+	if tail != nil && i < n-1 {
+		tail.reaped(r)
+	} else {
+		r.childReapedWithoutNoticing()
+	}
+	if timing != nil {
+		timing.elems[i].wall = time.Since(start)
+	}
+	elemStatuses[i] = subs[i].status
+	elemSignals[i] = subs[i].diedOfSig
+	if subs[i].bg != nil {
+		// The element that names a backgrounded pipeline has ended
+		// without settling its pid — it started no program — so it
+		// settles at none now, rather than when every element has.
+		// See the in-current element below (#5530).
+		subs[i].bg.settleNoPID()
+	}
+	if tracked != nil {
+		tracked.elementEnded(i, elemStatuses[i], elemSignals[i])
+	}
+	if fgJob != nil {
+		fgJob.pipelineElementEnded(i, elemStatuses[i], elemSignals[i])
+	}
+}
+
+// handOverAPipelineElement is what runs once element i of a pipeline has
+// ended, however it ended: its pipe ends are closed, its copies released, and
+// the shell told. elemErrs is the slice the element wrote into, which a
+// pipeline that left it running no longer reads through pl.
+func handOverAPipelineElement(pl *pipelineRun, i int, elemErrs []error) {
+	subs, n, tail, releaseFds := pl.subs, pl.n, pl.tail, pl.releaseFds
+	readers, writers, readerCopies, writerCopies := pl.readers, pl.writers, pl.readerCopies, pl.writerCopies
+	// Done last, because it is what releases the shell to read
+	// everything above.
+	defer pl.wg.Done()
+	// An element that ended without ever starting a process is as
+	// started as it is going to get, and the shell that ran `&` is
+	// waiting on exactly that.
+	subs[i].part.started()
+	// An element that never reached a trace point must still let the
+	// next one print, or the pipeline deadlocks on its own logging.
+	subs[i].releaseTraceTurn()
+
+	// Closing the write end is what tells the next element its input
+	// has finished. Without it the pipeline deadlocks, which is the
+	// classic way to get this wrong — and however this element
+	// ended, because the element downstream is reading and the shell
+	// is waiting for both.
+	closePipelineEnd(writers[i], &writerCopies[i])
+	closePipelineEnd(readers[i], &readerCopies[i])
+	// And this element's copies of the table, which nothing after
+	// the element is entitled to.
+	releaseFds[i]()
+	if tail != nil {
+		// Last, so that an element is not counted as ended before
+		// its pipe and its copies are gone.
+		if i == n-1 {
+			close(tail.lastEnded)
+		} else {
+			tail.handedOver(i, subs[i], elemErrs[i])
 		}
 	}
-	if r.pipefail {
-		// The last failure rather than the first: `false | false | true` is
-		// 1 either way, but where two elements fail with different statuses
-		// it is the rightmost one that is reported. Measured against bash,
-		// ksh93 and zsh, which agree.
-		chosen := -1
-		for i, st := range statuses {
-			if st != 0 {
-				r.status, chosen = st, i
-			}
-		}
-		if chosen >= 0 && chosen != n-1 {
-			// An element pipefail went looking for, rather than the one the
-			// pipeline reports anyway. Where it died of a signal, one shell
-			// gives the number alone.
-			r.status = r.substitutedSignalStatus(r.status, signals[chosen])
+}
+
+// unregisteredPipelineEnds is n ends' registrations as private copies, each
+// -1 until an end is registered.
+func unregisteredPipelineEnds(n int) []int {
+	copies := make([]int, n)
+	for i := range copies {
+		copies[i] = -1
+	}
+	return copies
+}
+
+// closePipelineEnd closes one end of a pipeline's pipe, releasing its
+// registration first — the order releasePrivateCopy asks for — and only once,
+// so that a number the kernel has since handed to somebody else is never
+// released on their behalf.
+func closePipelineEnd(f *os.File, copyFd *int) {
+	if f == nil {
+		return
+	}
+	if *copyFd >= 0 {
+		releasePrivateCopy(*copyFd)
+		*copyFd = -1
+	}
+	_ = f.Close()
+}
+
+// pipelineRun is what runPipeline shares with the pieces it was split into
+// for #7907: the pipeline, the ends of its pipes, the copies that run its
+// elements, and the slices each element reports into. Built once the ends
+// are made and the elements' shape is decided, and read by the pieces; only
+// the slices' elements and hereBodyRan are written after that.
+type pipelineRun struct {
+	p    *syntax.Pipeline
+	n    int
+	subs []*Runner
+	// The ends of the pipes, and the number each is registered under as a
+	// private copy, or -1. See closePipelineEnd.
+	readers, writers           []*os.File
+	readerCopies, writerCopies []int
+	sharedOut, sharedErr       io.Writer
+	releaseFds                 []func()
+	// What each element reports. A pipeline that leaves an element running
+	// reads a snapshot in runPipeline; these stay the slices the elements
+	// write into.
+	statuses []int
+	signals  []syscall.Signal
+	errs     []error
+	skip     []bool
+	fired    bool
+	timing   *pipelineTiming
+	gates    []chan struct{}
+	tracked  *Job
+	fgJob    *Job
+	tail     *pipelineTail
+	bgTail   bool
+	// The numbers held for the pipeline, in the dialects that count their
+	// own descriptors. See heldnumbers.go.
+	reads      []int
+	heldBefore []heldNumber
+	holdLast   bool
+	// Whether the last element, run on the shell itself, ran a body.
+	hereBodyRan bool
+	wg          sync.WaitGroup
+}
+
+// setUpAPipelineElement makes the copy that runs element i of a pipeline
+// and gives it everything a fork of that element would have: its place in
+// the job, its streams, its traps and its tables.
+func (r *Runner) setUpAPipelineElement(pl *pipelineRun, i int) {
+	n, p, reads, heldBefore, holdLast := pl.n, pl.p, pl.reads, pl.heldBefore, pl.holdLast
+	bgTail, fgJob, fired, gates := pl.bgTail, pl.fgJob, pl.fired, pl.gates
+	sharedOut, sharedErr, readers, writers := pl.sharedOut, pl.sharedErr, pl.readers, pl.writers
+	tail, timing, releaseFds, subs := pl.tail, pl.timing, pl.releaseFds, pl.subs
+	sub := r.clone()
+	// A stage is a process of its own, except the last where the shell
+	// runs that itself. Read, not asked, as the stage is a copy either
+	// way. See subshellcount.go.
+	if i == n-1 && r.sem().LastPipelineElementInCurrentShell == Yes {
+		sub.countAsTheSameShell(r)
+	} else {
+		sub.countAsAFork(r)
+	}
+	if reads != nil {
+		sub.enterAsAnElement(heldBefore, reads, i, p.Cmds[i])
+	} else if r.savesRedirectedStreams() {
+		// A fork with no pipes to account for, whose own list saves
+		// nothing all the same: `{ … } </dev/null | cat` is 10 in bash
+		// 5.3.20, as it is outside the pipeline with no redirection.
+		sub.entering = elementEntry{pending: true, forked: true}
+	}
+	if holdLast && i == n-1 {
+		// The last element as a fork of its own — a `( … )`, an
+		// external command — holds it as the shell would have.
+		sub.holdNumber(true)
+	}
+	// The last element, in the dialect that holds a number for its input,
+	// is the shell's own and not a fork, though it runs on a copy here:
+	// `echo x | ( exec {v}</dev/null; echo $v ); :` is 12 in ksh93u+,
+	// the input on 10 and the parentheses' own hold on 11.
+	standsForTheShell := holdLast && i == n-1
+	if commandIsParenthesized(p.Cmds[i]) {
+		// A stage is a fork and a `( … )` standing as one is that fork,
+		// so the parentheses' own clone is not a second boundary — the
+		// same rule `( … ) &` follows, and measured on the same grid.
+		// See theForkIsTheParentheses.
+		sub.subshellDepth = r.subshellDepth
+	}
+	if !standsForTheShell || r.tailPipelinePutsNothingBack(p) {
+		// And the element is the last thing its fork runs — or, standing
+		// for the shell, the last thing the shell runs where the pipeline
+		// is. See Runner.handForkTail and Runner.tailPutsNothingBack.
+		sub.handForkTail(p.Cmds[i], nil)
+	}
+	if r.bg != nil {
+		sub.part = &jobPart{job: r.bg}
+	}
+	if bgTail && i < n-1 {
+		sub.jobOfItsLastElement()
+	}
+	if r.bg.tracksPipeline(p) {
+		// The element of a pipeline the job lists a row at a time.
+		// See jobelements.go.
+		sub.jobElem = i + 1
+		sub.part.elem = i + 1
+	}
+	if fgJob != nil {
+		sub.inJob, sub.jobElem = fgJob, i+1
+		sub.part = &jobPart{job: fgJob, elem: i + 1}
+	}
+	// Every element runs at once, so each one's descriptors are its own
+	// copies rather than one table's. An element that closes a parked
+	// descriptor — `{ exec {a}<&-; } | { read v <&$a; }` — is a real
+	// shell closing its own process's name for the file and nobody
+	// else's. See ownDescriptors (#2116).
+	// And what a fork inside a command substitution's body holds in the
+	// dialect that holds one. See Runner.forkInABody.
+	r.forkInABody(sub)
+	releaseFds[i] = sub.ownDescriptors()
+	// And the group a fork would have given this element. Released with
+	// the descriptors below, because it has the same lifetime they do:
+	// the element's own run. Only the elements that are *cloned* get one,
+	// which is what leaves the last element of a zsh pipeline answering
+	// the shell's own number — measured, that is what real zsh answers
+	// there, because that element really is the shell.
+	releaseAnchor := sub.anchorForkedBody()
+	// And what a real shell forks it as: an element of the pipeline's
+	// job, the first one leading the job's group, where the dialect gives
+	// the pipeline one under the monitor. Read rather than asked: see
+	// jobgroupsignal.go (#7318).
+	sub.process.job = aPipelineElement
+	if i == 0 {
+		sub.process.job = aPipelineLeader
+	}
+	if commandIsParenthesized(p.Cmds[i]) {
+		// And a `( … )` standing as the element is this fork, so its own
+		// clone is forked under this shell's job control and not under
+		// the none a forked body has. See Runner.monitorInherited
+		// (#7329).
+		sub.monitorInherited = r.monitorInherited
+		// And it is that fork for the group it is in, too: see
+		// Process.isTheElement (#7332).
+		sub.elementIsTheParentheses = true
+	}
+	release := releaseFds[i]
+	// And its hold on the tables it shares with this shell, which the
+	// element is done reading by then. See sharedtable.go.
+	releaseFds[i] = func() { release(); releaseAnchor(); sub.releaseSharedTables() }
+	// A pipeline element is a subshell whose trap listing survives in a
+	// different pair of shells than `( … )` does, so the boundary says
+	// what kind it is.
+	sub.retagTrapBoundary(loneTrapBoundary(trapContextPipeline, loneCommandIn(p.Cmds[i], "trap")))
+	// And in the dialect whose element keeps the parent's traps working
+	// rather than only listed, the handlers come back (#7327).
+	sub.keepTheParentsTraps(r, p.Cmds[i])
+	// And a different question again for the job table, which one
+	// dialect answers by the *shape* of the element: `jobs -p | cat`
+	// lists the parent's jobs there and `{ jobs -p; } | cat` does not.
+	sub.inheritJobsFor(pipelineJobBoundary(p.Cmds[i]), loneCommandIn(p.Cmds[i], "jobs"))
+	// And whether the element is parentheses, which is a different
+	// question again from the two above: `( … ) | cat` numbers a job it
+	// starts from two and `{ … } | cat` from one, so this is keyed on
+	// the node and not on the element being a subshell at all. See
+	// Runner.runAsItsOwnJob.
+	if _, paren := p.Cmds[i].(*syntax.Subshell); paren {
+		sub.runAsItsOwnJob(r)
+	} else {
+		// Any other element is a fork with its own reading of the
+		// numbers. See Runner.runAsAForkedBody (#5321).
+		sub.runAsAForkedBody(r, p.Cmds[i])
+	}
+	// Each element is its own job component, so the copy running it
+	// names it rather than inheriting whatever the shell last ran.
+	sub.killed, sub.elementCmd = p.Cmds[i], p.Cmds[i]
+	// And, where its fork would exec the program it ends on, which
+	// programs those are. Read directly rather than asked, because it is
+	// read for every pipeline; see Semantics.APipelineElementExecsItsTail.
+	sub.elementTails = nil
+	if i != n-1 && r.sem().APipelineElementExecsItsTail == Yes {
+		sub.elementTails = tailsOfABody(p.Cmds[i])
+	}
+	// And, where the pipeline is a job's whole body, the last element's
+	// fork is the job's: a program it would exec is the job, and any
+	// other it runs is a child it reports. See jobbodykilled.go (#7653).
+	sub.jobsLastElement = i == n-1 && p == r.jobsPipeline
+	if sub.jobsLastElement {
+		sub.jobTails = r.tailsOfAJobsCommand(p.Cmds[i])
+	}
+	// And the last one is a pipeline's last element, which one answer
+	// about a held interrupt reads. See unforkeddeath.go.
+	sub.runningAPipelinesLastElement = i == n-1
+	// And whether `set -e` stands live around the last, for what a
+	// death a `( … )` there sends the shell shows. See
+	// Runner.copysSelfAimedDeathShows.
+	if !r.inSubshell {
+		sub.copyUnderErrexit = i == n-1 && r.errexit && r.tested == 0
+	}
+	// And the last element of a pipeline a `( … )` body runs is that
+	// body still, as far as an interrupt it holds goes. See
+	// holdingInterrupts (#7673).
+	sub.inParensBody = i == n-1 && r.inParensBody && !r.midPipeline
+	// And which pipeline that is, with the signals this shell traps,
+	// for the dialect whose notice for the element's own death reads
+	// them. See Runner.diedAsTheLastElement (#7597).
+	sub.lastElementOf, sub.shellTrapsAtTheElement = nil, 0
+	if dg := r.diag(); i == n-1 && (dg.KilledCommandNoticeForATrappedSignal != "" || dg.KilledPipelineJobRow != "") {
+		sub.lastElementOf, sub.shellTrapsAtTheElement = p, r.trappedSignals()
+	}
+	// And a record of how the element itself ends, for the dialect that
+	// lists the whole pipeline when its last element's death ends it.
+	// See killedpipeline.go (#7575).
+	sub.elementEnd = nil
+	if r.diag().KilledPipelineJobRow != "" {
+		sub.elementEnd = &pipelineElementEnd{}
+	}
+	// And, where the shell keeps the last element, the list a program
+	// that element runs holds its notice on — the shell's own, which this
+	// copy stands in for. See lastpipenotice.go (#7617).
+	sub.lastpipeHeld = nil
+	if i == n-1 && r.keepsTheLastElementForNotices() {
+		sub.lastpipeHeld, sub.lastpipeDepth = r.ownHeldNotices(), sub.subshellDepth
+	}
+	// Every element but the first is drawn as inside the pipe. See
+	// openruntime.go.
+	if i > 0 {
+		sub.openRun = r.openRunWith("|")
+		// And reads a zero `$?`, in the dialect whose later elements do.
+		// See Semantics.LaterPipelineElementsReadAZeroStatus.
+		if r.sem().LaterPipelineElementsReadAZeroStatus == Yes {
+			sub.status = 0
 		}
 	}
-	return nil
+	// And the element fires no DEBUG trap of its own where the pipeline
+	// has already fired for it, which is the half of that rule a dialect
+	// carrying the trap into a subshell would otherwise double.
+	sub.elementFired = fired
+	if gates != nil {
+		if i > 0 {
+			sub.traceWait = gates[i-1]
+		}
+		sub.traceDone, sub.traceOnce = gates[i], &sync.Once{}
+	}
+	sub.Stderr = sharedErr
+	sub.Stdout = sharedOut
+	if i != n-1 {
+		// Not the element whose status the pipeline reports, which is
+		// what decides whether a signal that ends it is remarked on.
+		sub.midPipeline = true
+		// Only the last element is the job. A backgrounded pipeline is
+		// one job with one pid, and bash and zsh both report the *last*
+		// element's — `sleep 1 | cat &` sets `$!` to the `cat`. Every
+		// element carrying the job meant every element writing the same
+		// Job.PID from its own goroutine: a data race, and wrong for all
+		// but one of them.
+		sub.bg = nil
+	}
+	if readers[i] != nil {
+		// What the pipe replaced is kept, because one dialect's process
+		// substitutions read it rather than the pipe. See
+		// Runner.shellStdin for the whole of why, and procSub for the
+		// axis that decides whether anything looks.
+		sub.shellStdin = r.stdin()
+		sub.Stdin = readers[i]
+	}
+	if writers[i] != nil {
+		// A pipe end is this element's alone, so it needs no guard.
+		sub.Stdout = writers[i]
+		sub.pipeMultio.out = writers[i]
+	}
+	if readers[i] != nil {
+		sub.pipeMultio.in = readers[i]
+	}
+	if tail != nil && i < n-1 {
+		// The process ksh93 forks for it is one a signal sent to the
+		// shell never reaches. See Runner.leftByItsPipeline.
+		sub.leftByItsPipeline = true
+		// An element the pipeline may leave running holds its own copy
+		// of its error stream, as the process ksh93 forks for it does.
+		// What it writes after it has been left then still reaches a
+		// file a redirection around the pipeline has closed since, and
+		// a reader waiting for that stream to end waits for it: `{ {
+		// sleep 0.3; echo first >&2; } | :; echo after; } 2>&1 | cat`
+		// is `after`, `first` in ksh93u+. Its input and the rest of its
+		// table are already copies; see ownDescriptors. A copy that
+		// could not be made leaves the element sharing the shell's, and
+		// the pipeline then waits for it.
+		if out, release, ok := sub.ownWritingSubstOutput(sharedErr); ok {
+			sub.Stderr = out
+			held := releaseFds[i]
+			releaseFds[i] = func() { held(); release() }
+		} else if _, discard := sharedErr.(closedFd); !discard && sharedErr != io.Discard {
+			tail.shared = true
+		}
+	}
+	if timing != nil {
+		// The element's externals bill its own slot, wherever inside
+		// it they run — the clone hands the pointer down.
+		sub.elemCPU = &timing.elems[i].cpu
+		// A copy of the shell is a process of its own in the shell
+		// this layout was measured from, whatever it runs.
+		timing.elems[i].forked = true
+	}
+	subs[i] = sub
 }
 
 // lastElementRunsHere answers where the last element of a pipeline goes: the

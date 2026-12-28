@@ -5,6 +5,7 @@ package interp
 
 import (
 	"context"
+	"io"
 	"slices"
 
 	"github.com/blairham/sh/syntax"
@@ -371,6 +372,13 @@ func (r *Runner) openTheBareRedirections(
 	// See Runner.builtinIsSpeaking (#6655).
 	before := r.redirectWithNoWord
 	r.redirectWithNoWord = true
+	// Where the trace goes now, for the assignments behind these in the
+	// dialect that keeps a prefix's trace there. See
+	// interp/prefixtraceahead.go (#8099).
+	var traceDest io.Writer
+	if len(c.Assigns) > 0 && r.tracing() {
+		traceDest = r.traceDestination()
+	}
 	closers, err := r.applyRedirs(ctx, c.Redirs, false, owner)
 	r.redirectWithNoWord = before
 	if r.redirErr {
@@ -379,7 +387,15 @@ func (r *Runner) openTheBareRedirections(
 		// endsTheShellOverABadTarget.
 		r.endsTheShellOverABadTarget(len(c.Assigns) > 0)
 	}
+	var outerAhead io.Writer
+	keptAhead := false
+	if err == nil && !r.redirErr {
+		outerAhead, keptAhead = r.keepThePrefixTraceAhead(c, traceDest)
+	}
 	put := func() {
+		if keptAhead {
+			r.traceAheadTo = outerAhead
+		}
 		for _, cl := range closers {
 			_ = cl.Close()
 		}

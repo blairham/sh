@@ -2027,6 +2027,10 @@ func Semantics() interp.Semantics {
 	// ksh93u+, `typeset c=$(echo A >&2) $(echo W >&2)w` writes W then A, as
 	// `typeset $(echo W >&2)w c=$(echo A >&2)` does (#8100).
 	s.DeclarationPlainWordsExpandFirst = interp.Yes
+	// A prefix's trace follows the command's redirections: measured
+	// 2026-12-28 on ksh93u+, `set -x; v=$(echo t >&2) true 2>err` writes
+	// `+ echo t` and `+ v=''` to err (#8099).
+	s.PrefixTraceStaysAheadOfTheRedirections = interp.No
 	// Whether a command's trace line waits for its redirections. See
 	// interp.Semantics.TraceLineFollowsTheRedirections (#5547).
 	s.TraceLineFollowsTheRedirections = interp.No

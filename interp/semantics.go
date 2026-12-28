@@ -2959,6 +2959,13 @@ type Semantics struct {
 	// other, and a shell that guessed would either refuse a pair one shell
 	// takes or build a cycle the other never allows.
 	//
+	// Inside a function the direct case is asked too, and Yes still takes
+	// `typeset -n r=r` where the declaration makes a local: then there is an
+	// outer `r` to refer to and nothing reaches itself. Measured 2026-12-27
+	// on ksh93u+ 2012-08-01: `r=5; function f { typeset -n r=r; echo $r; }; f`
+	// writes `5` in silence, and the same body in a POSIX-form function
+	// called from the top level is the refusal (#7950).
+	//
 	// Asked only where a cycle was really written, so a dialect that never
 	// meets one is never asked for an answer.
 	NamerefCycleIsRefused Answer

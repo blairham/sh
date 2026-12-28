@@ -220,19 +220,18 @@ print -r -- "out=[$s]"`,
 			want: "out=[keep]\n",
 		},
 		{
-			// A **member** named outright on a declaration, which is a
-			// divergence this change does not touch and is pinned here so
-			// that it cannot start moving unnoticed: ksh93u+ answers
-			// `in=[5] out=[5]`, so `typeset c.z=5` writes the caller's member
-			// there and is local here. Measured 2026-09-19, and the same on
-			// `main` — the namespace shadow reaches a member a *body* writes
-			// and leaves a member a declaration *names* exactly where it was.
-			name: "a member named on a declaration — a divergence, unmoved",
+			// A **member** named outright on a declaration writes the
+			// caller's member, because `c` is not a local of the call: ksh93u+
+			// answers `in=[5] out=[5]`, measured 2026-09-19 and again
+			// 2026-12-28, five runs. This row pinned the old local answer as
+			// a divergence until #8002 closed it; see
+			// TestADottedDeclarationInAFunctionIsTheShellsOwn.
+			name: "a member named on a declaration",
 			src: `c=(z=9)
 function f { typeset c.z=5; print -r -- "in=[${c.z}]"; }
 f
 print -r -- "out=[${c.z}]"`,
-			want: "in=[5]\nout=[9]\n",
+			want: "in=[5]\nout=[5]\n",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

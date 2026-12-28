@@ -6324,6 +6324,10 @@ type Runner struct {
 	// the literal they are, so a test can show that route is reached. See
 	// interp/plainquotedpattern.go.
 	plainQuotedPatterns int
+	// plainArithReads counts the expansions inside arithmetic read by a plain
+	// read rather than the full road, so a test can show that route is
+	// reached. See interp/plainarithspan.go.
+	plainArithReads int
 	// envNotAdopted names the parameters whose entry in the environment this
 	// shell **did not take over**: the value is the shell's own, the entry
 	// goes to a child as it arrived, and the export the environment brought

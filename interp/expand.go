@@ -8666,7 +8666,7 @@ func (r *Runner) expandRawSpansWith(
 	if !ok {
 		return "", "", false
 	}
-	return r.expandSpansWith(spans, hook, nil)
+	return r.expandSpansWith(spans, hook, nil, false)
 }
 
 // expandSpansWith is that walk over spans somebody else has already read, and
@@ -8682,10 +8682,15 @@ func (r *Runner) expandRawSpansWith(
 // raw is indexed by span so that a caller can answer from the positions it
 // worked the protection out from; nil means nothing is protected, which is
 // every caller but that one.
+//
+// plain says a parameter expansion plainArithSpan can read is read that way
+// rather than through expandSpan, which is that caller's too: its spans are
+// an arithmetic expression's, which nothing splits or matches.
 func (r *Runner) expandSpansWith(
 	spans []syntax.Span,
 	hook func(literal bool, part string) string,
 	raw func(i int) (string, bool),
+	plain bool,
 ) (out, head string, ok bool) {
 	var b, h strings.Builder
 	// Whether an expansion had already failed before this text, which is not
@@ -8718,11 +8723,18 @@ func (r *Runner) expandSpansWith(
 		// the quoting before the head is consulted. Measured, a `${~t}` in a
 		// body is the value unchanged, and a mutant passing true here is
 		// unobservable for that reason.
-		part, _ := r.expandSpan(s, splitNever, false)
-		// expandSpan marks a literal's metacharacters for the glob stage,
-		// and a here-document has no glob stage — the text is input, not a
-		// pattern. Without this a backslash in the body came out doubled.
-		part = globUnescape(part)
+		part, read := "", false
+		if plain && s.Kind == syntax.ParamExp {
+			part, read = r.plainArithSpan(&spans[i])
+		}
+		if !read {
+			part, _ = r.expandSpan(s, splitNever, false)
+			// expandSpan marks a literal's metacharacters for the glob
+			// stage, and a here-document has no glob stage — the text is
+			// input, not a pattern. Without this a backslash in the body
+			// came out doubled.
+			part = globUnescape(part)
+		}
 		if hook != nil {
 			part = hook(s.Kind == syntax.Literal, part)
 		}

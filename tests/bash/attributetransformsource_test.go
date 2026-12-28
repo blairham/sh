@@ -28,24 +28,54 @@ func TestTheTransformsThatDescribeANameDescribeTheCellAReferenceIsAimedAt(t *tes
 		{"a table target", `declare -A t=([k]=v); declare -n u=t; echo "[${u@a}] [${u[@]@a}]"`, "[A] [A]\n"},
 		{"a chain", `y=1; declare -n x=y; declare -n w=x; export y; echo "[${w@a}] [${w@A}]"`, "[x] [declare -x y='1']\n"},
 		{"the statement names the target", `declare -ir y=1; declare -n x=y; echo "[${x@A}]"`, "[declare -ir y='1']\n"},
-		{"the list statement names the target", `y=(1 2); declare -n x=y; echo "[${x[@]@A}]"`, `[declare -a y=([0]="1" [1]="2")]` + "\n"},
-		{"the pairs are the target's", `declare -A t=([k]=v); declare -n u=t; echo "[${u[@]@A}] [${u[@]@K}]"`, `[declare -A t=([k]="v" )] [k "v" ]` + "\n"},
+		{
+			"the list statement names the target",
+			`y=(1 2); declare -n x=y; echo "[${x[@]@A}]"`,
+			`[declare -a y=([0]="1" [1]="2")]` + "\n",
+		},
+		{
+			"the pairs are the target's",
+			`declare -A t=([k]=v); declare -n u=t; echo "[${u[@]@A}] [${u[@]@K}]"`,
+			`[declare -A t=([k]="v" )] [k "v" ]` + "\n",
+		},
 		{"an element target names no cell", `a=(p q); declare -n x="a[1]"; echo "[${x@a}] [${x@A}] [$x]"`, "[] [] [q]\n"},
 		// A local reference inherits the export letter of the global it
 		// shadows; that letter is the reference's own and never answers.
 		{"a dangling local reference", `export x=e; h(){ declare -n x=y; echo "[${x@a}] [${x[0]@a}]"; }; h`, "[] []\n"},
 		{"a dangling local reference's statement", `export x=e; h(){ declare -n x=y; echo "[${x@A}]"; }; h`, "[]\n"},
-		{"a local reference to a valueless local", `export x=e; h(){ declare -n x=y; local -i y; echo "[${x@a}] [${x[@]@a}]"; }; h`, "[i] [i]\n"},
+		{
+			"a local reference to a valueless local",
+			`export x=e; h(){ declare -n x=y; local -i y; echo "[${x@a}] [${x[@]@a}]"; }; h`,
+			"[i] [i]\n",
+		},
 		{"a local reference to a set target", `export x=e; h(){ declare -n x=y; x=3; echo "[${x@a}]"; }; h`, "[]\n"},
 		// A name holding no value answers once over every element; an empty
 		// list answers with nothing.
-		{"valueless names over every element", `declare -a a; declare -A b; declare -i c; export d; echo "[${a[@]@a}] [${b[@]@a}] [${c[@]@a}] [${d[@]@a}]"`, "[a] [A] [i] [x]\n"},
+		{
+			"valueless names over every element",
+			`declare -a a; declare -A b; declare -i c; export d; ` +
+				`echo "[${a[@]@a}] [${b[@]@a}] [${c[@]@a}] [${d[@]@a}]"`,
+			"[a] [A] [i] [x]\n",
+		},
 		{"a valueless list joined", `declare -a a; echo "[${a[*]@a}]"`, "[a]\n"},
-		{"fields", `declare -a a; set -- "${a[@]@a}"; echo $#; set -- ${a[@]@a}; echo $#; declare -a e=(); set -- "${e[@]@a}"; echo $#; declare z; set -- "${z[@]@a}"; echo $#`, "1\n1\n0\n0\n"},
+		{
+			"fields",
+			`declare -a a; set -- "${a[@]@a}"; echo $#; set -- ${a[@]@a}; echo $#; ` +
+				`declare -a e=(); set -- "${e[@]@a}"; echo $#; declare z; set -- "${z[@]@a}"; echo $#`,
+			"1\n1\n0\n0\n",
+		},
 		{"a local that inherits the export letter", `export x=1; f(){ local x; echo "[${x[@]@a}]"; }; f`, "[x]\n"},
 		// A call's valueless list is still declared one.
-		{"a local valueless list", `f(){ local -a q; local -A t; echo "[${q@a}] [${t@a}] [${q[@]@a}]"; }; f`, "[a] [A] [a]\n"},
-		{"a local valueless list's statement", `f(){ local -a q; set -- "${q[@]@A}"; echo $# "$@"; echo "[${q@A}]"; }; f`, "3 declare -a q\n[declare -a q]\n"},
+		{
+			"a local valueless list",
+			`f(){ local -a q; local -A t; echo "[${q@a}] [${t@a}] [${q[@]@a}]"; }; f`,
+			"[a] [A] [a]\n",
+		},
+		{
+			"a local valueless list's statement",
+			`f(){ local -a q; set -- "${q[@]@A}"; echo $# "$@"; echo "[${q@A}]"; }; f`,
+			"3 declare -a q\n[declare -a q]\n",
+		},
 		{"an emptied local list", `f(){ local -a q; unset q; echo "[${q@a}]"; }; f`, "[]\n"},
 		{"a valueless table's statement", `declare -A h; set -- "${h[@]@A}"; echo $# "$@"`, "3 declare -A h\n"},
 		{"an empty table's statement", `declare -A g=(); set -- "${g[@]@A}"; echo $# "$@"`, "3 declare -A g=()\n"},

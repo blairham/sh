@@ -6635,7 +6635,11 @@ func (r *Runner) replaceWithReading(value, pattern string, e *syntax.ParamExpr, 
 		// rewrote three arrays (#6380). A replacement that expands anything
 		// at all still gets each match's report before it is read, which is
 		// what `${x//(#b)(?)/$match[1]$mbegin[1]}` shows: `a1b2c3` on `abc`.
-		inert := replacementIsInert(repl)
+		// Unless a scope lint is on: each publish is an assignment it judges,
+		// and zsh 5.9.3 judges one per match even where the replacement
+		// expands nothing — `${x//(#b)(?)/-}` over `abc` inside a function is
+		// three rounds of sentences (#7995).
+		inert := replacementIsInert(repl) && r.scopeWarningsAreOff()
 		var last matchReport
 		held := false
 		// A replacement read per match can move what a class reads, and the

@@ -3728,6 +3728,9 @@ func (r *Runner) unsetName(name string) int {
 	if act, ok := r.unsetActions[name]; ok {
 		act(r)
 	}
+	// And a number arithmetic read in place of the text is gone with the
+	// name. See SetArithmeticNumber.
+	delete(r.arithNumbers, name)
 	return 0
 }
 

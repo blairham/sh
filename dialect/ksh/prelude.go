@@ -74,6 +74,13 @@ typeset -n KSH_VERSION=.sh.version
 // `--version` writes are the same claim.
 const kshVersion = "Version blairham 93u+ 2026-09-02"
 
+// kshVersionDate is the date kshVersion names, as the number arithmetic
+// reads `.sh.version` as: `$((.sh.version))` is `20120801` in ksh93u+
+// 2012-08-01, the date its own text names. The text here names this shell,
+// so the number is this shell's date too, and the two agree.
+// TestTheVersionNumberIsTheDateTheTextNames holds them together (#8024).
+const kshVersionDate = 20260902
+
 // versionLine is what this shell writes when the invocation asks for its
 // version.
 //

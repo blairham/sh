@@ -34,6 +34,7 @@ func (r *Runner) ForgetParameter(name string) {
 	delete(r.dynamicPresence, name)
 	delete(r.assignmentActions, name)
 	delete(r.unsetActions, name)
+	delete(r.arithNumbers, name)
 	delete(r.inheritedParameterActions, name)
 	delete(r.onParameterArrival, name)
 	if r.pipeStatusName == name {

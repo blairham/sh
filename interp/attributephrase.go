@@ -64,13 +64,24 @@ import (
 //
 // **The words this shell has that no name here can carry are left out rather
 // than guessed at**, and they are left out because its own letter set cannot
-// reach them: `nameref`, `tagged`, `filename`, `long integer`, `short
-// integer`, `exponential`, `float`, `zerofill`, `leftjust` and `rightjust`
-// come from `-n`, `-t`, `-H`, `-li`, `-si`, `-E`, `-F`, `-Z`, `-L` and `-R`,
-// and none of those letters is in this dialect's DeclareOptions. A name that
-// cannot be declared cannot be listed, so every word above is reachable and
-// every word left out is not (#1461, #2345).
+// reach them: `tagged`, `filename`, `short integer`, `exponential`, `float`,
+// `zerofill`, `leftjust` and `rightjust` come from `-t`, `-H`, `-si`, `-E`,
+// `-F`, `-Z`, `-L` and `-R`, and none of those letters is in this dialect's
+// DeclareOptions. A name that cannot be declared cannot be listed, so every
+// word above is reachable and every word left out is not (#1461, #2345).
+// `nameref` was on that list until `-n` arrived, and is written below
+// (#8024).
 func (r *Runner) attributePhraseHead(d declaration) string {
+	if d.isNameref {
+		// A reference is listed as one, and as nothing else. Measured
+		// 2026-12-28 on ksh93u+, five runs from `-c` and a script file:
+		// `typeset -n r=HOME; typeset` lists `nameref r`, a reference with
+		// no target yet lists the same, a function's own reference is listed
+		// while it runs, and the shell's own `nameref KSH_VERSION` is in
+		// every listing. A letter given to the reference afterwards goes to
+		// the name it reaches, so no second word ever joins this one (#8024).
+		return "nameref "
+	}
 	var words []string
 	if d.exported {
 		words = append(words, "export")

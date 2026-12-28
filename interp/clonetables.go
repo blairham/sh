@@ -366,6 +366,9 @@ func (c *Runner) ownTables(r *Runner) {
 	c.valueRefusals = maps.Clone(r.valueRefusals)
 	// And the removal half of the same message, for the same reason.
 	c.unsetActions = maps.Clone(r.unsetActions)
+	// And the numbers an unset takes away: a subshell's unset must leave the
+	// parent's.
+	c.arithNumbers = maps.Clone(r.arithNumbers)
 	// And the startup half. A subshell never delivers these — the shell was
 	// launched once — but the table is cloned for the same reason the two
 	// above it are: a subshell registering a name must not reach the parent's.

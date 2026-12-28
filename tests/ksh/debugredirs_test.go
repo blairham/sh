@@ -35,7 +35,11 @@ func TestADebugTrapFiresForEachRedirection(t *testing.T) {
 		{"a compound command's own", c + `{ :; } 2>/dev/null >&2`, "C=[2> /dev/null]\nC=[1>& 2]\n", 0},
 		{"a function definition's, at the call", c + `f() { :; } >/dev/null; f`, "C=[f]\nC=[1> /dev/null]\n", 0},
 		{"exec's", c + `exec 3>/dev/null`, "C=[exec]\nC=[3> /dev/null]\n", 0},
-		{"an action that exits ends the command", `trap 'case ${.sh.command} in 2*) exit 7;; esac' DEBUG; echo a 2>&1; print after`, "", 7},
+		{
+			"an action that exits ends the command",
+			`trap 'case ${.sh.command} in 2*) exit 7;; esac' DEBUG; echo a 2>&1; print after`,
+			"", 7,
+		},
 		// The controls: a here-string fires nothing, and neither does a
 		// redirection that fails.
 		{"a here-string", c + `read v <<<hi; print $v`, "C=[read v]\nC=[print hi]\nhi\n", 0},

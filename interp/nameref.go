@@ -815,6 +815,14 @@ func (r *Runner) namerefSelfReference(name, target string) bool {
 		if next == name {
 			return true
 		}
+		if next == seen && r.referenceResolvesOutward(seen) {
+			// A call's reference aimed at its own name refers out, to the
+			// shell's own name, so a walk that reaches one has reached
+			// somewhere and not a loop: measured 2026-12-27 on ksh93u+, `x=5;
+			// function f { typeset -n x=x; typeset -n z=x; echo "${!z} $z";
+			// z=3; }; f; echo $x` is `x 5` and then 3 (#7979).
+			return false
+		}
 		seen = next
 	}
 	return true

@@ -3375,6 +3375,32 @@ type Semantics struct {
 	// TestASelfReferenceInAFunctionReachesTheShellsOwnName.
 	UnsetThroughASelfReferenceReachesTheShellsOwnName Answer
 
+	// WriteThroughAReferenceToASelfReferenceReachesTheShellsOwnName makes a
+	// write through a reference aimed at a call's self reference land on the
+	// shell's own name that the self reference reads, as a write through the
+	// self reference itself does. No leaves the shell's own name as it was.
+	//
+	// **Where the chain ends decides, and only in one column.** Measured
+	// 2026-12-27 from script files, five runs a row, every run identical,
+	// after `x=5` and a function `f` holding `x` aimed at itself and `z`
+	// aimed at `x` (#7979):
+	//
+	//	body          ksh93u+ (function)    bash 5.3.20 (local -n)
+	//	z=3           out=3                 out=5, the depth warning
+	//	read z <<< r  out=r                 —
+	//	echo "[$z]"   [5]                   [5]
+	//
+	// The read is the control: both shells read the shell's own name
+	// through the chain, so it is the write alone that parts them. A plain
+	// `unset z` is UnsetThroughASelfReferenceReachesTheShellsOwnName's
+	// question, asked of the chain's end.
+	//
+	// Read as a plain comparison, as the axes above are.
+	//
+	// unpinned ksh: pinned by
+	// TestAReferenceToASelfReferenceReachesTheShellsOwnName.
+	WriteThroughAReferenceToASelfReferenceReachesTheShellsOwnName Answer
+
 	// BareReferenceLetterFollowsTheReference makes a valueless `-n`
 	// declaration over a name that is already an aimed reference a
 	// declaration of the name the reference reaches, which then becomes a

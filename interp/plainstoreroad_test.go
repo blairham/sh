@@ -30,6 +30,7 @@ var theFullRoad = map[string][]string{
 		"assignElemLiteral", "assignElementMember", "assignFlaggedSpan", "assignFlaggedTableElement",
 		"assignPositional", "assignSpan", "assignSubscriptedCompound", "assignTableCompoundBase",
 		"assignValue", "assignWholeArraySubscript", "assocDeclared", "assocsAt", "tracedElementPosition",
+		"elementWriteThroughAChainToASelfReference",
 		"clearAttributesAReCreationDrops", "clearTypeAttributes", "compoundAssignedFromAName",
 		"containerWriteResolvesOutward",
 		"disciplineWrite", "elementValue", "endHiddenWatch", "endProducerUnsetEnded",
@@ -80,7 +81,7 @@ var theFullRoad = map[string][]string{
 		"attrClear",
 	},
 	"setVarAs": {
-		"registeredGuard", "attributeFolded", "compoundMemberThroughAReference",
+		"registeredGuard", "attributeFolded", "chainEndsAtAnOutwardSelfReference", "compoundMemberThroughAReference",
 		"compoundVariableRetyped", "disciplineWrite", "endProducerUnsetEnded", "fatal",
 		"fatalQuiet", "forgetEveryHashedCommand", "ignoredNamesAssigned", "indirectElement",
 		"localizeMemberWrite", "markForAllexport", "mirrorScalarToArray", "nameIsBack",

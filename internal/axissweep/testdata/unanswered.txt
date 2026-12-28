@@ -379,6 +379,7 @@ ash   WholeArraySubscriptThroughAReferenceToATable
 ash   WidthJustificationPrecedence
 ash   WidthLettersExcludeTheIntegerLetter
 ash   WidthNumberPrecedence
+ash   WriteThroughAReferenceToASelfReferenceReachesTheShellsOwnName
 ash   ZeroFillGoesAfterAnIntegersSign
 ash   ZeroFillKeepsLeadingBlanks
 ash   FunctionBodyListingWritesItsAttributes
@@ -844,6 +845,7 @@ dash  WholeArraySubscriptThroughAReferenceToATable
 dash  WidthJustificationPrecedence
 dash  WidthLettersExcludeTheIntegerLetter
 dash  WidthNumberPrecedence
+dash  WriteThroughAReferenceToASelfReferenceReachesTheShellsOwnName
 dash  ReadWriteRedirectionTakesTheSubstitutionsEnd
 dash  WritingSubstitutionIsWaitedForAtTheCommand
 dash  SubstitutionTargetWithMoreIsRefused
@@ -991,6 +993,7 @@ zsh   TrapSingleUnknownConditionIsUsage
 zsh   UmaskPermissionCopyBesideLetters
 zsh   UnsetReferenceLetterRemovesANonReference
 zsh   UnsetThroughASelfReferenceReachesTheShellsOwnName
+zsh   WriteThroughAReferenceToASelfReferenceReachesTheShellsOwnName
 zsh   FunctionBodyListingWritesItsAttributes
 zsh   SubstitutionRunsTheBodyReadWithItsLine
 zsh   FdMoveSuffixMustBeWritten

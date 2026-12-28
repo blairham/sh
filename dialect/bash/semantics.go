@@ -1211,6 +1211,12 @@ func Semantics() interp.Semantics {
 	// and prints 5 (#7961). See
 	// interp.Semantics.UnsetThroughASelfReferenceReachesTheShellsOwnName.
 	s.UnsetThroughASelfReferenceReachesTheShellsOwnName = interp.No
+	// And a write through a reference aimed at that self reference lands
+	// nowhere: measured 2026-12-27 on 5.3.20, `x=5; f() { local -n x=x;
+	// local -n z=x; z=3; }; f; echo $x` says the depth warning about `z` and
+	// prints 5 (#7979). See interp.Semantics.
+	// WriteThroughAReferenceToASelfReferenceReachesTheShellsOwnName.
+	s.WriteThroughAReferenceToASelfReferenceReachesTheShellsOwnName = interp.No
 	// And a bare `declare -n m` over an aimed `m` leaves it as it was:
 	// measured 2026-11-02 on 5.3.20, `x=0; declare -n m=x; declare -n m` is 0
 	// and lists `declare -n m="x"` (#7115). See

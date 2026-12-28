@@ -6642,14 +6642,15 @@ func (r *Runner) replaceWithReading(value, pattern string, e *syntax.ParamExpr, 
 		if !inert {
 			reread = r.rereadClassParameters
 		}
-		out = replaceRereading(value, pattern, e, o, r.armOrder(), r.emptyMatchDeclined, func(m matchReport, matched string) string {
+		with := func(m matchReport, matched string) string {
 			if inert {
 				last, held = m, true
 			} else {
 				r.publishMatch(m)
 			}
 			return r.replacementFor(repl)(matched)
-		}, reread)
+		}
+		out = replaceRereading(value, pattern, e, o, r.armOrder(), r.emptyMatchDeclined, with, reread)
 		if held {
 			r.publishMatch(last)
 		}

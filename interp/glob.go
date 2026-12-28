@@ -1911,7 +1911,7 @@ func (r *Runner) globDescribedLevel(
 
 // globExcluded is the paths of Runner.glob's walk that the `~` exclusions
 // leave, each matched as the word render makes of it.
-func (r *Runner) globExcluded(dirs []string, excl []string, render func(string) (string, bool)) []string {
+func (r *Runner) globExcluded(dirs, excl []string, render func(string) (string, bool)) []string {
 	var kept []string
 	for _, d := range dirs {
 		w, ok := render(d)

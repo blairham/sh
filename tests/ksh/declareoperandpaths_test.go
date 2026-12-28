@@ -65,6 +65,10 @@ func TestEveryDeclarationOperandPathDeclares(t *testing.T) {
 		{"-T names a type", `typeset -T P 2>&1; echo "st=$?"`, `st=0`, ""},
 		{"-iE is refused", `typeset -iE n=1 2>&1; echo "st=$?"`, kshUsageBlock, ""},
 		{"-iL is refused", `typeset -iL4 n=1 2>&1; echo "st=$?"`, kshUsageBlock, ""},
+		{"-a with a word declares a scalar", `typeset -a a=word; typeset -p a`, `a=word`, ""},
+		{"a value without the letter resets it", `typeset -i n=5; typeset n=abc 2>&1; typeset -p n`, `n=abc`, ""},
+		{"a local takes no export", `export E=1; function f { typeset E=2; typeset -p E; }; f`, `E=2`, ""},
+		{"-C copies a compound", `typeset -C c=(a=1); typeset -C d=c; echo "[${d.a}]"`, `[1]`, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

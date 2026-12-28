@@ -37,6 +37,29 @@ func TestAMoveGivesItsSourceBackUnlessItsDestinationWasClosed(t *testing.T) {
 	}
 }
 
+// TestAMovedStandardStreamStaysClosed — the same rule with a named stream as
+// the source: `N>&1-` onto a closed N closes standard output for keeps, so
+// the command's end must not put the old stream back. The open-destination
+// row is the control, where the stream comes back. bash 5.3.20 `-c`, measured
+// 2026-12-28.
+func TestAMovedStandardStreamStaysClosed(t *testing.T) {
+	const writeErr = "bash: line 1: echo: write error: Bad file descriptor\n"
+	const readErr = "bash: line 1: read: 0: read error: Bad file descriptor\n"
+	for _, c := range []struct{ name, src, out, errs string }{
+		{"standard output", `exec 3>&1; exec 4>&-; true 4>&1-; echo out; echo "st=$?" >&3`, "st=1\n", writeErr},
+		{"standard error", `exec 4>&-; true 4>&2-; echo err >&2; echo "st=$?"`, "st=1\n", ""},
+		{"standard input", `{ exec 4<&-; true 4<&0-; read v; echo "st=$? v=$v"; } <<<x`, "st=1 v=\n", readErr},
+		{"control: an open destination", `{ exec 4</dev/null; true 4<&0-; read v; echo "st=$? v=$v"; } <<<x`, "st=0 v=x\n", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, errs := runBashSplit(t, c.src+"\n")
+			if out != c.out || errs != c.errs {
+				t.Errorf("out %q err %q, want %q and %q", out, errs, c.out, c.errs)
+			}
+		})
+	}
+}
+
 // TestAPersistingFdVariableOutlivesASavedTable — a `{name}` descriptor that
 // outlives its command does so behind a redirection that saved the table
 // first, and its number stays its own when a move beside it is taken back

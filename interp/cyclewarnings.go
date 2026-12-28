@@ -44,6 +44,95 @@ func cycleWarningsOf(e *syntax.ParamExpr) int {
 type cycleWarnHold struct {
 	e    *syntax.ParamExpr
 	said int
+	// extra is what a value operator through a reference resolving outward
+	// adds to the figure. See Runner.payOutwardValueOperator.
+	extra int
+}
+
+// figure is how many warnings the held expansion says.
+func (h *cycleWarnHold) figure() int {
+	return cycleWarningsOf(h.e) + h.extra
+}
+
+// payOutwardValueOperator adds to the held figure what an operator working on
+// the value says when the reference resolves outward: each such operator
+// reads the shell's own cell again, and the read says the warning again.
+//
+// **Whether the operator has a value to work on decides it.** Measured
+// 2026-12-27 on bash 5.3.20, `-c`, five runs a row, every run identical,
+// counting the warnings `: "LINE"` writes from `g(){ declare -n x=y y=x;
+// LINE; }; g` with the shell's own x set as the column says:
+//
+//	                      x=ab  x=  x=(ab 78)  x=("" "")  x=()  x=([1]=q)
+//	${x:1} ${x^} ${x@Q}      3   3          2          2     1          1
+//	${x#a} ${x%b}            3   1          2          1     1          1
+//	${x[0]:1} ${x[0]^}       4   4          4          4     2          2
+//	${x[0]#a}                4   2          4          2     2          2
+//	${x[@]:1} ${x[@]#a}      3   3          3          3     2          3
+//	${x:-d} ${x[0]:-d}    1, 2 in every column
+//
+// So against the figure of the read: an element, or the name's own value
+// when the cell is a scalar, adds two, the name's value out of a list adds
+// one and a whole list adds one — when there is a value: an element or
+// value that is unset adds nothing, a list with no element adds nothing,
+// and a pattern removal on an empty value adds nothing. Every
+// substitution, case change, replacement and transform but `@a` reads it;
+// a test operator does not. The same figures over `local -n x=x` and over
+// the cycle through the shell's own reference, `declare -n y=x` (#7955).
+func (r *Runner) payOutwardValueOperator(e *syntax.ParamExpr, value string, set bool) {
+	h := &r.cycleWarns
+	if h.e == nil || h.e.Name != e.Name || h.e.Op != e.Op || h.extra != 0 || !set || !readsTheValue(e) {
+		return
+	}
+	whole := r.wholeArrayIndex(e)
+	if !whole && value == "" && trimsAPattern(e.Op) {
+		return
+	}
+	if !r.elementResolvesOutward(e.Name) {
+		return
+	}
+	switch {
+	case whole:
+		h.extra = 1
+	case e.Index != nil:
+		h.extra = 2
+	default:
+		// The plain name reads element 0, so that is what has to be set; the
+		// read answers whatever it answers (#7955 measures it beside this).
+		list, zeroSet := r.shellsOwnCellShape(e.Name)
+		switch {
+		case !zeroSet:
+		case list:
+			h.extra = 1
+		default:
+			h.extra = 2
+		}
+	}
+}
+
+// readsTheValue reports whether e's operator works on the value it read,
+// rather than testing it. See Runner.payOutwardValueOperator.
+func readsTheValue(e *syntax.ParamExpr) bool {
+	switch e.Op {
+	case syntax.ParamTrimPrefix, syntax.ParamTrimPrefixLong, syntax.ParamTrimSuffix,
+		syntax.ParamTrimSuffixLong, syntax.ParamReplace, syntax.ParamSubstring,
+		syntax.ParamUpperFirst, syntax.ParamLowerFirst, syntax.ParamToggleFirst,
+		syntax.ParamToggle, syntax.ParamUpper, syntax.ParamLower:
+		return true
+	case syntax.ParamTransform:
+		return e.Transform != 'a'
+	}
+	return false
+}
+
+// trimsAPattern reports whether op removes a pattern, the one kind of
+// operator that does not read an empty value.
+func trimsAPattern(op syntax.ParamOp) bool {
+	switch op {
+	case syntax.ParamTrimPrefix, syntax.ParamTrimPrefixLong, syntax.ParamTrimSuffix, syntax.ParamTrimSuffixLong:
+		return true
+	}
+	return false
 }
 
 // cycleWarnRelease gives the previous hold back, and says the warnings this
@@ -85,7 +174,7 @@ func (h cycleWarnRelease) undo() {
 // sayOwedCycleWarnings makes the warnings held said up to its figure. Out of
 // line, so the release stays small.
 func (r *Runner) sayOwedCycleWarnings(held cycleWarnHold) {
-	for range cycleWarningsOf(held.e) - held.said {
+	for range held.figure() - held.said {
 		r.sayCycleWarning(held.e.Name)
 	}
 }
@@ -98,7 +187,7 @@ func (r *Runner) cycleWarningCounted(name string) bool {
 	if h.e == nil || h.e.Name != name {
 		return true
 	}
-	if h.said >= cycleWarningsOf(h.e) {
+	if h.said >= h.figure() {
 		return false
 	}
 	h.said++

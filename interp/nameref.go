@@ -2021,7 +2021,7 @@ func (r *Runner) cycleOfAFunctionsOwn(name string) bool {
 // the two answer alike here, an empty value, and no caller has to tell them
 // apart.
 func (r *Runner) selfNamerefValue(name string) (string, bool) {
-	for _, sc := range r.scopes {
+	for _, sc := range r.scopesPastTheSeal(name) {
 		v, existed, saved := sc.savedValue(name)
 		if !saved {
 			continue
@@ -2348,7 +2348,7 @@ func (r *Runner) selfNamerefStore(name, value string) bool {
 		// took over points. See Runner.cycleThroughTheShellsOwnReference.
 		name = lands
 	}
-	for _, sc := range r.scopes {
+	for _, sc := range r.scopesPastTheSeal(name) {
 		if !sc.shadowsValue(name) {
 			continue
 		}

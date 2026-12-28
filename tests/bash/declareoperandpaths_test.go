@@ -122,6 +122,10 @@ func TestEveryDeclarationOperandPathDeclares(t *testing.T) {
 			"bash: line 1: declare: a: cannot convert indexed to associative array\n[2]", "",
 		},
 		{"-rn freezes the reference", `v=1; declare -rn r=v; declare -p r`, `declare -nr r="v"`, ""},
+		{
+			"-n gives way to a parenthesized value", `declare -n r=(a b) 2>&1; echo "st=$?"; declare -p r`,
+			"bash: line 1: declare: r: reference variable cannot be an array\nst=1\ndeclare -a r=([0]=\"a\" [1]=\"b\")", "",
+		},
 		{"-g past a local", `x=0; f(){ local x=1; declare -g x=2; echo "in[$x]"; }; f; echo "out[$x]"`, "in[1]\nout[2]", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {

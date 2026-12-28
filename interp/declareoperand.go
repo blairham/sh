@@ -958,6 +958,9 @@ func (r *Runner) operandDeclaredEmpty(o *declaredOperand, letters *declareFlags)
 	// TestAnUnansweredInheritedTypeAxisRefusesTheNamesAfterItToo
 	// pins that rather than the guard that appeared to do it.
 	if r.declarationCarriesAnArrayLiteral(o.name) {
+		if r.compoundOperandStoredAtItsTurn(o.name) && r.foldACompoundUnderAValueLetter(o.name) && r.unspecified {
+			return operandEndsTheBuiltin, r.status
+		}
 		return operandGoesOn, 0
 	}
 	df := letters
@@ -965,8 +968,11 @@ func (r *Runner) operandDeclaredEmpty(o *declaredOperand, letters *declareFlags)
 	// line brings into being, which `-g` through a reference
 	// does not do (see below). See markADeclaredNameForAllexport.
 	born := r.nothingStandsUnder(o.name, o.fresh) && (!df.global || !o.followedAReference)
+	// Asked ahead of the call rather than in its arguments, where the
+	// compiler copied the 232-byte answer a second time before comparing it.
+	namesALetter := withoutMatching(df) != (declareFlags{})
 	r.declareEmpty(o.name, o.fresh, df.export || df.readonly,
-		withoutMatching(df) != (declareFlags{}),
+		namesALetter,
 		// `-g` through a **reference** leaves the target alone.
 		// Measured 2026-09-23 on bash 5.3.20, inside a function
 		// with `local -n ref=var` and no `var` anywhere:

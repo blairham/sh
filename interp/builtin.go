@@ -3541,7 +3541,17 @@ func (r *Runner) unsetName(name string) int {
 	if code, took := r.unsetLandsOnTheShellsOwnName(name, func() int { return r.unsetName(name) }); took {
 		return code
 	}
-	if r.selfNameref(name) {
+	if end, ok := r.selfReferenceTheReadReaches(name); ok {
+		// Through a chain to a self reference, one warning about the name
+		// and one about the self reference, and then the self reference's
+		// own removal: measured 2026-12-28 on bash 5.3.20, `x=5; f() {
+		// local -n x=x; local -n z=x; unset z; declare -p x z; }; f` is
+		// `z: circular`, `x: circular`, `declare -- x`, `declare -n z="x"`,
+		// and the shell's own x still 5 (#7987).
+		r.warnAboutACycle(name)
+		r.warnAboutACycle(end)
+		name = end
+	} else if r.selfNameref(name) {
 		// A plain `unset` of a reference aimed at its own name says the same
 		// sentence the read says, **twice**, and then removes the binding it
 		// was standing in front of rather than the outer cell it reads.

@@ -95,7 +95,14 @@ func (r *Runner) payOutwardValueOperator(e *syntax.ParamExpr, value string, set 
 	if !whole && value == "" && trimsAPattern(e.Op) {
 		return
 	}
-	if !r.elementResolvesOutward(e.Name) {
+	outward := e.Name
+	if end, ok := r.selfReferenceTheReadReaches(e.Name); ok {
+		// A read through a chain to a self reference pays what a read of
+		// that self reference pays: `${z/5/six}` through `local -n z=x` to
+		// `local -n x=x` is three warnings about z in bash 5.3.20 (#7987).
+		outward = end
+	}
+	if !r.elementResolvesOutward(outward) {
 		return
 	}
 	switch {
@@ -106,7 +113,7 @@ func (r *Runner) payOutwardValueOperator(e *syntax.ParamExpr, value string, set 
 	default:
 		// The plain name reads element 0, so that is what has to be set; the
 		// read answers whatever it answers (#7955 measures it beside this).
-		list, zeroSet := r.shellsOwnCellShape(e.Name)
+		list, zeroSet := r.shellsOwnCellShape(outward)
 		switch {
 		case !zeroSet:
 		case list:

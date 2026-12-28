@@ -36,6 +36,11 @@ var theSetupSplitOut = map[string][]splitSetup{
 		{name: "localLineDeclares"},
 		{name: "localDeclaresNothing", whole: true},
 	},
+	"declareNames": {
+		{name: "declareFunctionLine", whole: true},
+		{name: "functionNamesUnderPlus", whole: true},
+		{name: "functionListingNarrowed", whole: true},
+	},
 }
 
 // splitSetup is one helper of theSetupSplitOut.
@@ -100,7 +105,7 @@ func TestThePlainLineSkipsOnlyWhatItWasCheckedAgainst(t *testing.T) {
 		}
 	}
 	bodies := map[string][]ast.Stmt{}
-	for _, file := range []string{"builtin.go", "declarebuiltin.go", "integerbuiltin.go"} {
+	for _, file := range []string{"builtin.go", "declarebuiltin.go", "declarefunctionline.go", "integerbuiltin.go"} {
 		f, err := parser.ParseFile(fset, file, nil, 0)
 		if err != nil {
 			t.Fatal(err)

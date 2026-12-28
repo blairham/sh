@@ -273,8 +273,6 @@ type maskFailure struct {
 //
 // The corners are asked about only when the input reaches them, so an
 // ordinary `u=rw` needs no answer from anybody.
-//
-//nolint:gocognit // complexity outlier: refactor in #7907
 func (r *Runner) parseSymbolicUmask(s string, current int) (mask int, fail maskFailure, ok bool) {
 	allowed := ^current & 0o777
 	// What `X` is worth, decided once from the mask the operand started
@@ -286,23 +284,7 @@ func (r *Runner) parseSymbolicUmask(s string, current int) (mask int, fail maskF
 		conditionalExecute = 1
 	}
 	for _, clause := range strings.Split(s, ",") {
-		i := 0
-		who := 0
-		for ; i < len(clause); i++ {
-			switch clause[i] {
-			case 'u':
-				who |= 0o700
-			case 'g':
-				who |= 0o070
-			case 'o':
-				who |= 0o007
-			case 'a':
-				who |= 0o777
-			default:
-				goto ops
-			}
-		}
-	ops:
+		who, i := maskWho(clause)
 		named := who != 0
 		if !named {
 			who = 0o777
@@ -342,84 +324,16 @@ func (r *Runner) parseSymbolicUmask(s string, current int) (mask int, fail maskF
 			// `=w` is that shell's `=cmd` expansion and reaches `umask` as
 			// `/usr/bin/w`. Quoted, or under `setopt noequals`, zsh gives
 			// `umask "=w"` the 0555 every other column gives it. See #2057.
-			i++
-			perms := 0
-			sawCopy, sawLetter := false, false
-			for ; i < len(clause); i++ {
-				if copied, isCopy := maskCopySource(clause[i], allowed); isCopy {
-					if !r.ask(r.sem().SymbolicMaskTakesAPermissionCopy,
-						"a `u`, `g` or `o` after a `umask` operator") {
-						if r.unspecified {
-							return 0, maskFailure{}, false
-						}
-						return 0, maskFailure{bad: clause[i]}, false
-					}
-					sawCopy = true
-					// POSIX makes a copy an *alternative* to a list of
-					// permission characters rather than one of them, so
-					// nothing portable writes the two together — and the
-					// three shells that read it anyway read it three
-					// different ways. The axis is asked only for the clause
-					// that really holds both, which is what keeps the
-					// portable spelling out of the question. See
-					// Semantics.UmaskPermissionCopyBesideLetters.
-					if !sawLetter {
-						perms = copied
-						continue
-					}
-					switch r.permissionCopy() {
-					case UmaskPermissionCopyReplaces:
-						perms = copied
-					case UmaskPermissionCopyContributes:
-						perms |= copied
-					case UmaskPermissionCopyRefusesTheMixture:
-						return 0, maskFailure{bad: clause[i]}, false
-					default:
-						return 0, maskFailure{}, false
-					}
-					continue
-				}
-				bit, isPerm := umaskPermissionBits[clause[i]]
-				if !isPerm {
-					if isMaskOperator(clause[i]) {
-						break
-					}
-					return 0, maskFailure{bad: clause[i]}, false
-				}
-				if clause[i] == 'X' {
-					bit = conditionalExecute
-				}
-				if refused, stop := r.maskLetterRefused(clause[i]); stop {
-					return 0, refused, false
-				}
-				if sawCopy {
-					// A letter *after* a copy, which is the other order of
-					// the same mixture — and one column refuses both.
-					switch r.permissionCopy() {
-					case UmaskPermissionCopyReplaces, UmaskPermissionCopyContributes:
-					case UmaskPermissionCopyRefusesTheMixture:
-						return 0, maskFailure{bad: clause[i]}, false
-					default:
-						return 0, maskFailure{}, false
-					}
-				}
-				sawLetter = true
-				perms |= bit<<6 | bit<<3 | bit
+			perms, next, refused, read := r.maskPerms(clause, i+1, allowed, conditionalExecute)
+			if !read {
+				return 0, refused, false
 			}
+			i = next
 			grant := perms & who
 			if !named && op != '-' && grant&current != 0 {
-				// No who, and the mask the command started from would
-				// withhold some of what is granted: POSIX's chmod reading
-				// filters the grant through that mask, and four of the five
-				// shells grant it whole. Asked only where the two differ.
-				// See Semantics.SymbolicMaskOmittedWhoHonorsTheMask.
-				honors := r.ask(r.sem().SymbolicMaskOmittedWhoHonorsTheMask,
-					"a `umask` clause with no who granting what the mask withholds")
-				if r.unspecified {
+				var answered bool
+				if grant, answered = r.maskGrantWithNoWho(grant, current); !answered {
 					return 0, maskFailure{}, false
-				}
-				if honors {
-					grant &^= current
 				}
 			}
 			switch op {
@@ -433,6 +347,122 @@ func (r *Runner) parseSymbolicUmask(s string, current int) (mask int, fail maskF
 		}
 	}
 	return ^allowed & 0o777, maskFailure{}, true
+}
+
+// maskWho reads the who at the start of a clause — `u`, `g`, `o` and `a` —
+// and answers the bits it names and where the rest of the clause starts.
+func maskWho(clause string) (who, i int) {
+	for ; i < len(clause); i++ {
+		switch clause[i] {
+		case 'u':
+			who |= 0o700
+		case 'g':
+			who |= 0o070
+		case 'o':
+			who |= 0o007
+		case 'a':
+			who |= 0o777
+		default:
+			return who, i
+		}
+	}
+	return who, i
+}
+
+// maskPerms reads the permissions after an operator, from i up to the next
+// operator or the end of the clause, and answers them and where it stopped.
+func (r *Runner) maskPerms(
+	clause string,
+	i, allowed, conditionalExecute int,
+) (perms, next int, fail maskFailure, ok bool) {
+	sawCopy, sawLetter := false, false
+	for ; i < len(clause); i++ {
+		if copied, isCopy := maskCopySource(clause[i], allowed); isCopy {
+			if perms, fail, ok = r.maskCopy(clause[i], copied, perms, sawLetter); !ok {
+				return 0, 0, fail, false
+			}
+			sawCopy = true
+			continue
+		}
+		bit, isPerm := umaskPermissionBits[clause[i]]
+		if !isPerm {
+			if isMaskOperator(clause[i]) {
+				break
+			}
+			return 0, 0, maskFailure{bad: clause[i]}, false
+		}
+		if clause[i] == 'X' {
+			bit = conditionalExecute
+		}
+		if refused, stop := r.maskLetterRefused(clause[i]); stop {
+			return 0, 0, refused, false
+		}
+		if sawCopy {
+			// A letter *after* a copy, which is the other order of
+			// the same mixture — and one column refuses both.
+			switch r.permissionCopy() {
+			case UmaskPermissionCopyReplaces, UmaskPermissionCopyContributes:
+			case UmaskPermissionCopyRefusesTheMixture:
+				return 0, 0, maskFailure{bad: clause[i]}, false
+			default:
+				return 0, 0, maskFailure{}, false
+			}
+		}
+		sawLetter = true
+		perms |= bit<<6 | bit<<3 | bit
+	}
+	return perms, i, maskFailure{}, true
+}
+
+// maskCopy takes the copy c — a `u`, `g` or `o` after an operator, worth
+// copied — into the permissions read so far.
+func (r *Runner) maskCopy(c byte, copied, perms int, sawLetter bool) (int, maskFailure, bool) {
+	if !r.ask(r.sem().SymbolicMaskTakesAPermissionCopy,
+		"a `u`, `g` or `o` after a `umask` operator") {
+		if r.unspecified {
+			return 0, maskFailure{}, false
+		}
+		return 0, maskFailure{bad: c}, false
+	}
+	// POSIX makes a copy an *alternative* to a list of
+	// permission characters rather than one of them, so
+	// nothing portable writes the two together — and the
+	// three shells that read it anyway read it three
+	// different ways. The axis is asked only for the clause
+	// that really holds both, which is what keeps the
+	// portable spelling out of the question. See
+	// Semantics.UmaskPermissionCopyBesideLetters.
+	if !sawLetter {
+		return copied, maskFailure{}, true
+	}
+	switch r.permissionCopy() {
+	case UmaskPermissionCopyReplaces:
+		return copied, maskFailure{}, true
+	case UmaskPermissionCopyContributes:
+		return perms | copied, maskFailure{}, true
+	case UmaskPermissionCopyRefusesTheMixture:
+		return 0, maskFailure{bad: c}, false
+	default:
+		return 0, maskFailure{}, false
+	}
+}
+
+// maskGrantWithNoWho is what a clause with no who grants where the mask the
+// command started from would withhold some of it.
+//
+// POSIX's chmod reading filters the grant through that mask, and four of
+// the five shells grant it whole. Asked only where the two differ. See
+// Semantics.SymbolicMaskOmittedWhoHonorsTheMask.
+func (r *Runner) maskGrantWithNoWho(grant, current int) (int, bool) {
+	honors := r.ask(r.sem().SymbolicMaskOmittedWhoHonorsTheMask,
+		"a `umask` clause with no who granting what the mask withholds")
+	if r.unspecified {
+		return 0, false
+	}
+	if honors {
+		grant &^= current
+	}
+	return grant, true
 }
 
 // isMaskOperator reports whether a character is one of the three a clause

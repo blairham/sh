@@ -928,34 +928,12 @@ func (e *editor) readLine(prompt drawnPrompt) (string, error) {
 // keyLoop reads keys and acts on them until the line ends — the read loop of
 // readLine with none of the starting of a line, so that recursive-edit can run
 // it again over the line a widget is holding. See recursiveEdit.
-//
-//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (e *editor) keyLoop(prompt drawnPrompt) (string, error) {
 	var buf [1]byte
 	for {
 		e.readLiveOptions()
-		// A send-break an action asked for — `zle send-break` from a widget,
-		// or a key bound to it — ends the read here, the one place every
-		// key's path comes back through.
-		if e.editAgain {
-			return e.editTheWholeCommand(prompt)
-		}
-		if e.acceptRequested {
-			e.acceptRequested = false
-			return e.accepted(prompt), nil
-		}
-		if e.interruptRequested {
-			// A ^C an action read as the key after its own — quoted-insert's.
-			e.interruptRequested = false
-			if !e.keepsTheLineOnInterrupt(prompt) {
-				return e.abandon(prompt)
-			}
-		}
-		if e.breakRequested {
-			e.breakRequested = false
-			quiet := e.breakQuiet
-			e.breakQuiet = false
-			return e.sendBreak(prompt, !quiet)
+		if k := e.requested(prompt); k.ended {
+			return k.line, k.err
 		}
 		// A draw a typed character put off because more input was in hand,
 		// and the input has run out without anything drawing it. That is a
@@ -969,24 +947,7 @@ func (e *editor) keyLoop(prompt drawnPrompt) (string, error) {
 		// The prompt on the screen, which a widget the last key ran may have
 		// replaced. See promptNow.
 		prompt = e.live(prompt)
-		// The pre-redraw call the key just handled is owed and did not get,
-		// because it drew nothing — a motion that could not move — or put
-		// its draw off behind more input. zsh calls it once per key whatever
-		// the key drew. What the widget changed is drawn now, or with the
-		// rest of the input.
-		if e.preRedrawDue && e.countRepeat <= 0 {
-			e.preRedrawDue = false
-			if e.specialWidget("zle-line-pre-redraw", prompt) {
-				if e.inputPending() {
-					e.pendingDraw = true
-				} else {
-					e.redraw(prompt)
-				}
-			}
-		}
-		if e.pendingDraw && !e.inputPending() && e.countRepeat <= 0 {
-			e.redraw(prompt)
-		}
+		e.drawWhatIsOwed(prompt)
 		// Whatever the shell asked to be told about goes first, because this
 		// is where a session waits and there is nowhere else to notice from.
 		// Here rather than inside nextByte, and that is the load-bearing
@@ -1006,23 +967,7 @@ func (e *editor) keyLoop(prompt drawnPrompt) (string, error) {
 		prompt = e.serveDescriptors(prompt)
 		n, err := e.nextByte(buf[:])
 		if err != nil {
-			if e.noTerminal && len(e.line) > 0 {
-				// The input ended part-way along a line, which is a thing only
-				// a pipe or a file can do — a terminal delivers ^D, and ^D
-				// with something typed is a delete and not an end. Measured
-				// 2026-09-22, bash 5.3.20 given `--norc -i` on a pipe holding
-				// `echo hi` with no newline after it runs the line and then
-				// meets the end at the next prompt, which is the same reading
-				// the loop without an editor already had for it (#4249, and
-				// TestAnEchoedLineGetsTheNewlineTheReadDidNotFind for the
-				// other loop).
-				//
-				// Through the accept path rather than beside it, so the line
-				// is ended, recorded and drawn exactly as a carriage return
-				// would have ended it.
-				return e.accepted(prompt), nil
-			}
-			return "", err
+			return e.inputEnded(prompt, err)
 		}
 		if n == 0 {
 			continue
@@ -1042,362 +987,515 @@ func (e *editor) keyLoop(prompt drawnPrompt) (string, error) {
 			continue
 		}
 		buf[0] = b
-		e.completedBefore, e.lastTab = e.lastTab, false
-		// And whether the keystroke before this one was a menu completion,
-		// which is what decides between stepping the walk it started and
-		// beginning a fresh one. The same shape as the line above and for the
-		// same reason — see completemenu.go.
-		e.menu.before, e.menu.now = e.menu.now, false
-		e.completionBefore, e.completionNow = e.completionNow, completionLeftNothing
-		// Whether the keystroke before this one was a kill, which is what
-		// decides between joining onto what ^Y holds and replacing it.
-		//
-		// Nothing carries this across an accepted line: only a kill sets it,
-		// no kill returns from here, and the next keystroke read is the next
-		// line's first. So the text a kill took survives the line it came off
-		// — measured — and the joining does not.
-		e.killedBefore, e.killing, e.called = e.killing, false, false
-		// The same for whether the keystroke before this one typed a
-		// character into the line, and whether it was `M-.`. Both decide what
-		// this keystroke does rather than what it is: a run of typing is one
-		// change to undo, and a second `M-.` walks the history rather than
-		// inserting a second copy.
-		e.typedBefore, e.typing = e.typing, false
-		e.lastArg.walkingBefore, e.lastArg.walking = e.lastArg.walking, false
-		// And whether the keystroke before this one was a history walk
-		// restricted to what the line already said, which is what decides
-		// between *continuing* that walk and starting a new one. See
-		// browseMatching, and the measurement that requires it: on an empty
-		// line the first Up walks plainly, and so must the second, though by
-		// then the line holds an entry with a first word of its own.
-		e.search.before, e.search.now = e.search.now, false
-		// And the run the last paste left marked, which comes off on the next
-		// keystroke whatever that keystroke is — measured in both shells that
-		// mark one. Before the key acts, so that whatever this key draws
-		// draws it plainly; a paste is the only thing that sets it again.
-		e.forgetPaste()
-		// What a person rebound comes first, and only for a byte that starts
-		// something they bound: a session with no bindings reaches the switch
-		// having asked one question of an empty map. It is after the bookkeeping
-		// above and not before it, because those two lines are about the
-		// keystroke that came *last* and hold whatever this one turns out to be.
-		// See bindings.go.
-		switch b, claimed, got := e.matchBinding(buf[0]); {
-		case got == keyAbandoned:
-			if e.keepsTheLineOnInterrupt(prompt) {
-				continue
-			}
-			return e.abandon(prompt)
-		case claimed && b.Function != "":
-			e.keyBinding = &b
-			e.spendCountOnBinding(b)
-			// An action of the shell's own rather than one of this editor's.
-			// See shellwidget.go. A widget that asked for the line to be
-			// committed gets the same ending a typed Return gets — which is
-			// the whole of how a plugin's wrapper around `accept-line` works,
-			// since the wrapper is what the key is bound to (#2082).
-			if _, accept := e.runShellWidget(b.Function, prompt); accept {
-				return e.accepted(prompt), nil
-			}
-			if e.broken {
-				return e.giveUp(prompt)
-			}
-			continue
-		case claimed:
-			// Completion goes through runWidget like everything else, which
-			// it did not until #3043. It is the one action this editor
-			// performs over *two* keystrokes — the second Tab is what lists —
-			// and runWidget knew only about the key in hand, so a rebound key
-			// needed a case here to list at all (#2776). What removed the
-			// case is completedBefore: the fact the second keystroke needs is
-			// on the editor now, so the one implementation serves the key and
-			// the widget that calls the action by name alike.
-			e.keyBinding = &b
-			e.spendCountOnBinding(b)
-			if _, counted := countedActions[b.Widget]; counted && e.keyNumeric != nil {
-				// An action a count turns the other way when it is negative
-				// is performed here, the way it is from a widget, rather
-				// than played again by its key: replaying the key loses the
-				// sign. Measured 2026-10-05 against zsh 5.9.2 with `^F`
-				// rebound to backward-char, `ESC - ESC 2 ^F` from the start
-				// of `abcdef` moves the cursor to 2 (#6031).
-				w, times := countedAction(b.Widget, e.keyNumeric)
-				e.countRepeat = 0
-				for i := range times {
-					if i > 0 && e.killing {
-						e.killedBefore = true
-					}
-					e.runWidget(Binding{Widget: w}, prompt)
-				}
-				continue
-			}
-			if b.Widget == WidgetSelfInsert {
-				// A key bound to self-insert types itself, whatever it is:
-				// measured 2026-10-05 against zsh 5.9.2, `bindkey '^T'
-				// self-insert` puts `^T` in the line. The character came from
-				// the binding's own keys rather than from the typing path,
-				// which is the only one that set it, so this typed whatever
-				// was typed before it (#5972).
-				e.adoptKeys(string(e.keyBytes))
-			}
-			e.runWidget(b, prompt)
-			continue
-		}
-		if e.viCommand {
-			// A second state, and a whole grammar of its own — see vi.go. It
-			// is after the override layer above and not before it, because a
-			// key written into the command keymap has to win over what this
-			// editor does with the same key, which is the same order the
-			// insert map is read in.
-			switch e.viKey(buf[0], prompt) {
-			case viAccepted:
-				return e.accepted(prompt), nil
-			case viAbandoned:
-				if e.keepsTheLineOnInterrupt(prompt) {
-					continue
-				}
-				return e.abandon(prompt)
-			case viStopped:
-				if refused, err := e.refuseEndOfInput(prompt); refused {
-					if err != nil {
-						return "", err
-					}
-					continue
-				}
-				return e.stopped(prompt)
-			}
-			continue
-		}
-		if c := buf[0]; c < 0x20 && strings.IndexByte(e.viInsertTypes, c) >= 0 && e.viEditing() && !e.viCommand {
-			// A control key vi insert mode types as it is. See
-			// EditorStyle.ViInsertTypesTheseKeys (#6301).
-			e.typeCounted(rune(c), 1, prompt)
-			continue
-		}
-		if handled, accept := e.readlineViInsertKey(buf[0], prompt); handled {
-			// readline's vi insert keymap. See readlineviinsert.go (#6304).
-			if accept {
-				return e.accepted(prompt), nil
-			}
-			continue
-		}
-		if e.zshViInsertKey(buf[0], prompt) {
-			// zsh's vi insert keymap, which is not its emacs one. See
-			// viinsertkeys.go (#6272).
-			continue
-		}
-		switch c := buf[0]; c {
-		case ctrlC:
-			if e.keepsTheLineOnInterrupt(prompt) {
-				continue
-			}
-			return e.abandon(prompt)
-		case ctrlD:
-			if len(e.line) == 0 && e.atAContinuationListing() {
-				// Not end of input in a dialect whose continuation prompt
-				// reads on: the listing the key is everywhere else. See
-				// EditorStyle.ControlDAtAContinuationLists (#6242).
-				e.deleteCharOrList(e.comp, prompt)
-				continue
-			}
-			if len(e.line) == 0 && (!e.lineStart.seeded || e.lineStart.endOnEndOfInput) {
-				// End of input on an empty line, which ends a session and —
-				// only where the command that handed over the line asked for
-				// it — ends that read. A read the command did *not* ask it of
-				// falls through to the delete below, which on an empty line
-				// does nothing; see lineStart.endOnEndOfInput for what the
-				// shell being modeled does there instead.
-				//
-				// Unless the session refuses it, which is the ignore-EOF
-				// setting's to say. See refuseEndOfInput (#6239).
-				if refused, err := e.refuseEndOfInput(prompt); refused {
-					if err != nil {
-						return "", err
-					}
-					continue
-				}
-				return e.stopped(prompt)
-			}
-			// With something typed, ^D deletes forwards instead — which is
-			// what it means everywhere but on an empty line — and in a
-			// dialect that says so lists where there is nothing under the
-			// cursor to delete. Through the same actions the named widgets
-			// run, which is what draws the result: this case used to make
-			// the change and draw nothing, so the deleted character stayed
-			// on the screen until the next keystroke drew the line (#6233).
-			if e.listOnControlD {
-				e.deleteCharOrList(e.comp, prompt)
-				continue
-			}
-			e.changeOrRing(e.deleteForward)
-			e.redraw(prompt)
-		case '\r', '\n':
-			return e.accepted(prompt), nil
-		case ctrlA:
-			e.moveTo(0, prompt)
-		case ctrlE:
-			e.moveTo(len(e.line), prompt)
-		case ctrlB:
-			e.ringUnless(e.moveTo(e.pos-1, prompt))
-		case ctrlF:
-			e.ringUnless(e.moveTo(e.pos+1, prompt))
-		case ctrlK:
-			e.change(false, func() { e.killForwardTo(len(e.line)) })
-			e.redraw(prompt)
-		case ctrlU:
-			e.changeOrRing(e.killToStart)
-			e.redraw(prompt)
-		case ctrlW:
-			e.changeOrRing(func() bool { return e.killTo(e.wordStartBeforeCursor()) })
-			e.redraw(prompt)
-		case ctrlY:
-			e.yankKey()
-			e.redraw(prompt)
-		case ctrlT:
-			e.changeOrRingFailed(e.transpose)
-			e.redraw(prompt)
-		case ctrlG:
-			// send-break in a dialect whose emacs keymap has it on `^G`:
-			// zsh's does and its vi keymaps do not, measured with `bindkey`
-			// on zsh 5.9.2. Anywhere else the key is ignored, as every
-			// unbound control key is.
-			if e.sendBreakOnControlG && !e.viEditing() {
-				return e.sendBreak(prompt, true)
-			}
-		case ctrlUnderscore:
-			e.undo()
-			e.redraw(prompt)
-		case ctrlL:
-			// Clear the screen and put the line back at the top of it.
-			e.clearScreen(prompt)
-		case ctrlO:
-			// `operate-and-get-next`: accept this line and offer the entry
-			// after it at the next prompt. See operateAndGetNext.
-			e.operateNext = e.browsing + 2
-			return e.accepted(prompt), nil
-		case ctrlP:
-			e.browseOrRing(-1, prompt)
-		case ctrlN:
-			e.browseOrRing(+1, prompt)
-		case ctrlR:
-			e.incrementalSearch(prompt, searchBackward, false)
-		case ctrlS:
-			e.incrementalSearch(prompt, searchForward, false)
-		case backspace, del:
-			e.changeOrRing(e.deleteBackward)
-			e.redraw(prompt)
-		case tab:
-			e.completeKey(e.comp, true, e.completedBefore, prompt)
-			continue
-		case esc:
-			if e.viEditing() && e.escapeIsTheModeSwitch() {
-				// In vi mode Escape is how a person leaves insert, and it is
-				// also the first byte of every arrow key. See
-				// escapeIsTheModeSwitch for how the two are told apart and
-				// what it costs.
-				e.enterViCommand(prompt)
-				continue
-			}
-			if e.zshViEscape(prompt) {
-				continue
-			}
-			if e.escape(prompt) == keyAbandoned {
-				if e.keepsTheLineOnInterrupt(prompt) {
-					continue
-				}
-				return e.abandon(prompt)
-			}
-		case ctrlX:
-			// The other prefix, and the only sequence behind it that this
-			// acts on is `^X^U`, which is a second spelling of `^_`. The byte
-			// after it is read whatever it is, for the same reason an escape
-			// sequence is read to its end: measured, `^X` then `q` puts
-			// nothing in the line in either shell, and a prefix that gave the
-			// byte back would type the `q`.
-			b, got := e.readByte()
-			switch {
-			case got == keyAbandoned:
-				if e.keepsTheLineOnInterrupt(prompt) {
-					continue
-				}
-				return e.abandon(prompt)
-			case got != keyContinues:
-			case b == ctrlU:
-				e.undo()
-				e.redraw(prompt)
-			default:
-				// A dialect's own keys behind the prefix — the two searches,
-				// where EditorStyle.SearchOnControlX says so — through the
-				// same table the override layer falls back on, so a key a
-				// person bound beside them cannot take them away.
-				if w, ok := e.defaultKey(string([]byte{ctrlX, b})); ok {
-					e.runWidget(Binding{Widget: w}, prompt)
-				}
-			}
-		default:
-			if w, ok := e.defaultKey(string([]byte{c})); ok && c < 0x20 {
-				// A control key one dialect's keymap has and the shared table
-				// does not — `^V`. See wideEmacsKeys and viInsertKeys.
-				e.keyBinding = &Binding{Widget: w}
-				e.runWidget(*e.keyBinding, prompt)
-				continue
-			}
-			if c < 0x20 {
-				// Any other control character is ignored rather than
-				// inserted: a shell that put a raw byte in the line would
-				// hand the parser something no one typed.
-				continue
-			}
-			r, err := e.readTypedRune(c)
-			if err != nil {
-				return "", err
-			}
-			// The shell first, where it has put something in front of typing.
-			// A syntax highlighter is the case this exists for: it wraps
-			// `self-insert` and recolors the line after the insertion, so a
-			// key that went straight into the line would never reach it
-			// (#2485).
-			//
-			// Asked per keystroke, and it costs a lookup by name in the
-			// shell's widget table — not the table itself; see the dialect's
-			// widgetDefinitionOf, which was a map built per call until this
-			// made it a scan. A session with nothing wrapping `self-insert`
-			// gets false and the ordinary path below, including the drawing
-			// that makes a paste cost the line rather than the line squared.
-			//
-			// A session that *has* one pays a redraw per character, which is
-			// what the shell being imitated pays for the same reason: the
-			// widget is opaque, so there is no telling what it did to the
-			// line.
-			e.typedKey = r
-			if e.selfInsert != "" {
-				if ran, accept := e.runShellWidget(e.selfInsert, prompt); ran {
-					if e.broken {
-						return e.giveUp(prompt)
-					}
-					if accept {
-						// A wrapper that committed the line while handling a
-						// printable key. Unlikely and not ours to refuse.
-						return e.accepted(prompt), nil
-					}
-					continue
-				}
-			}
-			e.change(e.typedBefore, func() { e.insert(r) })
-			e.typing = true
-			if e.inputPending() {
-				// More input is already in hand, so this draw would be
-				// overwritten before anybody saw it. Drawing once when the
-				// input runs out is what makes a paste cost the line rather
-				// than the line squared, and the screen ends up identical:
-				// the whole line is drawn either way, which is redraw's own
-				// documented choice and is not changed here.
-				e.pendingDraw = true
-				continue
-			}
-			e.redraw(prompt)
+		e.turnOverKeyState()
+		if k := e.actOnKey(buf[0], prompt); k.ended {
+			return k.line, k.err
 		}
 	}
+}
+
+// keyResult is what acting on one key came to: whether the key was dealt
+// with, and whether it ended the read and with what.
+type keyResult struct {
+	handled bool
+	ended   bool
+	line    string
+	err     error
+}
+
+// keyHandled is a key dealt with, the read going on.
+var keyHandled = keyResult{handled: true}
+
+// keyEnds is a key that ended the read with line and err.
+func keyEnds(line string, err error) keyResult {
+	return keyResult{handled: true, ended: true, line: line, err: err}
+}
+
+// interrupted is a ^C's answer: the line kept where the session keeps it,
+// and abandoned otherwise.
+func (e *editor) interrupted(prompt drawnPrompt) keyResult {
+	if e.keepsTheLineOnInterrupt(prompt) {
+		return keyHandled
+	}
+	return keyEnds("", e.abandon(prompt))
+}
+
+// endOfInputOr is end of input on an empty line, unless the session refuses
+// it. See refuseEndOfInput (#6239).
+func (e *editor) endOfInputOr(prompt drawnPrompt) keyResult {
+	if refused, err := e.refuseEndOfInput(prompt); refused {
+		if err != nil {
+			return keyEnds("", err)
+		}
+		return keyHandled
+	}
+	return keyEnds(e.stopped(prompt))
+}
+
+// requested ends the read where an action asked it to. A send-break an action
+// asked for — `zle send-break` from a widget, or a key bound to it — ends the
+// read here, the one place every key's path comes back through.
+func (e *editor) requested(prompt drawnPrompt) keyResult {
+	if e.editAgain {
+		return keyEnds(e.editTheWholeCommand(prompt))
+	}
+	if e.acceptRequested {
+		e.acceptRequested = false
+		return keyEnds(e.accepted(prompt), nil)
+	}
+	if e.interruptRequested {
+		// A ^C an action read as the key after its own — quoted-insert's.
+		e.interruptRequested = false
+		if k := e.interrupted(prompt); k.ended {
+			return k
+		}
+	}
+	if e.breakRequested {
+		e.breakRequested = false
+		quiet := e.breakQuiet
+		e.breakQuiet = false
+		return keyEnds("", e.sendBreak(prompt, !quiet))
+	}
+	return keyResult{}
+}
+
+// drawWhatIsOwed makes the draws the last key owes and did not make.
+//
+// The pre-redraw call the key just handled is owed and did not get,
+// because it drew nothing — a motion that could not move — or put
+// its draw off behind more input. zsh calls it once per key whatever
+// the key drew. What the widget changed is drawn now, or with the
+// rest of the input.
+func (e *editor) drawWhatIsOwed(prompt drawnPrompt) {
+	if e.preRedrawDue && e.countRepeat <= 0 {
+		e.preRedrawDue = false
+		if e.specialWidget("zle-line-pre-redraw", prompt) {
+			if e.inputPending() {
+				e.pendingDraw = true
+			} else {
+				e.redraw(prompt)
+			}
+		}
+	}
+	if e.pendingDraw && !e.inputPending() && e.countRepeat <= 0 {
+		e.redraw(prompt)
+	}
+}
+
+// inputEnded is the read's answer to input that failed with err.
+func (e *editor) inputEnded(prompt drawnPrompt, err error) (string, error) {
+	if e.noTerminal && len(e.line) > 0 {
+		// The input ended part-way along a line, which is a thing only
+		// a pipe or a file can do — a terminal delivers ^D, and ^D
+		// with something typed is a delete and not an end. Measured
+		// 2026-09-22, bash 5.3.20 given `--norc -i` on a pipe holding
+		// `echo hi` with no newline after it runs the line and then
+		// meets the end at the next prompt, which is the same reading
+		// the loop without an editor already had for it (#4249, and
+		// TestAnEchoedLineGetsTheNewlineTheReadDidNotFind for the
+		// other loop).
+		//
+		// Through the accept path rather than beside it, so the line
+		// is ended, recorded and drawn exactly as a carriage return
+		// would have ended it.
+		return e.accepted(prompt), nil
+	}
+	return "", err
+}
+
+// turnOverKeyState moves what the keystroke before this one left into the
+// "before" fields this one reads, and clears the "now" fields it may set.
+func (e *editor) turnOverKeyState() {
+	e.completedBefore, e.lastTab = e.lastTab, false
+	// And whether the keystroke before this one was a menu completion,
+	// which is what decides between stepping the walk it started and
+	// beginning a fresh one. The same shape as the line above and for the
+	// same reason — see completemenu.go.
+	e.menu.before, e.menu.now = e.menu.now, false
+	e.completionBefore, e.completionNow = e.completionNow, completionLeftNothing
+	// Whether the keystroke before this one was a kill, which is what
+	// decides between joining onto what ^Y holds and replacing it.
+	//
+	// Nothing carries this across an accepted line: only a kill sets it,
+	// no kill returns from here, and the next keystroke read is the next
+	// line's first. So the text a kill took survives the line it came off
+	// — measured — and the joining does not.
+	e.killedBefore, e.killing, e.called = e.killing, false, false
+	// The same for whether the keystroke before this one typed a
+	// character into the line, and whether it was `M-.`. Both decide what
+	// this keystroke does rather than what it is: a run of typing is one
+	// change to undo, and a second `M-.` walks the history rather than
+	// inserting a second copy.
+	e.typedBefore, e.typing = e.typing, false
+	e.lastArg.walkingBefore, e.lastArg.walking = e.lastArg.walking, false
+	// And whether the keystroke before this one was a history walk
+	// restricted to what the line already said, which is what decides
+	// between *continuing* that walk and starting a new one. See
+	// browseMatching, and the measurement that requires it: on an empty
+	// line the first Up walks plainly, and so must the second, though by
+	// then the line holds an entry with a first word of its own.
+	e.search.before, e.search.now = e.search.now, false
+	// And the run the last paste left marked, which comes off on the next
+	// keystroke whatever that keystroke is — measured in both shells that
+	// mark one. Before the key acts, so that whatever this key draws
+	// draws it plainly; a paste is the only thing that sets it again.
+	e.forgetPaste()
+}
+
+// actOnKey does what the key c says: what a person bound first, then the vi
+// keymaps, then the editor's own keys.
+func (e *editor) actOnKey(c byte, prompt drawnPrompt) keyResult {
+	// What a person rebound comes first, and only for a byte that starts
+	// something they bound: a session with no bindings reaches the switch
+	// having asked one question of an empty map. It is after the bookkeeping
+	// in turnOverKeyState and not before it, because that is about the
+	// keystroke that came *last* and holds whatever this one turns out to be.
+	// See bindings.go.
+	if k := e.boundKey(c, prompt); k.handled {
+		return k
+	}
+	if k := e.viKeys(c, prompt); k.handled {
+		return k
+	}
+	return e.emacsKey(c, prompt)
+}
+
+// boundKey acts on a key a person bound, and answers not handled where c
+// starts nothing they bound.
+func (e *editor) boundKey(c byte, prompt drawnPrompt) keyResult {
+	switch b, claimed, got := e.matchBinding(c); {
+	case got == keyAbandoned:
+		return e.interrupted(prompt)
+	case claimed && b.Function != "":
+		e.keyBinding = &b
+		e.spendCountOnBinding(b)
+		// An action of the shell's own rather than one of this editor's.
+		// See shellwidget.go. A widget that asked for the line to be
+		// committed gets the same ending a typed Return gets — which is
+		// the whole of how a plugin's wrapper around `accept-line` works,
+		// since the wrapper is what the key is bound to (#2082).
+		if _, accept := e.runShellWidget(b.Function, prompt); accept {
+			return keyEnds(e.accepted(prompt), nil)
+		}
+		if e.broken {
+			return keyEnds("", e.giveUp(prompt))
+		}
+		return keyHandled
+	case claimed:
+		// Completion goes through runWidget like everything else, which
+		// it did not until #3043. It is the one action this editor
+		// performs over *two* keystrokes — the second Tab is what lists —
+		// and runWidget knew only about the key in hand, so a rebound key
+		// needed a case here to list at all (#2776). What removed the
+		// case is completedBefore: the fact the second keystroke needs is
+		// on the editor now, so the one implementation serves the key and
+		// the widget that calls the action by name alike.
+		e.keyBinding = &b
+		e.spendCountOnBinding(b)
+		if _, counted := countedActions[b.Widget]; counted && e.keyNumeric != nil {
+			e.runCountedAction(b.Widget, prompt)
+			return keyHandled
+		}
+		if b.Widget == WidgetSelfInsert {
+			// A key bound to self-insert types itself, whatever it is:
+			// measured 2026-10-05 against zsh 5.9.2, `bindkey '^T'
+			// self-insert` puts `^T` in the line. The character came from
+			// the binding's own keys rather than from the typing path,
+			// which is the only one that set it, so this typed whatever
+			// was typed before it (#5972).
+			e.adoptKeys(string(e.keyBytes))
+		}
+		e.runWidget(b, prompt)
+		return keyHandled
+	}
+	return keyResult{}
+}
+
+// runCountedAction performs widget the count says, the number of times it
+// says.
+//
+// An action a count turns the other way when it is negative
+// is performed here, the way it is from a widget, rather
+// than played again by its key: replaying the key loses the
+// sign. Measured 2026-10-05 against zsh 5.9.2 with `^F`
+// rebound to backward-char, `ESC - ESC 2 ^F` from the start
+// of `abcdef` moves the cursor to 2 (#6031).
+func (e *editor) runCountedAction(widget Widget, prompt drawnPrompt) {
+	w, times := countedAction(widget, e.keyNumeric)
+	e.countRepeat = 0
+	for i := range times {
+		if i > 0 && e.killing {
+			e.killedBefore = true
+		}
+		e.runWidget(Binding{Widget: w}, prompt)
+	}
+}
+
+// viKeys acts on c through the vi keymaps, and answers not handled where no
+// vi keymap takes it.
+func (e *editor) viKeys(c byte, prompt drawnPrompt) keyResult {
+	if e.viCommand {
+		// A second state, and a whole grammar of its own — see vi.go. It
+		// is after the override layer above and not before it, because a
+		// key written into the command keymap has to win over what this
+		// editor does with the same key, which is the same order the
+		// insert map is read in.
+		switch e.viKey(c, prompt) {
+		case viAccepted:
+			return keyEnds(e.accepted(prompt), nil)
+		case viAbandoned:
+			return e.interrupted(prompt)
+		case viStopped:
+			return e.endOfInputOr(prompt)
+		}
+		return keyHandled
+	}
+	if c < 0x20 && strings.IndexByte(e.viInsertTypes, c) >= 0 && e.viEditing() && !e.viCommand {
+		// A control key vi insert mode types as it is. See
+		// EditorStyle.ViInsertTypesTheseKeys (#6301).
+		e.typeCounted(rune(c), 1, prompt)
+		return keyHandled
+	}
+	if handled, accept := e.readlineViInsertKey(c, prompt); handled {
+		// readline's vi insert keymap. See readlineviinsert.go (#6304).
+		if accept {
+			return keyEnds(e.accepted(prompt), nil)
+		}
+		return keyHandled
+	}
+	if e.zshViInsertKey(c, prompt) {
+		// zsh's vi insert keymap, which is not its emacs one. See
+		// viinsertkeys.go (#6272).
+		return keyHandled
+	}
+	return keyResult{}
+}
+
+// controlD is ^D.
+func (e *editor) controlD(prompt drawnPrompt) keyResult {
+	if len(e.line) == 0 && e.atAContinuationListing() {
+		// Not end of input in a dialect whose continuation prompt
+		// reads on: the listing the key is everywhere else. See
+		// EditorStyle.ControlDAtAContinuationLists (#6242).
+		e.deleteCharOrList(e.comp, prompt)
+		return keyHandled
+	}
+	if len(e.line) == 0 && (!e.lineStart.seeded || e.lineStart.endOnEndOfInput) {
+		// End of input on an empty line, which ends a session and —
+		// only where the command that handed over the line asked for
+		// it — ends that read. A read the command did *not* ask it of
+		// falls through to the delete below, which on an empty line
+		// does nothing; see lineStart.endOnEndOfInput for what the
+		// shell being modeled does there instead.
+		//
+		// Unless the session refuses it, which is the ignore-EOF
+		// setting's to say. See refuseEndOfInput (#6239).
+		return e.endOfInputOr(prompt)
+	}
+	// With something typed, ^D deletes forwards instead — which is
+	// what it means everywhere but on an empty line — and in a
+	// dialect that says so lists where there is nothing under the
+	// cursor to delete. Through the same actions the named widgets
+	// run, which is what draws the result: this case used to make
+	// the change and draw nothing, so the deleted character stayed
+	// on the screen until the next keystroke drew the line (#6233).
+	if e.listOnControlD {
+		e.deleteCharOrList(e.comp, prompt)
+		return keyHandled
+	}
+	e.changeOrRing(e.deleteForward)
+	e.redraw(prompt)
+	return keyHandled
+}
+
+// emacsKey acts on c as the editor's own keymap says. Every key is handled
+// here: a control key the keymap has no use for is ignored.
+func (e *editor) emacsKey(c byte, prompt drawnPrompt) keyResult {
+	switch c {
+	case ctrlC:
+		return e.interrupted(prompt)
+	case ctrlD:
+		return e.controlD(prompt)
+	case '\r', '\n':
+		return keyEnds(e.accepted(prompt), nil)
+	case ctrlA:
+		e.moveTo(0, prompt)
+	case ctrlE:
+		e.moveTo(len(e.line), prompt)
+	case ctrlB:
+		e.ringUnless(e.moveTo(e.pos-1, prompt))
+	case ctrlF:
+		e.ringUnless(e.moveTo(e.pos+1, prompt))
+	case ctrlK:
+		e.change(false, func() { e.killForwardTo(len(e.line)) })
+		e.redraw(prompt)
+	case ctrlU:
+		e.changeOrRing(e.killToStart)
+		e.redraw(prompt)
+	case ctrlW:
+		e.changeOrRing(func() bool { return e.killTo(e.wordStartBeforeCursor()) })
+		e.redraw(prompt)
+	case ctrlY:
+		e.yankKey()
+		e.redraw(prompt)
+	case ctrlT:
+		e.changeOrRingFailed(e.transpose)
+		e.redraw(prompt)
+	case ctrlG:
+		// send-break in a dialect whose emacs keymap has it on `^G`:
+		// zsh's does and its vi keymaps do not, measured with `bindkey`
+		// on zsh 5.9.2. Anywhere else the key is ignored, as every
+		// unbound control key is.
+		if e.sendBreakOnControlG && !e.viEditing() {
+			return keyEnds("", e.sendBreak(prompt, true))
+		}
+	case ctrlUnderscore:
+		e.undo()
+		e.redraw(prompt)
+	case ctrlL:
+		// Clear the screen and put the line back at the top of it.
+		e.clearScreen(prompt)
+	case ctrlO:
+		// `operate-and-get-next`: accept this line and offer the entry
+		// after it at the next prompt. See operateAndGetNext.
+		e.operateNext = e.browsing + 2
+		return keyEnds(e.accepted(prompt), nil)
+	case ctrlP:
+		e.browseOrRing(-1, prompt)
+	case ctrlN:
+		e.browseOrRing(+1, prompt)
+	case ctrlR:
+		e.incrementalSearch(prompt, searchBackward, false)
+	case ctrlS:
+		e.incrementalSearch(prompt, searchForward, false)
+	case backspace, del:
+		e.changeOrRing(e.deleteBackward)
+		e.redraw(prompt)
+	case tab:
+		e.completeKey(e.comp, true, e.completedBefore, prompt)
+	case esc:
+		return e.escapeKey(prompt)
+	case ctrlX:
+		return e.controlX(prompt)
+	default:
+		return e.typeKey(c, prompt)
+	}
+	return keyHandled
+}
+
+// escapeKey is Escape: the vi mode switch, or the start of a sequence.
+func (e *editor) escapeKey(prompt drawnPrompt) keyResult {
+	if e.viEditing() && e.escapeIsTheModeSwitch() {
+		// In vi mode Escape is how a person leaves insert, and it is
+		// also the first byte of every arrow key. See
+		// escapeIsTheModeSwitch for how the two are told apart and
+		// what it costs.
+		e.enterViCommand(prompt)
+		return keyHandled
+	}
+	if e.zshViEscape(prompt) {
+		return keyHandled
+	}
+	if e.escape(prompt) == keyAbandoned {
+		return e.interrupted(prompt)
+	}
+	return keyHandled
+}
+
+// controlX is the ^X prefix.
+//
+// The other prefix, and the only sequence behind it that this
+// acts on is `^X^U`, which is a second spelling of `^_`. The byte
+// after it is read whatever it is, for the same reason an escape
+// sequence is read to its end: measured, `^X` then `q` puts
+// nothing in the line in either shell, and a prefix that gave the
+// byte back would type the `q`.
+func (e *editor) controlX(prompt drawnPrompt) keyResult {
+	b, got := e.readByte()
+	switch {
+	case got == keyAbandoned:
+		return e.interrupted(prompt)
+	case got != keyContinues:
+	case b == ctrlU:
+		e.undo()
+		e.redraw(prompt)
+	default:
+		// A dialect's own keys behind the prefix — the two searches,
+		// where EditorStyle.SearchOnControlX says so — through the
+		// same table the override layer falls back on, so a key a
+		// person bound beside them cannot take them away.
+		if w, ok := e.defaultKey(string([]byte{ctrlX, b})); ok {
+			e.runWidget(Binding{Widget: w}, prompt)
+		}
+	}
+	return keyHandled
+}
+
+// typeKey is every key the switch in emacsKey does not name: a control key
+// a dialect's keymap has, one ignored, or a character typed into the line.
+func (e *editor) typeKey(c byte, prompt drawnPrompt) keyResult {
+	if w, ok := e.defaultKey(string([]byte{c})); ok && c < 0x20 {
+		// A control key one dialect's keymap has and the shared table
+		// does not — `^V`. See wideEmacsKeys and viInsertKeys.
+		e.keyBinding = &Binding{Widget: w}
+		e.runWidget(*e.keyBinding, prompt)
+		return keyHandled
+	}
+	if c < 0x20 {
+		// Any other control character is ignored rather than
+		// inserted: a shell that put a raw byte in the line would
+		// hand the parser something no one typed.
+		return keyHandled
+	}
+	r, err := e.readTypedRune(c)
+	if err != nil {
+		return keyEnds("", err)
+	}
+	// The shell first, where it has put something in front of typing.
+	// A syntax highlighter is the case this exists for: it wraps
+	// `self-insert` and recolors the line after the insertion, so a
+	// key that went straight into the line would never reach it
+	// (#2485).
+	//
+	// Asked per keystroke, and it costs a lookup by name in the
+	// shell's widget table — not the table itself; see the dialect's
+	// widgetDefinitionOf, which was a map built per call until this
+	// made it a scan. A session with nothing wrapping `self-insert`
+	// gets false and the ordinary path below, including the drawing
+	// that makes a paste cost the line rather than the line squared.
+	//
+	// A session that *has* one pays a redraw per character, which is
+	// what the shell being imitated pays for the same reason: the
+	// widget is opaque, so there is no telling what it did to the
+	// line.
+	e.typedKey = r
+	if e.selfInsert != "" {
+		if ran, accept := e.runShellWidget(e.selfInsert, prompt); ran {
+			if e.broken {
+				return keyEnds("", e.giveUp(prompt))
+			}
+			if accept {
+				// A wrapper that committed the line while handling a
+				// printable key. Unlikely and not ours to refuse.
+				return keyEnds(e.accepted(prompt), nil)
+			}
+			return keyHandled
+		}
+	}
+	e.change(e.typedBefore, func() { e.insert(r) })
+	e.typing = true
+	if e.inputPending() {
+		// More input is already in hand, so this draw would be
+		// overwritten before anybody saw it. Drawing once when the
+		// input runs out is what makes a paste cost the line rather
+		// than the line squared, and the screen ends up identical:
+		// the whole line is drawn either way, which is redraw's own
+		// documented choice and is not changed here.
+		e.pendingDraw = true
+		return keyHandled
+	}
+	e.redraw(prompt)
+	return keyHandled
 }
 
 // nextByte is the next byte of input, which is whatever was pushed back before
@@ -1501,16 +1599,16 @@ func (e *editor) keepsTheLineOnInterrupt(prompt drawnPrompt) bool {
 // The line is discarded, not run. The newline is ours to print: the terminal
 // echoes nothing in raw mode, so without it the next prompt would land on top
 // of what was typed.
-func (e *editor) abandon(prompt drawnPrompt) (string, error) {
+func (e *editor) abandon(prompt drawnPrompt) error {
 	if e.recursive > 0 {
 		// ^C ends a recursive-edit and not the line under it, at status 1
 		// with `$KEYS` empty — measured against zsh 5.9.2 (#5899).
 		e.keyBytes = e.keyBytes[:0]
 		e.recursiveBroke = true
-		return "", ErrInterrupted
+		return ErrInterrupted
 	}
 	e.endLine(prompt, e.interrupt)
-	return "", ErrInterrupted
+	return ErrInterrupted
 }
 
 // giveUp ends a read whose widget broke on an error: a bell, and the line
@@ -1518,13 +1616,13 @@ func (e *editor) abandon(prompt drawnPrompt) (string, error) {
 // same way out of the read as ^C, because the session answers the two
 // alike, but with no interrupt mark and with the status the error left
 // rather than an interrupt's, which the shell has already set.
-func (e *editor) giveUp(prompt drawnPrompt) (string, error) {
+func (e *editor) giveUp(prompt drawnPrompt) error {
 	e.broken = false
 	if e.recursive > 0 {
 		// Inside recursive-edit, the error ends that edit and not the line.
 		e.write(e.bell())
 		e.recursiveBroke = true
-		return "", ErrBroken
+		return ErrBroken
 	}
 	// The diagnostic went out through the shell's streams and left the
 	// cursor on a row of its own, so the line is drawn there whole once
@@ -1535,7 +1633,7 @@ func (e *editor) giveUp(prompt drawnPrompt) (string, error) {
 	e.write(e.bell())
 	e.redraw(prompt)
 	e.endLine(prompt, "")
-	return "", ErrBroken
+	return ErrBroken
 }
 
 // sendBreak gives the line up the way zsh's `send-break` does: a bell, and
@@ -1546,16 +1644,16 @@ func (e *editor) giveUp(prompt drawnPrompt) (string, error) {
 // The bell is a key's: measured, `^G` rings it and `zle send-break` from a
 // widget does not, and the rest of that widget does not run either — which is
 // the shell's to stop, see dialect/zsh's callBuiltinWidget.
-func (e *editor) sendBreak(prompt drawnPrompt, bell bool) (string, error) {
+func (e *editor) sendBreak(prompt drawnPrompt, bell bool) error {
 	if bell {
 		e.write(e.bell())
 	}
 	if e.recursive > 0 {
 		e.recursiveBroke = true
-		return "", ErrBroken
+		return ErrBroken
 	}
 	e.endLine(prompt, "")
-	return "", ErrBroken
+	return ErrBroken
 }
 
 // stopped ends a read the end-of-input key ended, with the word the session

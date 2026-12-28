@@ -76,14 +76,20 @@ func (r *Runner) expandThePrefixAheadOfTheOperand(
 	subscripts prefixSubscriptTurn,
 ) *syntax.Assign {
 	walk := r.beginPrefixWalk(assigns)
+	// The line a substitution in a value continues. See
+	// interp/prefixoperandline.go.
+	line := r.openThePrefixLineAheadOfTheOperand(assigns, argv)
+	defer line.close(r)
 	for i, a := range assigns {
 		if a.Operand {
 			continue
 		}
+		line.reach(r, a)
 		r.expandPrefixTraceValuesHolding(assigns[i:i+1], held, local, subscripts)
 		if r.prefixWalkFailed(walk) {
 			return a
 		}
+		line.passed(r, assigns[i:i+1])
 		r.writeThePrefixAheadOfTheOperand(assigns, argv)
 	}
 	return nil

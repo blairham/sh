@@ -89,6 +89,16 @@ func (r *Runner) declareOperand(l *declarationLine, a string) (operandStep, int)
 			return operandDone, 0
 		}
 	}
+	// A **member path** whose base is a reference is a member of the name
+	// the reference points at, and the whole operand is about that cell.
+	// Here rather than beside attributeFollowsTheReference below, which
+	// runs *after* the scope is taken: that rule is keyed on whole names
+	// and never saw a dotted one, and redirecting after the shadow would
+	// leave the copy standing over `c.b` — a binding nothing reads, with
+	// this line's letter recorded on it and given back at the return. See
+	// Runner.compoundMemberThroughAReference.
+	o.name = r.compoundMemberThroughAReference(o.name)
+	o.operandFlags = r.exportContainerLetterForThisOperand(o.name, f, o.hasValue)
 	if step, code := r.operandRefusedAhead(l, &o); step != operandGoesOn {
 		return step, code
 	}
@@ -119,22 +129,17 @@ func (r *Runner) declareOperand(l *declarationLine, a string) (operandStep, int)
 }
 
 // operandRefusedAhead asks the refusals that come before anything this
-// operand would do: a member path through a reference, a kind letter on one
-// of the shell's own parameters or on a private slot, a type letter over an
-// array literal, the global letter the export letter asks for, a subscripted
-// literal and a subscripted reference.
+// operand would do: a kind letter on one of the shell's own parameters or on
+// a private slot, a type letter over an array literal, the global letter the
+// export letter asks for, a subscripted literal and a subscripted reference.
+//
+// Each step that hands the letters to more than one question reads them
+// into a local first, as this one does: a struct passed straight out of the
+// operand is copied twice per call, and declareNames' loop, which held the
+// letters in a local of its own, paid for one.
 func (r *Runner) operandRefusedAhead(l *declarationLine, o *declaredOperand) (operandStep, int) {
-	// A **member path** whose base is a reference is a member of the name
-	// the reference points at, and the whole operand is about that cell.
-	// Here rather than beside attributeFollowsTheReference below, which
-	// runs *after* the scope is taken: that rule is keyed on whole names
-	// and never saw a dotted one, and redirecting after the shadow would
-	// leave the copy standing over `c.b` — a binding nothing reads, with
-	// this line's letter recorded on it and given back at the return. See
-	// Runner.compoundMemberThroughAReference.
-	o.name = r.compoundMemberThroughAReference(o.name)
-	o.operandFlags = r.exportContainerLetterForThisOperand(o.name, l.f, o.hasValue)
-	if r.kindLetterOverAShellParameterRefused(o.name, o.operandFlags) {
+	operandFlags := o.operandFlags
+	if r.kindLetterOverAShellParameterRefused(o.name, operandFlags) {
 		// A kind letter aimed at one of the shell's own parameters, which
 		// is refused before anything this operand would do and ends the
 		// script. Ahead of the array-literal refusal below because the
@@ -145,14 +150,14 @@ func (r *Runner) operandRefusedAhead(l *declarationLine, o *declaredOperand) (op
 		// interp/parameterkindfixed.go.
 		return operandEndsTheBuiltin, r.status
 	}
-	if r.fixedSlotRefusesThisOperand(o.name, o.operandFlags) {
+	if r.fixedSlotRefusesThisOperand(o.name, operandFlags) {
 		// The same rule over a name a call declared **private**, whose
 		// slot takes the one kind its declaration gave it — see
 		// interp/privatekindfixed.go, where the grid and the ordering
 		// against this line's value are.
 		return operandEndsTheBuiltin, r.status
 	}
-	if r.typeLetterOverAnArrayLiteralRefused(o.name, o.operandFlags) {
+	if r.typeLetterOverAnArrayLiteralRefused(o.name, operandFlags) {
 		// Ahead of everything else this operand would do, because the
 		// shell that refuses declares nothing: the name is not brought
 		// into being, no attribute is recorded, and the script stops.
@@ -167,18 +172,19 @@ func (r *Runner) operandRefusedAhead(l *declarationLine, o *declaredOperand) (op
 	// scope rather than about the line. A copy per operand, because the
 	// answer differs between two names on one line — `typeset -x a b`
 	// where the function has already made `a` local.
-	o.df = o.operandFlags
-	if !o.df.global && r.exportLetterDeclaresAGlobal(o.name, o.df) {
-		o.df.global = true
+	df := operandFlags
+	if !df.global && r.exportLetterDeclaresAGlobal(o.name, df) {
+		df.global = true
 	}
+	o.df = df
 	if r.unspecified {
 		return operandEndsTheBuiltin, r.status
 	}
-	if o.literal != nil && r.subscriptedLiteralOperandRefused(o.name, o.df) {
+	if o.literal != nil && r.subscriptedLiteralOperandRefused(o.name, df) {
 		// See Runner.subscriptedLiteralOperandRefused (#6828).
 		return operandEndsTheBuiltin, r.status
 	}
-	if o.df.nameref && r.namerefNameCannotBeSubscripted(l.complaintName, o.name) {
+	if df.nameref && r.namerefNameCannotBeSubscripted(l.complaintName, o.name) {
 		// **A reference is a name, and a subscript is not part of one.**
 		// Refused per operand and before anything is declared: the
 		// operand earns the status and the next one is still declared,
@@ -198,7 +204,11 @@ func (r *Runner) operandRefusedAhead(l *declarationLine, o *declaredOperand) (op
 // value, and a subscripted operand with none.
 func (r *Runner) operandSubscript(o *declaredOperand) (operandStep, int) {
 	base, subs, subscripted := r.operandSubscripts(r.inBuiltin, o.name)
-	if subscripted && o.hasValue && r.letterDropsTheSubscript(o.value, o.df) {
+	if !subscripted {
+		return operandGoesOn, 0
+	}
+	df := o.df
+	if o.hasValue && r.letterDropsTheSubscript(o.value, df) {
 		// The array letter is on this very line and the value is
 		// parenthesized, and there the subscript decides nothing: not
 		// where the value goes, not whether it appends, and not whether
@@ -208,9 +218,6 @@ func (r *Runner) operandSubscript(o *declaredOperand) (operandStep, int) {
 		o.name, o.appends = base, false
 		return operandGoesOn, 0
 	}
-	if !subscripted {
-		return operandGoesOn, 0
-	}
 	sub := subs[len(subs)-1]
 	if o.hasValue {
 		// A parenthesized value under a subscript is the one shape
@@ -218,18 +225,18 @@ func (r *Runner) operandSubscript(o *declaredOperand) (operandStep, int) {
 		// storing the characters. Ahead of the store because it is
 		// about the operand as written. See
 		// interp/subscriptedcompound.go.
-		if !o.df.global && r.typesetDeclaresALocalHere() && r.producedLocalRefused(base) {
+		if !df.global && r.typesetDeclaresALocalHere() && r.producedLocalRefused(base) {
 			// `declare FUNCNAME[0]=x` in a function is refused as
 			// the whole name is. See ProducedDeclaration.LocalIsRefused.
 			return operandDone, 0
 		}
-		r.warnQuotedCompoundAtASubscript(base, sub, o.value, o.appends, o.df)
+		r.warnQuotedCompoundAtASubscript(base, sub, o.value, o.appends, df)
 		// The operand names an element, so the attributes and the
 		// scope are about `a` and the value is about `a[1]`.
 		// Splitting at the `=` and handing `a[1]` to the variable
 		// store made the whole line a no-op at status 0 — see
 		// declareelement.go.
-		r.declareElement(base, subs[:len(subs)-1], sub, o.value, o.appends, o.df, true)
+		r.declareElement(base, subs[:len(subs)-1], sub, o.value, o.appends, df, true)
 		if r.unspecified || r.operandGaveUpTheBuiltin() {
 			return operandEndsTheBuiltin, r.status
 		}
@@ -245,7 +252,7 @@ func (r *Runner) operandSubscript(o *declaredOperand) (operandStep, int) {
 	// standing is left as it is. It used to declare a variable
 	// literally named `a[3]` — invisible to `${a[3]}` and to
 	// `typeset -p a`, at status 0 (#1380).
-	n, letters, done := r.valuelessSubscriptedOperand(base, subs, o.df, true)
+	n, letters, done := r.valuelessSubscriptedOperand(base, subs, df, true)
 	if done {
 		if r.unspecified || r.operandGaveUpTheBuiltin() {
 			return operandEndsTheBuiltin, r.status
@@ -262,7 +269,8 @@ func (r *Runner) operandSubscript(o *declaredOperand) (operandStep, int) {
 // operandShadow asks the refusals that stand in front of the shadow, takes
 // the shadow, and then asks whether a kind letter has untied a script's tie.
 func (r *Runner) operandShadow(o *declaredOperand) (operandStep, int) {
-	if r.exportRefusesACompound(o.name, o.df) {
+	df := o.df
+	if r.exportRefusesACompound(o.name, df) {
 		// The export letter over a compound, which one shell will not
 		// have at all. Ahead of the shadow and of every attribute
 		// because nothing about the operand is to happen: the letter
@@ -273,7 +281,7 @@ func (r *Runner) operandShadow(o *declaredOperand) (operandStep, int) {
 	// declaration would otherwise answer a question asked about the name
 	// it shadows. See shadowedExport.
 	o.wasExported = r.isExported(o.name)
-	if r.restrictedDeclarationRefused(o.name, o.df, o.hasValue, false) {
+	if r.restrictedDeclarationRefused(o.name, df, o.hasValue, false) {
 		// A name restricted mode froze, which a local may not shadow
 		// and, in one dialect, no letter may touch. Ahead of the
 		// shadow check, which would let the local through. See
@@ -297,7 +305,7 @@ func (r *Runner) operandShadow(o *declaredOperand) (operandStep, int) {
 		r.assignFailed = true
 		return operandDone, 0
 	}
-	if !o.df.global && r.typesetDeclaresALocalHere() && r.producedLocalRefused(o.name) {
+	if !df.global && r.typesetDeclaresALocalHere() && r.producedLocalRefused(o.name) {
 		// A parameter the shell keeps for itself, which a local may not
 		// stand in front of. See ProducedDeclaration.LocalIsRefused.
 		return operandDone, 0
@@ -325,16 +333,16 @@ func (r *Runner) operandShadow(o *declaredOperand) (operandStep, int) {
 	// `typeset -g` — is writing over whatever is standing there.
 	o.fresh, o.redeclared = false, true
 	r.cyclePairOpensWith = ""
-	if end, lands := r.declarationLandsOnASelfReference(o.name, o.df); lands {
+	if end, lands := r.declarationLandsOnASelfReference(o.name, df); lands {
 		// The self reference at the end of the chain is what this
 		// operand declares. See interp/selfrefchain.go (#8036).
 		o.name, o.wasExported = end, r.isExported(end)
 	}
-	if !o.df.global {
-		r.localOverACycle(o.name, o.df, o.hasValue, o.value)
+	if !df.global {
+		r.localOverACycle(o.name, df, o.hasValue, o.value)
 		o.fresh, o.redeclared = r.shadowTypeset(o.name)
 	}
-	if r.kindLetterUntiesAScriptTie(o.name, o.df) {
+	if r.kindLetterUntiesAScriptTie(o.name, df) {
 		// A kind letter on one half of a script's tie, landing on the
 		// tie's own binding: the pair comes apart and the other half
 		// goes, ahead of the attributes below converting this one. A
@@ -452,7 +460,8 @@ func (r *Runner) operandReferenceLetterOff(o *declaredOperand) (operandStep, int
 // a reference's value belongs to, and the target a reference is followed to.
 func (r *Runner) operandTarget(l *declarationLine, o *declaredOperand) (operandStep, int) {
 	r.refusalSpokenAs = l.outerSpokenAs
-	if !o.df.global && r.declarationOverAnOutwardReference(o.name, o.value, o.df, o.hasValue, o.appends) {
+	df := o.df
+	if !df.global && r.declarationOverAnOutwardReference(o.name, o.value, df, o.hasValue, o.appends) {
 		// A value that cannot aim the reference, refused before this
 		// line's letters land. See
 		// Runner.declarationOverAnOutwardReference.
@@ -462,12 +471,12 @@ func (r *Runner) operandTarget(l *declarationLine, o *declaredOperand) (operandS
 		r.assignFailed = true
 		return operandDone, 0
 	}
-	if (len(r.scopes) == 0 || o.df.global) && !o.df.array && !o.df.assoc {
+	if (len(r.scopes) == 0 || df.global) && !df.array && !df.assoc {
 		// `declare -x a=(1)` over the cycle: the three warnings, and the
 		// array takes the letter. See Runner.literalOperandOverACycle.
 		r.literalOperandOverACycle(o.name)
 	}
-	if (len(r.scopes) == 0 || o.df.global) && r.declarationNamesACycle(o.name, o.df) {
+	if (len(r.scopes) == 0 || df.global) && r.declarationNamesACycle(o.name, df) {
 		// Nowhere to carry a letter to: `declare -x a=1` leaves `a` the
 		// reference it was and exports nothing. A value takes the
 		// write's own route, which says the pair; without one the
@@ -476,14 +485,14 @@ func (r *Runner) operandTarget(l *declarationLine, o *declaredOperand) (operandS
 		if o.hasValue {
 			r.setVarAs(o.name, o.value, assignedByDeclaration)
 		} else {
-			r.declarationOverACycle(o.name, o.df, true)
+			r.declarationOverACycle(o.name, df, true)
 		}
 		if r.ctl == controlExit {
 			return operandEndsTheBuiltin, r.status
 		}
 		return operandDone, 0
 	}
-	if (len(r.scopes) == 0 || o.df.global) && (o.df.array || o.df.assoc) {
+	if (len(r.scopes) == 0 || df.global) && (df.array || df.assoc) {
 		// A container letter makes the name the container instead, the
 		// reference given up with the cycle's warning, and the rest of
 		// the operand declares it as it would any plain name. See
@@ -494,13 +503,13 @@ func (r *Runner) operandTarget(l *declarationLine, o *declaredOperand) (operandS
 	// reference aimed at an element and nothing else. Read before the
 	// redirect below replaces the name, since afterwards the subscript
 	// the value belongs to is gone. See Runner.referenceValueTarget.
-	o.valueTarget = r.referenceValueTarget(o.name, o.df)
+	o.valueTarget = r.referenceValueTarget(o.name, df)
 	// Whether this operand is about the name the script wrote or about
 	// what a reference points at, kept for the record question below: the
 	// global letter does **not** bring a reference's target into being,
 	// where every other valueless declaration does. See declareEmpty's
 	// leavesAnAttribute argument (#4163).
-	target, follows := r.declarationFollowsTheReference(o.name, o.df, o.hasValue)
+	target, follows := r.declarationFollowsTheReference(o.name, df, o.hasValue)
 	if !follows {
 		return operandGoesOn, 0
 	}
@@ -521,7 +530,7 @@ func (r *Runner) operandTarget(l *declarationLine, o *declaredOperand) (operandS
 	// — what the *shadowed* name carried before this line — is about
 	// the cell the attributes are going to land on.
 	o.wasExported = r.isExported(o.name)
-	if !o.df.global {
+	if !df.global {
 		// And the binding is the target's, for the reason
 		// aDeclarationThroughAReferenceIsTheTargets gives. Behind
 		// the global letter, which is the one spelling that makes no
@@ -546,7 +555,8 @@ func (r *Runner) operandTarget(l *declarationLine, o *declaredOperand) (operandS
 // own and the caller gets its own back on return. Applied before it, they
 // were saved as the outer name's and outlived the call (#1673).
 func (r *Runner) operandFrozen(l *declarationLine, o *declaredOperand) (operandStep, int) {
-	if r.numericTypeLetterRetypesFrozen(o.name, o.df) {
+	df := o.df
+	if r.numericTypeLetterRetypesFrozen(o.name, df) {
 		// The whole operand is exempt and not only its assignment: a
 		// valueless `typeset -gi q` over a frozen scalar re-reads the
 		// standing text through applyAttributes and declareEmpty, which
@@ -577,7 +587,7 @@ func (r *Runner) operandFrozen(l *declarationLine, o *declaredOperand) (operandS
 	// freeze (#7486). An append over a frozen reference is refused
 	// over the freeze before the join is weighed, so it still comes
 	// here.
-	if (!o.df.nameref || o.appends) && r.attributeOverFrozenRefused(o.name, o.df, o.hasValue) {
+	if (!df.nameref || o.appends) && r.attributeOverFrozenRefused(o.name, df, o.hasValue) {
 		if r.unspecified || r.ctl == controlExit {
 			return operandEndsTheBuiltin, r.status
 		}
@@ -594,13 +604,14 @@ func (r *Runner) operandFrozen(l *declarationLine, o *declaredOperand) (operandS
 // letters themselves, the fold over standing elements, the export and hide
 // a scope keeps, and the container mark.
 func (r *Runner) operandAttributes(o *declaredOperand) (operandStep, int) {
-	if o.df.array && o.hasValue && !o.appends && r.operandIsAPlainWord(o.name) &&
+	df := o.df
+	if df.array && o.hasValue && !o.appends && r.operandIsAPlainWord(o.name) &&
 		r.ask(r.sem().ArrayLetterWithAWordDeclaresAScalar,
 			"an array letter declaring a name given a plain word") {
 		// The letter declares nothing the word does not: the name is a
 		// scalar holding the word. See
 		// Semantics.ArrayLetterWithAWordDeclaresAScalar.
-		o.df.array = false
+		df.array = false
 	}
 	// What this name carries before the letters land, for the operand
 	// to put back if it is refused: a refusal bash reports leaves the
@@ -612,8 +623,8 @@ func (r *Runner) operandAttributes(o *declaredOperand) (operandStep, int) {
 	// kind, as `local` does. See Runner.localSlotKind.
 	o.slot = ScalarParameter
 	if o.fresh {
-		o.slot = r.localSlotKind(o.name, o.df)
-		r.slotLettersSurviveTheShadow(o.name, o.df)
+		o.slot = r.localSlotKind(o.name, df)
+		r.slotLettersSurviveTheShadow(o.name, df)
 		if r.localKeepsTheOuterValue(o.name) {
 			// A name whose local starts as the outer binding, value and
 			// attributes — a freeze among them, which then refuses this
@@ -621,33 +632,36 @@ func (r *Runner) operandAttributes(o *declaredOperand) (operandStep, int) {
 			r.restoreTheOuterBinding(o.name)
 			r.restoreTheOuterFreeze(o.name)
 		}
-		r.localIntegerLetterOwnsTheBase(o.name, o.df)
+		r.localIntegerLetterOwnsTheBase(o.name, df)
 	}
 	if o.slot == IntegerParameter {
-		o.df.integer, o.df.base, o.df.baseNamed = true, r.localSlotBase(o.name), true
+		df.integer, df.base, df.baseNamed = true, r.localSlotBase(o.name), true
 	}
+	// The letters are settled from here on, and the steps after this one
+	// read them off the operand.
+	o.df = df
 	// What the name carried before the letters land, which only a
 	// reference's refused aim puts back — so held only where the line
 	// writes the letter, which nothing below turns on (#6373).
-	if o.df.nameref {
+	if df.nameref {
 		o.held = r.holdTheDeclaration(o.name)
 	}
-	if o.hasValue && !o.appends && !o.df.global && !o.df.compoundVar {
+	if o.hasValue && !o.appends && !df.global && !df.compoundVar {
 		// Before this line's letters land and before the value is
 		// stored, so the letters it writes are the ones it keeps and the
 		// value is read without the ones it drops. See
 		// Runner.declarationAssignmentResets.
-		if r.optindKeptThroughThis(o.name) && o.df.namesANumericLetter() {
+		if r.optindKeptThroughThis(o.name) && df.namesANumericLetter() {
 			// A numeric letter on the line replaces the integer one
 			// rather than landing beside it: `typeset -Z3 OPTIND=5` is
 			// `typeset -Z 3 -R 3 OPTIND=005` there, as over any name.
 			r.attrClear(o.name, attrInteger)
 		}
-		r.declarationAssignmentResets(o.name, o.fresh, o.df.export, true)
+		r.declarationAssignmentResets(o.name, o.fresh, df.export, true)
 		if r.unspecified {
 			return operandEndsTheBuiltin, r.status
 		}
-		if r.plusLetterComesOffAfterTheValue(o.name, o.df) {
+		if r.plusLetterComesOffAfterTheValue(o.name, df) {
 			// The value goes through the letters the name carries
 			// before this line takes any off, so it lands as they would
 			// have shaped it: `typeset -l s=A; typeset +l s=B` holds
@@ -663,21 +677,21 @@ func (r *Runner) operandAttributes(o *declaredOperand) (operandStep, int) {
 	// numeric attributes below and the container mark further down,
 	// because what it clears is what the name was carrying *before* this
 	// line's letters land — see interp/kindletterreplaces.go.
-	r.kindLetterReplacesWhatTheNameWas(o.name, o.df)
-	r.noteALetterMakingAFrozenScalarAContainer(o.name, o.df)
+	r.kindLetterReplacesWhatTheNameWas(o.name, df)
+	r.noteALetterMakingAFrozenScalarAContainer(o.name, df)
 	// A value a produced parameter this line ends hears before it ends,
 	// and is then not stored. Not on a fresh local, whose value is the
 	// call's own and no message to the shell's producer. See
 	// Runner.producedParameterRetyped.
 	var heard *string
-	if o.hasValue && !o.fresh && !o.appends && !o.df.global && !o.df.compoundVar && !o.df.nameref {
+	if o.hasValue && !o.fresh && !o.appends && !df.global && !df.compoundVar && !df.nameref {
 		heard = &o.value
 	}
-	if r.applyAttributesOver(o.name, o.df, heard) {
+	if r.applyAttributesOver(o.name, df, heard) {
 		o.hasValue = false
 	}
 	if r.optindCursorMadeHere && o.name == "OPTIND" {
-		r.optindDeclaredAsTheCursor(o.df, o.hasValue)
+		r.optindDeclaredAsTheCursor(df, o.hasValue)
 	}
 	if o.hasValue && !o.fresh && r.compoundNameHolds(o.name) && r.foldsElements(o.name) {
 		// An attribute **arriving** over a standing array or table reaches
@@ -707,8 +721,8 @@ func (r *Runner) operandAttributes(o *declaredOperand) (operandStep, int) {
 	// `f(){ local FOO=a:b; export FOO; typeset FOO; typeset -p FOO }`
 	// lists `local -x FOO=a:b` in zsh 5.9.2, measured 2026-10-02, where
 	// asking took the attribute off the scope's own local.
-	if !o.df.global && !o.redeclared {
-		r.localExportAttribute(o.name, o.df.export)
+	if !df.global && !o.redeclared {
+		r.localExportAttribute(o.name, df.export)
 		if r.unspecified {
 			// See biLocal: an unanswered axis refuses the declaration
 			// rather than making it one way and saying so.
@@ -718,17 +732,17 @@ func (r *Runner) operandAttributes(o *declaredOperand) (operandStep, int) {
 	}
 	// After the shadow, which is what lets the scope put back the outer
 	// name's attribute rather than the one this line just gave it.
-	r.setHideInScope(o.name, o.df)
+	r.setHideInScope(o.name, df)
 	// An array letter over a reference with nothing to point at, which
 	// one column reads as the reference giving way. Ahead of the store
 	// below, because what it decides is whether there is a reference
 	// there at all for an element to have nowhere to go through. See
 	// Semantics.ArrayLetterOverAnUnaimedReferenceDropsIt.
-	r.arrayLetterTakesAnUnaimedReference(o.name, o.df)
+	r.arrayLetterTakesAnUnaimedReference(o.name, df)
 	if r.unspecified {
 		return operandEndsTheBuiltin, r.status
 	}
-	if !r.markDeclaredCompound(o.name, o.fresh, o.df, o.hasValue) {
+	if !r.markDeclaredCompound(o.name, o.fresh, df, o.hasValue) {
 		// One kind of array declared over the other, and the dialect
 		// will not have it: the operand is refused and the next one is
 		// still declared, which is the shape every other per-operand

@@ -35,7 +35,7 @@ func (r *Runner) transformParam(e *syntax.ParamExpr, name, value string, set boo
 	case 'P':
 		return r.promptTransform(e, value)
 	case 'A':
-		return r.assignmentStatement(name, value, set)
+		return r.assignmentStatement(r.attributeSource(name), value, set)
 	case 'a':
 		return r.attributeLettersOfTheCellRead(name)
 	case 'L':
@@ -58,11 +58,26 @@ func (r *Runner) transformElems(e *syntax.ParamExpr, elems []string) []string {
 	case 'K', 'k':
 		return r.keysAndValues(e, elems)
 	case 'A':
-		return r.assignmentWords(e.Name, elems)
+		return r.assignmentWords(r.attributeSource(e.Name), elems)
 	case 'a':
 		// The attributes belong to the name, so every element answers with
 		// the same letters — measured `a a` for a two-element array.
 		letters := r.attributeLettersOfTheCellRead(e.Name)
+		if len(elems) == 0 && letters != "" && r.cellReadHoldsNoValue(e.Name) {
+			// A name declared with no value at all answers once, where an
+			// empty list answers with nothing. Measured 2026-12-28 on bash
+			// 5.3.20, `-c`, five runs a row, every run identical:
+			//
+			//	declare -a a;    "${a[@]@a}"  one field, a
+			//	declare -a a=(); "${a[@]@a}"  no field
+			//	declare -i c;    "${c[@]@a}"  one field, i
+			//	export d;        "${d[@]@a}"  one field, x
+			//	declare z;       "${z[@]@a}"  no field: no letters to give
+			//
+			// So whether the name holds a value decides, and not whether it
+			// has elements: both of the first two have none (#7982).
+			return []string{letters}
+		}
 		out := make([]string, len(elems))
 		for i := range out {
 			out[i] = letters
@@ -213,18 +228,66 @@ func doubleQuotedForInput(v string) string {
 // answered with nothing (#7975).
 func (r *Runner) attributeLettersOfTheCellRead(name string) string {
 	defer r.liftWhereOutward(name)()
-	return r.attributeLetters(name)
+	return r.attributeLetters(r.attributeSource(name))
+}
+
+// attributeSource is the name whose cell the transformations that describe a
+// name — @a, @A, @K and @k — describe: the target a reference is aimed at,
+// and the name itself where it is no reference, is aimed at nothing, or is
+// in a cycle. The reference's own cell never answers. Measured 2026-12-28 on
+// bash 5.3.20, `-c`, five runs a row, every run identical:
+//
+//	export y=1; declare -n x=y;  ${x@a}       x
+//	declare -i y=3; declare -n x=y;  ${x@A}   declare -i y='3'
+//	y=(1 2); declare -n x=y;  ${x[@]@A}       declare -a y=([0]="1" [1]="2")
+//	export x=e; h(){ declare -n x=y; ${x@a}; }  empty: y is unset, and the
+//	                                          local x is `-nx`
+//
+// where this read the reference's own cell — nothing at the shell's level,
+// and the export letter a local reference inherits in a function (#7982).
+// The walk is namerefWalk's, which warns about nothing: the read that warns
+// has already happened by the time a transformation is applied.
+func (r *Runner) attributeSource(name string) string {
+	if target, cycle, aimed := r.namerefWalk(name); aimed && !cycle {
+		return target
+	}
+	return name
+}
+
+// cellReadHoldsNoValue reports whether the cell a read of name lands on holds
+// no value at all: a list a declaration made and nothing has written to, or a
+// name that is no list and whose scalar is unset. An emptied list holds a
+// value — the empty one. Asked of the same cell attributeLettersOfTheCellRead
+// answers for.
+func (r *Runner) cellReadHoldsNoValue(name string) bool {
+	defer r.liftWhereOutward(name)()
+	name = r.attributeSource(name)
+	if r.attrHas(name, attrDeclaredOnlyCompound) {
+		return true
+	}
+	if r.nameIsAList(name) {
+		return false
+	}
+	_, set := r.getVar(name)
+	return !set
 }
 
 // attributeLetters is @a: one letter per attribute the name carries, in the
 // order the letters were measured to arrive — `ar`, `Ai`, `ix`, `irx`. A name
 // with none, and a parameter that is not a name at all, answer empty.
+//
+// A list a local declaration made with nothing in it is hidden and still
+// declared a list, which is how a call's `local -a q` is kept, so its letter
+// is given: `f(){ local -a q; echo "${q@a}"; }` is `a` in bash 5.3.20, and
+// `local -A t` is `A`, measured 2026-12-28, where this answered nothing
+// (#7982).
 func (r *Runner) attributeLetters(name string) string {
 	var b strings.Builder
-	if _, ok := r.arraysLookup(name); ok && !r.attrHas(name, attrRemoved) {
+	listed := !r.attrHas(name, attrRemoved) || r.attrHas(name, attrDeclaredOnlyCompound)
+	if _, ok := r.arraysLookup(name); ok && listed {
 		b.WriteByte('a')
 	}
-	if ok := r.assocDeclared(name); ok && !r.attrHas(name, attrRemoved) {
+	if ok := r.assocDeclared(name); ok && listed {
 		b.WriteByte('A')
 	}
 	if r.attrHas(name, attrInteger) {
@@ -302,6 +365,16 @@ func (r *Runner) assignmentWords(name string, elems []string) []string {
 		}
 		return out
 	}
+	if len(elems) == 0 && r.attrHas(name, attrDeclaredOnlyCompound) {
+		// A list a declaration made and nothing has written to is written
+		// as the declaration alone, still three words: `declare -A h;
+		// "${h[@]@A}"` is `declare` `-A` `h` in bash 5.3.20, and so is a
+		// call's `local -A h`, where `declare -A h=()` ends in `h=()`.
+		// Measured 2026-12-28, five runs a row, every run identical (#7982).
+		if letters := r.attributeLetters(name); letters != "" {
+			return []string{"declare", "-" + letters, name}
+		}
+	}
 	keys, vals, assoc, stored := r.arrayPairs(name)
 	if !stored {
 		value, set := "", false
@@ -341,7 +414,7 @@ func (r *Runner) assignmentWords(name string, elems []string) []string {
 // positional parameters — answers exactly as @Q does: quoted values and no
 // keys at all, measured.
 func (r *Runner) keysAndValues(e *syntax.ParamExpr, elems []string) []string {
-	keys, vals, assoc, stored := r.arrayPairs(e.Name)
+	keys, vals, assoc, stored := r.arrayPairs(r.attributeSource(e.Name))
 	if !stored {
 		out := make([]string, 0, len(elems))
 		for _, el := range elems {

@@ -3976,9 +3976,146 @@ func (r *Runner) exportLetters(args []string) (letters string, code int, refused
 	return letters, 0, false
 }
 
+// operandStep is what one part of a declaration builtin's operand tells its
+// loop to do next.
+type operandStep uint8
+
+const (
+	// operandGoesOn carries on with the same operand.
+	operandGoesOn operandStep = iota
+	// operandDone is finished with this operand: on to the next one.
+	operandDone
+	// operandEndsTheBuiltin returns r.status from the builtin.
+	operandEndsTheBuiltin
+)
+
+// exportSubscriptedOperand is an `export` operand naming an element of base.
+// It answers the name the rest of the operand is about, and the letters the
+// brackets give it, where the operand goes on.
+func (r *Runner) exportSubscriptedOperand(
+	base string,
+	subs []string,
+	value string,
+	hasValue, appends, unexport bool,
+) (name string, bracketed declareFlags, step operandStep) {
+	if hasValue {
+		// `export a[1]=v` in the two dialects that take the operand:
+		// measured, ksh93u+ and zsh 5.9.2 both write the element, and
+		// neither puts the array in the environment. See
+		// declareelement.go.
+		r.declareElement(base, subs[:len(subs)-1], subs[len(subs)-1], value, appends, declareFlags{}, false)
+		return "", declareFlags{}, r.exportFinishesAnElement(base, unexport)
+	}
+	// And with no value the brackets are still the dialect's to
+	// read, which is the whole of #3501 at this spelling — and the
+	// name to export is the *base*, which this spelling did not do
+	// either: `export 'a[1]'` exported a variable literally named
+	// `a[1]`, which no environment can carry, where ksh93 exports
+	// `a` (#1380 at the fourth spelling).
+	// No export letter in the element declaration's own flags: the
+	// letter lands on the *array* or nowhere, and which of those it
+	// is comes from the one call below, so a dialect cannot record
+	// it by two routes and answer them differently (#3510).
+	n, letters, done := r.valuelessSubscriptedOperand(base, subs, declareFlags{}, false)
+	if done {
+		return "", declareFlags{}, r.exportFinishesAnElement(base, unexport)
+	}
+	if r.unspecified {
+		return "", declareFlags{}, operandEndsTheBuiltin
+	}
+	if letters.array {
+		// `export x[1]` lists `typeset -x -a x=([0]=)` on ksh93u+,
+		// measured 2026-10-15 (#6490). See biReadonly.
+		bracketed = declareFlags{array: true, emptiedArray: letters.emptiedArray}
+	}
+	return n, bracketed, operandGoesOn
+}
+
+// exportFinishesAnElement finishes an `export` operand that declared an
+// element of base: the array takes the letter or nothing does.
+func (r *Runner) exportFinishesAnElement(base string, unexport bool) operandStep {
+	if r.unspecified || r.operandGaveUpTheBuiltin() {
+		return operandEndsTheBuiltin
+	}
+	r.exportTheArrayOfAnElement(base, !unexport)
+	if r.unspecified {
+		return operandEndsTheBuiltin
+	}
+	return operandDone
+}
+
+// exportAssignmentEnds assigns the value of an `export` operand, and reports
+// whether the builtin ends there. valueTarget, where it is not "", is the
+// reference the value is written through; letters says the attribute lands.
+func (r *Runner) exportAssignmentEnds(name, valueTarget, value string, appends, letters bool) bool {
+	// `export` is a declaration, so its plain word meets the same
+	// refusal `typeset`'s does where the name is really holding an
+	// array. No scope is ever taken here, so the cell is never a
+	// fresh one. See Runner.inconsistentTypeRefused.
+	if r.inconsistentTypeRefused(name, false, declareFlags{}) {
+		return true
+	}
+	if r.unspecified {
+		return true
+	}
+	// `export a=1; export a+=2` is `a=12`. See declarationAppend.
+	// No shadow is taken here either, so the value it joins is the
+	// one the name already reads even inside a function.
+	if appends {
+		if !r.declarationAppend(r.orName(valueTarget, name), value, false, false) {
+			return true
+		}
+	} else {
+		// The attribute word resets the value attributes as a
+		// declaration does, and keeps the one it names: `typeset -i
+		// s=1; export s=2+3` is `typeset -x s=2+3` in the shell
+		// that resets. No scope is taken here, so the binding is
+		// never fresh. See Runner.declarationAssignmentResets.
+		if letters {
+			r.declarationAssignmentResets(name, false, true, true)
+			if r.unspecified {
+				return true
+			}
+		}
+		r.setVarAs(r.orName(valueTarget, name), value, assignedByDeclaration)
+	}
+	// The assignment ended the script, so the builtin has
+	// nothing left to report — and returning its own status
+	// would put back the one the failure set.
+	return r.ctl == controlExit
+}
+
+// exportValueless declares an `export` operand that carries no value.
+func (r *Runner) exportValueless(name string, bracketed declareFlags, unexport bool) operandStep {
+	// And with no value it is a declaration like any other, so what
+	// a bare `export v` leaves behind is
+	// DeclaredNameWithoutValueIsEmpty's — the same question `typeset
+	// v` asks under a word that also carries an attribute. This
+	// builtin never takes a scope, so the cell is never a fresh one
+	// and the inherit answer never arrives; declareEmpty does the
+	// standing-empty half itself, which is why it replaces the call
+	// above rather than following it (#3345).
+	// `-n` takes the attribute away rather than giving one, so the
+	// line leaves the name carrying nothing and the letter cannot be
+	// its record. Without this, `export v; export -n v` lost `v`
+	// altogether — see declareFlags.onlyTakesAttributesAway, which
+	// is the same reading for the `+x` spelling one builtin along
+	// (#4163).
+	if bracketed.array && !r.markDeclaredCompound(name, false, bracketed, false) {
+		if r.unspecified || r.ctl == controlExit {
+			return operandEndsTheBuiltin
+		}
+		r.assignFailed = true
+		return operandDone
+	}
+	r.declareEmpty(name, false, true, true, !unexport, false, true)
+	if r.unspecified || r.ctl == controlExit {
+		return operandEndsTheBuiltin
+	}
+	return operandGoesOn
+}
+
 // biExport marks a name for the environment, and assigns when given a value.
-//
-//nolint:gocognit,nestif // complexity outlier: refactor in #7907
 func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 	// The words as written, before the loop below narrows them: an operand
 	// it drops as no name still counts against the status.
@@ -4097,50 +4234,20 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 			return r.status
 		}
 		if base, subs, subscripted := r.operandSubscripts("export", name); subscripted {
-			if hasValue {
-				// `export a[1]=v` in the two dialects that take the operand:
-				// measured, ksh93u+ and zsh 5.9.2 both write the element, and
-				// neither puts the array in the environment. See
-				// declareelement.go.
-				r.declareElement(base, subs[:len(subs)-1], subs[len(subs)-1], value, appends, declareFlags{}, false)
-				if r.unspecified || r.operandGaveUpTheBuiltin() {
-					return r.status
-				}
-				r.exportTheArrayOfAnElement(base, !strings.ContainsRune(opts, 'n'))
-				if r.unspecified {
-					return r.status
-				}
-				continue
-			}
-			// And with no value the brackets are still the dialect's to
-			// read, which is the whole of #3501 at this spelling — and the
-			// name to export is the *base*, which this spelling did not do
-			// either: `export 'a[1]'` exported a variable literally named
-			// `a[1]`, which no environment can carry, where ksh93 exports
-			// `a` (#1380 at the fourth spelling).
-			// No export letter in the element declaration's own flags: the
-			// letter lands on the *array* or nowhere, and which of those it
-			// is comes from the one call below, so a dialect cannot record
-			// it by two routes and answer them differently (#3510).
-			n, letters, done := r.valuelessSubscriptedOperand(base, subs, declareFlags{}, false)
-			if done {
-				if r.unspecified || r.operandGaveUpTheBuiltin() {
-					return r.status
-				}
-				r.exportTheArrayOfAnElement(base, !strings.ContainsRune(opts, 'n'))
-				if r.unspecified {
-					return r.status
-				}
-				continue
-			}
-			if r.unspecified {
+			var step operandStep
+			name, bracketed, step = r.exportSubscriptedOperand(
+				base,
+				subs,
+				value,
+				hasValue,
+				appends,
+				strings.ContainsRune(opts, 'n'),
+			)
+			switch step {
+			case operandEndsTheBuiltin:
 				return r.status
-			}
-			name = n
-			if letters.array {
-				// `export x[1]` lists `typeset -x -a x=([0]=)` on ksh93u+,
-				// measured 2026-10-15 (#6490). See biReadonly.
-				bracketed = declareFlags{array: true, emptiedArray: letters.emptiedArray}
+			case operandDone:
+				continue
 			}
 		}
 		if r.restrictedDeclarationRefused(name, declareFlags{export: true, global: true}, hasValue, false) {
@@ -4190,44 +4297,8 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 		if target, follows := r.attributeFollowsTheReference(name, declareFlags{}); follows {
 			name = target
 		}
-		if hasValue {
-			// `export` is a declaration, so its plain word meets the same
-			// refusal `typeset`'s does where the name is really holding an
-			// array. No scope is ever taken here, so the cell is never a
-			// fresh one. See Runner.inconsistentTypeRefused.
-			if r.inconsistentTypeRefused(name, false, declareFlags{}) {
-				return r.status
-			}
-			if r.unspecified {
-				return r.status
-			}
-			// `export a=1; export a+=2` is `a=12`. See declarationAppend.
-			// No shadow is taken here either, so the value it joins is the
-			// one the name already reads even inside a function.
-			if appends {
-				if !r.declarationAppend(r.orName(valueTarget, name), value, false, false) {
-					return r.status
-				}
-			} else {
-				// The attribute word resets the value attributes as a
-				// declaration does, and keeps the one it names: `typeset -i
-				// s=1; export s=2+3` is `typeset -x s=2+3` in the shell
-				// that resets. No scope is taken here, so the binding is
-				// never fresh. See Runner.declarationAssignmentResets.
-				if letters {
-					r.declarationAssignmentResets(name, false, true, true)
-					if r.unspecified {
-						return r.status
-					}
-				}
-				r.setVarAs(r.orName(valueTarget, name), value, assignedByDeclaration)
-			}
-			if r.ctl == controlExit {
-				// The assignment ended the script, so the builtin has
-				// nothing left to report — and returning its own status
-				// would put back the one the failure set.
-				return r.status
-			}
+		if hasValue && r.exportAssignmentEnds(name, valueTarget, value, appends, letters) {
+			return r.status
 		}
 		if !letters {
 			// The column that refuses the attribute has already said so, and
@@ -4243,31 +4314,11 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 			// its own right — see declarationOwnsTheStandingEmpty.
 			r.declarationOwnsTheStandingEmpty(name)
 		} else {
-			// And with no value it is a declaration like any other, so what
-			// a bare `export v` leaves behind is
-			// DeclaredNameWithoutValueIsEmpty's — the same question `typeset
-			// v` asks under a word that also carries an attribute. This
-			// builtin never takes a scope, so the cell is never a fresh one
-			// and the inherit answer never arrives; declareEmpty does the
-			// standing-empty half itself, which is why it replaces the call
-			// above rather than following it (#3345).
-			// `-n` takes the attribute away rather than giving one, so the
-			// line leaves the name carrying nothing and the letter cannot be
-			// its record. Without this, `export v; export -n v` lost `v`
-			// altogether — see declareFlags.onlyTakesAttributesAway, which
-			// is the same reading for the `+x` spelling one builtin along
-			// (#4163).
-			if bracketed.array && !r.markDeclaredCompound(name, false, bracketed, false) {
-				if r.unspecified || r.ctl == controlExit {
-					return r.status
-				}
-				r.assignFailed = true
-				continue
-			}
-			r.declareEmpty(name, false, true, true,
-				!strings.ContainsRune(opts, 'n'), false, true)
-			if r.unspecified || r.ctl == controlExit {
+			switch r.exportValueless(name, bracketed, strings.ContainsRune(opts, 'n')) {
+			case operandEndsTheBuiltin:
 				return r.status
+			case operandDone:
+				continue
 			}
 		}
 		// Recorded either way rather than deleted for `-n`: a name that came

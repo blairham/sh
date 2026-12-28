@@ -11556,6 +11556,18 @@ func (r *Runner) openTheRedirectionsAndTakeTheRoute(
 		r.giveUpOverAFailedRedirection(ctx, c, argv, owner)
 		return nil
 	}
+	if ahead.made {
+		// The declaration was stored ahead of the redirections; what runs
+		// behind them is the utility over the bare names, or nothing at all
+		// where it would have nothing to apply. See
+		// interp/declarationstoredahead.go.
+		if ahead.nothingBehind {
+			r.exitWaived = false
+			r.status = 0
+			return nil
+		}
+		c, argv, holdsItsLine = ahead.c, ahead.argv, false
+	}
 
 	return r.takeTheRouteTheWordNames(
 		ctx,
@@ -11668,23 +11680,6 @@ func (r *Runner) takeTheRouteTheWordNames(
 	// A builtin runs in this shell, which is the whole reason it is one:
 	// `set` and `shift` change state a child process could not.
 	if fn, ok := r.lookupBuiltin(argv[0]); ok {
-		if ahead.nothingBehind {
-			r.status = 0
-			return nil
-		}
-		if ahead.made {
-			return r.runTheBuiltinTheWordNames(
-				ctx,
-				ahead.c,
-				written,
-				ahead.argv,
-				fn,
-				fdStores,
-				false,
-				beforeLastArg,
-				beforeLastArgSet,
-			)
-		}
 		return r.runTheBuiltinTheWordNames(ctx, c, written, argv, fn, fdStores, holdsItsLine, beforeLastArg, beforeLastArgSet)
 	}
 

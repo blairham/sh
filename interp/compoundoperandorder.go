@@ -51,6 +51,14 @@ package interp
 // compound body assigned in front of the shadow lands on the caller's cell,
 // which is the defect #3824 was. So the store does not move.
 //
+// It does not move relative to the *utility*, that is. Relative to the
+// command's **redirections** it does, in the dialect that stores a
+// declaration before opening them: there the whole declaration runs ahead of
+// them with only its container letters, which still decides the scope, and
+// the attributes follow behind. The held line is released by that first
+// half, so the member's line stands in front of a redirection that fails and
+// outside one that opens. See interp/declarationstoredahead.go (#8053).
+//
 // What moves is the **command's own line**: it is held at the point it would
 // have been written and released once the operand has landed. That is the
 // shape interp/declareprintoperand.go already has for a `-p` listing, and it

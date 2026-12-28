@@ -1228,6 +1228,23 @@ type Semantics struct {
 	// persists at the command.
 	PersistingPrefixStoredBeforeTheRedirections Answer
 
+	// DeclarationStoredBeforeTheRedirections makes a declaration's
+	// operands — scalar, array and compound alike — the stores they are
+	// before the command's redirections are opened: in the cell the
+	// declaration makes, so a function's local is made there, and with the
+	// container letters `-a`, `-A` and `-C`. The other letters wait for the
+	// utility, which applies them behind the redirections to the bare names.
+	// So a redirection that fails leaves the values stored and the
+	// attributes not applied, and a compound body's substitutions write
+	// outside the redirections. No leaves a failed line's names as they
+	// were.
+	//
+	// Yes in ksh93u+; No in bash 5.3.20 and zsh 5.9.3, measured 2026-12-28:
+	// `x=0; typeset x=1 >/nope/x; echo $x` is 1 against 0. dash and BusyBox
+	// ash have no `typeset`, and the axis is asked of that word alone. See
+	// interp/declarationstoredahead.go (#8053).
+	DeclarationStoredBeforeTheRedirections Answer
+
 	// PrefixExpandedBeforeADeclarationsOperand decides whether a command's
 	// assignment prefix is worked through **before** a declaration utility's
 	// operand is expanded, so that a substitution in a prefix value runs
@@ -40937,6 +40954,8 @@ func PosixSemantics() Semantics {
 		// And so a prefix that persists is stored behind them: a redirection
 		// that fails leaves the name as it was (#6986).
 		PersistingPrefixStoredBeforeTheRedirections: No,
+		// And a declaration's operands with it (#8053).
+		DeclarationStoredBeforeTheRedirections: No,
 		// The same section puts the command's words in step 1 and the
 		// assignments in step 4, so the standard's answer is that the operand
 		// is reached first — which is what dash, the shell in the panel that
@@ -42979,6 +42998,8 @@ func CoreSemantics() Semantics {
 		// And a prefix that persists is stored behind them, for the same
 		// reason and in the same four columns of five (#6986).
 		PersistingPrefixStoredBeforeTheRedirections: No,
+		// And a declaration's operands with it (#8053).
+		DeclarationStoredBeforeTheRedirections: No,
 		// And the operand of a declaration utility is expanded before the
 		// prefix, which is five of the seven columns and is the order the
 		// standard's own steps give — XCU 2.9.1 expands the command's words

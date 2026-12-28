@@ -2010,6 +2010,12 @@ func Semantics() interp.Semantics {
 	// then 5, `x=5 : >/nope/x` leaves 5 for an EXIT trap, and `x=0; x=5 f
 	// >out_$x` writes `out_5` (#6986).
 	s.PersistingPrefixStoredBeforeTheRedirections = interp.Yes
+	// And a declaration's operands, in the cell the declaration makes, with
+	// only the attributes left behind them: measured 2026-12-28, `x=0;
+	// command typeset x=1 >/nope/x; echo $x` is 1, `command typeset -A
+	// m=(p=1) >/nope/x` leaves the table and `command typeset -i n=1+1
+	// >/nope/x` leaves `n=1+1` (#8053).
+	s.DeclarationStoredBeforeTheRedirections = interp.Yes
 	// Whether a command's trace line waits for its redirections. See
 	// interp.Semantics.TraceLineFollowsTheRedirections (#5547).
 	s.TraceLineFollowsTheRedirections = interp.No

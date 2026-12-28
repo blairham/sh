@@ -11508,6 +11508,14 @@ func (r *Runner) openTheRedirectionsAndTakeTheRoute(
 	// function call it runs leaves up for the EXIT trap. See
 	// Runner.runExitTrapUnderTheLastCommandsRedirections.
 	nothingBack := r.putsNothingBackForTheLastList(c.Redirs)
+	// A declaration's operands, stored ahead of the redirections in the
+	// dialect that stores them there; the builtin route below then applies
+	// the attributes to the bare names. See
+	// interp/declarationstoredahead.go.
+	ahead, over := r.storeTheDeclarationAheadOfTheRedirections(ctx, c, argv, holdsItsLine)
+	if over {
+		return nil
+	}
 	closers, err := r.applyRedirs(ctx, c.Redirs, false, owner)
 	fdStores := r.fdVarStores
 	openedStdin := r.openedStdin
@@ -11660,6 +11668,23 @@ func (r *Runner) takeTheRouteTheWordNames(
 	// A builtin runs in this shell, which is the whole reason it is one:
 	// `set` and `shift` change state a child process could not.
 	if fn, ok := r.lookupBuiltin(argv[0]); ok {
+		if ahead.nothingBehind {
+			r.status = 0
+			return nil
+		}
+		if ahead.made {
+			return r.runTheBuiltinTheWordNames(
+				ctx,
+				ahead.c,
+				written,
+				ahead.argv,
+				fn,
+				fdStores,
+				false,
+				beforeLastArg,
+				beforeLastArgSet,
+			)
+		}
 		return r.runTheBuiltinTheWordNames(ctx, c, written, argv, fn, fdStores, holdsItsLine, beforeLastArg, beforeLastArgSet)
 	}
 

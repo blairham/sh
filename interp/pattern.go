@@ -1760,8 +1760,6 @@ var memoThreshold = 512
 
 // matchBranch is matchHere without the memo — the matching itself. Every
 // recursion goes back through matchHere so that it is memoized too.
-//
-//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func matchBranch(p, s string, pp, at int, o patternOpts) bool {
 	for p != "" {
 		if o.extended {
@@ -1769,18 +1767,7 @@ func matchBranch(p, s string, pp, at int, o patternOpts) bool {
 			// else in the branch: every side is matched against the whole
 			// of what is left of the subject.
 			if left, rights, ok := splitExclusion(p, &o); ok {
-				if !matchHere(left, s, pp, at, o) {
-					return false
-				}
-				xp := pp + len(left)
-				for _, x := range rights {
-					xp++ // the `~` between this side and the last
-					if matchHere(x, s, xp, at, o) {
-						return false
-					}
-					xp += len(x)
-				}
-				return true
+				return matchExclusion(left, rights, s, pp, at, o)
 			}
 			// `^` turns the sense of the rest of the branch — measured,
 			// `[[ ab == a^x ]]` matches, so it starts where it stands
@@ -1791,20 +1778,8 @@ func matchBranch(p, s string, pp, at int, o patternOpts) bool {
 			// A flag group has to be read before splitGroup below, which
 			// would otherwise take `(#i)` for an alternation of one.
 			if body, rest, ok := splitPatternFlags(p, o.emptyBracket); ok {
-				if a := anchorPatternFlag(body); a != anchorNone {
-					// A zero-width assertion about where the match
-					// stands, so it consumes nothing and decides the
-					// branch outright.
-					if !a.holds(at, o) {
-						return false
-					}
-					pp, p = pp+len(p)-len(rest), rest
-					continue
-				}
-				next, unknown := applyPatternFlags(body, o)
-				if unknown != 0 {
-					// Refused by name before matching began; there is
-					// nothing this can honestly answer.
+				next, holds := takePatternFlags(body, at, o)
+				if !holds {
 					return false
 				}
 				o, pp, p = next, pp+len(p)-len(rest), rest
@@ -1831,24 +1806,8 @@ func matchBranch(p, s string, pp, at int, o patternOpts) bool {
 		// is one shell's and behind that shell's option, and this is the
 		// other's and behind the grammar flag that let the `(` into the word.
 		if o.tildeFold {
-			if g, ok := splitTildeHereGroup(p); ok && (!g.classes || o.tildeGlobRead) {
-				// The second half is the surface asking whether it reads a
-				// `~(K)` group at all — `g.classes` is that letter and
-				// nothing else. Where it does not, the group is left
-				// standing and the walk below spends it as ordinary
-				// characters — which is what makes `${v#~(K)x}` leave its
-				// value alone. Only that letter is declined: `~(i)` and the
-				// rest are consumed here on every surface, which is measured
-				// (`${v#~(i)[0-9]}` trims in both columns). See
-				// patternOpts.tildeGlobRead.
-				_, rest, _ := splitTildeModifier(p)
-				o = tildeFoldHere(o, g.foldSet, g.fold)
-				// `K` is read where it stands too, and that is measured:
-				// `[[ za1b == za\db~(K) ]]` is no in ksh93u+ while
-				// `[[ za1b == z~(K)a\db ]]` is yes, so a group behind the
-				// escape does not reach it. See kshClassEscapes.
-				o = tildeClassesHere(o, g.classesSet, g.classes)
-				pp, p = pp+len(p)-len(rest), rest
+			if rest, next, ok := takeTildeHereGroup(p, o); ok {
+				o, pp, p = next, pp+len(p)-len(rest), rest
 				continue
 			}
 		}
@@ -1885,19 +1844,9 @@ func matchBranch(p, s string, pp, at int, o patternOpts) bool {
 				// empty on ksh93u+ and `s='{z,y}(a)'; ${s#{z,y}(a)}` is
 				// unchanged, which is the opposite of the answer the same
 				// text gets in a condition. See patternOpts.operandParens.
-				spend := g.lead
-				if !o.operandParens {
-					spend++
-				}
-				for n := spend; n > 0; {
-					if s == "" {
-						return false
-					}
-					pw, sw, ok := o.eqPatternHere(p, s)
-					if !ok {
-						return false
-					}
-					p, s, pp, at, n = p[pw:], s[sw:], pp+pw, at+sw, n-pw
+				var spent bool
+				if p, s, pp, at, spent = spendAsCharacters(p, s, pp, at, g.lead, &o); !spent {
+					return false
 				}
 				continue
 			}
@@ -1964,73 +1913,22 @@ func matchBranch(p, s string, pp, at int, o patternOpts) bool {
 			for p != "" && p[0] == '*' && !quantifierOpensAGroup(p, o) {
 				p, pp = p[1:], pp+1
 			}
-			// A star may stand in front of a leading period and still not
-			// take it: the only split left is the empty one.
-			if o.periodHere(s, at) {
-				mark := o.where.caps.mark()
-				if matchHere(p, s, pp, at, o) {
-					return true
-				}
-				o.where.caps.rollback(mark)
-				return false
-			}
-			if p == "" {
-				return true
-			}
-			// The split points are between units, not between bytes: a `*`
-			// that stopped inside a character would hand the rest of the
-			// pattern a subject beginning with a continuation byte, which a
-			// following `?` would then take for a character of its own.
-			//
-			// Walked backwards from the end, which one-byte units can do
-			// arithmetically and characters cannot — a width is only
-			// readable forwards. So the character case collects the
-			// boundaries it passes and then reads them in reverse, and the
-			// byte case, which is every subject under `nomultibyte` and
-			// every ASCII one, allocates nothing.
-			if !o.chars {
-				for i := len(s); ; i-- {
-					mark := o.where.caps.mark()
-					if matchHere(p, s[i:], pp, at+i, o) {
-						return true
-					}
-					o.where.caps.rollback(mark)
-					if i == 0 {
-						return false
-					}
-				}
-			}
-			bounds := make([]int, 0, len(s)+1)
-			for i := 0; ; i += o.unitWidth(s[i:]) {
-				bounds = append(bounds, i)
-				if i == len(s) {
-					break
-				}
-			}
-			for j := len(bounds) - 1; j >= 0; j-- {
-				i := bounds[j]
-				mark := o.where.caps.mark()
-				if matchHere(p, s[i:], pp, at+i, o) {
-					return true
-				}
-				o.where.caps.rollback(mark)
-			}
-			return false
+			return matchAfterAStar(p, s, pp, at, o)
 
 		case '?':
-			if s == "" || o.periodHere(s, at) {
+			w, ok := o.wildcardUnit(s, at)
+			if !ok {
 				return false
 			}
-			w := o.unitWidth(s)
 			p, s, pp, at = p[1:], s[w:], pp+1, at+w
 
 		case '[':
 			// A bracket is not a written period however its members read,
 			// which is the row `[.]hidden` has always answered.
-			if s == "" || o.periodHere(s, at) {
+			w, ok := o.wildcardUnit(s, at)
+			if !ok {
 				return false
 			}
-			w := o.unitWidth(s)
 			rest, ok := matchBracket(p, s[:w], &o)
 			if !ok {
 				return false
@@ -2042,79 +1940,11 @@ func matchBranch(p, s string, pp, at int, o patternOpts) bool {
 			if len(p) < 2 {
 				return s == "\\"
 			}
-			if o.classEscapes {
-				if letter, ok := kshGlobZeroWidth(p[1]); ok {
-					// And three consume **nothing**: they ask about the
-					// position rather than about a character. See
-					// kshGlobZeroWidth. Nothing but `pp` and `p` moves —
-					// `s` and `at` are exactly where they were, which is
-					// what zero-width means.
-					if !kshZeroWidthHolds(letter, &o, o.where.subject, at, o.pieceBase, o.pieceEnd) {
-						return false
-					}
-					p, pp = p[2:], pp+2
-					continue
-				}
-				if c, ok := kshGlobControlEscape(p[1]); ok {
-					// Under one dialect's `~(K)`, eight letters name a
-					// **control character** rather than themselves. One
-					// byte and not one unit, which is the difference from
-					// the class below it: every one of them is ASCII, so a
-					// multi-byte character can equal none of them and
-					// taking a whole unit would consume text the escape
-					// never named. See kshGlobControlEscape.
-					//
-					// No leading-period question. A class can match a `.`
-					// and has to be asked; a control escape names one
-					// character and it is not that one, so the comparison
-					// answers it.
-					//
-					// **Advancing by one byte rather than by `unitWidth` is
-					// an equivalent mutant**, and it is written down so the
-					// next reader does not go looking for the row that would
-					// kill it: the comparison above has already established
-					// that the first byte is an ASCII control character, and
-					// a unit beginning with an ASCII byte is one byte wide
-					// in every locale. The mutant was run and survives. The
-					// byte form is kept for what it *says* — this family
-					// names a byte and the one below it names a unit.
-					if s == "" || s[0] != c {
-						return false
-					}
-					p, s, pp, at = p[2:], s[1:], pp+2, at+1
-					continue
-				}
-				if kshClassEscape(p[1]) {
-					// And six name a **character class**. One unit, exactly
-					// as a `?` and a bracket expression take one — see
-					// matchKshClassEscape for the pair that fixes that.
-					if s == "" || o.periodHere(s, at) {
-						return false
-					}
-					w := o.unitWidth(s)
-					if !matchKshClassEscape(p[1], s[:w]) {
-						return false
-					}
-					p, s, pp, at = p[2:], s[w:], pp+2, at+w
-					continue
-				}
-			}
-			if !o.escapeReaches(p[1]) {
-				// The escape does not reach this character in this
-				// dialect, so the backslash is a character of its own and
-				// what follows it is matched on its next turn round the
-				// loop — `bet\a` is five characters there and matches
-				// `beta` not at all.
-				if s == "" || s[0] != '\\' {
-					return false
-				}
-				p, s, pp, at = p[1:], s[1:], pp+1, at+1
-				continue
-			}
-			if s == "" || !o.eqPatternByte(p[1], s[0]) {
+			pw, sw, ok := escapedHere(p, s, at, &o)
+			if !ok {
 				return false
 			}
-			p, s, pp, at = p[2:], s[1:], pp+2, at+1
+			p, s, pp, at = p[pw:], s[sw:], pp+pw, at+sw
 
 		default:
 			if s == "" {
@@ -2128,6 +1958,243 @@ func matchBranch(p, s string, pp, at int, o patternOpts) bool {
 		}
 	}
 	return s == ""
+}
+
+// matchExclusion answers a branch that splitExclusion split at its `~`s: the
+// left side has to match what is left of the subject, and no side to its
+// right may. Every side is matched against the whole of what is left. Split
+// out of matchBranch (#7907).
+func matchExclusion(left string, rights []string, s string, pp, at int, o patternOpts) bool {
+	if !matchHere(left, s, pp, at, o) {
+		return false
+	}
+	xp := pp + len(left)
+	for _, x := range rights {
+		xp++ // the `~` between this side and the last
+		if matchHere(x, s, xp, at, o) {
+			return false
+		}
+		xp += len(x)
+	}
+	return true
+}
+
+// takePatternFlags reads one flag group that matchBranch peeled off, and
+// answers the options the rest of the branch is matched under, and whether
+// the branch can go on at all. Split out of matchBranch (#7907).
+func takePatternFlags(body string, at int, o patternOpts) (patternOpts, bool) {
+	if a := anchorPatternFlag(body); a != anchorNone {
+		// A zero-width assertion about where the match stands, so it
+		// consumes nothing and decides the branch outright. The options are
+		// the ones the branch already had.
+		return o, a.holds(at, o)
+	}
+	next, unknown := applyPatternFlags(body, o)
+	if unknown != 0 {
+		// Refused by name before matching began; there is nothing this can
+		// honestly answer.
+		return o, false
+	}
+	return next, true
+}
+
+// wildcardUnit is the width of the unit a `?` or a bracket takes at the
+// front of s. It answers false where there is none to take: the subject is
+// empty, or it starts with a period that no wildcard may match. Split out of
+// matchBranch (#7907).
+func (o *patternOpts) wildcardUnit(s string, at int) (int, bool) {
+	if s == "" || o.periodHere(s, at) {
+		return 0, false
+	}
+	return o.unitWidth(s), true
+}
+
+// takeTildeHereGroup consumes a ksh `~(…)` group at the front of p, for
+// matchBranch. It answers the pattern behind the group and the options the
+// rest of the branch is matched under, or false where the group is not read
+// here and is left as ordinary characters. Split out of matchBranch (#7907).
+func takeTildeHereGroup(p string, o patternOpts) (string, patternOpts, bool) {
+	g, ok := splitTildeHereGroup(p)
+	// The second half is the surface asking whether it reads a `~(K)` group
+	// at all — `g.classes` is that letter and nothing else. Where it does
+	// not, the group is left standing and the walk spends it as ordinary
+	// characters — which is what makes `${v#~(K)x}` leave its value alone.
+	// Only that letter is declined: `~(i)` and the rest are consumed here on
+	// every surface, which is measured (`${v#~(i)[0-9]}` trims in both
+	// columns). See patternOpts.tildeGlobRead.
+	if !ok || (g.classes && !o.tildeGlobRead) {
+		return p, o, false
+	}
+	_, rest, _ := splitTildeModifier(p)
+	o = tildeFoldHere(o, g.foldSet, g.fold)
+	// `K` is read where it stands too, and that is measured:
+	// `[[ za1b == za\db~(K) ]]` is no in ksh93u+ while
+	// `[[ za1b == z~(K)a\db ]]` is yes, so a group behind the escape does
+	// not reach it. See kshClassEscapes.
+	o = tildeClassesHere(o, g.classesSet, g.classes)
+	return rest, o, true
+}
+
+// spendAsCharacters walks the lead bytes of a brace that is not a count as
+// ordinary characters, with the parenthesis behind it on every surface but
+// the operand. See matchBranch's splitCountedGroup arm for why. It advances
+// the pattern and the subject together, and answers false where the subject
+// runs out or a character does not match. Split out of matchBranch (#7907).
+func spendAsCharacters(p, s string, pp, at, lead int, o *patternOpts) (string, string, int, int, bool) {
+	n := lead
+	if !o.operandParens {
+		n++
+	}
+	for n > 0 {
+		if s == "" {
+			return p, s, pp, at, false
+		}
+		pw, sw, ok := o.eqPatternHere(p, s)
+		if !ok {
+			return p, s, pp, at, false
+		}
+		p, s, pp, at, n = p[pw:], s[sw:], pp+pw, at+sw, n-pw
+	}
+	return p, s, pp, at, true
+}
+
+// matchAfterAStar tries every split point for a `*` that matchBranch has
+// already taken, with p the pattern behind the run of stars: longest first,
+// for the reason matchBranch's `*` arm gives. Split out of matchBranch
+// (#7907).
+func matchAfterAStar(p, s string, pp, at int, o patternOpts) bool {
+	// A star may stand in front of a leading period and still not take it:
+	// the only split left is the empty one.
+	if o.periodHere(s, at) {
+		mark := o.where.caps.mark()
+		if matchHere(p, s, pp, at, o) {
+			return true
+		}
+		o.where.caps.rollback(mark)
+		return false
+	}
+	if p == "" {
+		return true
+	}
+	// The split points are between units, not between bytes: a `*` that
+	// stopped inside a character would hand the rest of the pattern a
+	// subject beginning with a continuation byte, which a following `?`
+	// would then take for a character of its own.
+	//
+	// Walked backwards from the end, which one-byte units can do
+	// arithmetically and characters cannot — a width is only readable
+	// forwards. So the character case collects the boundaries it passes and
+	// then reads them in reverse, and the byte case, which is every subject
+	// under `nomultibyte` and every ASCII one, allocates nothing.
+	if !o.chars {
+		for i := len(s); ; i-- {
+			mark := o.where.caps.mark()
+			if matchHere(p, s[i:], pp, at+i, o) {
+				return true
+			}
+			o.where.caps.rollback(mark)
+			if i == 0 {
+				return false
+			}
+		}
+	}
+	bounds := make([]int, 0, len(s)+1)
+	for i := 0; ; i += o.unitWidth(s[i:]) {
+		bounds = append(bounds, i)
+		if i == len(s) {
+			break
+		}
+	}
+	for j := len(bounds) - 1; j >= 0; j-- {
+		i := bounds[j]
+		mark := o.where.caps.mark()
+		if matchHere(p, s[i:], pp, at+i, o) {
+			return true
+		}
+		o.where.caps.rollback(mark)
+	}
+	return false
+}
+
+// escapedHere matches the escape at the front of p, which holds at least two
+// bytes, against the front of s. It answers how far the pattern and the
+// subject advance, and whether the escape matched. Split out of matchBranch
+// (#7907).
+func escapedHere(p, s string, at int, o *patternOpts) (pw, sw int, ok bool) {
+	if o.classEscapes {
+		if pw, sw, claimed, ok := kshEscapeHere(p, s, at, o); claimed {
+			return pw, sw, ok
+		}
+	}
+	if !o.escapeReaches(p[1]) {
+		// The escape does not reach this character in this dialect, so the
+		// backslash is a character of its own and what follows it is matched
+		// on its next turn round the loop — `bet\a` is five characters there
+		// and matches `beta` not at all.
+		if s == "" || s[0] != '\\' {
+			return 0, 0, false
+		}
+		return 1, 1, true
+	}
+	if s == "" || !o.eqPatternByte(p[1], s[0]) {
+		return 0, 0, false
+	}
+	return 2, 1, true
+}
+
+// kshEscapeHere reads an escape at the front of p (which holds at least two
+// bytes) as one of the three families one dialect's `~(K)` gives a letter.
+// claimed is false where the letter is in none of them, and the escape is
+// then an ordinary one. Otherwise ok says whether it matched, and pw and sw
+// are how far the pattern and the subject advance. Split out of
+// matchBranch (#7907).
+func kshEscapeHere(p, s string, at int, o *patternOpts) (pw, sw int, claimed, ok bool) {
+	if letter, isZeroWidth := kshGlobZeroWidth(p[1]); isZeroWidth {
+		// And three consume **nothing**: they ask about the position rather
+		// than about a character. See kshGlobZeroWidth. Only the pattern
+		// moves — the subject is exactly where it was, which is what
+		// zero-width means.
+		return 2, 0, true, kshZeroWidthHolds(letter, o, o.where.subject, at, o.pieceBase, o.pieceEnd)
+	}
+	if c, isControl := kshGlobControlEscape(p[1]); isControl {
+		// Under one dialect's `~(K)`, eight letters name a **control
+		// character** rather than themselves. One byte and not one unit,
+		// which is the difference from the class below it: every one of them
+		// is ASCII, so a multi-byte character can equal none of them and
+		// taking a whole unit would consume text the escape never named. See
+		// kshGlobControlEscape.
+		//
+		// No leading-period question. A class can match a `.` and has to be
+		// asked; a control escape names one character and it is not that
+		// one, so the comparison answers it.
+		//
+		// **Advancing by one byte rather than by `unitWidth` is an
+		// equivalent mutant**, and it is written down so the next reader
+		// does not go looking for the row that would kill it: the comparison
+		// above has already established that the first byte is an ASCII
+		// control character, and a unit beginning with an ASCII byte is one
+		// byte wide in every locale. The mutant was run and survives. The
+		// byte form is kept for what it *says* — this family names a byte and
+		// the one below it names a unit.
+		if s == "" || s[0] != c {
+			return 0, 0, true, false
+		}
+		return 2, 1, true, true
+	}
+	if kshClassEscape(p[1]) {
+		// And six name a **character class**. One unit, exactly as a `?` and
+		// a bracket expression take one — see matchKshClassEscape for the
+		// pair that fixes that.
+		if s == "" || o.periodHere(s, at) {
+			return 0, 0, true, false
+		}
+		w := o.unitWidth(s)
+		if !matchKshClassEscape(p[1], s[:w]) {
+			return 0, 0, true, false
+		}
+		return 2, w, true, true
+	}
+	return 0, 0, false, false
 }
 
 // unbounded is the bound a `<n-m>` leaves out — `<2->` has no upper one and

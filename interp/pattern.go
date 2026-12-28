@@ -2702,8 +2702,6 @@ func matchesAnyArm(arms []string, armAt []int, s string, at int, o patternOpts) 
 
 // matchBracket consumes a bracket expression from p and reports whether c is
 // in it, returning what is left of the pattern.
-//
-//nolint:gocognit // complexity outlier: refactor in #7907
 func matchBracket(p, c string, o *patternOpts) (rest string, ok bool) {
 	i := 1
 	negate := false
@@ -2749,23 +2747,7 @@ func matchBracket(p, c string, o *patternOpts) (rest string, ok bool) {
 	}
 	for i < len(p) {
 		if p[i] == ']' && !first {
-			i++
-			if skipTo >= 0 && !negate && !frozen {
-				return p[skipTo:], true
-			}
-			if frozen && !matched {
-				// The scan gave up before anything matched, and there is
-				// nothing for a `!` to invert: measured, `[!a[:nope:]b]`
-				// matches `q` where the name is inert and matches nothing
-				// where the scan stops. A match found *before* the name was
-				// reached still goes through the negation, which is the
-				// other half — `[!a[:nope:]b]` matches no `a` anywhere.
-				return p[i:], false
-			}
-			if negate {
-				return p[i:], !matched
-			}
-			return p[i:], matched
+			return bracketClosed(p, i+1, skipTo, negate, frozen, matched)
 		}
 		first = false
 
@@ -2808,16 +2790,10 @@ func matchBracket(p, c string, o *patternOpts) (rest string, ok bool) {
 					// empty `[[::]]` with it, which every column answers the
 					// same way. Three readings, measured 2026-09-12 with
 					// `[a[:nope:]b]`: `a` and `b` both match, only `a`
-					// matches, or neither does.
-					switch o.unknownClass {
-					case UnknownClassEndsTheScan:
-						frozen = true
-					case UnknownClassEmptiesTheBracket:
-						frozen, matched = true, false
-					}
-					// UnknownClassIsInert is the third, and it is the one
-					// with nothing to do: the name holds no character and
-					// the scan carries on past it.
+					// matches, or neither does. UnknownClassIsInert is the
+					// third, and it is the one with nothing to do: the name
+					// holds no character and the scan carries on past it.
+					frozen, matched = unknownMemberFreezes(o.unknownClass, frozen, matched)
 					continue
 				}
 				// foldClass and not fold, because the option that folds a
@@ -2858,12 +2834,7 @@ func matchBracket(p, c string, o *patternOpts) (rest string, ok bool) {
 			// and not a second one: measured 2026-09-16 with
 			// `[a[.nosuch.]b]`, each column answers it exactly as it answers
 			// a `[:name:]` it has not got.
-			switch o.unknownClass {
-			case UnknownClassEndsTheScan:
-				frozen = true
-			case UnknownClassEmptiesTheBracket:
-				frozen, matched = true, false
-			}
+			frozen, matched = unknownMemberFreezes(o.unknownClass, frozen, matched)
 			if next > i {
 				// A closed body, so there is an element to step over. The
 				// inert column steps over it holding nothing, which is what
@@ -2898,12 +2869,7 @@ func matchBracket(p, c string, o *patternOpts) (rest string, ok bool) {
 				// all in ksh93 and dash, `a` included, where this engine
 				// built the range anyway and matched every character above
 				// the low end in all three columns.
-				switch o.unknownClass {
-				case UnknownClassEndsTheScan:
-					frozen = true
-				case UnknownClassEmptiesTheBracket:
-					frozen, matched = true, false
-				}
+				frozen, matched = unknownMemberFreezes(o.unknownClass, frozen, matched)
 				if after == next+1 {
 					hi, after, _ = plainBracketMember(p, next+1, o)
 				}
@@ -2927,6 +2893,43 @@ func matchBracket(p, c string, o *patternOpts) (rest string, ok bool) {
 	// An unterminated bracket is not a bracket expression, and what it is
 	// instead is the dialect's answer rather than this file's.
 	return unterminatedBracket(p, c, o, sub)
+}
+
+// bracketClosed is matchBracket's answer at the `]` that closes the bracket,
+// with the rest of the pattern starting at i. Split out of matchBracket
+// (#7907).
+func bracketClosed(p string, i, skipTo int, negate, frozen, matched bool) (rest string, ok bool) {
+	if skipTo >= 0 && !negate && !frozen {
+		return p[skipTo:], true
+	}
+	if frozen && !matched {
+		// The scan gave up before anything matched, and there is nothing for
+		// a `!` to invert: measured, `[!a[:nope:]b]` matches `q` where the
+		// name is inert and matches nothing where the scan stops. A match
+		// found *before* the name was reached still goes through the
+		// negation, which is the other half — `[!a[:nope:]b]` matches no `a`
+		// anywhere.
+		return p[i:], false
+	}
+	if negate {
+		return p[i:], !matched
+	}
+	return p[i:], matched
+}
+
+// unknownMemberFreezes is what a bracket member the shell cannot read does to
+// the scan, under the dialect's reading u: frozen and matched as they stand
+// after it. See Semantics.UnknownCharacterClass. Split out of matchBracket
+// (#7907), which asked it in three places.
+func unknownMemberFreezes(u UnknownClassPolicy, frozen, matched bool) (bool, bool) {
+	switch u {
+	case UnknownClassEndsTheScan:
+		return true, matched
+	case UnknownClassEmptiesTheBracket:
+		return true, false
+	}
+	// UnknownClassIsInert: the member holds nothing and the scan goes on.
+	return frozen, matched
 }
 
 // unterminatedBracket is what text that opened a bracket and never closed one

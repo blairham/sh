@@ -7276,8 +7276,6 @@ func replace(value, pattern string, e *syntax.ParamExpr, o patternOpts, arm armO
 // replaceRereading is replace, with reread asked after each replacement where
 // it is not nil: it may move what o's classes read, and reports whether it
 // did, so that the rest of the walk is tested under the new value (#7991).
-//
-//nolint:gocognit // complexity outlier: refactor in #7907
 func replaceRereading(value, pattern string, e *syntax.ParamExpr, o patternOpts, arm armOrder,
 	declined func() EmptyMatchDeclinedPolicy, with func(matchReport, string) string,
 	reread func(*patternOpts) bool,
@@ -7314,50 +7312,9 @@ func replaceRereading(value, pattern string, e *syntax.ParamExpr, o patternOpts,
 
 	switch e.Anchor {
 	case '#':
-		// Anchored at the start, so the end is the length choice: measured,
-		// `v=abcabc` gives `${v/#a*b/X}` as `Xc` and `${(S)v/#a*b/X}` as
-		// `Xcabc`.
-		first, final, step := len(stops)-1, 0, -1
-		if shortest {
-			first, final, step = 0, len(stops)-1, 1
-		}
-		for k := first; ; k += step {
-			if spanCouldMatch(stops[k], lo, hi, bounded) {
-				if ok, m := matchPatternIn(pattern, value[:stops[k]], value, 0, o); ok {
-					end := stops[k]
-					if takesTheArm {
-						end, m = armEnd(value, pattern, o, arms, arm, 0, end, m)
-					}
-					return with(m, value[:end]) + value[end:]
-				}
-			}
-			if k == final {
-				return value
-			}
-		}
+		return replaceAtTheStart(value, pattern, stops, pb, shortest, o, takesTheArm, arms, arm, with)
 	case '%':
-		// And anchored at the end, so the start is: `${v/%b*c/X}` is `aX`
-		// and `${(S)v/%b*c/X}` is `abcaX`.
-		//
-		// Nothing here asks the written-arm reading, and that is the whole of
-		// why: the end is pinned, so every match at a given start is the same
-		// length and the arms have nothing to disagree about. Measured,
-		// `x=abc` gives `aX` for both `${x/%(c|bc)/X}` and `${x/%(bc|c)/X}`.
-		first, final, step := 0, len(stops)-1, 1
-		if shortest {
-			first, final, step = len(stops)-1, 0, -1
-		}
-		for k := first; ; k += step {
-			i := stops[k]
-			if spanCouldMatch(len(value)-i, lo, hi, bounded) {
-				if ok, m := matchPatternIn(pattern, value[i:], value, i, o); ok {
-					return value[:i] + with(m, value[i:])
-				}
-			}
-			if k == final {
-				return value
-			}
-		}
+		return replaceAtTheEnd(value, pattern, stops, pb, shortest, o, with)
 	}
 
 	// The characters every match begins with, so that the scan can jump to
@@ -7398,23 +7355,11 @@ func replaceRereading(value, pattern string, e *syntax.ParamExpr, o patternOpts,
 	for k := 0; k < len(stops); {
 		i := stops[k]
 		if jump {
-			next := strings.Index(value[i:], head)
-			if next < 0 {
-				b.WriteString(value[i:])
+			var found bool
+			if k, found = jumpToTheHead(value, head, stops, k, &b); !found {
 				return b.String()
 			}
-			if next > 0 {
-				// The first unit boundary at or past the occurrence. One that
-				// lands inside a character is matched from the boundary after
-				// it, which asks the matcher a question it may answer no to
-				// and so can change nothing.
-				j := k
-				for stops[j] < i+next {
-					j++
-				}
-				b.WriteString(value[i:stops[j]])
-				k, i = j, stops[j]
-			}
+			i = stops[k]
 		}
 		// The match at this position the operator asked for, so `*` behaves
 		// as it does everywhere else rather than matching empty and looping.
@@ -7427,16 +7372,8 @@ func replaceRereading(value, pattern string, e *syntax.ParamExpr, o patternOpts,
 		top := len(stops) - 1
 		bottom := k
 		if bounded {
-			// sort.SearchInts(stops, i+hi+1) - 1 and sort.SearchInts(stops,
-			// i+lo), walked.
-			for topAt < len(stops) && stops[topAt] < i+hi+1 {
-				topAt++
-			}
-			top = topAt - 1
-			for bottomAt < len(stops) && stops[bottomAt] < i+lo {
-				bottomAt++
-			}
-			bottom = max(k, bottomAt)
+			topAt, bottomAt = boundCursors(stops, i, lo, hi, topAt, bottomAt)
+			top, bottom = topAt-1, max(k, bottomAt)
 		}
 		mFirst, mFinal, mStep := top, bottom, -1
 		if shortest {
@@ -7547,6 +7484,101 @@ func replaceRereading(value, pattern string, e *syntax.ParamExpr, o patternOpts,
 		}
 	}
 	return b.String()
+}
+
+// boundCursors walks replaceRereading's two cursors into stops forward to a
+// match from i: topAt to sort.SearchInts(stops, i+hi+1) and bottomAt to
+// sort.SearchInts(stops, i+lo), walked rather than searched. Split out of
+// replaceRereading (#7907).
+func boundCursors(stops []int, i, lo, hi, topAt, bottomAt int) (int, int) {
+	for topAt < len(stops) && stops[topAt] < i+hi+1 {
+		topAt++
+	}
+	for bottomAt < len(stops) && stops[bottomAt] < i+lo {
+		bottomAt++
+	}
+	return topAt, bottomAt
+}
+
+// jumpToTheHead writes value through from stops[k] to the next place head
+// occurs, and answers the stop the scan goes on from. Where head does not occur
+// again it writes the rest of value and answers false. Split out of
+// replaceRereading (#7907).
+func jumpToTheHead(value, head string, stops []int, k int, b *strings.Builder) (int, bool) {
+	i := stops[k]
+	next := strings.Index(value[i:], head)
+	if next < 0 {
+		b.WriteString(value[i:])
+		return k, false
+	}
+	if next > 0 {
+		// The first unit boundary at or past the occurrence. One that lands
+		// inside a character is matched from the boundary after it, which
+		// asks the matcher a question it may answer no to and so can change
+		// nothing.
+		j := k
+		for stops[j] < i+next {
+			j++
+		}
+		b.WriteString(value[i:stops[j]])
+		k = j
+	}
+	return k, true
+}
+
+// replaceAtTheStart is replaceRereading for `${v/#pattern/…}`, anchored at the
+// start, so the end is the length choice: measured, `v=abcabc` gives
+// `${v/#a*b/X}` as `Xc` and `${(S)v/#a*b/X}` as `Xcabc`. arms is asked only
+// where takesTheArm. Split out of replaceRereading (#7907).
+func replaceAtTheStart(value, pattern string, stops []int, pb armBound, shortest bool, o patternOpts,
+	takesTheArm bool, arms armSearch, arm armOrder, with func(matchReport, string) string,
+) string {
+	first, final, step := len(stops)-1, 0, -1
+	if shortest {
+		first, final, step = 0, len(stops)-1, 1
+	}
+	for k := first; ; k += step {
+		if spanCouldMatch(stops[k], pb.least, pb.most, pb.bounded) {
+			if ok, m := matchPatternIn(pattern, value[:stops[k]], value, 0, o); ok {
+				end := stops[k]
+				if takesTheArm {
+					end, m = armEnd(value, pattern, o, arms, arm, 0, end, m)
+				}
+				return with(m, value[:end]) + value[end:]
+			}
+		}
+		if k == final {
+			return value
+		}
+	}
+}
+
+// replaceAtTheEnd is replaceRereading for `${v/%pattern/…}`, anchored at the
+// end, so the start is the length choice: `${v/%b*c/X}` is `aX` and
+// `${(S)v/%b*c/X}` is `abcaX`. Split out of replaceRereading (#7907).
+//
+// Nothing here asks the written-arm reading, and that is the whole of why: the
+// end is pinned, so every match at a given start is the same length and the
+// arms have nothing to disagree about. Measured, `x=abc` gives `aX` for both
+// `${x/%(c|bc)/X}` and `${x/%(bc|c)/X}`.
+func replaceAtTheEnd(value, pattern string, stops []int, pb armBound, shortest bool, o patternOpts,
+	with func(matchReport, string) string,
+) string {
+	first, final, step := 0, len(stops)-1, 1
+	if shortest {
+		first, final, step = len(stops)-1, 0, -1
+	}
+	for k := first; ; k += step {
+		i := stops[k]
+		if spanCouldMatch(len(value)-i, pb.least, pb.most, pb.bounded) {
+			if ok, m := matchPatternIn(pattern, value[i:], value, i, o); ok {
+				return value[:i] + with(m, value[i:])
+			}
+		}
+		if k == final {
+			return value
+		}
+	}
 }
 
 // endOfValueDeclined is whether the scan stops at the end of the value it has

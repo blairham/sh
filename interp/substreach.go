@@ -442,8 +442,6 @@ func (r *reachSet) alternation(arms []string, armAt []int, o patternOpts) (reach
 // branch reads one branch of a pattern, asking the matcher's readers in the
 // order matchBranch asks them. Every construct matchBranch reads that is not
 // handled here refuses.
-//
-//nolint:gocognit,nestif // complexity outlier: refactor in #7907
 func (r *reachSet) branch(p string, pp int, o patternOpts) (reachFrag, bool) {
 	f := reachFrag{start: -1}
 	for p != "" {
@@ -464,31 +462,17 @@ func (r *reachSet) branch(p string, pp int, o patternOpts) (reachFrag, bool) {
 				// the matcher about every span from every position — a
 				// cubic walk that took half a second over a 2KB value
 				// (#6423).
-				if a := anchorPatternFlag(body); a != anchorNone {
-					f = r.concat(f, r.unit(reachNode{kind: reachAnchor, anchor: a}))
-					pp, p = pp+len(p)-len(rest), rest
-					continue
-				}
-				next, unknown := applyPatternFlags(body, o)
-				if unknown != 0 || next.litFold != caseExact {
+				if f, o, ok = r.patternFlag(body, f, o); !ok {
 					return reachFrag{}, false
 				}
-				o, pp, p = next, pp+len(p)-len(rest), rest
+				pp, p = pp+len(p)-len(rest), rest
 				continue
 			}
 			if item, rest, ok := splitClosableItem(p, pp, &o); ok {
 				if lo, hi, after, isClosure := closureBounds(rest, &o); isClosure {
-					if hi != unboundedRepeat || lo > 1 {
-						return reachFrag{}, false
-					}
-					g, ok := r.branch(item, pp, o)
+					g, ok := r.closureOver(item, pp, lo, hi, o)
 					if !ok {
 						return reachFrag{}, false
-					}
-					if lo == 0 {
-						g = r.star(g)
-					} else {
-						g = r.plus(g)
 					}
 					f = r.concat(f, g)
 					pp, p = pp+len(p)-len(after), after
@@ -504,22 +488,8 @@ func (r *reachSet) branch(p string, pp int, o patternOpts) (reachFrag, bool) {
 			if quant != 0 {
 				lead = 1
 			}
-			armOpts := o
-			armOpts.noBareGroup = false
-			arms, armAt := alternativesAt(body, pp+lead+1, o.emptyBracket)
-			g, ok := r.alternation(arms, armAt, armOpts)
+			g, ok := r.group(body, quant, pp+lead+1, o)
 			if !ok {
-				return reachFrag{}, false
-			}
-			switch quant {
-			case 0, '@':
-			case '*':
-				g = r.star(g)
-			case '+':
-				g = r.plus(g)
-			case '?':
-				g = r.optional(g)
-			default:
 				return reachFrag{}, false
 			}
 			f = r.concat(f, g)
@@ -571,6 +541,60 @@ func (r *reachSet) branch(p string, pp int, o patternOpts) (reachFrag, bool) {
 		return r.empty(), true
 	}
 	return f, true
+}
+
+// patternFlag reads one `(#…)` flag group whose body is body: an anchor joins
+// f, and any other flag moves o. It refuses a flag it does not know and one
+// that folds the case of a literal. Split out of reachSet.branch (#7907).
+func (r *reachSet) patternFlag(body string, f reachFrag, o patternOpts) (reachFrag, patternOpts, bool) {
+	if a := anchorPatternFlag(body); a != anchorNone {
+		return r.concat(f, r.unit(reachNode{kind: reachAnchor, anchor: a})), o, true
+	}
+	next, unknown := applyPatternFlags(body, o)
+	if unknown != 0 || next.litFold != caseExact {
+		return reachFrag{}, o, false
+	}
+	return f, next, true
+}
+
+// closureOver reads a `#` or `##` closure over item, which reaches only where
+// it is unbounded above and asks for at most one. Split out of reachSet.branch
+// (#7907).
+func (r *reachSet) closureOver(item string, pp, lo, hi int, o patternOpts) (reachFrag, bool) {
+	if hi != unboundedRepeat || lo > 1 {
+		return reachFrag{}, false
+	}
+	g, ok := r.branch(item, pp, o)
+	if !ok {
+		return reachFrag{}, false
+	}
+	if lo == 0 {
+		return r.star(g), true
+	}
+	return r.plus(g), true
+}
+
+// group reads a group whose arms start at armsAt, under the quantifier quant
+// that opened it (0 for a bare group). Split out of reachSet.branch (#7907).
+func (r *reachSet) group(body string, quant byte, armsAt int, o patternOpts) (reachFrag, bool) {
+	armOpts := o
+	armOpts.noBareGroup = false
+	arms, armAt := alternativesAt(body, armsAt, o.emptyBracket)
+	g, ok := r.alternation(arms, armAt, armOpts)
+	if !ok {
+		return reachFrag{}, false
+	}
+	switch quant {
+	case 0, '@':
+		return g, true
+	case '*':
+		return r.star(g), true
+	case '+':
+		return r.plus(g), true
+	case '?':
+		return r.optional(g), true
+	}
+	return reachFrag{}, false
 }
 
 // reachBracketEnd is the closing `]` of the bracket expression opening p, for

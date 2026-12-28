@@ -3562,7 +3562,16 @@ func (r *Runner) unsetName(name string) int {
 		r.warnAboutACycle(name)
 		r.warnAboutACycle(name)
 	}
-	name = r.throughNameref(name)
+	if target := r.throughNameref(name); target != name {
+		// A reference aimed at a call's self reference unsets what the self
+		// reference would: measured 2026-12-27 on ksh93u+, `x=5; function f {
+		// typeset -n x=x; typeset -n z=x; unset z; }; f; echo ${x-unset}` is
+		// `unset` (#7979).
+		if code, took := r.unsetLandsOnTheShellsOwnName(target, func() int { return r.unsetName(target) }); took {
+			return code
+		}
+		name = target
+	}
 	// And a member path whose base is a reference, which that walk cannot see
 	// — it is keyed on whole names and `c.a` is not one of them. Measured:
 	// `typeset zz=(a=1 b=2); typeset -n c=zz; unset c.a` leaves `${zz.a}`

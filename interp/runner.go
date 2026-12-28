@@ -16489,6 +16489,11 @@ func (r *Runner) setVarAs(name, value string, form assignForm) {
 			r.storeThroughNamerefElement(base, sub, value, form)
 			return
 		}
+		if r.chainEndsAtAnOutwardSelfReference(target) {
+			// See Semantics.WriteThroughAReferenceToASelfReferenceReachesTheShellsOwnName.
+			r.selfNamerefAssignment(target, value, form)
+			return
+		}
 		name = target
 	}
 	// The name is the one this write lands on from here, and nothing has
@@ -17790,6 +17795,10 @@ func (r *Runner) assign(ctx context.Context, a *syntax.Assign) {
 		// `e[k]=1` with `e` aimed at `a[x]`, in the column where that is
 		// `a[x][k]=1`. See interp/namerefelementwrite.go (#7113).
 		r.assignThroughAnElementReference(ctx, a, chain)
+		return
+	}
+	if self, ok := r.elementWriteThroughAChainToASelfReference(a); ok {
+		r.assign(ctx, self)
 		return
 	}
 	// Most assignments store a value and nothing else; see

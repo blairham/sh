@@ -2447,6 +2447,11 @@ func Semantics() interp.Semantics {
 	// ${x-unset}` prints 9, and without `x=9` prints `unset` (#7961). See
 	// interp.Semantics.UnsetThroughASelfReferenceReachesTheShellsOwnName.
 	s.UnsetThroughASelfReferenceReachesTheShellsOwnName = interp.Yes
+	// And a write through a reference aimed at that self reference lands
+	// there too: measured 2026-12-27, `x=5; function f { typeset -n x=x;
+	// typeset -n z=x; z=3; }; f; echo $x` prints 3 (#7979). See interp.
+	// Semantics.WriteThroughAReferenceToASelfReferenceReachesTheShellsOwnName.
+	s.WriteThroughAReferenceToASelfReferenceReachesTheShellsOwnName = interp.Yes
 	// And a bare `typeset -n m` over an aimed `m` declares what `m` reaches:
 	// measured 2026-11-02, `x=0; typeset -n m=x; typeset -n m` is `typeset: 0:
 	// invalid variable name` and the shell ends (#7115). See

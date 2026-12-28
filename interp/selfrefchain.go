@@ -57,8 +57,9 @@ func (r *Runner) outwardSelfReferenceAtTheEnd(name string) (string, bool) {
 //
 // So the read reaches the self reference and answers as a read of it does,
 // warning about the name it started from. A write through the same chain
-// still says the depth warning and lands nowhere in this shell: `z=7` there
-// leaves the shell's own x at 5 (#7987).
+// says the depth warning and leaves the shell's own x at 5 (#7987): `z=7`
+// there lands on the shell's own z instead (see
+// Runner.depthWriteLandsOnTheShellsOwnCell, #8050).
 func (r *Runner) selfReferenceTheReadReaches(name string) (string, bool) {
 	limit := r.sem().NamerefDepthLimit
 	if limit <= 0 {
@@ -206,8 +207,10 @@ func (r *Runner) chainReachesASelfReferenceWithNoCell(name string) bool {
 // exportOverAChainToASelfReference is an `export` or `readonly` operand
 // whose chain reaches a self reference, and reports whether it was one: the
 // value is written through the chain, which says the depth warning and lands
-// nowhere, and then the letter looks at the name, says the circular warning
-// and goes nowhere either. Over a self reference with no cell of the shell's
+// on the shell's own cell of the operand's name, and then the letter looks at
+// the name and says the circular warning. Over a self reference the shell has
+// a cell behind, the letter goes on that cell (see
+// Runner.letterLandsOnTheShellsOwnCell). Over one with no cell of the shell's
 // behind it the letter's look says the depth warning after it as well, where
 // mark is the letter the line puts on (nil where it takes one off), and the
 // operand then lands on the shell's own cell of its name (see
@@ -229,6 +232,7 @@ func (r *Runner) exportOverAChainToASelfReference(name, value string, hasValue b
 	}
 	r.warnAboutACycle(name)
 	if r.shellHasACellFor(end) {
+		r.letterLandsOnTheShellsOwnCell(end, mark)
 		return true
 	}
 	if mark != nil {
@@ -236,6 +240,111 @@ func (r *Runner) exportOverAChainToASelfReference(name, value string, hasValue b
 	}
 	r.exportLandsOnTheShellsOwnCell(name, value, hasValue, mark)
 	return true
+}
+
+// letterLandsOnTheShellsOwnCell is the letter of an `export` or `readonly`
+// operand over a chain to a self reference the shell has a cell behind: it
+// goes on that cell, the self reference's own name past every call that
+// shadowed it, and `export -n` takes it off there. The operand's value went
+// to the shell's own cell of the operand's name, with no letter (see
+// Runner.depthWriteLandsOnTheShellsOwnCell).
+//
+// **The self reference's cell takes the letter, the operand's takes the
+// value.** Measured 2026-12-28 on bash 5.3.20, script files and `-c`, five
+// runs a row, every run identical, each LINE run as `x=5; f() { local -n
+// x=x; local -n z=x; LINE; }; f; declare -p z x`:
+//
+//	export z              `z: circular`, z not found, `declare -x x="5"`
+//	export z=1            the depth warning, `z: circular`, `declare -- z="1"`
+//	                      and `declare -x x="5"`
+//	readonly z            `z: circular`, z not found, `declare -r x="5"`
+//	readonly z=1          as `export z=1`, with `declare -r x="5"`
+//	export -n z=1         as `export z=1`, with `declare -- x="5"`
+//	export -n z           after `export x=5`, `declare -- x="5"`
+//	export z=1 z=2        each operand's pair, `z="2"`, `declare -x x="5"`
+//
+// and the same where x is a caller's `local -n x=x` and z the call's own, and
+// past a caller's `local x=H`, which still reads H, while a child of the call
+// is handed x=5. Here the letter went nowhere and the value with it (#8050).
+func (r *Runner) letterLandsOnTheShellsOwnCell(name string, mark func(string)) {
+	putBack := r.liftToTheShellsOwnCell(name)
+	if putBack == nil {
+		return
+	}
+	defer putBack()
+	switch {
+	case mark != nil:
+		mark(name)
+	case r.inBuiltin == "export":
+		r.exportedPut(name, false)
+	}
+}
+
+// depthWriteLandsOnTheShellsOwnCell is a write through a chain to a self
+// reference, which says the depth warning: the value lands on the shell's own
+// cell of the name written, past every call that shadowed it, as an
+// assignment to that cell would, and the reference is left aimed where it
+// was. Measured 2026-12-28 on bash 5.3.20, script files and `-c`, five runs a
+// row, every run identical, each LINE run as `x=5; f() { local -n x=x; local
+// -n z=x; LINE; }; f; declare -p z x`:
+//
+//	z=7, read z <<< 7,       `declare -- z="7"`, x still 5, and z still
+//	printf -v z 7,           `declare -n z="x"` inside the call
+//	for z in 7, let z=7,
+//	((z=7))
+//	z+=1                     `z="1"`, and `z="G1"` after `z=G;`
+//	z=3+4, z+=5              `declare -i z="7"` after `declare -i z=2;`
+//	z=7                      `declare -x z="7"` after `export z=E;`, and
+//	                         under `set -a`
+//
+// and the same past a caller's `local z=H`, which still reads H, and with no
+// `x=5` in front. Here the value landed nowhere (#8050).
+func (r *Runner) depthWriteLandsOnTheShellsOwnCell(name, value string, form assignForm) {
+	if !isPlainName(name) {
+		return
+	}
+	putBack := r.liftToTheShellsOwnCell(name)
+	if putBack == nil {
+		return
+	}
+	defer putBack()
+	r.setVarAs(name, value, form)
+	if form != assignedByDeclaration {
+		// setVarAs marks a declaration's store for `set -a` and leaves the
+		// rest to the assignment's caller, which took this one as refused.
+		r.markForAllexport(name)
+	}
+}
+
+// depthWriteJoins is what an append through a chain to a self reference
+// joins: the value of the shell's own cell the write lands on (see
+// Runner.depthWriteLandsOnTheShellsOwnCell), and "" for every other cycle.
+func (r *Runner) depthWriteJoins(name string) string {
+	if !r.isADepthWrite(name) {
+		return ""
+	}
+	sc := r.outermostScopeHolding(name)
+	if sc == nil {
+		return ""
+	}
+	return bindingFromScope(sc, name).value
+}
+
+// isADepthWrite reports whether a write to name goes through a chain to a
+// self reference, and so lands on the shell's own cell of name.
+func (r *Runner) isADepthWrite(name string) bool {
+	return isPlainName(name) && r.cycleIsAFunctions(name) && r.chainReachesASelfReference(name)
+}
+
+// liftForADepthJoin takes the call's references off the shell's own cell of
+// name for the length of an append's join, so that the cell's letters decide
+// it as they decide the store: `declare -i z=2` in front of `z+=3` is 5.
+// Nil where name is no such write. See Runner.depthWriteLandsOnTheShellsOwnCell.
+func (r *Runner) liftForADepthJoin(name string) func() {
+	if !r.isADepthWrite(name) {
+		return nil
+	}
+	return r.liftToTheShellsOwnCell(name)
 }
 
 // exportMark is the letter an `export` line puts on, nil where it takes it

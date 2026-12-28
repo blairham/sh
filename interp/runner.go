@@ -16016,6 +16016,9 @@ func (r *Runner) readCaseFolded(name, value string) string {
 // the same reason: the failure ends the script and a half-written name would
 // outlive it.
 func (r *Runner) appendedValue(name, old, add string) (string, bool) {
+	if putBack := r.liftForADepthJoin(name); putBack != nil {
+		defer putBack()
+	}
 	// Which name's letters these are is the *target's* question where the
 	// name is a reference — see attributedName, and the wrong number this
 	// stored at status 0 before it asked.

@@ -79,8 +79,23 @@ func (r *Runner) namespaceMemberStands(k string) bool {
 	if r.isCompoundVariable(k) || r.declaredNameHolds(k) {
 		return true
 	}
-	return r.attrsOf(k) != 0
+	// A declared name with no value counts only where it carries a letter:
+	// `typeset -i n` lists and a bare `typeset n` does not. The bookkeeping
+	// marks a declaration leaves on the cell are not letters.
+	if r.attrsOf(k)&attributeLetters != 0 || r.isExported(k) {
+		return true
+	}
+	if _, ok := r.floatPrecision[k]; ok {
+		return true
+	}
+	_, ok := r.fieldWidth[k]
+	return ok
 }
+
+// attributeLetters are the cell marks a declaration letter makes, as against
+// the bookkeeping the store keeps about how a name was declared.
+const attributeLetters = attrInteger | attrFloatExponent | attrLower | attrUpper |
+	attrUnique | attrHidden | attrTraced | attrReadonly | attrExportOn
 
 // recordNamespaceMember notes a member key a namespace body wrote.
 func (r *Runner) recordNamespaceMember(member string) {

@@ -1928,8 +1928,6 @@ func (r *Runner) jobABareWaitKeeps(endedBeforeTheWait []*Job) (keep *Job, silent
 // every shell in the panel does regardless of how the jobs exited — unless a
 // trapped signal cuts the wait short, which is the one thing that gives a
 // bare `wait` a status of its own.
-//
-//nolint:gocognit,nestif // complexity outlier: refactor in #7907
 func biWait(r *Runner, _ context.Context, args []string) int {
 	r.forgetANumberNobodyHolds()
 	// And a killed program's notice held for the next read is let go of:
@@ -1971,158 +1969,178 @@ func biWait(r *Runner, _ context.Context, args []string) int {
 		// the same line writes the row. Ahead of every operand form,
 		// including `-n`, because the refusal is about the table and not
 		// about which of them was written.
-		for _, a := range args {
-			if strings.HasPrefix(a, "%") {
-				return r.refuseAJobThisShellDidNotStart("wait")
-			}
+		if slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "%") }) {
+			return r.refuseAJobThisShellDidNotStart("wait")
 		}
 	}
 	if opts.next {
-		if opts.reading == WaitNextJobFirstToSucceed {
-			if len(args) == 0 {
-				return r.waitUntilOneSucceeds(opts)
-			}
-			// With operands the letter changes nothing, measured: `wait -n
-			// p1 p2` waits both out and reports the last one's status,
-			// exactly as `wait p1 p2` does. So this falls through to the
-			// ordinary operand walk below rather than to waitNext.
-			opts.next = false
-		} else {
+		if opts.reading != WaitNextJobFirstToSucceed {
 			return r.waitNext(args, opts)
 		}
+		if len(args) == 0 {
+			return r.waitUntilOneSucceeds(opts)
+		}
+		// With operands the letter changes nothing, measured: `wait -n
+		// p1 p2` waits both out and reports the last one's status,
+		// exactly as `wait p1 p2` does. So this falls through to the
+		// ordinary operand walk below rather than to waitNext.
+		opts.next = false
 	}
 	if len(args) == 0 {
-		// A bare `wait` names no job, so `-p` empties its variable rather
-		// than leaving it alone — measured, and the same rule the narrowed
-		// form follows when it finds nothing to wait for.
-		r.storeWaitedPID(opts, nil)
-		// And the elements this shell's pipelines left running, in the
-		// dialect that leaves them: they are children of this shell and of
-		// no job. See strayelements.go.
-		if sig, hit := r.waitForStrayElements(); hit {
-			return r.interruptedWaitStatus(sig, false)
-		}
-		if r.jobsInherited {
-			// And it does not wait for them either, which is the half a
-			// refusal would not have shown: measured, `( wait )` in that
-			// same shell answers 0 at once while both jobs run on. A bare
-			// `wait` is for the jobs this shell started, and it started
-			// none.
-			return 0
-		}
-		// And it reaches the `( … )` this shell is, in the dialect where the
-		// parentheses are a job: measured 2026-10-02 on zsh 5.9.2, `( wait;
-		// jobs %1 ); :` is `%1: no such job` where `( jobs %1 ); :` is 0,
-		// and the same unforked. See subshellSelfLookup.
-		r.subshellSelfWaited = true
-		// A copy of the table, because waiting can now write a finished
-		// job's notice — a *different* job's, ending while this one is
-		// waited out — and a notice forgets what it reports. Ranging over
-		// the live slice read the nils that forgetting leaves behind.
-		if r.sem().BareWaitLeavesJobsForTheListing == Yes {
-			r.bareWaitLeavesJobs = true
-			defer func() { r.bareWaitLeavesJobs = false }()
-		}
-		// The jobs that ended before this wait began, which it does not report
-		// and which are still owed a notice at the next read. See
-		// jobreadnotice.go.
-		var endedBeforeTheWait []*Job
-		for _, j := range slices.Clone(r.jobs) {
-			if j == nil {
-				continue
-			}
-			endedBefore := r.collectedBeforeABareWait(j)
-			if endedBefore {
-				endedBeforeTheWait = append(endedBeforeTheWait, j)
-			}
-			st, sig, hit, stopped := r.waitFor(j)
-			if r.unspecified {
-				return r.status
-			}
-			if !hit && !stopped {
-				// Collected, wherever the table keeps it: see
-				// Job.goneToKill.
-				j.collected = true
-			}
-			if !hit && !stopped && r.bareWaitLeavesJobs && r.sem().WaitLeavesTheJobForTheListing == Yes {
-				// Reported by this wait as a named one would have been, so
-				// its number goes the same way: `true & wait; false & sleep
-				// 0.1; jobs` lists the second job as `[1]` alone there.
-				j.heldForTheListing = true
-			}
-			if !hit && !stopped {
-				// Where the dialect's bare `wait` says how a job ended, it
-				// says what the named route says. Read, not asked: a shell
-				// with no dialect has no row to write. See
-				// Semantics.BareWaitReportsASignalDeath.
-				switch r.sem().BareWaitReportsASignalDeath {
-				case BareWaitReportsASignalDeathItReaps:
-					if !endedBefore {
-						r.noticeWaitedSignal(j, st)
-					}
-				case BareWaitReportsASignalDeathUnderTheMonitor:
-					if r.monitor {
-						r.noticeWaitedSignal(j, st)
-					}
-				}
-			}
-			if hit {
-				// The jobs are left alone: the wait did not finish, so a
-				// later `wait` still has them to wait for.
-				return r.interruptedWaitStatus(sig, false)
-			}
-			if stopped {
-				// Said and stepped over rather than returned on: a bare
-				// `wait` is for every job, and giving up on one of them is
-				// not giving up on the rest. Measured — with a stopped job
-				// and a running one, bash warns and then waits out the
-				// running one before coming back at 0.
-				r.reportStoppedWait(j, r.diag().WaitJobStopped, j.Ident())
-			}
-		}
-		// The jobs stay where they are, because a job a bare `wait` reaped
-		// is still owed a notice. Measured 2026-09-05 at a prompt on a
-		// pseudo-terminal with `sleep 2 &` and then `wait`, so the wait is
-		// really what reaps it: bash 5.3.15, bash 3.2.57, bash 3.2 run as
-		// `sh`, dash and ksh93u+ all write the `Done` row afterwards, and a
-		// `jobs` listing after that writes nothing — so the notice is what
-		// forgets them, exactly as it is everywhere else.
-		//
-		// Unless there is nobody to tell, in which case the notice will
-		// never come and this is the only place they can be let go of: a
-		// shell with no job control that held them here would start listing
-		// finished jobs a shell without this line never listed.
-		//
-		// And one column keeps them for its next listing even so: measured
-		// 2026-10-03 on ksh93u+ from a script, `( exit 3 ) & wait; jobs` lists
-		// the job once and a second `jobs` nothing, where every other column
-		// lists nothing at all. See Semantics.BareWaitLeavesJobsForTheListing
-		// (#5687).
-		// Nor where a job builtin or the way out still reports them, which is
-		// a notice yet to come. See finishedJobsAwaitAJobBuiltin.
-		if !r.JobControl && r.sem().BareWaitLeavesJobsForTheListing != Yes && !r.finishedJobsAwaitAJobBuiltin() {
-			// One at a time, so that the markers hear of each: where a
-			// command holds a slot, they are numbers that outlive the jobs
-			// they were on. See Semantics.ACommandHoldsAJobSlot.
-			keep, silent := r.jobABareWaitKeeps(endedBeforeTheWait)
-			for _, j := range slices.Clone(r.jobs) {
-				if j == nil || j == keep {
-					continue
-				}
-				// A job a signal ended before this `wait` began is still
-				// reported at the next read, in the dialect that keeps no
-				// job here. See jobreadnotice.go.
-				if !silent && slices.Contains(endedBeforeTheWait, j) {
-					r.holdAJobForTheRead(j)
-				}
-				r.Forget(j)
-			}
-			if keep == nil {
-				r.jobs, r.jobOrder = nil, nil
-			}
-		}
+		return r.bareWait(opts)
+	}
+	return r.waitForOperands(args, opts)
+}
+
+// bareWait is `wait` with no operands: every job this shell started.
+func (r *Runner) bareWait(opts waitOpts) int {
+	// A bare `wait` names no job, so `-p` empties its variable rather
+	// than leaving it alone — measured, and the same rule the narrowed
+	// form follows when it finds nothing to wait for.
+	r.storeWaitedPID(opts, nil)
+	// And the elements this shell's pipelines left running, in the
+	// dialect that leaves them: they are children of this shell and of
+	// no job. See strayelements.go.
+	if sig, hit := r.waitForStrayElements(); hit {
+		return r.interruptedWaitStatus(sig, false)
+	}
+	if r.jobsInherited {
+		// And it does not wait for them either, which is the half a
+		// refusal would not have shown: measured, `( wait )` in that
+		// same shell answers 0 at once while both jobs run on. A bare
+		// `wait` is for the jobs this shell started, and it started
+		// none.
 		return 0
 	}
+	// And it reaches the `( … )` this shell is, in the dialect where the
+	// parentheses are a job: measured 2026-10-02 on zsh 5.9.2, `( wait;
+	// jobs %1 ); :` is `%1: no such job` where `( jobs %1 ); :` is 0,
+	// and the same unforked. See subshellSelfLookup.
+	r.subshellSelfWaited = true
+	// A copy of the table, because waiting can now write a finished
+	// job's notice — a *different* job's, ending while this one is
+	// waited out — and a notice forgets what it reports. Ranging over
+	// the live slice read the nils that forgetting leaves behind.
+	if r.sem().BareWaitLeavesJobsForTheListing == Yes {
+		r.bareWaitLeavesJobs = true
+		defer func() { r.bareWaitLeavesJobs = false }()
+	}
+	// The jobs that ended before this wait began, which it does not report
+	// and which are still owed a notice at the next read. See
+	// jobreadnotice.go.
+	var endedBeforeTheWait []*Job
+	for _, j := range slices.Clone(r.jobs) {
+		if j == nil {
+			continue
+		}
+		endedBefore := r.collectedBeforeABareWait(j)
+		if endedBefore {
+			endedBeforeTheWait = append(endedBeforeTheWait, j)
+		}
+		if st, stop := r.bareWaitFor(j, endedBefore); stop {
+			return st
+		}
+	}
+	r.letGoOfWhatABareWaitReaped(endedBeforeTheWait)
+	return 0
+}
+
+// bareWaitFor waits out one job for a bare `wait`, and answers the status
+// and whether the wait ends there.
+func (r *Runner) bareWaitFor(j *Job, endedBefore bool) (int, bool) {
+	st, sig, hit, stopped := r.waitFor(j)
+	if r.unspecified {
+		return r.status, true
+	}
+	if hit {
+		// The jobs are left alone: the wait did not finish, so a
+		// later `wait` still has them to wait for.
+		return r.interruptedWaitStatus(sig, false), true
+	}
+	if stopped {
+		// Said and stepped over rather than returned on: a bare
+		// `wait` is for every job, and giving up on one of them is
+		// not giving up on the rest. Measured — with a stopped job
+		// and a running one, bash warns and then waits out the
+		// running one before coming back at 0.
+		r.reportStoppedWait(j, r.diag().WaitJobStopped, j.Ident())
+		return 0, false
+	}
+	// Collected, wherever the table keeps it: see
+	// Job.goneToKill.
+	j.collected = true
+	if r.bareWaitLeavesJobs && r.sem().WaitLeavesTheJobForTheListing == Yes {
+		// Reported by this wait as a named one would have been, so
+		// its number goes the same way: `true & wait; false & sleep
+		// 0.1; jobs` lists the second job as `[1]` alone there.
+		j.heldForTheListing = true
+	}
+	// Where the dialect's bare `wait` says how a job ended, it
+	// says what the named route says. Read, not asked: a shell
+	// with no dialect has no row to write. See
+	// Semantics.BareWaitReportsASignalDeath.
+	switch r.sem().BareWaitReportsASignalDeath {
+	case BareWaitReportsASignalDeathItReaps:
+		if !endedBefore {
+			r.noticeWaitedSignal(j, st)
+		}
+	case BareWaitReportsASignalDeathUnderTheMonitor:
+		if r.monitor {
+			r.noticeWaitedSignal(j, st)
+		}
+	}
+	return 0, false
+}
+
+// letGoOfWhatABareWaitReaped takes the jobs a bare `wait` waited out from
+// the table, where nothing is left to report them.
+func (r *Runner) letGoOfWhatABareWaitReaped(endedBeforeTheWait []*Job) {
+	// The jobs stay where they are, because a job a bare `wait` reaped
+	// is still owed a notice. Measured 2026-09-05 at a prompt on a
+	// pseudo-terminal with `sleep 2 &` and then `wait`, so the wait is
+	// really what reaps it: bash 5.3.15, bash 3.2.57, bash 3.2 run as
+	// `sh`, dash and ksh93u+ all write the `Done` row afterwards, and a
+	// `jobs` listing after that writes nothing — so the notice is what
+	// forgets them, exactly as it is everywhere else.
+	//
+	// Unless there is nobody to tell, in which case the notice will
+	// never come and this is the only place they can be let go of: a
+	// shell with no job control that held them here would start listing
+	// finished jobs a shell without this line never listed.
+	//
+	// And one column keeps them for its next listing even so: measured
+	// 2026-10-03 on ksh93u+ from a script, `( exit 3 ) & wait; jobs` lists
+	// the job once and a second `jobs` nothing, where every other column
+	// lists nothing at all. See Semantics.BareWaitLeavesJobsForTheListing
+	// (#5687).
+	// Nor where a job builtin or the way out still reports them, which is
+	// a notice yet to come. See finishedJobsAwaitAJobBuiltin.
+	if !r.JobControl && r.sem().BareWaitLeavesJobsForTheListing != Yes && !r.finishedJobsAwaitAJobBuiltin() {
+		// One at a time, so that the markers hear of each: where a
+		// command holds a slot, they are numbers that outlive the jobs
+		// they were on. See Semantics.ACommandHoldsAJobSlot.
+		keep, silent := r.jobABareWaitKeeps(endedBeforeTheWait)
+		for _, j := range slices.Clone(r.jobs) {
+			if j == nil || j == keep {
+				continue
+			}
+			// A job a signal ended before this `wait` began is still
+			// reported at the next read, in the dialect that keeps no
+			// job here. See jobreadnotice.go.
+			if !silent && slices.Contains(endedBeforeTheWait, j) {
+				r.holdAJobForTheRead(j)
+			}
+			r.Forget(j)
+		}
+		if keep == nil {
+			r.jobs, r.jobOrder = nil, nil
+		}
+	}
+}
+
+// waitForOperands is `wait` with operands: each job or process in turn,
+// reporting the last one's status.
+func (r *Runner) waitForOperands(args []string, opts waitOpts) int {
 	last := 0
 	// The last job actually waited out, which is what `-p` names when the
 	// operands are several: measured, `wait -p V $b1 $b2` leaves V holding
@@ -2141,52 +2159,67 @@ func biWait(r *Runner, _ context.Context, args []string) int {
 			}
 			continue
 		}
-		pid, ok := atoi(a)
-		if !ok {
-			return r.waitBadJob(a)
+		st, j, stop := r.waitForPID(a, last)
+		if j != nil {
+			named = j
 		}
-		waitable := r.waitableByIdent(pid)
-		if r.unspecified {
-			// The axis above went unanswered, so this shell has refused
-			// rather than reported. Saying `no such process` on top of that
-			// would be answering it after all.
-			return r.status
+		if stop {
+			return st
 		}
-		found := false
-		for _, j := range waitable {
-			st, sig, hit, stopped := r.waitFor(j)
-			if r.unspecified {
-				return r.status
-			}
-			if hit {
-				return r.interruptedWaitStatus(sig, true)
-			}
-			if stopped {
-				// Nothing said on this route — measured, `wait $!` for a
-				// stopped job is 145 in silence where `wait %1` warns —
-				// and the job stays in the table, because a job that
-				// stopped is not a job that finished.
-				return r.stoppedWaitStatus(j)
-			}
-			last, named = st, j
-			found = true
-			r.noticeWaitedSignal(j, st)
-			// And the job is finished with, exactly as the `%` spec route
-			// finishes with the job it waited out: its number goes back to
-			// the table. See Runner.reap.
-			r.reap(j)
-		}
-		if !found {
-			// A number that is not one of this shell's children. Unanimous
-			// on the status — 127, the one a command that is not there
-			// reports — and two of the four say so out loud.
-			if w := r.diag().WaitNotOurChild; w != "" && !r.jobSpecMissIsSilent() {
-				r.diagf("%s\n", Wording(w, "", pid))
-			}
-			last = 127
-		}
+		last = st
 	}
 	return last
+}
+
+// waitForPID waits out the operand a, a process id, and answers the status
+// so far — last where it waited for nothing it could report — the job it
+// waited out last, which `-p` names even where a later one ends the wait,
+// and whether the wait ends there.
+func (r *Runner) waitForPID(a string, last int) (int, *Job, bool) {
+	pid, ok := atoi(a)
+	if !ok {
+		return r.waitBadJob(a), nil, true
+	}
+	waitable := r.waitableByIdent(pid)
+	if r.unspecified {
+		// The axis above went unanswered, so this shell has refused
+		// rather than reported. Saying `no such process` on top of that
+		// would be answering it after all.
+		return r.status, nil, true
+	}
+	var named *Job
+	for _, j := range waitable {
+		st, sig, hit, stopped := r.waitFor(j)
+		if r.unspecified {
+			return r.status, named, true
+		}
+		if hit {
+			return r.interruptedWaitStatus(sig, true), named, true
+		}
+		if stopped {
+			// Nothing said on this route — measured, `wait $!` for a
+			// stopped job is 145 in silence where `wait %1` warns —
+			// and the job stays in the table, because a job that
+			// stopped is not a job that finished.
+			return r.stoppedWaitStatus(j), named, true
+		}
+		last, named = st, j
+		r.noticeWaitedSignal(j, st)
+		// And the job is finished with, exactly as the `%` spec route
+		// finishes with the job it waited out: its number goes back to
+		// the table. See Runner.reap.
+		r.reap(j)
+	}
+	if named == nil {
+		// A number that is not one of this shell's children. Unanimous
+		// on the status — 127, the one a command that is not there
+		// reports — and two of the four say so out loud.
+		if w := r.diag().WaitNotOurChild; w != "" && !r.jobSpecMissIsSilent() {
+			r.diagf("%s\n", Wording(w, "", pid))
+		}
+		return 127, nil, false
+	}
+	return last, named, false
 }
 
 // waitOptions reads the leading options, in the three dialects that have any.

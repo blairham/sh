@@ -140,8 +140,6 @@ func (r *Runner) printsBareWithConditions(conds []string) bool {
 //
 // A condition that is not trapped prints nothing and is not an error, which
 // is how `trap -p EXIT` reports "nothing there" in both dialects that have it.
-//
-//nolint:gocognit,nestif // complexity outlier: refactor in #7907
 func (r *Runner) printTraps(conds []string, bare bool) int {
 	// The listing a subshell inherited, where this dialect still shows it —
 	// nil at the top level, in a subshell that has modified a trap, and in
@@ -155,108 +153,144 @@ func (r *Runner) printTraps(conds []string, bare bool) int {
 			return 0
 		}
 		if kept != nil {
-			for _, e := range kept {
-				action, refusedExit := r.keptTrapAction(kept, e.cond)
-				if refusedExit {
-					return r.status
-				}
-				if action == nil {
-					continue
-				}
-				r.printTrapEntry(e.cond, *action)
-			}
-			return 0
+			return r.printKeptTraps(kept)
 		}
-		// hideInherited is asked once, and only when an inherited ignore is
-		// about to print — a listing with none never asks.
-		hideInherited, askedHide := false, false
-		for _, name := range r.listedTrapOrder() {
-			if name == "EXIT" {
-				r.printTrapEntry("EXIT", *r.listedExitTrap())
-				continue
-			}
-			if r.inheritedIgnored[name] {
-				if !askedHide {
-					hideInherited = r.ask(r.sem().SubshellHidesInheritedIgnoredTraps,
-						"the listing hiding an ignored signal a subshell inherited")
-					if r.unspecified {
-						return r.status
-					}
-					askedHide = true
-				}
-				if hideInherited {
-					continue
-				}
-				shown := r.listsTheInheritedIgnore(name)
-				if r.unspecified {
-					return r.status
-				}
-				if !shown {
-					continue
-				}
-			}
-			r.printTrapEntry(name, r.listedTrapTable()[name])
-		}
-		// The pseudo-conditions come after the signals, which is where all
-		// three shells that have any put them. An inherited one is listed
-		// only where it still fires, which is what the subshell axes for
-		// each already answer.
-		for _, name := range []string{"DEBUG", "ERR", "RETURN"} {
-			action := *r.pseudoTrapSlot(name)
-			if action == nil {
-				continue
-			}
-			if r.pseudoTrapInherited(name) {
-				listed, refusedPseudo := r.inheritedPseudoListed(name)
-				if refusedPseudo {
-					return r.status
-				}
-				if !listed {
-					continue
-				}
-			}
-			r.printTrapEntry(name, *action)
-		}
-		return 0
+		return r.printEveryTrap()
 	}
 	for _, c := range conds {
-		// Only a refusal this lookup raised stops the listing: the bare
-		// question just above may have gone unanswered too, and that did
-		// not stop the printing before pseudo-conditions could refuse.
-		asked := r.unspecified
-		action, name, _, ok := r.trapFor(c)
-		if r.unspecified && !asked {
+		if st, stop := r.printNamedTrap(c, kept, bare); stop {
+			return st
+		}
+	}
+	return 0
+}
+
+// printKeptTraps lists the traps a subshell inherited the listing of.
+func (r *Runner) printKeptTraps(kept []savedTrap) int {
+	for _, e := range kept {
+		action, refusedExit := r.keptTrapAction(kept, e.cond)
+		if refusedExit {
 			return r.status
-		}
-		if !ok {
-			msg := Wording(r.diag().TrapBadSignal, "trap: %[1]s: bad trap", c)
-			if r.diag().TrapBadSignalUnprefixed {
-				r.errf("%s\n", msg)
-			} else {
-				r.diagf("%s\n", msg)
-			}
-			return 1
-		}
-		if kept != nil {
-			// The kept listing is what a named condition reports too:
-			// measured, `(trap -p USR1)` in the shell that keeps the
-			// listing prints the parent's trap the plain `(trap)` shows.
-			var refusedExit bool
-			action, refusedExit = r.keptTrapAction(kept, name)
-			if refusedExit {
-				return r.status
-			}
 		}
 		if action == nil {
 			continue
 		}
-		if bare {
-			r.printf("%s\n", *action)
+		r.printTrapEntry(e.cond, *action)
+	}
+	return 0
+}
+
+// printEveryTrap lists every trap this shell holds: the signals, then the
+// pseudo-conditions.
+func (r *Runner) printEveryTrap() int {
+	// hideInherited is asked once, and only when an inherited ignore is
+	// about to print — a listing with none never asks.
+	hideInherited, askedHide := false, false
+	for _, name := range r.listedTrapOrder() {
+		if name == "EXIT" {
+			r.printTrapEntry("EXIT", *r.listedExitTrap())
 			continue
+		}
+		if r.inheritedIgnored[name] {
+			if !askedHide {
+				hideInherited = r.ask(r.sem().SubshellHidesInheritedIgnoredTraps,
+					"the listing hiding an ignored signal a subshell inherited")
+				if r.unspecified {
+					return r.status
+				}
+				askedHide = true
+			}
+			shown, refused := r.inheritedIgnoreShown(name, hideInherited)
+			if refused {
+				return r.status
+			}
+			if !shown {
+				continue
+			}
+		}
+		r.printTrapEntry(name, r.listedTrapTable()[name])
+	}
+	return r.printPseudoTraps()
+}
+
+// inheritedIgnoreShown says whether the listing shows the ignore of name a
+// subshell inherited, and whether asking refused.
+func (r *Runner) inheritedIgnoreShown(name string, hideInherited bool) (shown, refused bool) {
+	if hideInherited {
+		return false, false
+	}
+	shown = r.listsTheInheritedIgnore(name)
+	if r.unspecified {
+		return false, true
+	}
+	return shown, false
+}
+
+// printPseudoTraps lists the pseudo-conditions.
+//
+// The pseudo-conditions come after the signals, which is where all
+// three shells that have any put them. An inherited one is listed
+// only where it still fires, which is what the subshell axes for
+// each already answer.
+func (r *Runner) printPseudoTraps() int {
+	for _, name := range []string{"DEBUG", "ERR", "RETURN"} {
+		action := *r.pseudoTrapSlot(name)
+		if action == nil {
+			continue
+		}
+		if r.pseudoTrapInherited(name) {
+			listed, refusedPseudo := r.inheritedPseudoListed(name)
+			if refusedPseudo {
+				return r.status
+			}
+			if !listed {
+				continue
+			}
 		}
 		r.printTrapEntry(name, *action)
 	}
 	return 0
+}
+
+// printNamedTrap lists the trap on the condition c, and answers the status
+// and whether the listing stops there.
+func (r *Runner) printNamedTrap(c string, kept []savedTrap, bare bool) (int, bool) {
+	// Only a refusal this lookup raised stops the listing: the bare
+	// question just above may have gone unanswered too, and that did
+	// not stop the printing before pseudo-conditions could refuse.
+	asked := r.unspecified
+	action, name, _, ok := r.trapFor(c)
+	if r.unspecified && !asked {
+		return r.status, true
+	}
+	if !ok {
+		msg := Wording(r.diag().TrapBadSignal, "trap: %[1]s: bad trap", c)
+		if r.diag().TrapBadSignalUnprefixed {
+			r.errf("%s\n", msg)
+		} else {
+			r.diagf("%s\n", msg)
+		}
+		return 1, true
+	}
+	if kept != nil {
+		// The kept listing is what a named condition reports too:
+		// measured, `(trap -p USR1)` in the shell that keeps the
+		// listing prints the parent's trap the plain `(trap)` shows.
+		var refusedExit bool
+		action, refusedExit = r.keptTrapAction(kept, name)
+		if refusedExit {
+			return r.status, true
+		}
+	}
+	if action == nil {
+		return 0, false
+	}
+	if bare {
+		r.printf("%s\n", *action)
+		return 0, false
+	}
+	r.printTrapEntry(name, *action)
+	return 0, false
 }
 
 // printTrapEntry writes one row of a listing.

@@ -455,93 +455,19 @@ func (r *Runner) printfOnce(format string, operands []string) (int, int, printfP
 				continue
 			}
 			if verb == 'b' && len(spec) > 1 {
-				// A flag, a width or a precision on a `%b`: padded and cut
-				// like a `%s` in most of the panel, and a conversion one
-				// shell does not have at all. See Semantics.PrintfBTakesAField.
-				takes := r.ask(r.sem().PrintfBTakesAField, "a `%b` with a flag, a width or a precision")
-				if r.unspecified {
-					b.end(mark, false)
-					return used, r.status, printfPassStopped
-				}
-				if !takes {
-					badCode := r.printfBadVerbAt(format, i-n, i, "b")
+				if badCode, refused := r.printfBFieldRefused(format, i-n, i); refused {
 					b.end(mark, false)
 					return used, badCode, printfPassStopped
 				}
 			}
 			if verb == 0 {
-				if spec != "" {
-					// The complaint before the close, because it is what
-					// tells the writer to let out the text in front of this
-					// conversion. See printfWriter.end.
-					badCode := r.printfBadVerbAt(format, i-n, i, badVerbName(format, i))
-					b.end(mark, false)
-					return used, badCode, printfPassStopped
-				}
-				// An empty prefix is a format that ran out before it
-				// reached a conversion character — `%`, `%5`, `%ll` at the
-				// end. There is no character to name, and one shell does not
-				// treat it as an error at all: it writes a bare `%` for the
-				// whole unfinished conversion, prefix and all, and succeeds.
-				if r.ask(r.sem().PrintfUnfinishedConversionIsAPercent, "a format that ends inside a conversion") {
-					// The one dialect that writes a bare `%` for it. A `*`
-					// in the part that was written still takes its operand,
-					// even though the conversion never completed — so the
-					// format is reused once per star's worth of operands
-					// where `%` and `%5` consume nothing and end the
-					// builtin after one pass (#2667).
-					starCode, stop := r.printfUnfinishedStars(unfinished, next)
-					if stop {
-						b.end(mark, false)
-						return used, starCode, printfPassStopped
-					}
-					b.end(mark, false)
-					b.writeByte('%')
-					// Truncated and not stopped, so the loop over the
-					// operands runs again. A format with no star reads
-					// nothing here, and the loop's own guard against a pass
-					// that consumed nothing is what ends the builtin then.
-					return used, 0, printfPassTruncated
-				}
-				if r.unspecified {
-					b.end(mark, false)
-					return used, r.status, printfPassStopped
-				}
-				missCode := r.printfMissingVerb(format[:i])
-				b.end(mark, false)
-				return used, missCode, printfPassStopped
+				endCode, end := r.printfNoVerb(b, mark, format, i, n, spec, unfinished, next)
+				return used, endCode, end
 			}
 			took := used
 			take := next
 			if value >= 0 || slices.ContainsFunc(stars, func(p int) bool { return p >= 0 }) {
-				// The stars in order, then the value, each from its position
-				// or from the next argument in order. See
-				// PrintfPositionsPerPass.
-				calls := 0
-				take = func() (string, bool) {
-					p := -1
-					switch {
-					case calls < len(stars):
-						p = stars[calls]
-					case calls == len(stars):
-						p = value
-					}
-					star := calls < len(stars)
-					calls++
-					if p < 0 {
-						return next()
-					}
-					highest = max(highest, p)
-					if star {
-						// A star's position moves the next argument in order
-						// to the one after it, where a value's does not:
-						// `printf '%s %*1$d|%s|' 5 7 8 9` writes `5     7|8|`
-						// and `printf '%2$s %s' a b` writes `b a`, measured
-						// on zsh 5.9.2.
-						used = p
-					}
-					return operands[p-1], true
-				}
+				take = printfPositionalTake(operands, stars, value, next, &used, &highest)
 				took = -1
 			}
 			r.printfFormatRest = format[i-n:]
@@ -561,6 +487,99 @@ func (r *Runner) printfOnce(format string, operands []string) (int, int, printfP
 		}
 	}
 	return max(used, highest), status, printfPassRan
+}
+
+// printfBFieldRefused asks whether a flag, a width or a precision on the
+// `%b` at format[start:end] is refused, and answers the status if so.
+//
+// Padded and cut like a `%s` in most of the panel, and a conversion one
+// shell does not have at all. See Semantics.PrintfBTakesAField.
+func (r *Runner) printfBFieldRefused(format string, start, end int) (int, bool) {
+	takes := r.ask(r.sem().PrintfBTakesAField, "a `%b` with a flag, a width or a precision")
+	if r.unspecified {
+		return r.status, true
+	}
+	if !takes {
+		return r.printfBadVerbAt(format, start, end, "b"), true
+	}
+	return 0, false
+}
+
+// printfNoVerb ends the pass at a conversion with no conversion character,
+// the n bytes before format[i], and answers its status and how the pass
+// ended. spec is the prefix it held and unfinished the whole of it.
+func (r *Runner) printfNoVerb(b *printfWriter, mark int, format string, i, n int, spec, unfinished string, next func() (string, bool)) (int, printfPassEnd) {
+	if spec != "" {
+		// The complaint before the close, because it is what
+		// tells the writer to let out the text in front of this
+		// conversion. See printfWriter.end.
+		badCode := r.printfBadVerbAt(format, i-n, i, badVerbName(format, i))
+		b.end(mark, false)
+		return badCode, printfPassStopped
+	}
+	// An empty prefix is a format that ran out before it
+	// reached a conversion character — `%`, `%5`, `%ll` at the
+	// end. There is no character to name, and one shell does not
+	// treat it as an error at all: it writes a bare `%` for the
+	// whole unfinished conversion, prefix and all, and succeeds.
+	if r.ask(r.sem().PrintfUnfinishedConversionIsAPercent, "a format that ends inside a conversion") {
+		// The one dialect that writes a bare `%` for it. A `*`
+		// in the part that was written still takes its operand,
+		// even though the conversion never completed — so the
+		// format is reused once per star's worth of operands
+		// where `%` and `%5` consume nothing and end the
+		// builtin after one pass (#2667).
+		starCode, stop := r.printfUnfinishedStars(unfinished, next)
+		if stop {
+			b.end(mark, false)
+			return starCode, printfPassStopped
+		}
+		b.end(mark, false)
+		b.writeByte('%')
+		// Truncated and not stopped, so the loop over the
+		// operands runs again. A format with no star reads
+		// nothing here, and the loop's own guard against a pass
+		// that consumed nothing is what ends the builtin then.
+		return 0, printfPassTruncated
+	}
+	if r.unspecified {
+		b.end(mark, false)
+		return r.status, printfPassStopped
+	}
+	missCode := r.printfMissingVerb(format[:i])
+	b.end(mark, false)
+	return missCode, printfPassStopped
+}
+
+// printfPositionalTake is how a conversion with positions reads its
+// operands: the stars in order, then the value, each from its position or
+// from the next argument in order. See PrintfPositionsPerPass.
+func printfPositionalTake(operands []string, stars []int, value int, next func() (string, bool), used, highest *int) func() (string, bool) {
+	calls := 0
+	return func() (string, bool) {
+		p := -1
+		switch {
+		case calls < len(stars):
+			p = stars[calls]
+		case calls == len(stars):
+			p = value
+		}
+		star := calls < len(stars)
+		calls++
+		if p < 0 {
+			return next()
+		}
+		*highest = max(*highest, p)
+		if star {
+			// A star's position moves the next argument in order
+			// to the one after it, where a value's does not:
+			// `printf '%s %*1$d|%s|' 5 7 8 9` writes `5     7|8|`
+			// and `printf '%2$s %s' a b` writes `b a`, measured
+			// on zsh 5.9.2.
+			*used = p
+		}
+		return operands[p-1], true
+	}
 }
 
 // printfVerb formats one conversion, resolving the width and the precision a

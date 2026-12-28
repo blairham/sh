@@ -2688,7 +2688,7 @@ func (r *Runner) expandAtList(s syntax.Span, sp splitPolicy, head bool) ([]strin
 				// came from, which for a reference resolving outward is the
 				// shell's own (#7955).
 				putBack := r.liftWhereOutward(e.Name)
-				off := r.tableSliceOffset(e, r.numOf(e.Arg, e, e.Arg2))
+				off := r.tableSliceOffset(e, r.numOf(e.Arg, e, e.Arg2), len(elems))
 				elems = sliceElems(elems, r.sparseSliceOffset(e, elems, off), e, r)
 				putBack()
 			}
@@ -6061,6 +6061,9 @@ func sliceElems(elems []string, off int, e *syntax.ParamExpr, r *Runner) []strin
 			return nil
 		}
 	}
+	// A length of 0 over a table still takes a word, in the dialect that
+	// counts a table's words from one. See Runner.tableSliceLength.
+	n = r.tableSliceLength(e, n)
 	if n < 0 {
 		n = len(elems) + n - off
 	}

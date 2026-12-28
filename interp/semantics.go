@@ -12747,6 +12747,30 @@ type Semantics struct {
 	// indexed array. Asked only for a negative offset over a whole table.
 	NegativeTableSliceOffsetIsItsMagnitude Answer
 
+	// TableSliceCountsFromOne counts the words of a whole table from one in
+	// a slice, `${m[@]:off:len}`: offset 1 starts at the first word as 0
+	// does, offset n at word n, and a negative offset that counts back to
+	// just before the first word starts at the first. A length of 0 still
+	// gives one word.
+	//
+	// bash alone, and the table decides: an indexed array, the same words
+	// with subscripts, counts from zero in every dialect. Measured
+	// 2026-12-28 on bash 5.3.20, `-c`, five runs a row, every run identical,
+	// as `declare -A x=([k]=ab); echo "[LINE]"`:
+	//
+	//	${x[@]:0} ab   ${x[@]:1} ab   ${x[@]:2} empty
+	//	${x[@]: -1} ab   ${x[@]: -2} ab   ${x[@]: -3} empty
+	//	${x[@]:0:0} ab   ${x[@]:1:0} ab   ${x[@]:1:1} ab
+	//
+	// and with three keys `${m[@]:2}` is two words, `${m[@]:3}` one,
+	// `${m[@]:4}` none, `${m[@]: -4}` all three and `${m[@]: -5}` none, while
+	// `a=(p q r); ${a[@]:1}` is `q r`. zsh 5.9.2 and ksh93u+ 2012-08-01 count
+	// a table from zero: `${x[@]:1}` and `${x[@]:0:0}` are empty in both.
+	// Asked only where the two readings part: an offset above 0, a negative
+	// offset one before the first word, and a length of 0, each over a whole
+	// table.
+	TableSliceCountsFromOne Answer
+
 	// FrozenContainerTakesAnElementLiteral stores an element **literal** —
 	// `b[1]=(p)`, a chain's `r[1][2]=(p)`, and a declaration's `typeset
 	// b[1]=(p)` — into a frozen indexed array, and under a frozen table's
@@ -40961,6 +40985,7 @@ func PosixSemantics() Semantics {
 		AssignOrErrorOperatorLeavesACountedSlot: No,
 		// Nor a table to slice.
 		NegativeTableSliceOffsetIsItsMagnitude: No,
+		TableSliceCountsFromOne:                No,
 		// And no literal to store through one.
 		FrozenContainerTakesAnElementLiteral: No,
 		// No array letter, so no element for `read -A` to name.

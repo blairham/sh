@@ -1160,6 +1160,9 @@ func Semantics() interp.Semantics {
 	// `typeset -A m=([x]=p [y]=q [z]=r); echo "${m[@]: -1}"` is `q r`. See
 	// interp.Semantics.NegativeTableSliceOffsetIsItsMagnitude (#7839).
 	s.NegativeTableSliceOffsetIsItsMagnitude = interp.Yes
+	// `${x[@]:1}` over a table of one key is empty. See
+	// interp.Semantics.TableSliceCountsFromOne (#7982).
+	s.TableSliceCountsFromOne = interp.No
 	// Not the expression's refusal alone, so not this question: the trace is
 	// the key above for a table, and for an indexed array a count no
 	// subscript lists (#7186). See

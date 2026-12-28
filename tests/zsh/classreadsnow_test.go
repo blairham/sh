@@ -50,6 +50,13 @@ func TestAClassReadsItsParameterWhenACharacterIsTested(t *testing.T) {
 			`setopt extendedglob; a=(1y:2 3y:4); r=("${a[@]//(#b)(y|[[:IFS:]])/<${IFS::=:}>}"); print -r -- $r`,
 			"1<:><:>2 3<:><:>4\n",
 		},
+		// Two arms that part only on how much to take: the written arm wins
+		// once `:` is a separator, so the arm search must read the new
+		// members rather than the ones it was prepared with.
+		{
+			`setopt extendedglob; s="1a:z"; print -r -- ${s//(#m)(1|[[:IFS:]]|[[:IFS:]]z)/<$MATCH${IFS::=:}>}`,
+			"<1:>a<::>z\n",
+		},
 		// A run of separators after the assignment: the memo of what failed
 		// to match under the old value must not answer under the new one.
 		{

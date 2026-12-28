@@ -73,7 +73,11 @@ func (r *Runner) expandThePrefixAheadOfTheOperand(
 // prefix's trace line the walk reached before failed, in the dialect that
 // writes it a word at a time, for the shell to write if it stops. See
 // Runner.tracePrefixAsItGoes, whose line this is.
-func (r *Runner) holdThePrefixLineThatStoppedAheadOfTheOperand(assigns []*syntax.Assign, argv []string, failed *syntax.Assign) {
+func (r *Runner) holdThePrefixLineThatStoppedAheadOfTheOperand(
+	assigns []*syntax.Assign,
+	argv []string,
+	failed *syntax.Assign,
+) {
 	if !r.tracesPrefixAsItGoes() || !r.tracesItsPrefix(assigns, argv) {
 		return
 	}

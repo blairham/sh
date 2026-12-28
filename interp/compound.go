@@ -726,7 +726,12 @@ func (r *Runner) forClause(ctx context.Context, c *syntax.ForClause) error {
 			// loop over no items writes none, which is what an empty list
 			// measures to in both of them: the head is the pass and not the
 			// construct.
-			r.debugPass(ctx, c)
+			// Or, where the head names the pass's own value, once the names
+			// are assigned, below. See Semantics.DebugTrapHeadFiresOnItsExpansion.
+			named := r.headFiresOnItsExpansion()
+			if !named {
+				r.debugPass(ctx, c)
+			}
 			// The two answers part here. An action that unwound ends the
 			// loop, and one that merely refused this head costs this pass
 			// and no more — measured on bash 5.3.15, 2026-09-14, an action
@@ -752,6 +757,16 @@ func (r *Runner) forClause(ctx context.Context, c *syntax.ForClause) error {
 				}
 				if !r.forNameAssigned(name, it) {
 					return nil
+				}
+			}
+			if named {
+				r.debugPass(ctx, c, items[i:min(i+stride, len(items))]...)
+				skipped := r.debugTrapSkipped()
+				if r.ctl != controlNone {
+					return nil
+				}
+				if skipped {
+					continue
 				}
 			}
 			// After the assignments, because zsh traces the assignments
@@ -942,15 +957,23 @@ func (r *Runner) forArithClause(ctx context.Context, c *syntax.ForArithClause) e
 			return nil
 		}
 		if !skippedInit {
-			if _, ok := r.forArithPart(c.Init, initText, c.Pos(), emptyTraced); !ok {
+			if _, ok := r.forArithPart(ctx, c, ArithInit, c.Init, initText, emptyTraced); !ok {
 				return nil
 			}
 		}
 		defer r.enteringLoop()()
 		// After the initializer, which the field draws outside the loop.
 		defer r.openRuntime("for").undo()
+		named := r.headFiresOnItsExpansion()
 		for {
-			r.debugPassOf(ctx, c, ArithCond)
+			switch {
+			case !named:
+				r.debugPassOf(ctx, c, ArithCond)
+			case !arithPartWritten(c.Cond, c.CondText):
+				// Unwritten, and named as the `1` it stands for: `for ((;;))`
+				// fires `(( 1 ))`.
+				r.debugPassOf(ctx, c, ArithCond, "1")
+			}
 			// The condition is the one of the three parts a refusal ends the
 			// loop at rather than skipping past, which is why it keeps the
 			// combined test where the initializer and the step above do not.
@@ -963,7 +986,7 @@ func (r *Runner) forArithClause(ctx context.Context, c *syntax.ForArithClause) e
 				return nil
 			}
 			if c.Cond != nil || c.CondText != "" {
-				v, ok := r.forArithPart(c.Cond, condText, c.Pos(), false)
+				v, ok := r.forArithPart(ctx, c, ArithCond, c.Cond, condText, false)
 				if !ok {
 					return nil
 				}
@@ -999,7 +1022,7 @@ func (r *Runner) forArithClause(ctx context.Context, c *syntax.ForArithClause) e
 				return nil
 			}
 			if !skippedPost {
-				if _, ok := r.forArithPart(c.Post, postText, c.Pos(), emptyTraced); !ok {
+				if _, ok := r.forArithPart(ctx, c, ArithPost, c.Post, postText, emptyTraced); !ok {
 					return nil
 				}
 			}
@@ -1019,17 +1042,31 @@ func arithPartWritten(tree syntax.ArithExpr, text string) bool {
 	return tree != nil || strings.TrimSpace(text) != ""
 }
 
-func (r *Runner) forArithPart(tree syntax.ArithExpr, text string, at syntax.Pos, emptyIsTraced bool) (int, bool) {
+func (r *Runner) forArithPart(
+	ctx context.Context,
+	c *syntax.ForArithClause,
+	part CommandPart,
+	tree syntax.ArithExpr,
+	text string,
+	emptyIsTraced bool,
+) (int, bool) {
 	// The part's text is read again when the loop reaches it, so a
 	// substitution in it is placed from the header's line rather than from
 	// the text's own first. See Runner.inArithCommandText (#3810).
-	putBackLine := r.inArithCommandText(at)
+	putBackLine := r.inArithCommandText(c.Pos())
 	resolved, expanded, perr := r.arithTreeOver(tree, text, arithTextWritten)
 	putBackLine.undo()
 	if r.failedHeading() {
 		// The expansion inside the part failed. Its diagnostic is written and
 		// what is left of the text is not an expression, so parsing on would
 		// complain a second time about a residue the script never wrote.
+		return 0, false
+	}
+	// The part's own firing, where it fires once its text is expanded and
+	// names it, and only where the script wrote one: `for (( ; i<1 ; ))`
+	// fires the condition alone. See Semantics.DebugTrapHeadFiresOnItsExpansion.
+	if r.headFiresOnItsExpansion() && arithPartWritten(tree, text) &&
+		!r.fireTheExpandedArithPart(ctx, c, part, expanded) {
 		return 0, false
 	}
 	// Each part is traced as an arithmetic command in its own right, which is
@@ -1278,6 +1315,12 @@ func (r *Runner) caseArms(ctx context.Context, c *syntax.CaseClause, armRan *boo
 			// assignment already reported it correctly, so this was the
 			// `case` losing a status rather than the shell mis-numbering
 			// one (#1063).
+			return nil
+		}
+		// The head, where it fires once the subject is expanded and names it:
+		// `case "a b" in` fires `[case 'a b' in]`. See
+		// Semantics.DebugTrapHeadFiresOnItsExpansion.
+		if r.firesOnItsExpansion(c) && !r.fireTheExpandedHead(ctx, c, subject) {
 			return nil
 		}
 		// A case matching nothing exits 0 — but a **body** reads the status

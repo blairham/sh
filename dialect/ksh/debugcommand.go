@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/blairham/sh/interp"
+	"github.com/blairham/sh/syntax"
 )
 
 // registerDebugCommand produces `${.sh.command}`: inside a DEBUG action, the
@@ -38,6 +39,9 @@ func registerDebugCommand(r *interp.Runner) {
 			// target written back as one field, `1> 's p'` (#8019).
 			return interp.RedirectionText(rd, debugCommandField(running.Words[0]))
 		}
+		if running.Head != nil {
+			return headText(running)
+		}
 		if running.Assignment {
 			// One assignment's own firing, as it is: `x=a b` (#8019).
 			return running.Words[0]
@@ -54,12 +58,39 @@ func registerDebugCommand(r *interp.Runner) {
 		return v
 	})
 	r.SetDynamicPresence(".sh.command", func(rr *interp.Runner) bool {
-		if rr.RunningCommand().Words != nil {
+		if running := rr.RunningCommand(); running.Words != nil || running.Head != nil {
 			return true
 		}
 		_, ok := rr.Assigned(".sh.command")
 		return ok
 	})
+}
+
+// headText writes a compound head as its firing names it, from what it
+// expanded to. Measured 2026-12-28 on ksh93u+ 2012-08-01, `-c` and a script,
+// five runs a row, every run identical, with `x=2` (#8020):
+//
+//	for i in a "b c"          for i in a, then for i in b c — the value bare
+//	case "a b" in             case 'a b' in — the subject one field
+//	(( $x+1 ))                ((  2+1  )) — the text as it expanded
+//	for ((i=0;i<1;i++))       (( i=0 )), (( i<1 )), (( i++ ))
+//	for ((;;))                (( 1 ))
+func headText(running interp.RunningCommand) string {
+	switch c := running.Cmd.(type) {
+	case *syntax.ForClause:
+		name := ""
+		if len(c.Names) > 0 {
+			name = c.Names[0]
+		}
+		return "for " + name + " in " + strings.Join(running.Head, " ")
+	case *syntax.CaseClause:
+		return "case " + debugCommandField(running.Head[0]) + " in"
+	case *syntax.TestClause:
+		// One primary, written already: `[[ a '==' b ]]`, `[[ !  -n x ]]`.
+		return "[[ " + strings.Join(running.Head, " ") + " ]]"
+	default:
+		return "(( " + running.Head[0] + " ))"
+	}
 }
 
 // withoutCommandWord takes a leading `command`, or `command -p`, off the

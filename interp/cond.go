@@ -38,6 +38,8 @@ func (r *Runner) testClause(ctx context.Context, c *syntax.TestClause) error {
 		// primary writes each of them from inside the walk below. One tracer
 		// answers both; see condTrace.
 		defer r.beginConditionTrace()()
+		// And each primary's firing, where each fires. See condFiring.
+		defer r.beginConditionFiring(c)()
 		// The same clearing a compound command's heading does, and for the
 		// same reason: an operand is expanded before the condition decides
 		// anything, and a failure left over from the previous command would
@@ -106,6 +108,7 @@ func (r *Runner) evalCond(ctx context.Context, c syntax.CondExpr) (bool, error) 
 		// its own: `[[ ! -z a ]]` is one line in every shell that has the
 		// construct.
 		r.traceConditionNot()
+		r.notInFrontOfAPrimary(x.X)
 		v, err := r.evalCond(ctx, x.X)
 		return !v, err
 
@@ -130,6 +133,11 @@ func (r *Runner) evalCond(ctx context.Context, c syntax.CondExpr) (bool, error) 
 			}
 			return false, err
 		}
+		// An action that unwound at the left primary's firing ends the
+		// condition there. See condFiring.
+		if r.condFiring != nil && r.ctl != controlNone {
+			return l, nil
+		}
 		// Short-circuit, as everywhere else.
 		if x.Op == "&&" && !l {
 			return false, nil
@@ -151,10 +159,14 @@ func (r *Runner) evalCond(ctx context.Context, c syntax.CondExpr) (bool, error) 
 		return r.evalCondCompletion(ctx, x)
 
 	case *syntax.CondUnary:
-		return r.evalCondUnary(x)
+		v, err := r.evalCondUnary(x)
+		r.fireTheConditionPrimary(ctx)
+		return v, err
 
 	case *syntax.CondBinary:
-		return r.evalCondBinary(x)
+		v, err := r.evalCondBinary(x)
+		r.fireTheConditionPrimary(ctx)
+		return v, err
 	}
 	return false, arithError{msg: "unsupported condition"}
 }
@@ -278,7 +290,7 @@ func (r *Runner) namedCondition(x *syntax.CondUnknown) (ok, answered bool, err e
 	if r.condOperandDidNotExpand() {
 		return false, true, errCondOperandFailed
 	}
-	if r.condTrace != nil {
+	if r.conditionPrimaryWritten() {
 		r.traceConditionPrimary(r.traceCondOperand(left), x.Op, r.traceCondOperand(text))
 	}
 	pat := text
@@ -361,7 +373,7 @@ func (r *Runner) evalCondUnary(x *syntax.CondUnary) (bool, error) {
 		return false, err
 	}
 	s := syntax.UnmarkArithValue(marked)
-	if r.condTrace != nil {
+	if r.conditionPrimaryWritten() {
 		r.traceConditionPrimary(x.Op, r.traceCondOperand(s))
 	}
 	switch x.Op {
@@ -604,7 +616,7 @@ func (r *Runner) evalCondBinary(x *syntax.CondBinary) (bool, error) {
 		// the match is about to apply: bash traces `[[ ab =~ ab ]]` for
 		// `[[ ab =~ "a"b ]]`, so the line says what the words came to rather
 		// than how the matcher was told to read them.
-		if r.condTrace == nil { //nolint:revive // empty-block: the chain's documented no-op case
+		if !r.conditionPrimaryWritten() { //nolint:revive // empty-block: the chain's documented no-op case
 			// Not tracing, so nothing below would be written: the operands
 			// are not rendered for a line nobody prints.
 		} else if r.diag().TraceConditionAsKsh93 {
@@ -680,7 +692,7 @@ func (r *Runner) evalCondBinary(x *syntax.CondBinary) (bool, error) {
 		// substitution in it twice (#1915). ksh93 quotes the unexpanded value
 		// instead and is recorded rather than modeled.
 		switch {
-		case r.condTrace == nil:
+		case !r.conditionPrimaryWritten():
 			// Not tracing: quoting both operands for a line nobody prints
 			// was most of what a long comparison cost (#6363).
 		case r.diag().TraceConditionAsKsh93:
@@ -707,7 +719,7 @@ func (r *Runner) evalCondBinary(x *syntax.CondBinary) (bool, error) {
 		return false, err
 	}
 	right := syntax.UnmarkArithValue(rightMarked)
-	if r.condTrace != nil {
+	if r.conditionPrimaryWritten() {
 		r.traceConditionPrimary(r.traceCondOperand(left), x.Op, r.traceCondOperand(right))
 	}
 

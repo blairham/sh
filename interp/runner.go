@@ -5789,6 +5789,9 @@ type Runner struct {
 	tracingWhenReached *bool
 	// condTrace is the `[[ … ]]` being traced, or nil. See condTrace.
 	condTrace *condTrace
+	// condFiring is the `[[ … ]]` whose primaries each fire the DEBUG trap,
+	// or nil. See condFiring.
+	condFiring *condFiring
 	// nounset is `set -u`: expanding an unset parameter is an error.
 	nounset bool
 	// errexit is `set -e`: a command that fails ends the script.

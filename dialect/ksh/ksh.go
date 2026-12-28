@@ -3960,6 +3960,10 @@ func Semantics() interp.Semantics {
 	// fires `[y=1]`, `[z=2]` and `[typeset y z w]` (#8019). See
 	// interp.Semantics.DebugTrapFiresForEachDeclarationAssignment.
 	s.DebugTrapFiresForEachDeclarationAssignment = interp.Yes
+	// And a compound head fires once it is expanded, naming what it came to:
+	// `for i in a b` fires `[for i in a]` with `$i` already `a` (#8020). See
+	// interp.Semantics.DebugTrapHeadFiresOnItsExpansion.
+	s.DebugTrapHeadFiresOnItsExpansion = interp.Yes
 	// `(trap)` and `$(trap)` still list the parent's traps, EXIT included —
 	// measured, and the working state is still reset: `trap 'echo x' USR1;
 	// (trap)` prints the trap it will not fire. A pipeline element or a

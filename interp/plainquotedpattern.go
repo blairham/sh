@@ -39,7 +39,7 @@ var plainQuotedPatternShortcut = true
 // their being different. Never where a trace line is being written, since the
 // line shows the pattern the matcher is handed.
 func (r *Runner) plainQuotedMatch(x *syntax.CondBinary, left string) (matched, ok bool) {
-	if r.condTrace != nil {
+	if r.conditionPrimaryWritten() {
 		return false, false
 	}
 	v, ok := r.plainQuotedPattern(x.Y)

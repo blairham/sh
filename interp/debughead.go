@@ -117,6 +117,11 @@ func (r *Runner) debugCompoundHead(ctx context.Context, c syntax.Command) {
 			return
 		}
 	default:
+		if r.firesOnItsExpansion(c) {
+			// From its own site, once expanded. See
+			// Semantics.DebugTrapHeadFiresOnItsExpansion.
+			return
+		}
 		switch c.(type) {
 		case *syntax.CaseClause, *syntax.TestClause, *syntax.ArithCmdClause:
 		case *syntax.SelectClause:
@@ -142,7 +147,10 @@ func (r *Runner) debugCompoundHead(ctx context.Context, c syntax.Command) {
 // The head's own position is what the line record is moved to, because a pass
 // after the first fires with that record sitting on the body's last command.
 // It is put back afterward, so nothing about the body's own reporting moves.
-func (r *Runner) debugPass(ctx context.Context, c syntax.Command) {
+//
+// head is what the head expanded to, where the dialect's firing names it —
+// see Semantics.DebugTrapHeadFiresOnItsExpansion — and empty everywhere else.
+func (r *Runner) debugPass(ctx context.Context, c syntax.Command, head ...string) {
 	if r.sem().DebugTrapCompoundHeads.headsPerPass() && r.debugTrap != nil && *r.debugTrap != "" {
 		// Asked only with a DEBUG trap set, since nothing can name a line
 		// otherwise.
@@ -153,7 +161,9 @@ func (r *Runner) debugPass(ctx context.Context, c syntax.Command) {
 			// line the loop started on. See
 			// Semantics.DebugListLoopHeadKeepsTheLine.
 			r.recordRunning(c, WholeCommand)
+			r.nameTheHead(head...)
 			r.runDebugTrap(ctx)
+			r.nameTheHead()
 			return
 		case No:
 		default:
@@ -161,22 +171,24 @@ func (r *Runner) debugPass(ctx context.Context, c syntax.Command) {
 			return
 		}
 	}
-	r.debugPassOf(ctx, c, WholeCommand)
+	r.debugPassOf(ctx, c, WholeCommand, head...)
 }
 
 // debugPassOf is debugPass with the part of the command spelled out, for the
 // arithmetic loop whose three expressions each fire on their own — see
 // CommandPart. A head is the whole of its command for this, which is what the
 // caller above passes.
-func (r *Runner) debugPassOf(ctx context.Context, c syntax.Command, part CommandPart) {
+func (r *Runner) debugPassOf(ctx context.Context, c syntax.Command, part CommandPart, head ...string) {
 	if !r.sem().DebugTrapCompoundHeads.headsPerPass() {
 		return
 	}
 	r.recordRunning(c, part)
+	r.nameTheHead(head...)
 	line := r.line
 	r.line = r.lineOf(c.Pos())
 	r.runDebugTrap(ctx)
 	r.line = line
+	r.nameTheHead()
 }
 
 // debugSelectPass fires a menu loop's head for the one reading that repeats
@@ -198,6 +210,10 @@ func (r *Runner) debugSelectPass(ctx context.Context, c *syntax.SelectClause) {
 // every combination of the three parts a script can leave out.
 func (r *Runner) debugArithPart(ctx context.Context, c *syntax.ForArithClause, part CommandPart, written bool) {
 	if !written && r.sem().DebugTrapCompoundHeads == DebugTrapHeadsEveryPassAndWrittenParts {
+		return
+	}
+	if r.headFiresOnItsExpansion() {
+		// It fires once its text is expanded instead, from forArithPart.
 		return
 	}
 	r.debugPassOf(ctx, c, part)

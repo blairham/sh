@@ -3607,6 +3607,9 @@ func Semantics() interp.Semantics {
 	// `T[typeset y=1 z=2]` (#8019). See
 	// interp.Semantics.DebugTrapFiresForEachDeclarationAssignment.
 	s.DebugTrapFiresForEachDeclarationAssignment = interp.No
+	// And a compound head fires once, ahead of the construct (#8020). See
+	// interp.Semantics.DebugTrapHeadFiresOnItsExpansion.
+	s.DebugTrapHeadFiresOnItsExpansion = interp.No
 	// The listing least is kept of: `(trap)` and `$(trap)` show nothing the
 	// parent had — not even an ignored signal, though it stays ignored in
 	// fact and one the subshell sets itself is shown. A pipeline element is

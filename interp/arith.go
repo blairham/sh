@@ -3778,6 +3778,12 @@ func (r *Runner) arithCmd(ctx context.Context, c *syntax.ArithCmdClause) error {
 			}
 			return nil
 		}
+		// The head, where it fires once the text is expanded and names it:
+		// `(( $x+1 ))` fires `((  2+1  ))`. See
+		// Semantics.DebugTrapHeadFiresOnItsExpansion.
+		if r.firesOnItsExpansion(c) && !r.fireTheExpandedHead(ctx, c, text) {
+			return nil
+		}
 		if perr != nil {
 			r.diagf("%s\n", r.diag().arithConstructFailure("((", r.diag().ParseFailure(perr)))
 			r.status = r.arithCmdFailed(r.diag().StatusForParseError(perr))

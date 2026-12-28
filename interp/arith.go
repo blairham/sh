@@ -53,6 +53,12 @@ type arithError struct {
 	// 0 for a division by zero or an assignment that wanted an lvalue. See
 	// Diagnostics.PrintfArithArgumentType.
 	badNumeral bool
+	// numeralTail is the expression's text from the refused numeral's first
+	// byte to the end, where the tree located it, and empty where it did not.
+	// It says *which* spelling of the numeral was refused, which the token
+	// alone cannot: `108 + 08` holds `08` inside `108` before the one that
+	// failed. See consumedThrough.
+	numeralTail string
 	// keptTheValue says the evaluation went on past the failure and reached
 	// the end, so the number beside this error is the whole expression's and
 	// not a fragment. See Semantics.ArithDivisionByZeroYieldsAValue.
@@ -115,14 +121,35 @@ func (r *Runner) arithFailure(text string, err error) string {
 	if ae.complete {
 		return err.Error()
 	}
-	if r.diag().ArithErrorNamesThePrefix && token != "" {
+	if r.diag().ArithErrorNamesThePrefix && token != "" && !ae.blameTail {
 		// One dialect's leading position is what it had consumed when the
-		// token failed: `08+1` is blamed as `08` and `1+08` as `1+08`.
-		if i := strings.Index(expr, token); i >= 0 {
-			expr = expr[:i+len(token)]
-		}
+		// token failed: `08+1` is blamed as `08` and `1+08` as `1+08`. An
+		// evaluation failure has consumed the whole expression, so it quotes
+		// all of it: measured 2026-12-27 on bash 5.3.20, `let "10 + 1/0"`,
+		// `let "a[0] = 1/0"` and `let "0/0"` each quote the operand whole,
+		// where cutting at the token's first spelling quoted `10`, `a[0`
+		// and `0` (#7954).
+		expr = consumedThrough(expr, token, ae.numeralTail)
 	}
 	return Wording(r.diag().ArithError, "%[2]s", expr, err.Error(), token)
+}
+
+// consumedThrough is expr up to the end of the refused token: where the
+// numeral stood when the tree located it, and its first spelling otherwise.
+//
+// **Where the numeral was written decides it, not how it is spelled.**
+// Measured 2026-12-27 on bash 5.3.20, `-c`, five runs a row: `let "108 + 08"`,
+// `let "x08 + 08"` and `let "18#9 + 8#9"` quote the operand whole, and
+// `let "08 + 08"` quotes `08` — the same token each time, and an earlier
+// spelling of it inside another word in the first three (#7954).
+func consumedThrough(expr, token, tail string) string {
+	if tail != "" && strings.HasSuffix(expr, tail) && strings.HasPrefix(tail, token) {
+		return expr[:len(expr)-len(tail)+len(token)]
+	}
+	if i := strings.Index(expr, token); i >= 0 {
+		return expr[:i+len(token)]
+	}
+	return expr
 }
 
 // tailStart is where the blamed tail begins in text, or -1 when nothing in
@@ -332,7 +359,12 @@ func (r *Runner) evalNumNode(e syntax.ArithExpr) (arithNum, error) {
 		return intNum(0), nil
 
 	case *syntax.ArithNum:
-		return r.forcedFloat(r.parseArithNum(x.Text, x.Tail))
+		n, err := r.parseArithNum(x.Text, x.Tail)
+		if ae, ok := errors.AsType[arithError](err); ok && ae.badNumeral {
+			ae.numeralTail = x.Tail
+			err = ae
+		}
+		return r.forcedFloat(n, err)
 
 	case *syntax.ArithVar:
 		if c, ok := r.arithFloatConstant(x.Name); ok {

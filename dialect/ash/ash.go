@@ -1058,6 +1058,7 @@ func Semantics() interp.Semantics {
 	// unanswered DeclarationThroughAReferenceMakesTheTargetLocal: no
 	// references, and no `typeset` to declare through one (#7352).
 	// unanswered ValueThroughAReferenceAimsTheUnaimedEnd: no references (#7114).
+	// unanswered GlobalNamedReferenceAimsOnlyOutward: no references (#7951).
 	// unanswered BareReferenceLetterFollowsTheReference: no references, and no
 	// `typeset` to write the letter on (#7115).
 	// unanswered ElementWriteThroughAnElementReferenceNests: no references, and

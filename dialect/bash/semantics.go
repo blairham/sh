@@ -1200,6 +1200,11 @@ func Semantics() interp.Semantics {
 	// aims neither one here, and the several ways it does not are not modeled
 	// (#7114). See interp.Semantics.ValueThroughAReferenceAimsTheUnaimedEnd.
 	s.ValueThroughAReferenceAimsTheUnaimedEnd = interp.No
+	// A function's own unaimed reference named like a global is aimed at
+	// whatever it is given: measured 2026-12-27 on 5.3.20, `x=5; f() {
+	// local -n x; x=nosuch; }; f` is 0 with nothing said (#7951). See
+	// interp.Semantics.GlobalNamedReferenceAimsOnlyOutward.
+	s.GlobalNamedReferenceAimsOnlyOutward = interp.No
 	// And a bare `declare -n m` over an aimed `m` leaves it as it was:
 	// measured 2026-11-02 on 5.3.20, `x=0; declare -n m=x; declare -n m` is 0
 	// and lists `declare -n m="x"` (#7115). See

@@ -8041,6 +8041,12 @@ type Diagnostics struct {
 	// refusal. See Runner.unaimedReferenceBase.
 	NamerefUnaimedUse string
 
+	// NamerefGlobalReachesALocal is the refusal of a value that would aim a
+	// call's own reference, named like a global, at something of the call's
+	// own. One verb: the reference's own name. Empty in a dialect that never
+	// refuses it. See Semantics.GlobalNamedReferenceAimsOnlyOutward.
+	NamerefGlobalReachesALocal string
+
 	// NamerefDepthWarning is what a *write* through a self reference says in
 	// the same dialect, which is a different sentence from the read's: bash
 	// writes `warning: r: maximum nameref depth (8) exceeded` where the read

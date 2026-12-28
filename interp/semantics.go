@@ -3300,6 +3300,47 @@ type Semantics struct {
 	// TestAValueThroughAReferenceAimsTheUnaimedOneAtTheEndOfTheChain.
 	ValueThroughAReferenceAimsTheUnaimedEnd Answer
 
+	// GlobalNamedReferenceAimsOnlyOutward refuses a value that would aim a
+	// `function`-form call's own unaimed reference at something of the
+	// call's own, when the shell's own scope has a name the reference's
+	// name: Yes refuses with Diagnostics.NamerefGlobalReachesALocal and ends
+	// the call, No aims the reference as anywhere else.
+	//
+	// **Whether a global of the reference's own name exists decides**, and
+	// then where the target resolves. Measured 2026-12-27 on ksh93u+
+	// 2012-08-01 from script files, five runs a row, every run identical,
+	// each over `function f { typeset -n x; LINE; echo "in=$x"; }; f; echo
+	// st=$?` (#7951):
+	//
+	//	before f        LINE              ksh93u+               bash 5.3.20
+	//	x=5             x=nosuch          refused, st=1         in=, st=0
+	//	(nothing)       x=nosuch          in=, st=0             in=, st=0
+	//	x=5             x=x               refused, st=1         circular, in=5
+	//	x=5; y=7        x=y               in=7, st=0            in=7, st=0
+	//	x=5             typeset y=3; x=y  refused, st=1         in=3, st=0
+	//	x=5             x=HOME            in=$HOME, st=0        the same
+	//
+	// The refusal is `f: line 1: x: global reference cannot refer to local
+	// variable`, and it ends the call and not the script: `x=x || echo
+	// failed` never says failed, and the line after `f` runs. The global
+	// counts once it is declared at all — `typeset x`, `typeset -i x`,
+	// `export x` and an array refuse as `x=5` does — and a caller's local of
+	// the name does not count, because a `function` body does not see it.
+	// `x+=v`, `typeset x=v`, `export x=v` and a value written through
+	// `typeset -n y=x` are refused the same way; `for x in v` aims the
+	// reference by its own route and is taken.
+	//
+	// The one unset row is left: ksh93 refuses after `x=5; unset x` too, its
+	// variable surviving the unset, where this shell keeps nothing of `x` to
+	// say there was one.
+	//
+	// Read as a plain comparison, as the axis above is. See
+	// Runner.refusedAsALocalAimOfAGlobalsName.
+	//
+	// unpinned ksh: pinned by
+	// TestAGlobalNamedReferenceIsRefusedALocalAim.
+	GlobalNamedReferenceAimsOnlyOutward Answer
+
 	// BareReferenceLetterFollowsTheReference makes a valueless `-n`
 	// declaration over a name that is already an aimed reference a
 	// declaration of the name the reference reaches, which then becomes a

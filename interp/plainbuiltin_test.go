@@ -399,6 +399,10 @@ var theRoadToAPlainBuiltin = []string{
 	// And whether it waits behind a prefix (#8019), which only a command
 	// that waits asks: plainBuiltinShape takes no prefix either.
 	"debugFiresBehindThePrefix",
+	// A declaration stored ahead of its redirections (#8053): asked first
+	// of a command's redirections, and plainBuiltinShape takes a command
+	// with none.
+	"storeTheDeclarationAheadOfTheRedirections",
 }
 
 // TestThePlainBuiltinRoadIsTheOneItWasCheckedAgainst fails when what

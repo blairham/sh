@@ -11508,6 +11508,14 @@ func (r *Runner) openTheRedirectionsAndTakeTheRoute(
 	// function call it runs leaves up for the EXIT trap. See
 	// Runner.runExitTrapUnderTheLastCommandsRedirections.
 	nothingBack := r.putsNothingBackForTheLastList(c.Redirs)
+	// A declaration's operands, stored ahead of the redirections in the
+	// dialect that stores them there; the builtin route below then applies
+	// the attributes to the bare names. See
+	// interp/declarationstoredahead.go.
+	ahead, over := r.storeTheDeclarationAheadOfTheRedirections(ctx, c, argv, holdsItsLine)
+	if over {
+		return nil
+	}
 	closers, err := r.applyRedirs(ctx, c.Redirs, false, owner)
 	fdStores := r.fdVarStores
 	openedStdin := r.openedStdin
@@ -11547,6 +11555,18 @@ func (r *Runner) openTheRedirectionsAndTakeTheRoute(
 		// ask about `true 3>/nope/x`.
 		r.giveUpOverAFailedRedirection(ctx, c, argv, owner)
 		return nil
+	}
+	if ahead.made {
+		// The declaration was stored ahead of the redirections; what runs
+		// behind them is the utility over the bare names, or nothing at all
+		// where it would have nothing to apply. See
+		// interp/declarationstoredahead.go.
+		if ahead.nothingBehind {
+			r.exitWaived = false
+			r.status = 0
+			return nil
+		}
+		c, argv, holdsItsLine = ahead.c, ahead.argv, false
 	}
 
 	return r.takeTheRouteTheWordNames(

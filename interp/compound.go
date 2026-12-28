@@ -851,6 +851,12 @@ func (r *Runner) forNameAssigned(name, it string) bool {
 			r.refuseNamerefAim(it, assignedAnyhow)
 			return false
 		}
+		if r.refusedAsASelfAimWithNowhereToReferTo(name, it) {
+			// The loop aims by the same rule `ref=ref` does, so the same
+			// refusal: ksh93's `typeset -n z; for z in z` ends the shell
+			// at 1 before the body.
+			return false
+		}
 		r.setNameref(name, it)
 		return true
 	}

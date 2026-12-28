@@ -560,7 +560,7 @@ func (r *Runner) declarableNames() []string {
 	// own state is left out of every walk below it at once — see
 	// Runner.engineOwns, and #5014 for the eight routes that had it.
 	hold := func(name string) {
-		if !r.engineOwns(name) {
+		if !r.engineOwns(name) && !r.inTheShellsOwnNamespace(name) {
 			seen[name] = true
 		}
 	}

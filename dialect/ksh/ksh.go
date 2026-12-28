@@ -7266,13 +7266,10 @@ func Apply(r *interp.Runner) {
 	r.Unregister("readarray")
 	// This shell has no `enable`.
 	r.Unregister("enable")
-	// `${.sh.version}` is `$KSH_VERSION` under the name this shell's own
-	// namespace gives it — measured on ksh93u+ 2012-08-01, 2026-09-13, the
-	// two are the same sentence there. Produced rather than stored, because
-	// a stored one would be listed: real ksh93 answers `set | grep '^\.sh'`
-	// with nothing at all, where every ordinary dotted name it holds *is*
-	// listed (`.foo=1; set` shows `.foo=1`). A producer is how this shell
-	// already keeps `LINENO` and `RANDOM` out of that listing.
+	// `${.sh.version}` is an ordinary variable the prelude stores, with
+	// `KSH_VERSION` a reference to it — see identity in prelude.go. It used
+	// to be produced so that `set` would not list it, and no listing shows a
+	// name in the shell's own namespace now, stored or not.
 	//
 	// The rest of the `.sh` namespace is mostly absent still. Measured on
 	// the same build with `-c`, `.sh.match`, `.sh.pid`, `.sh.file`,
@@ -7294,10 +7291,8 @@ func Apply(r *interp.Runner) {
 	// probe could not tell "this shell has no such name" from "the answer
 	// here is nothing". Inside a function they are the function's name and
 	// its depth — `function outer { … }` reads `outer`/`1`, and an `inner`
-	// it calls reads `inner`/`2`. Produced rather than stored for the reason
-	// `.sh.version` is: real ksh93 lists nothing from this namespace, and no
-	// stored value could follow a call stack anyway.
-	r.SetDynamic(".sh.version", func(*interp.Runner) string { return kshVersion })
+	// it calls reads `inner`/`2`. Produced rather than stored, because no
+	// stored value could follow a call stack.
 	// And `${.sh}` itself is the namespace's member names, in that order and
 	// on one line: measured 2026-10-16 on ksh93u+ 2012-08-01, `echo
 	// "[${.sh}]"` is `[command dollar edchar edcol edmode edtext file fun level

@@ -52,8 +52,21 @@ alias type='whence -v'
 // 2012-08-01` — so there is nowhere to put a tag that a version test would
 // step over. The whole string says whose it is instead, which is safe for the
 // same reason: a script testing this one tests it as text.
+//
+// The sentence is stored under the shell's own namespace, and `KSH_VERSION`
+// is a reference to it rather than a copy. Measured 2026-12-28 on ksh93u+
+// 2012-08-01, five runs, every run identical: `typeset -p KSH_VERSION` is
+// `typeset -n KSH_VERSION=.sh.version` and `${!KSH_VERSION}` is
+// `.sh.version`. An assignment through either name is read back through both
+// (`KSH_VERSION=bar` makes `${.sh.version}` `bar`, and `.sh.version=foo`
+// makes `$KSH_VERSION` `foo`), `.sh.version` takes `+=`, `unset`, `readonly`
+// and a `typeset` inside a function as any global does, and `unset
+// KSH_VERSION` unsets `.sh.version` through the reference. A stored value
+// and a stored reference are what give all of that; no listing shows the
+// first, because no listing shows a name in the shell's own namespace.
 const identity = `
-KSH_VERSION='` + kshVersion + `'
+.sh.version='` + kshVersion + `'
+typeset -n KSH_VERSION=.sh.version
 `
 
 // The version this dialect implements, as the sentence this shell writes

@@ -24,8 +24,9 @@ import (
 func TestALocalOverTheShellsOwnCycleSaysWhatItsValueDecides(t *testing.T) {
 	t.Parallel()
 	const (
-		c   = "X: line 1: warning: x: circular name reference\n"
-		arr = "X: line 1: local: x: reference variable cannot be an array\nin 1\n"
+		c      = "X: line 1: warning: x: circular name reference\n"
+		arr    = "X: line 1: local: x: reference variable cannot be an array\nin 1\n"
+		noName = "X: line 1: local: `1': invalid variable name for name reference\nin 1\n"
 	)
 	b := func(builtin string) string {
 		return "X: line 1: " + builtin + ": warning: x: circular name reference\n"
@@ -40,7 +41,7 @@ func TestALocalOverTheShellsOwnCycleSaysWhatItsValueDecides(t *testing.T) {
 		{"a value that names another", `local -n x=c`, c + c + "in 0\n"},
 		{"the local's own name", `local -n x=x`, b("local") + c + c + c + "in 0\n"},
 		{"the same under declare", `declare -n x=x`, b("declare") + c + c + c + "in 0\n"},
-		{"a value that is no name", `local -n x=1`, "X: line 1: local: `1': invalid variable name for name reference\nin 1\n"},
+		{"a value that is no name", `local -n x=1`, noName},
 		{"the array letter", `local -na x`, c + c + arr},
 		{"the array letter and its own name", `local -na x=x`, b("local") + c + c + arr},
 	}

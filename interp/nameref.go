@@ -530,6 +530,10 @@ func (r *Runner) namerefAssignmentTarget(name, value string, form assignForm) (t
 		// for a reference aimed straight at its own name (#4178).
 		end, aims := r.declarationReachesASelfReference(name, form)
 		if !aims {
+			if r.chainReachesASelfReferenceWithNoCell(name) && r.declarationAimsTheReference(name, value, form) {
+				// See interp/selfrefchain.go (#8018).
+				return "", false
+			}
 			r.cycleWriteRefused(name, form)
 			return "", false
 		}
@@ -2099,6 +2103,11 @@ func (r *Runner) appendedOldValue(name string) string {
 		v, _ := r.selfNamerefValue(name)
 		return v
 	}
+	if (r.inBuiltin == "declare" || r.inBuiltin == "typeset") && r.chainReachesASelfReferenceWithNoCell(name) {
+		// The same aim over a chain to a self reference with no cell of the
+		// shell's behind it. See interp/selfrefchain.go (#8018).
+		return r.nameref[name]
+	}
 	if _, cycle, _ := r.namerefWalk(name); cycle {
 		// Nothing to join, and nothing said for the reading: the write the
 		// join is for is refused with the one warning the cycle earns —
@@ -2202,7 +2211,9 @@ func (r *Runner) arrayFillResolvesOutward(name string) func() {
 // bytes that are not in the script — which is not something to copy, so
 // the reference keeps its text here.
 func (r *Runner) declarationOverAnOutwardReference(name, value string, df declareFlags, hasValue, appends bool) bool {
-	if df.namerefOff || !r.referenceResolvesOutward(name) {
+	if df.namerefOff || !r.referenceResolvesOutward(name) && !r.chainReachesASelfReferenceWithNoCell(name) {
+		// A chain to a self reference with no cell of the shell's behind
+		// it is declared as this is. See interp/selfrefchain.go (#8018).
 		return false
 	}
 	if !hasValue {

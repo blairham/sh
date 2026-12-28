@@ -2430,6 +2430,14 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 			r.assignFailed = true
 			continue
 		}
+		if !df.global && r.declarationRefusedOverAChainToASelfReference(name, value, df, hasValue, appends) {
+			// The refused value takes the line's letters with it. See
+			// interp/selfrefchain.go (#8018).
+			if r.ctl == controlExit {
+				return r.status
+			}
+			continue
+		}
 		if (len(r.scopes) == 0 || df.global) && !df.array && !df.assoc {
 			// `declare -x a=(1)` over the cycle: the three warnings, and the
 			// array takes the letter. See Runner.literalOperandOverACycle.

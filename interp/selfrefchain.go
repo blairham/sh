@@ -128,34 +128,141 @@ func (r *Runner) declarationReachesASelfReference(name string, form assignForm) 
 		return "", false
 	}
 	end, ok := r.selfReferenceTheReadReaches(name)
-	if !ok || !r.referenceIsThisCallsOwn(end) {
-		// A self reference the call did not make is left as it was: `f() {
-		// declare -gn q=q; local -n w=q; declare w=1; }` names w twice in
-		// bash 5.3.20, where this table names the self reference.
+	if !ok || !r.referenceIsThisCallsOwn(end) || !r.shellHasACellFor(end) {
+		// A self reference the call did not make, or one with no cell of
+		// the shell's behind it, is the next table's.
 		return "", false
 	}
 	return end, true
+}
+
+// Writes through the call's own reference to a self reference with no cell
+// of the shell's behind it.
+//
+// **Whether the shell has a cell of the self reference's name decides.**
+// Measured 2026-12-28 on bash 5.3.20, script files and `-c`, five runs a
+// row, every run identical, each LINE run as `f() { declare -gn q=q; local
+// -n w=q; LINE; }; f`, leaving out the pair the declaration of q says
+// (#8018):
+//
+//	declare w=y            `w: circular` twice, 0, and w now aimed at y
+//	declare w=1            `w: circular` twice, then ``declare: `1':
+//	local w=1, typeset w=1 invalid variable name for name reference``, 1,
+//	declare -x w=1         w still aimed at q and carrying no letter
+//	declare -x w=y         the pair, 0, `declare -nx w="y"`
+//	declare w              the pair, 0
+//	declare -n w           the pair and one more
+//	declare w+=y           the pair, 0, and w aimed at qy
+//	declare -i w=y         the pair, 1, nothing said, `declare -in w="q"`
+//	export w=1             the depth warning, `w: circular`, the depth
+//	readonly w=1           warning again, 0, and w takes no letter
+//	export w, readonly w   `w: circular`, then the depth warning
+//	export -n w            `w: circular` alone
+//
+// and the same where q is a caller's `local -n q=q` and no q stands outside
+// the calls, and over the call's own `local -n x=x; local -n z=x` where no x
+// stands outside: q is the shell's own name here, and is itself the self
+// reference. The minimal pair is the same line `f() { local -n x=x; local
+// -n z=x; declare z=y; }; f` with and without `x=5` (or `declare x`) in
+// front: with it x is aimed at y and the warnings are about z and x (the
+// table above), without it z is aimed at y and both warnings are about z.
+// A `local x` in a caller is not a cell of the shell's, and leaves the
+// second answer.
+//
+// So a declaration over this chain is a declaration over a reference that
+// resolves outward (Runner.declarationOverAnOutwardReference and
+// Runner.declarationAimsTheReference say the same rows), and `export` says
+// one depth warning more than it says where the cell is there.
+//
+// Two rows are left: bash puts the letter `export w` and `readonly w` give
+// on a cell named w outside the call (`f; declare -p w` is `declare -x w`
+// there), and a caller's self reference with a cell behind it makes a fresh
+// local of that name in the call that declares through the chain.
+
+// shellHasACellFor reports whether the shell holds a cell of its own under
+// name, set or declared, behind every call that shadowed it. A name no call
+// shadowed is the reference itself, which has none.
+func (r *Runner) shellHasACellFor(name string) bool {
+	sc := r.outermostScopeHolding(name)
+	if sc == nil {
+		return false
+	}
+	b := bindingFromScope(sc, name)
+	return b.valueExists || b.arrayExists || b.assocExists || b.readonly ||
+		(b.exportedSaid && b.exported) || b.attrs != (nameAttributes{})
+}
+
+// chainReachesASelfReferenceWithNoCell reports whether name is the running
+// call's own reference and its chain reaches a self reference the shell
+// holds no cell for. See the table above.
+func (r *Runner) chainReachesASelfReferenceWithNoCell(name string) bool {
+	if !isPlainName(name) || !r.referenceIsThisCallsOwn(name) {
+		return false
+	}
+	end, ok := r.selfReferenceTheReadReaches(name)
+	return ok && !r.shellHasACellFor(end)
 }
 
 // exportOverAChainToASelfReference is an `export` or `readonly` operand
 // whose chain reaches a self reference, and reports whether it was one: the
 // value is written through the chain, which says the depth warning and lands
 // nowhere, and then the letter looks at the name, says the circular warning
-// and goes nowhere either. See the table above.
-func (r *Runner) exportOverAChainToASelfReference(name, value string, hasValue bool) bool {
+// and goes nowhere either. Over a self reference with no cell of the shell's
+// behind it the letter's look says the depth warning after it as well, where
+// applies says the line puts a letter on rather than taking one off. See the
+// tables above.
+func (r *Runner) exportOverAChainToASelfReference(name, value string, hasValue, applies bool) bool {
 	if !isPlainName(name) {
 		return false
 	}
 	end, ok := r.selfReferenceTheReadReaches(name)
-	if !ok || !r.referenceIsThisCallsOwn(end) {
-		// The shell's own self reference at the end says more than this
-		// in bash 5.3.20, and is left as it was.
+	if !ok {
+		return false
+	}
+	if !r.referenceIsThisCallsOwn(end) && !r.referenceIsThisCallsOwn(name) {
+		// A chain the call reached from outside is left as it was.
 		return false
 	}
 	if hasValue {
 		r.setVarAs(name, value, assignedByDeclaration)
 	}
 	r.warnAboutACycle(name)
+	if applies && !r.shellHasACellFor(end) {
+		r.warnAboutNamerefDepth(name)
+	}
+	return true
+}
+
+// declarationRefusedOverAChainToASelfReference is a `declare` or `typeset`
+// operand, without `-g` or a reference letter, whose value cannot aim the
+// call's own self reference its chain reaches, and reports whether it was
+// one. The write is made and refused here, ahead of the line's letters,
+// which land nowhere.
+//
+// **The refusal decides whether the letters land.** Measured 2026-12-28 on
+// bash 5.3.20, script files and `-c`, five runs a row, every run identical,
+// as `x=5; f() { local -n x=x; local -n z=x; LINE; declare -p x z; }; f`:
+//
+//	declare -x z=1         `z: circular`, `x: circular`, ``declare: `1':
+//	declare -i z=1         invalid variable name for name reference``, 1,
+//	declare -r z=1         and `declare -n x="x"`, `declare -n z="x"`:
+//	declare -t z=1         no letter on either
+//
+// Here the letter was left on z (`declare -nx z="x"`).
+func (r *Runner) declarationRefusedOverAChainToASelfReference(
+	name, value string, df declareFlags, hasValue, appends bool,
+) bool {
+	if !hasValue || appends || df.nameref || df.namerefOff || df.array || df.assoc || df.compoundVar ||
+		!isPlainName(name) || r.namerefTargetIsAName(value) || !r.isNameref(name) {
+		return false
+	}
+	if _, cycle, _ := r.namerefWalk(name); !cycle {
+		return false
+	}
+	if _, ok := r.declarationReachesASelfReference(name, assignedByDeclaration); !ok {
+		return false
+	}
+	r.setVarAs(name, value, assignedByDeclaration)
 	return true
 }
 

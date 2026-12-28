@@ -4309,7 +4309,7 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 		// resolves one to the element and storing the target's text would make
 		// a parameter literally called `a[1]`. And a reference resolving
 		// outward hands over the shell's own cell (operandResolvesOutward).
-		if r.exportOverAChainToASelfReference(name, value, hasValue) {
+		if r.exportOverAChainToASelfReference(name, value, hasValue, !strings.ContainsRune(opts, 'n')) {
 			// See interp/selfrefchain.go (#8008).
 			if r.ctl == controlExit {
 				return r.status
@@ -9756,7 +9756,8 @@ func (r *Runner) readonlyDeclaresTheName(
 	// by the literal mark instead.
 	// A reference that resolves outward hands the operand the shell's own
 	// cell first. See Runner.operandResolvesOutward.
-	if !f.array && !f.assoc && !f.nameref && !f.namerefOff && r.exportOverAChainToASelfReference(name, value, hasValue) {
+	if !f.array && !f.assoc && !f.nameref && !f.namerefOff &&
+		r.exportOverAChainToASelfReference(name, value, hasValue, freezes) {
 		// See interp/selfrefchain.go (#8008).
 		if r.ctl == controlExit {
 			return operandEndsTheBuiltin

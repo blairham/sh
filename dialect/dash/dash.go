@@ -1818,6 +1818,10 @@ func Semantics() interp.Semantics {
 	s.TrapPrintsWithP = interp.No
 	s.TrapPrintsBareWithConditions = interp.No
 	s.TrapPrintsBareWithP = interp.No
+	// unanswered TrapBareListingQuotesAPseudoCondition: no bare listing and
+	// no pseudo-condition (#8021).
+	// unanswered EmptyActionTakesAPseudoTrapAway: no DEBUG or ERR condition
+	// to take away (#8021).
 	s.TrapListsSignalsWithL = interp.No
 	s.TrapOneArgumentIsACondition = interp.Yes
 	// A number this kernel delivers that no name in the table covers is a

@@ -3494,6 +3494,12 @@ func Semantics() interp.Semantics {
 	s.TrapHasErrCondition = interp.Yes
 	s.TrapHasDebugCondition = interp.Yes
 	s.TrapHasReturnCondition = interp.No
+	// `trap "" DEBUG` keeps the empty action: measured 2026-12-28 on 5.9.3,
+	// `trap` then lists `trap -- '' DEBUG`, and the same for ZERR (#8021).
+	// See interp.Semantics.EmptyActionTakesAPseudoTrapAway.
+	s.EmptyActionTakesAPseudoTrapAway = interp.No
+	// unanswered TrapBareListingQuotesAPseudoCondition: `trap` takes neither
+	// `-p` nor `-P` here, so there is no bare listing to quote in (#8021).
 	// And ERR answers to `ZERR` as well, which is the name zsh's own
 	// documentation gives it and the one a startup file writes. One slot
 	// under two names: `trap 'echo E' ERR; trap - ZERR; false` fires nothing

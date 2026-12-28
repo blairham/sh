@@ -50,6 +50,13 @@ m[1]=c1; m[11]=c2; p "${m[$COUNT]}" "${m[$COUNT]}"
 command eval 'a=(a b.c)'; m['a b.c']=whole; p "${m[$a]}"
 k=a; command eval 'typeset -n ref=k'; command eval 'p "${m[$ref]}"'
 k=a; p "${m["$k"]}" "${m[${k}x]}" "${m[$k$k]}" "${m[${k-z}]}"
+p "${m[b.c]}" ${m[x/y]} "${m[k-+:,]}" "${m[nosuch]}"; m[lit]=L; m[lit]+=M; p "${m[lit]}"
+k=b; p "${m[$k.c]}" "${m[x/${k%b}y]}" "${m[${k}.c]}"; m[$k-$k]=bb; p "${m[b-b]}" "${m[$k-$k]}"
+k=' '; p "${m[a${k}b]}"; k='*'; m[a*b]=st2; p "${m[a${k}b]}"
+p "${m["b.c"]}" "${m[b'.c']}" "${m[~x]}" "${m[a\ b]}"; command eval 'p "${m[a\"b]}"'
+k=a; command eval 'p "${m[${k}\"b]}" ${m[${k}\"b]} "${m[${k}\ b]}" ${m[$k"."]}'; echo "<$?>"
+HOME=/hh; m[/hh]=home; m[/hh/x]=homex; m[~]=tilde; p "${m[~]}" "${m[~/x]}" "${m[~]}"
+k=a; command eval 'p "${m[(k)$k]}" "${m[(r)1]}" "${m[(I)b.c]}"'
 echo key-end
 `
 
@@ -62,6 +69,9 @@ func plainKeyVectors() map[string]Semantics {
 	base.DeclareOptions = "aAilnprux"
 	quoting := base
 	quoting.SubscriptIsAQuotingContext = Yes
+	// And a leading tilde in a key expanded, so a written `~` is a key the
+	// single read would get wrong if it took the text as it stands.
+	quoting.SubscriptKeyExpandsALeadingTilde = Yes
 	asWritten := base
 	asWritten.SubscriptIsAQuotingContext = No
 	open := base
@@ -127,12 +137,12 @@ func TestAPlainKeyAnswersAsBothReadingsDo(t *testing.T) {
 				if fullReads != 0 {
 					t.Errorf("the single read was taken %d times with it off; want none", fullReads)
 				}
-				// Measured per line: the single read is taken 18 times
-				// without subscript flags and 17 with them, where the nested
-				// subscript's inner key is read once rather than three times
-				// and the `(k)` argument adds one.
-				if reads < 17 {
-					t.Errorf("the single read was taken %d times; want at least 17", reads)
+				// Measured: the single read is taken 38 times without
+				// subscript flags and 40 with them. Six of those are keys
+				// joining text and names, so a read that took only one-span
+				// keys comes to 32.
+				if reads < 38 {
+					t.Errorf("the single read was taken %d times; want at least 38", reads)
 				}
 				for _, row := range []string{"[1][1][1]\n", "[22]\n", "[39]\n", "[4]\n", "[pos][22]\n", "[fa]\n", "[sp][sp]\n", "[br]\n", "[ti]\n", "key-end\n"} {
 					if !strings.Contains(full, row) {

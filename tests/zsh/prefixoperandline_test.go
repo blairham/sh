@@ -115,3 +115,52 @@ func TestASubstitutionInTheOperandContinuesThePrefixLine(t *testing.T) {
 		}
 	}
 }
+
+// An operand that will not expand behind a prefix leaves the prefix's line
+// where it got to — the whole prefix and the space behind it, with no
+// newline — and the shell writes it as it stops, whichever operand failed and
+// however. Measured 2026-12-28 on zsh 5.9.3 (`-f`), five runs each from `-c`
+// and from a script file. This shell dropped the line (#8087). The last three
+// rows are controls this shell already answered: no prefix, an operand that
+// expands, and a prefix entry that fails.
+func TestAFailedOperandHoldsThePrefixLine(t *testing.T) {
+	const p = "+zsh:1> "
+	const div = "zsh:1: division by zero\n"
+	for _, c := range []struct {
+		src, want string
+		status    int
+	}{
+		{"set -x; v=1 w=2 typeset c=$((1/0))", div + p + "v=1 w=2 ", 0},
+		{"set -x; v=1 typeset c=${u?boom}", "zsh:1: u: boom\n" + p + "v=1 ", 1},
+		{
+			"set -x; v=1 typeset c=$(echo t >&2) d=$((1/0))",
+			p + "v=1 " + p + "echo t\nt\n" + div + p + "v=1 ", 0,
+		},
+		{"set -x; v=1 typeset c=1 d=$((1/0)) e=2", div + p + "v=1 ", 0},
+		{"set -x; v=1 typeset c=$((1/0)); echo after", div + p + "v=1 ", 0},
+		{"set -x; v=1 export c=$((1/0))", div + p + "v=1 ", 0},
+		{"set -x; v=1 typeset c+=$((1/0))", div + p + "v=1 ", 0},
+		{"set -x; v=1 typeset -a c=($((1/0)))", div + p + "v=1 ", 0},
+		{
+			"set -x; f() { v=1 local c=$((1/0)); }; f; echo after",
+			p + "f\nf: division by zero\n+f:0> v=1 ", 0,
+		},
+		{
+			"set -x; { v=1 typeset c=$((1/0)) } always { TRY_BLOCK_ERROR=0 }; echo after",
+			div + p + "v=1 " + p + "TRY_BLOCK_ERROR=0 \n" + p + "echo after\nafter\n", 0,
+		},
+		{"set -x; ( v=1 typeset c=$((1/0)) ); echo y", div + p + "v=1 " + p + "echo y\ny\n", 0},
+		{"set -x; ( v=1 typeset c=${u?boom} ); echo y", "zsh:1: u: boom\n" + p + "echo y\ny\n", 0},
+		{"set -x; typeset c=$((1/0))", div, 0},
+		{
+			"set -x; v=1 typeset c=$(exit 3)",
+			p + "v=1 " + p + "exit 3\n" + p + "v=1 " + p + "typeset c=''\n", 0,
+		},
+		{"set -x; v=1 w=$((1/0)) typeset c=1", div + p + "v=1 w=", 1},
+	} {
+		out, st, _ := preset.Combined(t, dialecttest.Base{Dir: t.TempDir()}, c.src)
+		if out != c.want || st != c.status {
+			t.Errorf("%q:\n got %q, status %d\nwant %q, status %d", c.src, out, st, c.want, c.status)
+		}
+	}
+}

@@ -171,6 +171,10 @@ var theRoadToNoWords = []string{
 	// expanded (#6768): a command with no words holds no run of fields for
 	// it, so it matches nothing and moves nothing.
 	"pathnameStage",
+	// The prefix's line a declaration's operand that would not expand left
+	// held (#8087): only an operand holds it, and a command with no words has
+	// none, so there is nothing to write.
+	"writeHeldPrefixTrace",
 	// The kept declaration operand walks (#6373): the deferred hand-back
 	// releases the command's walk, which a command with no words never starts
 	// — startOperandsInTurn needs a declaration utility in argv — so it hands

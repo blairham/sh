@@ -11081,6 +11081,10 @@ func (r *Runner) finishTheWordsAndHandThemOn(
 		r.failedExpansionStatus = failedUnder
 		r.failedExpansion()
 		r.failedExpansionStatus = statusBefore
+		// The prefix's line a declaration's operand left where it got to,
+		// written if the failure stopped the shell. See
+		// interp/prefixoperandline.go (#8087).
+		r.writeHeldPrefixTrace()
 		return nil
 	}
 	if r.ctl == controlExit || r.ctl == controlAbandon {

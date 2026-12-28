@@ -6626,8 +6626,8 @@ func biRead(r *Runner, ctx context.Context, args []string) int {
 	// stream, the names judged before reading, the prompt, the delimiter, the
 	// counts, the array and the deadline — in the order the builtin asks it.
 	// See readCall.
-	if code, stop := rc.settle(); stop {
-		return code
+	if st, stop := rc.settle(); stop {
+		return st
 	}
 
 	// -s is parsed and deliberately does nothing more: silence is about a
@@ -6661,14 +6661,14 @@ func biRead(r *Runner, ctx context.Context, args []string) int {
 	// The terminal, for -k. See readCall.holdTheTerminal. Deferred here, so
 	// it is put back when the builtin returns and not before.
 	if rc.readsKeys {
-		restore, code, stop := rc.holdTheTerminal()
+		restore, st, stop := rc.holdTheTerminal()
 		defer restore()
 		if stop {
-			return code
+			return st
 		}
 	}
-	if code, stop := rc.chooseTheSource(); stop {
-		return code
+	if st, stop := rc.chooseTheSource(); stop {
+		return st
 	}
 	// Blocks put back on a regular file, a byte per call on anything else —
 	// see lineByteSource. The give-back runs as soon as the segment is read,
@@ -6677,15 +6677,15 @@ func biRead(r *Runner, ctx context.Context, args []string) int {
 	// paths that return before then.
 	next, giveBack := lineByteSource(rc.in)
 	defer giveBack()
-	next, stopWaiting, code, stop := rc.boundTheWait(next)
+	next, stopWaiting, st, stop := rc.boundTheWait(next)
 	if stopWaiting != nil {
 		defer stopWaiting()
 	}
 	if stop {
-		return code
+		return st
 	}
-	if code, stop := rc.readTheSegment(next, giveBack); stop {
-		return code
+	if st, stop = rc.readTheSegment(next, giveBack); stop {
+		return st
 	}
 	// The status, the names and the filling.
 	return rc.fillAfterTheRead()

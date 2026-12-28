@@ -642,6 +642,12 @@ func (r *Runner) namerefAssignmentTarget(name, value string, form assignForm) (t
 	if r.refusedAsALocalAimOfAGlobalsName(name, value) || r.refusedAsASelfAimWithNowhereToReferTo(name, value) {
 		return "", false
 	}
+	if r.namespace != "" && r.namespaceOfFunction(name) == r.namespace {
+		// A reference a namespace body aims by assignment points where its
+		// declaration would have: `namespace foo { typeset -n r; r=x; }` is
+		// `.foo.r=.foo.x` with no `x`, as `typeset -n r=x` is (#8042).
+		value = r.namespaceReferenceTarget(value)
+	}
 	r.setNameref(name, value)
 	return name, false
 }

@@ -202,7 +202,7 @@ func (r *Runner) dottedBuiltinName(builtin, name string) bool {
 	if !r.dottedName(name) {
 		return false
 	}
-	if r.dottedOperandRefusedByALetter {
+	if r.dottedOperandRefusedByALetter && !r.namespaceMovedOperands[name] {
 		return false
 	}
 	if dottedNameRefusers[builtin] {

@@ -1500,6 +1500,12 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 	// below, each of which leaves the kind where it was, do not have to say
 	// so one at a time.
 	r.noteTheHideLetter(f)
+	args, moved := r.namespaceDeclarationOperands(args, f)
+	if moved != nil {
+		outer := r.namespaceMovedOperands
+		r.namespaceMovedOperands = moved
+		defer func() { r.namespaceMovedOperands = outer }()
+	}
 	if w, on := r.watchDeclarationKinds(args, f); on {
 		defer r.endHiddenWatch(w)
 	}

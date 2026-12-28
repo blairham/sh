@@ -187,12 +187,16 @@ var theRoadToNoWords = []string{
 var simpleCommandsPieces = []string{
 	"callTheFunctionTheWordNames", "callAFunctionUnderItsPrefix", "runTheBuiltinTheWordNames",
 	"runABuiltinUnderItsLinesRecords", "storeABuiltinsOperandsBehindIt", "traceThePrefixAheadOfTheRedirections",
-	"giveUpOverAFailedRedirection", "putACommandsRedirectionsBack",
+	"giveUpOverAFailedRedirection", "putACommandsRedirectionsBack", "finishTheWordsAndHandThemOn",
+	"runTheCommandItsWordsName", "walkAndTraceThePrefixAheadOfTheRedirections", "openTheRedirectionsAndTakeTheRoute",
+	"takeTheRouteTheWordNames",
 }
 
 // simpleCommandsRoad is simpleCommand's body, read from runner.go, and the
 // runner's methods, so that the road can be followed into the pieces
-// simpleCommandsPieces names.
+// simpleCommandsPieces names. A piece simpleCommand's body ends in, as
+// `return r.piece(…)`, is the rest of the body, so body holds that piece's
+// statements in place of the return.
 type simpleCommandsRoad struct {
 	body    []ast.Stmt
 	methods map[string]*ast.FuncDecl
@@ -210,15 +214,40 @@ func readSimpleCommandsRoad(t *testing.T) simpleCommandsRoad {
 			road.methods[fn.Name.Name] = fn
 		}
 	}
-	if fn, ok := road.methods["simpleCommand"]; ok {
-		road.body = fn.Body.List
-	}
 	for _, p := range simpleCommandsPieces {
 		if _, ok := road.methods[p]; !ok {
 			t.Errorf("found no method %s, a piece of simpleCommand, in runner.go: update simpleCommandsPieces", p)
 		}
 	}
+	if fn, ok := road.methods["simpleCommand"]; ok {
+		road.body = road.spliced(fn.Body.List)
+	}
 	return road
+}
+
+// spliced is list with a closing `return r.piece(…)` replaced by the piece's
+// own statements, spliced the same way.
+func (road simpleCommandsRoad) spliced(list []ast.Stmt) []ast.Stmt {
+	if len(list) == 0 {
+		return list
+	}
+	ret, ok := list[len(list)-1].(*ast.ReturnStmt)
+	if !ok || len(ret.Results) != 1 {
+		return list
+	}
+	call, ok := ret.Results[0].(*ast.CallExpr)
+	if !ok {
+		return list
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return list
+	}
+	body := road.piece(sel)
+	if body == nil {
+		return list
+	}
+	return append(slices.Clone(list[:len(list)-1]), road.spliced(body.List)...)
 }
 
 // piece is the body of the piece a selector names, or nil where it names

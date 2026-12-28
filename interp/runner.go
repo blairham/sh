@@ -10753,6 +10753,74 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	// word by word, and stops at the first word it refuses. See
 	// matchTheHeldWords (#6768).
 	argv = matchTheHeldWords(argv)
+	return r.finishTheWordsAndHandThemOn(ctx, c, written, argv, theExpandedWords{
+		failedUnder:        failedUnder,
+		statusBefore:       statusBefore,
+		modifierWords:      modifierWords,
+		stoppedAtCommand:   stoppedAtCommand,
+		endGlobUnit:        endGlobUnit,
+		waits:              waits,
+		started:            started,
+		sawModifier:        sawModifier,
+		sawRedirectionForm: sawRedirectionForm,
+		dash:               dash,
+		operandAt:          operandAt,
+		lexedAt:            lexedAt,
+		sourceClosedAt:     sourceClosedAt,
+		promoted:           promoted,
+		prefixStopped:      prefixStopped,
+	}, argvBefore, &prefixHeld, &turn)
+}
+
+// theExpandedWords is what simpleCommand learned of its words on the way
+// through them, handed to [Runner.finishTheWordsAndHandThemOn] once every word
+// is expanded and matched.
+type theExpandedWords struct {
+	failedUnder        failedExpansionStatus
+	statusBefore       failedExpansionStatus
+	modifierWords      int
+	stoppedAtCommand   bool
+	endGlobUnit        func()
+	waits              bool
+	started            RunningCommand
+	sawModifier        bool
+	sawRedirectionForm bool
+	dash               bool
+	operandAt          []int
+	lexedAt            []string
+	sourceClosedAt     []string
+	promoted           []*syntax.Assign
+	prefixStopped      bool
+}
+
+// finishTheWordsAndHandThemOn is [Runner.simpleCommand] from the point every
+// word is expanded and matched: the held refusal and the DEBUG firing that
+// waited for the words, the operand positions, the stops, the null command
+// and `$_`, and then the hand-off — to storeTheAssignmentsAlone for a command
+// with no words, and to [Runner.runTheCommandItsWordsName] for the rest.
+//
+// argvBefore is a parameter of its own rather than a field of words because
+// it is usually a slice of the caller's frame, and words' other slices are
+// kept on the runner: in one struct, escape analysis would move the frame's
+// array to the heap with them.
+//
+// prefixHeld and turn are the caller's own, by address, because the caller's
+// deferred release reads them after this returns.
+func (r *Runner) finishTheWordsAndHandThemOn(
+	ctx context.Context,
+	c, written *syntax.SimpleCmd,
+	argv []string,
+	words theExpandedWords,
+	argvBefore []int,
+	prefixHeld *heldPrefix,
+	turn **operandsInTurn,
+) error {
+	failedUnder, statusBefore := words.failedUnder, words.statusBefore
+	modifierWords, stoppedAtCommand := words.modifierWords, words.stoppedAtCommand
+	endGlobUnit, waits, started := words.endGlobUnit, words.waits, words.started
+	sawModifier, sawRedirectionForm, dash := words.sawModifier, words.sawRedirectionForm, words.dash
+	operandAt, lexedAt, sourceClosedAt := words.operandAt, words.lexedAt, words.sourceClosedAt
+	promoted, prefixStopped := words.promoted, words.prefixStopped
 	if len(argv) > modifierWords {
 		r.armProgramGlob(argv, modifierWords, stoppedAtCommand)
 	}
@@ -10927,9 +10995,10 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		// has to put something else in that position and the expanded
 		// word cannot say which operand it came from. See
 		// interp/xtracearrayoperand.go.
+		walked := *turn
 		r.arrayOperands = append(r.arrayOperands, arrayOperand{
-			assign: a, at: at, expanded: turn.literal(a), traced: turn.wasTraced(a),
-			placed: turn.wasPlaced(a), refused: turn.wasRefused(a),
+			assign: a, at: at, expanded: walked.literal(a), traced: walked.wasTraced(a),
+			placed: walked.wasPlaced(a), refused: walked.wasRefused(a),
 		})
 		argv = slices.Insert(argv, at, r.arrayOperandName(a))
 		inserted++
@@ -11057,7 +11126,25 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	if len(argv) == 0 {
 		return r.storeTheAssignmentsAlone(ctx, c, argv)
 	}
+	return r.runTheCommandItsWordsName(ctx, c, written, argv, prefixHeld, turn, beforeLastArg, beforeLastArgSet)
+}
 
+// runTheCommandItsWordsName is the rest of [Runner.simpleCommand] once the
+// words have expanded to at least one: the array operands, the prefix's
+// trace and walk, the redirections and the route to what the first word
+// names.
+//
+// prefixHeld and turn are the caller's own, by address, because the caller's
+// deferred release reads them after this returns.
+func (r *Runner) runTheCommandItsWordsName(
+	ctx context.Context,
+	c, written *syntax.SimpleCmd,
+	argv []string,
+	prefixHeld *heldPrefix,
+	turn **operandsInTurn,
+	beforeLastArg string,
+	beforeLastArgSet bool,
+) error {
 	// Whether this command's assignment prefix is traced, and where. Read
 	// into locals because both questions are asked again below, once the
 	// values have expanded, and neither answer may move in between: `x=1 set
@@ -11078,7 +11165,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		// Asked only where there is an operand, so a command with none asks
 		// nothing. See interp/prefixoperandorder.go.
 		walk := r.beginPrefixWalk(c.Assigns)
-		if !r.prefixBeforeADeclarationsOperand(c.Assigns, argv, &prefixHeld) {
+		if !r.prefixBeforeADeclarationsOperand(c.Assigns, argv, prefixHeld) {
 			// Unanswered, or a frozen entry refused with a status of its own.
 			if r.unspecified {
 				r.status = 2
@@ -11098,12 +11185,12 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	if len(r.arrayOperands) > 0 {
 		keepForArrays = r.failedExpansionStatusIs(failedExpansionKeepsTheStatus)
 	}
-	expandedAll := r.expandArrayOperands(ctx, c, argv, &turn,
+	expandedAll := r.expandArrayOperands(ctx, c, argv, turn,
 		tableLetterAmongTheOptions(argv), indexedLetterAmongTheOptions(argv))
 	// Every operand is expanded, so what the walk held for the ones behind
 	// it goes back before the utility stores them for real, and the prefix
 	// beneath it before the route stores that.
-	turn.release(r, &prefixHeld)
+	(*turn).release(r, prefixHeld)
 	keepForArrays.undo()
 	if !expandedAll {
 		// The failure has been reported and has ended what it ends. See
@@ -11230,6 +11317,36 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		r.redirectForBuiltin, r.redirForCommandWord = "", ""
 		return nil
 	}
+	return r.walkAndTraceThePrefixAheadOfTheRedirections(
+		ctx,
+		c,
+		written,
+		argv,
+		lateTrace,
+		tracesPrefix,
+		prefixFollows,
+		early,
+		traceLater,
+		holdsItsLine,
+		beforeLastArg,
+		beforeLastArgSet,
+	)
+}
+
+// walkAndTraceThePrefixAheadOfTheRedirections is the part of
+// [Runner.simpleCommand] that walks and traces the assignment prefix in front
+// of the redirections, in the dialects that do. A piece of its own so that
+// its defer, and the one in front of it, are open-coded rather than made on
+// the stack.
+func (r *Runner) walkAndTraceThePrefixAheadOfTheRedirections(
+	ctx context.Context,
+	c, written *syntax.SimpleCmd,
+	argv []string,
+	lateTrace []func(),
+	tracesPrefix, prefixFollows, early, traceLater, holdsItsLine bool,
+	beforeLastArg string,
+	beforeLastArgSet bool,
+) error {
 	// A prefix's trace line that stopped short is written if the command
 	// stopped the shell. See interp/xtraceprefixasitgoes.go.
 	//
@@ -11315,7 +11432,36 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	if stop {
 		return nil
 	}
+	return r.openTheRedirectionsAndTakeTheRoute(
+		ctx,
+		c,
+		written,
+		argv,
+		lateTrace,
+		failedLate,
+		walk,
+		prefixFollows,
+		holdsItsLine,
+		beforeLastArg,
+		beforeLastArgSet,
+	)
+}
 
+// openTheRedirectionsAndTakeTheRoute is the end of [Runner.simpleCommand]:
+// the command's redirections, the late trace line that waited for them, and
+// the route to what the first word names — a program behind a path, a
+// function, a builtin, or a program found on PATH.
+func (r *Runner) openTheRedirectionsAndTakeTheRoute(
+	ctx context.Context,
+	c, written *syntax.SimpleCmd,
+	argv []string,
+	lateTrace []func(),
+	failedLate *bool,
+	walk prefixWalk,
+	prefixFollows, holdsItsLine bool,
+	beforeLastArg string,
+	beforeLastArgSet bool,
+) error {
 	// **The command's own line is written; the last body may run.** This is
 	// the second of the two release points the measured order asks for, and
 	// its position is the whole of why holding a body is safe: it is before
@@ -11384,6 +11530,40 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		return nil
 	}
 
+	return r.takeTheRouteTheWordNames(
+		ctx,
+		c,
+		written,
+		argv,
+		openedStdin,
+		fdStores,
+		failedLate,
+		walk,
+		prefixFollows,
+		nothingBack,
+		holdsItsLine,
+		beforeLastArg,
+		beforeLastArgSet,
+	)
+}
+
+// takeTheRouteTheWordNames is the route out of [Runner.simpleCommand] once
+// the redirections are open: a job specification, a prefix walked behind the
+// command, a program behind `command`, a function, a builtin, or a program
+// found on PATH. A piece of its own so that its one defer, and the one in
+// front of it, are open-coded rather than made on the stack.
+func (r *Runner) takeTheRouteTheWordNames(
+	ctx context.Context,
+	c, written *syntax.SimpleCmd,
+	argv []string,
+	openedStdin io.Reader,
+	fdStores []fdVarStore,
+	failedLate *bool,
+	walk prefixWalk,
+	prefixFollows, nothingBack, holdsItsLine bool,
+	beforeLastArg string,
+	beforeLastArgSet bool,
+) error {
 	// A standard input this command's own redirection opened is one the
 	// builtin it runs reads as a stream it opened, for as long as it runs.
 	// See Runner.holdBuiltinStdin.

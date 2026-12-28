@@ -52,6 +52,21 @@ printf '[%s]\n' "$(cat g)"`
 	}
 }
 
+// With no number in front, the reading operator moves standard input and the
+// writing one standard output, as a plain `<` and `>` would name them.
+// Measured 2026-12-28 on ksh93u+ 2012-08-01 under the same conditions.
+func TestASeekWithNoNumberMovesTheStandardStreamItsOperatorNames(t *testing.T) {
+	const src = `printf 'abcdef\n' > f
+{ exec <#((3)); cat; } < f
+{ printf 0123456789; exec >#((2)); printf XY; } > g
+cat g; echo`
+	out, st := seekRun(t, src)
+	const want = "def\n01XY456789\n"
+	if out != want || st != 0 {
+		t.Errorf("got %q (status %d), want %q at 0", out, st, want)
+	}
+}
+
 // The three refusals, each in this shell's words. A failed redirection on
 // `exec` ends the script and one on an ordinary command does not, which is
 // the answer this shell already gives every other redirection.

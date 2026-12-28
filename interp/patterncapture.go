@@ -800,15 +800,58 @@ func (r *Runner) publishMatch(m matchReport) {
 			begins[i] = strconv.Itoa(b)
 			ends[i] = strconv.Itoa(e)
 		}
-		r.setArray("match", texts)
-		r.setArray("mbegin", begins)
-		r.setArray("mend", ends)
+		r.publishMatchArray("match", texts)
+		r.publishMatchArray("mbegin", begins)
+		r.publishMatchArray("mend", ends)
 	}
 	if m.wantsAll {
 		b, e := m.boundsIn(m.whole, base, ascii)
 		r.setVar("MATCH", m.text(m.whole))
-		r.setVar("MBEGIN", strconv.Itoa(b))
-		r.setVar("MEND", strconv.Itoa(e))
+		r.publishMatchPosition("MBEGIN", b)
+		r.publishMatchPosition("MEND", e)
+	}
+}
+
+// publishMatchArray stores one of the three arrays `(#b)` fills, and is an
+// assignment as far as the two scope lints go: measured on zsh 5.9.3 under
+// `-f`, `f(){ [[ ab = (#b)(a)(b) ]] }; f` with warn_create_global writes
+// `array parameter match created globally in function f`, then the same for
+// `mbegin` and `mend`, and `local -a match mbegin mend` in front silences all
+// three (#7995). setArray is the store a builtin's own array goes through and
+// asks neither lint, so the question is put here.
+func (r *Runner) publishMatchArray(name string, elems []string) {
+	if !r.scopeWarningsAreOff() {
+		r.warnAboutTheScope(name, scopeWarningArray)
+	}
+	r.setArray(name, elems)
+}
+
+// publishMatchPosition stores `$MBEGIN` or `$MEND`, which `(#m)` writes as an
+// integer: measured on zsh 5.9.3, `[[ ab = (#m)ab ]]; typeset -p MBEGIN` is
+// `typeset -i MBEGIN=1`, and `MBEGIN=1+2` afterwards stores 3 (#7995).
+//
+// Two things follow, and both are the shape of an integer store rather than
+// of the name's type. The scope lints' word is `numeric` whatever the name
+// held — `MBEGIN=x; f(){ [[ ab = (#m)ab ]] }; f` under warn_nested_var is
+// `numeric parameter MBEGIN set in enclosing scope` — and the attribute goes
+// only on a name the store makes: an existing scalar keeps what it has
+// (`MBEGIN=x` first lists as `typeset MBEGIN=1`), while an array or a table
+// is a name the store makes over, measured `typeset -a MBEGIN` first listing
+// as `typeset -i MBEGIN=1`. The same rule a `{v}` redirection's store follows
+// in the dialect that makes a new name an integer there; see
+// retypeForAnFdVariable.
+func (r *Runner) publishMatchPosition(name string, at int) {
+	makes := !r.nameIsSet(name) || r.nameIsAnArray(name)
+	if makes {
+		r.arraysDel(name)
+		r.dropAssocTable(name)
+	}
+	route := r.arithStoring
+	r.arithStoring = arithAssigns
+	r.setVar(name, strconv.Itoa(at))
+	r.arithStoring = route
+	if makes {
+		r.attrSet(name, attrInteger)
 	}
 }
 

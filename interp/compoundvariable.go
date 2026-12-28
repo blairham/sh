@@ -310,6 +310,12 @@ func (r *Runner) compoundBodyItem(ctx context.Context, prefix string, item *synt
 	if argv == nil || r.unspecified {
 		return
 	}
+	// Traced as a declaration at command position is, ahead of the utility.
+	// See interp/compoundbodytrace.go.
+	expanded, held, ok := r.traceABodyDeclaration(prefix, item, argv)
+	if !ok {
+		return
+	}
 	// The builtin runs against the prefixed names, so `typeset -i n=5` inside
 	// `c=( … )` declares `c.n`. It reads nothing from the context — see
 	// biDeclare, whose context parameter is discarded — so the body needs no
@@ -319,7 +325,18 @@ func (r *Runner) compoundBodyItem(ctx context.Context, prefix string, item *synt
 	r.callBuiltin(ctx, "typeset", biDeclare, argv[1:])
 	r.inBuiltin = outer
 	for _, m := range item.Assigns {
+		if e := expanded[m]; e != nil {
+			// Expanded and traced already, so stored as it came to.
+			declaring := r.writingADeclarationsOperand
+			r.writingADeclarationsOperand = true
+			r.withPreparedValue(ctx, e)
+			r.writingADeclarationsOperand = declaring
+			continue
+		}
 		r.assignCompoundMember(ctx, prefix, m)
+	}
+	if held != "" {
+		r.writeABodyDeclarationLine(held)
 	}
 }
 

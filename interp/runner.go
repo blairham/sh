@@ -10197,9 +10197,11 @@ func (r *Runner) simple(ctx context.Context, c *syntax.SimpleCmd, fired bool) er
 //
 //nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired bool) error {
-	if !r.startSimpleCommand(ctx, fired) {
+	waits := r.debugTrapWaitsForTheWords(fired)
+	if !r.startSimpleCommand(ctx, fired || waits) {
 		return nil
 	}
+	started := r.running
 	// Whatever this command's process substitutions opened is closed when the
 	// command is done, whether it turned out to be a builtin, a function or
 	// something on PATH.
@@ -10749,6 +10751,12 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	// And off for the redirections, whose own refusal is not held: it is
 	// raised after the line below has looked for a held one.
 	r.disarmProgramGlob()
+	// And the DEBUG firing that waited for the words, ahead of the prefix
+	// and the redirections as they are. See
+	// Semantics.DebugTrapFiresOnceTheWordsAreExpanded.
+	if waits && !r.fireDebugTrapOverTheWords(ctx, started, argv) {
+		return nil
+	}
 	// The operand positions belong to this command alone: a command
 	// substitution in one of the values has already run, with a set of its
 	// own, and whatever ran before this command must come back afterwards.
@@ -19120,8 +19128,21 @@ func assignmentsAlone(c *syntax.SimpleCmd) bool {
 // TestTheAssignmentsAloneRoadIsTheOneItWasCheckedAgainst fails when the
 // calls simpleCommand makes change, which is the moment to read this again.
 func (r *Runner) assignmentsAloneCommand(ctx context.Context, c *syntax.SimpleCmd, fired bool) error {
-	if !r.startSimpleCommand(ctx, fired) {
+	waits := r.debugTrapWaitsForTheWords(fired)
+	if !r.startSimpleCommand(ctx, fired || waits) {
 		return nil
+	}
+	if waits {
+		// The firing that waits for the words waits here for the values to
+		// be stored. See Semantics.DebugTrapFiresOnceTheWordsAreExpanded.
+		started := r.running
+		defer func() {
+			if r.ctl == controlNone {
+				status := r.status
+				r.fireDebugTrapOverTheWords(ctx, started, r.storedAssignmentWords(c.Assigns))
+				r.status = status
+			}
+		}()
 	}
 	defer r.scopeProcSubs()()
 	r.dashPrecommand = false

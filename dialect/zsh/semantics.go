@@ -3584,6 +3584,10 @@ func Semantics() interp.Semantics {
 	// in setopt.go writes this axis rather than remembering the request
 	// (#4473). See Semantics.DebugTrapRunsBeforeTheCommand for the grid.
 	s.DebugTrapRunsBeforeTheCommand = interp.Yes
+	// And ahead of the words' expansion: measured 2026-12-28 on 5.9.3,
+	// `i=0; trap 'echo "T i=$i"' DEBUG; echo $((i+=1))` is `T i=0` (#8001).
+	// See interp.Semantics.DebugTrapFiresOnceTheWordsAreExpanded.
+	s.DebugTrapFiresOnceTheWordsAreExpanded = interp.No
 	// The listing least is kept of: `(trap)` and `$(trap)` show nothing the
 	// parent had — not even an ignored signal, though it stays ignored in
 	// fact and one the subshell sets itself is shown. A pipeline element is

@@ -149,6 +149,10 @@ var theRoadToNoWords = []string{
 	"precommands", "rejoinedArrayOperand", "rejoinsArrayOperand", "scopeProcSubs", "sem",
 	"sourceClosedSubscriptOperands", "startSimpleCommand", "status", "storeTheAssignmentsAlone",
 	"traceEmptyCommand", "underscoreBeforeADeclarationsAssignment", "unspecified", "leadingModifierWords",
+	// The DEBUG firing that waits for the words (#8001), which
+	// assignmentsAloneCommand makes too, once the values are stored: a
+	// command of assignments alone has nothing else to wait for.
+	"debugTrapWaitsForTheWords", "fireDebugTrapOverTheWords", "running",
 	// The hold for a refusal in the command's words (#6524, #6677), which a
 	// command with no words never fills: no word reaches the pathname stage,
 	// so nothing is held, raiseHeldRefusal raises nothing and nothing is

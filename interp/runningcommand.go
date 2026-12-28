@@ -94,6 +94,11 @@ type RunningCommand struct {
 	// record can see. Measured on zsh 5.9.2: `! true` reads back `! true` and
 	// not `true`, and `! { print x }` keeps its `!` too.
 	Expr syntax.Expr
+	// Words is the simple command once its words are expanded, for a firing
+	// that waits for them: its fields, or for a command of assignments alone
+	// each `name=value` as stored. Nil for every other firing. See
+	// Semantics.DebugTrapFiresOnceTheWordsAreExpanded.
+	Words []string
 }
 
 // RunningCommand reports the command the shell is running.

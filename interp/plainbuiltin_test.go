@@ -393,6 +393,10 @@ var theRoadToAPlainBuiltin = []string{
 	// command's assignments, and plainBuiltinShape takes a command with
 	// none.
 	"literalOperandsOverACycle",
+	// The DEBUG firing that waits for the words (#8001): plainBuiltinCommand
+	// asks the same question first and hands a command that waits to
+	// simpleCommand, so the route never makes the firing itself.
+	"debugTrapWaitsForTheWords", "fireDebugTrapOverTheWords", "running",
 }
 
 // TestThePlainBuiltinRoadIsTheOneItWasCheckedAgainst fails when what

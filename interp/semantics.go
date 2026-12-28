@@ -35395,6 +35395,36 @@ type Semantics struct {
 	// `false` itself after. The command's own status is put back either way.
 	DebugTrapRunsBeforeTheCommand Answer
 
+	// DebugTrapFiresOnceTheWordsAreExpanded fires a simple command's DEBUG
+	// trap once its words are expanded, ahead of its assignment prefix and
+	// its redirections, with RunningCommand.Words naming the fields. A
+	// command of assignments alone fires once they are stored. No fires
+	// ahead of the expansion.
+	//
+	// **What the action can see of the command's own expansion decides.**
+	// Measured 2026-12-28, `-c`, five runs a row, every run identical, on
+	// ksh93u+ 2012-08-01, bash 5.3.20 and zsh 5.9.3 (#8001):
+	//
+	//	i=0; trap 'echo "T i=$i"' DEBUG; LINE; :
+	//	LINE                         ksh93u+        bash, zsh
+	//	echo $((i+=1)) >/dev/null    T i=1          T i=0
+	//	f $((i+=1))  (f a function)  T i=1          T i=0
+	//	echo hi >/dev/null$((i+=1))  T i=0          T i=0
+	//	x=$((i+=1))                  T i=1 x=1      T i=0 x=
+	//
+	// The third row is the redirection, expanded after the firing in every
+	// column.
+	//
+	// unpinned ksh: no corpus row reads an expansion's side effect in a
+	// DEBUG action. Pinned by TestADebugTrapFiresOnceTheWordsAreExpanded.
+	//
+	// unpinned bash: the same reach. Pinned by
+	// TestADebugTrapFiresAheadOfTheWords.
+	//
+	// unpinned zsh: the same reach. Pinned by
+	// TestADebugTrapFiresAheadOfTheWords.
+	DebugTrapFiresOnceTheWordsAreExpanded Answer
+
 	// DebugTrapSublists is whether an `&&`/`||` list fires the DEBUG trap
 	// once for the whole list or once per operand. The layer outside
 	// DebugTrapPipelines, and the last one a statement has.

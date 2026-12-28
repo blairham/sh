@@ -634,18 +634,8 @@ func (r *Runner) evalCondBinary(x *syntax.CondBinary) (bool, error) {
 			r.traceConditionPrimary(r.traceCondOperand(left), x.Op, r.wordAsWritten(x.Y))
 			return matchAfterAFailure(x.Op, left, x.Y.Spans), nil
 		}
-		if r.condTrace == nil {
-			// A right operand that is all double-quoted plain text and reads
-			// is a literal, so the match is the two strings being equal.
-			// Not where a trace line is written, which shows the pattern the
-			// matcher is handed. See plainQuotedPattern.
-			if v, ok := r.plainQuotedPattern(x.Y); ok {
-				got := left == v
-				if x.Op == "!=" {
-					return !got, nil
-				}
-				return got, nil
-			}
+		if got, ok := r.plainQuotedMatch(x, left); ok {
+			return got, nil
 		}
 		// Unquoted, the right operand is a pattern; quoted, a literal. Only
 		// the spans still know which, which is why the tree keeps a word.

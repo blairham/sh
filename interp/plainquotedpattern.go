@@ -34,8 +34,22 @@ var plainQuotedPatternShortcut = true
 //     matcher then reads by the dialect's PatternEscapeReaches: in a vector
 //     that escapes only some characters, the two parted on `a\b`.
 //
-// The caller asks only where no trace line is being written, since the line
-// shows the pattern the matcher is handed.
+// plainQuotedMatch answers the pattern test x of left where its right operand
+// is one plainQuotedPattern reads: the two strings being equal, or for `!=`
+// their being different. Never where a trace line is being written, since the
+// line shows the pattern the matcher is handed.
+func (r *Runner) plainQuotedMatch(x *syntax.CondBinary, left string) (matched, ok bool) {
+	if r.condTrace != nil {
+		return false, false
+	}
+	v, ok := r.plainQuotedPattern(x.Y)
+	if !ok {
+		return false, false
+	}
+	return (left == v) != (x.Op == "!="), true
+}
+
+// plainQuotedPattern is the literal plainQuotedMatch compares with.
 func (r *Runner) plainQuotedPattern(w *syntax.Word) (string, bool) {
 	if !plainQuotedPatternShortcut || r.MatchOption(MatchFoldsCase) {
 		return "", false

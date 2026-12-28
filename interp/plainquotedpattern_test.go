@@ -89,7 +89,8 @@ func TestAQuotedPatternOperandIsComparedAsTheMatcherDoes(t *testing.T) {
 				full, fullStatus, fullReads := plainQuotedPatternRun(t, sem, fold, false)
 				short, shortStatus, reads := plainQuotedPatternRun(t, sem, fold, true)
 				if short != full || shortStatus != fullStatus {
-					t.Errorf("with the literal comparison:\n%s(status %d)\nwithout it:\n%s(status %d)", short, shortStatus, full, fullStatus)
+					t.Errorf("with the literal comparison:\n%s(status %d)\nwithout it:\n%s(status %d)",
+						short, shortStatus, full, fullStatus)
 				}
 				if fullReads != 0 {
 					t.Errorf("the literal comparison was taken %d times with it off; want none", fullReads)

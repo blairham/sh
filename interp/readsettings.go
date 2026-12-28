@@ -54,6 +54,37 @@ type readCall struct {
 	// -t, as a duration, and whether it was given.
 	timeout time.Duration
 	timed   bool
+
+	// What -e and -E echo, and whether -z took the source from the editor
+	// buffer stack.
+	echo     readEcho
+	buffered bool
+
+	// The segment read, its literal mask, the end it reached, and what was
+	// left of the bytes a given-up read kept.
+	text string
+	lits []bool
+	end  int
+	left string
+
+	// Whether the name being filled is the shell's own REPLY rather than one
+	// the script wrote, and whether a freeze refused a write the builtin went
+	// on past. Both are read by readFill and by the status.
+	defaulted bool
+	refused   bool
+
+	// The status the end reports, and the fields a read that ended short
+	// keeps in the dialect that keeps only the complete ones.
+	status        int
+	complete      []string
+	keepsComplete bool
+
+	// Where the filling stops, and the bad name it stops at, if any; and
+	// whether the -A spelling clears the names after its array.
+	fill      int
+	badName   string
+	bad       bool
+	clearRest bool
 }
 
 // newReadCall is a read of args under the letters the option reader found,

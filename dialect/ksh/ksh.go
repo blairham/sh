@@ -2014,7 +2014,9 @@ func Semantics() interp.Semantics {
 	// only the attributes left behind them: measured 2026-12-28, `x=0;
 	// command typeset x=1 >/nope/x; echo $x` is 1, `command typeset -A
 	// m=(p=1) >/nope/x` leaves the table and `command typeset -i n=1+1
-	// >/nope/x` leaves `n=1+1` (#8053).
+	// >/nope/x` leaves `n=1+1` (#8053). `export` too, and an export letter
+	// over a compound stores the whole line before the utility refuses it:
+	// `command export c=(a=1) d=2` leaves both, d exported (#8064).
 	s.DeclarationStoredBeforeTheRedirections = interp.Yes
 	// Whether a command's trace line waits for its redirections. See
 	// interp.Semantics.TraceLineFollowsTheRedirections (#5547).

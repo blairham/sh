@@ -299,9 +299,10 @@ func Semantics() interp.Semantics {
 	// prefix: measured 2026-11-02, `x=0; x=5 : >/nope/x` leaves 0 for an
 	// EXIT trap (#6986).
 	s.PersistingPrefixStoredBeforeTheRedirections = interp.No
-	// No `typeset` here, which is the one word the axis is asked of
-	// (`dash -c 'typeset x=1'` is `typeset: not found`); the standard's
-	// answer (#8053).
+	// No `typeset` here (`dash -c 'typeset x=1'` is `typeset: not found`),
+	// and `export` behind a failed redirection stores nothing: measured
+	// 2026-12-28, `x=0; command export x=1 >/nope/x; echo $x` is 0 (#8053,
+	// #8064).
 	s.DeclarationStoredBeforeTheRedirections = interp.No
 	// Whether a command's trace line waits for its redirections. See
 	// interp.Semantics.TraceLineFollowsTheRedirections (#5547).

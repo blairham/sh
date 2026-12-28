@@ -1694,7 +1694,8 @@ func Semantics() interp.Semantics {
 	s.PersistingPrefixStoredBeforeTheRedirections = interp.No
 	// Nor a declaration's operands: measured 2026-12-28 on 5.9.3, `x=0;
 	// typeset x=1 >/nope/x` leaves 0 and `typeset -a a=(1 2) >/nope/x`
-	// leaves no array (#8053).
+	// leaves no array (#8053), and `command export x=1 >/nope/x` leaves 0
+	// (#8064).
 	s.DeclarationStoredBeforeTheRedirections = interp.No
 	// Whether a command's trace line waits for its redirections. See
 	// interp.Semantics.TraceLineFollowsTheRedirections (#5547).

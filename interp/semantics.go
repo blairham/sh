@@ -1240,8 +1240,11 @@ type Semantics struct {
 	// were.
 	//
 	// Yes in ksh93u+; No in bash 5.3.20 and zsh 5.9.3, measured 2026-12-28:
-	// `x=0; typeset x=1 >/nope/x; echo $x` is 1 against 0. dash and BusyBox
-	// ash have no `typeset`, and the axis is asked of that word alone. See
+	// `x=0; typeset x=1 >/nope/x; echo $x` is 1 against 0. It is asked of
+	// `typeset` and of `export`, whose `command export x=1 >/nope/x` leaves
+	// 0 in bash, zsh and dash too; and, with no redirection at all, of an
+	// export letter over a compound, which ksh93 stores before the utility
+	// refuses it (#8064). dash and BusyBox ash have no `typeset`. See
 	// interp/declarationstoredahead.go (#8053).
 	DeclarationStoredBeforeTheRedirections Answer
 

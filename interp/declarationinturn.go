@@ -672,6 +672,18 @@ func (r *Runner) settleLiteralOperandsBefore(
 			}
 			continue
 		}
+		if !turn.literalsOnly && literalHoldsACompoundElement(a) {
+			// And so is a literal holding one as an element, on the lines that
+			// route takes; on the others it is held as any literal is. See
+			// interp/compoundelementinturn.go.
+			goesOn, handled := r.performCompoundOperandInTurn(ctx, c, a, argv, turn)
+			if handled {
+				if !goesOn {
+					return false
+				}
+				continue
+			}
+		}
 		if turn.literalsOnly {
 			if !r.settleALiteralOperand(ctx, a, argv, turn) {
 				return false

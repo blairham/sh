@@ -98,6 +98,22 @@ func (r *Runner) namerefMemberPath(target string) (string, bool) {
 	if r.diag().NamerefTargetHasNoParent == "" {
 		return "", false
 	}
+	if rest, dotted := strings.CutPrefix(target, "."); dotted {
+		// A path that **begins** with a dot is a member of the shell's own
+		// `.sh` or of a namespace, and the parent is the first segment with
+		// its dot. Measured 2026-12-27 on ksh93u+ 2012-08-01 from script
+		// files, five runs a row, every run identical (#7952):
+		//
+		//	typeset -n x=.sh.version          taken, and ${#x} is 27
+		//	typeset -n x=.sh.nosuch           taken, and $x reads empty
+		//	typeset -n x=.sh.match[0]         taken
+		//	typeset -n x; x=.sh.version       taken, in a function too
+		//	namespace foo {…}; …=.foo.y       taken
+		//	typeset -n x=.nosuch.y            .nosuch.y: no parent
+		//	typeset -n x=.sh.1bad, =.1bad.y, =..sh   invalid variable name
+		base, ok := namerefMemberPathBase(rest)
+		return "." + base, ok
+	}
 	return namerefMemberPathBase(target)
 }
 
@@ -110,6 +126,12 @@ func (r *Runner) namerefMemberPath(target string) (string, bool) {
 // tables — its value is the members under it, and markCompoundVariable took
 // whatever else the name held.
 func (r *Runner) namerefMemberParentIsThere(base string) bool {
+	if ns, dotted := strings.CutPrefix(base, "."); dotted && (r.isTheShellsOwnNamespace(base) || r.namespaces[ns]) {
+		// A dotted parent may be the shell's own namespace or one a
+		// `namespace` clause made, as well as a name a script assigned:
+		// `.nosuch.y` has none of the three.
+		return true
+	}
 	if r.isCompoundVariable(base) || r.declaredNameHolds(base) || r.attrHas(base, attrDeclaredBare) {
 		return true
 	}

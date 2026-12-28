@@ -614,7 +614,7 @@ func (r *Runner) namerefAssignmentTarget(name, value string, form assignForm) (t
 		}
 		return "", false
 	}
-	if r.refusedAsALocalAimOfAGlobalsName(name, value) {
+	if r.refusedAsALocalAimOfAGlobalsName(name, value) || r.refusedAsASelfAimWithNowhereToReferTo(name, value) {
 		return "", false
 	}
 	r.setNameref(name, value)

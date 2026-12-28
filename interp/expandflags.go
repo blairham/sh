@@ -189,32 +189,11 @@ func (r *Runner) expandFlagged(s syntax.Span, sp splitPolicy, head bool) ([]stri
 // escapeSep says whether the escape that a marked `(~)` separator has to sit
 // outside of would run at all; escaped reports that it has already been done
 // here, around that separator, so the caller must not do it again.
-//
-//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 	escapeSep func(string) string,
 ) (words []string, isList, escaped, ok bool) {
 	if e.FlagsErrPos > 0 {
-		// A character the group could not carry, deferred here by the
-		// parser: reached in a branch never taken, it is no error at all,
-		// which is measured. The position counts from the `$`.
-		//
-		// What is quoted is the rest of the *word* the group stands in and
-		// not the expansion alone (#1647) — see ParamExpr.FlagsErrTail for
-		// the measurements, and for the shapes where there is no word to
-		// recover and the expansion is all there is to say. A control
-		// character in that text is made visible rather than written into
-		// the diagnostic, which is measured on the same shell: a tab is
-		// `\t`, a newline `\n`, and a backslash is left alone — the same
-		// rendering `(V)` uses, so the two share one function.
-		text := e.FlagsErrTail
-		if text == "" {
-			text = "${" + e.Src + "}"
-		}
-		r.diagf("%s\n", Wording(r.diag().ExpansionFlagsError,
-			"error in flags near position %[1]d in '%[2]s'",
-			e.FlagsErrPos, visibleText(text)))
-		r.expandErr = true
+		r.reportAFlagGroupError(e)
 		return nil, false, false, false
 	}
 	if strings.ContainsRune(e.Flags, '%') {
@@ -242,107 +221,10 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 		// Runner.withoutGlobbing.
 		defer r.withoutGlobbing()()
 	}
-	// Which of the two readings the group's `+` or `-` had was settled by
-	// the parser, which keeps the eaten one out of Flags — so this pass has
-	// one question to ask of each character and not two, and a `-` reaching
-	// it is the sort flag by construction.
-	for _, c := range e.Flags {
-		if !r.paramFlagCarried(c) {
-			r.diagf("${%s}: the (%c) expansion flag is not implemented\n", e.Src, c)
-			r.expandErr = true
-			return nil, false, false, false
-		}
-	}
-	if strings.ContainsRune(e.Flags, 'I') && e.Op == syntax.ParamReplace {
-		// `I` is carried for a searching trim, which is what reads it — see
-		// matchIndexFlag. Over a substitution it picks which match is
-		// replaced, and that half is not built: refused by name rather than
-		// answered with the first match at status 0.
-		r.diagf("${%s}: the (I) expansion flag is not implemented beside a substitution\n", e.Src)
-		r.expandErr = true
-		return nil, false, false, false
-	}
-	if reportsAboutTheMatch(e) && reportsAnElementOperator(e.Op) {
-		// The four reporting flags reach the trims and are refused over an
-		// operator that reshapes a list. They do something there and the
-		// family does not do it alike — see interp/reportflags.go for the
-		// measurement — so a projection of the trim's span would be a
-		// plausible value at status 0 rather than an answer.
-		r.diagf("${%s}: the (%c) expansion flag is not implemented beside this operator\n",
-			e.Src, firstOf(e.Flags, "BENR"))
-		r.expandErr = true
-		return nil, false, false, false
-	}
-
-	if extendedQuoteRefusal(e) {
-		// The one legal `q+` group this slice does not carry. See
-		// interp/minimalquote.go for what that shell answers instead.
-		r.diagf("${%s}: the (q+) expansion flag is not implemented beside a further (q)\n", e.Src)
-		r.expandErr = true
-		return nil, false, false, false
-	}
-	// `(~)` marks the string argument of a flag written behind it, and the
-	// only argument this interpreter can hold marked is the join separator.
-	// The compositions it cannot are named rather than carried — see
-	// interp/tildeflaggroup.go for the measurement behind each.
-	markJoin := tildeMarksJoinSep(e)
-	if why, refuse := tildeMarkRefusal(e, markJoin, splitFlagInGroup(e, sp)); refuse {
-		r.diagf("${%s}: the (~) expansion flag is not implemented %s\n", e.Src, why)
-		r.expandErr = true
-		return nil, false, false, false
-	}
-	if arrayAssignFlag(e) && isAssignOp(e.Op) && strings.ContainsRune(e.Flags, 'P') {
-		// `(A)` beside a `(P)`: the array would be the *target* the
-		// indirection names, and that target is a text rather than a name —
-		// it may spell an element or a reference, each of which stores
-		// differently. Measured on zsh 5.9.2, `v=tgt; ${(AP)v::=x y}` leaves
-		// `tgt` a one-element array, and the shapes beside it are a
-		// measurement this does not carry. Named rather than stored as a
-		// scalar, which is what the pair did before the single letter's
-		// assignment was carried at all.
-		r.diagf("${%s}: the (A) expansion flag is not implemented beside a (P) for an assignment\n", e.Src)
-		r.expandErr = true
-		return nil, false, false, false
-	}
-	if assocAssignFlag(e) && isAssignOp(e.Op) {
-		// `(A)` is the one flag whose whole job is a *side effect*: it makes
-		// the name an array — `(AA)` an association — where the expansion
-		// assigns, and does nothing at all where it does not. Measured on
-		// zsh 5.9.2, both halves:
-		//
-		//	unset u; ${(A)u=x y}   leaves `typeset -a u=( 'x y' )`
-		//	unset u; ${(A)u:-x y}  leaves u unset, `:-` being no assignment
-		//	v="a b"; ${(A)#v}      3, the string's length, exactly as ${#v}
-		//	v="a b"; "${(A)v}"     one field, exactly as "${v}"
-		//	v="a|b"; ${(As:|:)v}   `a b`, exactly as ${(s:|:)v}
-		//
-		// The single letter's assignment is carried now — see
-		// interp/arrayassignflag.go, which is the other half of the rows
-		// above. **The doubled letter is not**, and that is a narrowing
-		// rather than an omission: `(AA)` makes the name an *association*,
-		// so the value's fields have to pair off and an odd count is a
-		// refusal with wording of its own — `${(AA)u=k v}` on zsh 5.9.2 is
-		// `bad set of key/value pairs for associative array`, the one word
-		// `k v` being an odd number of fields, where `${(AA)=u=k v}` splits
-		// into two and builds the table. That is a separate measurement and
-		// this does not carry it, so the letter is named rather than left to
-		// look like it worked: an assignment silently making an indexed
-		// array where the script asked for a table is the shape a later
-		// `${u[k]}` reads as empty.
-		//
-		// Refused for the *operator* rather than for the assignment actually
-		// firing, which is deliberate. `${(AA)u=k v}` assigns nothing when
-		// `u` is already set, so a check on whether it fired would refuse a
-		// line on one run and carry it on the next, and the reader would have
-		// nothing to go on. The refusal is a statement about the construct.
-		r.diagf("${%s}: the (AA) expansion flag is not implemented for an assignment\n", e.Src)
-		r.expandErr = true
-		return nil, false, false, false
-	}
-	if strings.Count(e.Flags, "q") > 4 {
-		r.diagf("${%s}: the (%s) expansion flag is not implemented\n",
-			e.Src, strings.Repeat("q", strings.Count(e.Flags, "q")))
-		r.expandErr = true
+	// The compositions this interpreter does not carry are named rather
+	// than answered. See refuseAnUncarriedFlagGroup.
+	markJoin, refused := r.refuseAnUncarriedFlagGroup(e, sp)
+	if refused {
 		return nil, false, false, false
 	}
 
@@ -403,20 +285,7 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 	}
 
 	if !set && e.Name != "" {
-		if indirect != nil && indirect.set {
-			// The name a `(P)` resolved to is what is unset, and it is named
-			// as the text it came from, which for an array is its elements
-			// joined: measured 2026-10-03 on zsh 5.9.2, `setopt nounset;
-			// n=(a b); ${(P)n}` is `a b: parameter not set`, `s=a; ${(P)s}`
-			// is `a: …` and `n=(); ${(P)n}` is `: …`. An unset base is
-			// named as itself: `${(P)nope}` is `nope: …`.
-			saved := r.unboundByIndirection
-			r.unboundByIndirection = &indirect.text
-			r.checkNounset(e)
-			r.unboundByIndirection = saved
-		} else {
-			r.checkNounset(e)
-		}
+		r.checkNounsetThrough(e, indirect)
 	}
 
 	// Rule 5: in double quotes the words are joined — with the `j`
@@ -450,18 +319,10 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 	joined := false
 	slicedBeforeTheJoin := false
 	if quoted && isList && !e.Length && !r.flagKeepsFields(e) && !markJoin && !refFields {
-		if slicesElementsBeforeTheJoin(e) {
-			words = sliceElems(r.positionalSliceElems(e, words), r.numOf(e.Arg, e, e.Arg2), e, r)
-			slicedBeforeTheJoin = true
-		} else if sliced, refused, handled := r.joinedSliceDropsModifiers(words, e); refused {
+		var refused bool
+		if words, slicedBeforeTheJoin, refused = r.joinFlaggedList(e, words); refused {
 			return nil, false, false, false
-		} else if handled {
-			// The modifiers after the slice change nothing here. See
-			// Runner.joinedSliceDropsModifiers (#7889).
-			words = sliced
-			slicedBeforeTheJoin = true
 		}
-		words = []string{strings.Join(words, r.flagJoinSep(e))}
 		isList = false
 		joined = true
 	}
@@ -490,16 +351,7 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 	var nestedBare []bool
 	keepsBare := false
 	if e.Inner != nil && isList && indirect == nil && e.Op == 0 {
-		// Unquoted, a list's empty elements never got here — see
-		// unquotedInnerDropsItsEmpties — so the marks are for the quoted
-		// list and for an `=` split a level down, which keeps its bare
-		// fields unquoted as one in the group itself does: `${(q)${=u}}` and
-		// `${(@)${=u}}` are four words, two of them empty.
-		if kind := r.nestedElementsAreBare(e); kind == nestedBareFromAnIFSSplit ||
-			(kind == nestedBareFromAList && quoted) {
-			nestedBare = bareEmptyMarks(words, nil)
-			keepsBare = !quoted
-		}
+		nestedBare, keepsBare = r.nestedBareMarks(e, words, quoted)
 	}
 
 	ok, nothing := true, false
@@ -618,72 +470,14 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 	// Rule 11: splitting. `f` is split-at-newlines; an empty `s` separator
 	// splits into characters, which is measured.
 	if hasSplit {
-		var split []string
-		var splitBare []bool
-		for i, w := range words {
-			from := len(split)
-			if w == "" {
-				// An empty word splits into itself, in either context, and
-				// keeps what it was: measured, unquoted `${(q)=e}` with
-				// `e=` is the one word `''`, where `${=e}` is no word at
-				// all — the empty value going the way an unquoted empty
-				// value goes once the group is done with it.
-				split = append(split, "")
-				splitBare = append(splitBare, i < len(bare) && bare[i])
-				continue
-			}
-			if ifsSplit {
-				// `${=spec}` splitting, which is field splitting on IFS and
-				// not a separator the group named. Quoted it keeps the
-				// fields at the edges — see interp/splitflag.go.
-				//
-				// The words here are the text they came to, not the
-				// escaped form — the escaping happens after the group has
-				// run — so they are split as plain text. Reading them as
-				// escaped took a value's backslash for a quote and a
-				// value's NUL for the value-backslash mark, so `${(@)=v}`
-				// never split at the NUL zsh's default IFS holds, and an
-				// IFS of a backslash split at the NUL instead (#5263).
-				ifs, set := r.ifs()
-				split = append(split, r.splitFieldsAsking(w, ifs, set, quoted, false)...)
-			} else {
-				split = append(split, r.splitFlagged(w, e)...)
-			}
-			// What a split of a word with something in it leaves empty is a
-			// bare field; a word that was already empty splits into itself
-			// and keeps what it was. Measured on zsh 5.9.2 with IFS=:, `d=:`
-			// and `e=`: `${(@q)=d}` is two empty words, `${(@q)=e}` is `''`.
-			splitBare = bareEmptyMarks(split[from:], splitBare)
-		}
-		words, isList, bare = split, true, splitBare
+		words, bare = r.splitFlaggedWords(e, words, bare, ifsSplit, quoted)
+		isList = true
 	}
 
 	// Rules 12, 13, 14 in the manual's order: case, prompt escapes, quoting.
-	//
-	// Each letter in the order it was written, so the last of `U`, `L` and
-	// `C` is what the value ends as: measured on zsh 5.9.2 with `a="xyZ
-	// abC"`, `${(CU)a}` is `XYZ ABC` and `${(UC)a}` is `Xyz Abc`.
-	for _, c := range e.Flags {
-		switch c {
-		case 'U', 'L':
-			for i, w := range words {
-				words[i] = r.convertCase(w, c == 'U')
-			}
-		case 'C':
-			for i, w := range words {
-				words[i] = r.capitalizedRuns(w)
-			}
-		case '#':
-			for i, w := range words {
-				c, complaint := r.characterForCodeReporting(w)
-				if complaint != "" && reportsFlagErrors(e) {
-					r.diagf("%s\n", complaint)
-					r.expandErr = true
-					return nil, false, false, false
-				}
-				words[i] = c
-			}
-		}
+	// The case letters first — see caseFlagged.
+	if !r.caseFlagged(e, words) {
+		return nil, false, false, false
 	}
 	// Rule 13, in the manual's own order: "first any replacements from the
 	// `(g)` flag are performed, then any prompt-style formatting". See
@@ -692,46 +486,15 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 		words = r.escapeFlagged(e, words)
 	}
 	if strings.ContainsRune(e.Flags, '%') {
-		// Written *twice* is a second question, and the only one of the
-		// repeated flags in this file that is. Measured on zsh 5.9.2,
-		// 2026-09-11, with `V=WORLD` and `s='a${V}b'`:
-		//
-		//	setopt promptsubst    ${(%)s}   a${V}b     ${(%%)s}   aWORLDb
-		//	unsetopt promptsubst  ${(%)s}   a${V}b     ${(%%)s}   a${V}b
-		//
-		// So one `%` draws the escapes and never expands, and two also run
-		// the value through parameter, command and arithmetic expansion —
-		// gated on PROMPT_SUBST, which is what the third row says. A third
-		// `%` adds nothing over the second.
-		subst := strings.Count(e.Flags, "%") >= 2
-		// And what the prompt escapes come to is a value: measured,
+		// What the prompt escapes come to is a value: measured,
 		// `${(@q%)=u}` quotes the empty fields `${(@q)=u}` leaves bare.
 		bare = nil
-		for i, w := range words {
-			v, pok := r.promptEscapes(w, e, subst)
-			if !pok {
-				return nil, false, false, false
-			}
-			words[i] = v
+		if !r.promptEscapeFlagged(e, words) {
+			return nil, false, false, false
 		}
 	}
 	if n := strings.Count(e.Flags, "q"); n > 0 {
-		for i, w := range words {
-			doubled := r.DoubledQuoteInSingleQuotes()
-			empty := nothing || i < len(bare) && bare[i]
-			if r.liveMarksRead(w) {
-				// An operand's own pattern characters: the single `q`
-				// leaves them as they are, live, and every other style
-				// quotes them with the rest. See operandTokenWords.
-				if n == 1 && e.QuoteModifier == 0 {
-					words[i] = quoteAroundLiveMarks(w, empty, r.historyQuoting().plain)
-				} else {
-					words[i] = quoteFlagged(stripLiveMarks(w), n, e.QuoteModifier, empty, doubled, r.historyQuoting())
-				}
-				continue
-			}
-			words[i] = quoteFlagged(w, n, e.QuoteModifier, empty, doubled, r.historyQuoting())
-		}
+		r.quoteFlaggedWords(e, words, bare, n, nothing)
 	}
 	// Rule 14's third spelling: `(b)` marks the *pattern* metacharacters and
 	// nothing else. It stands beside `q` rather than before or behind it
@@ -768,14 +531,8 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 		// keeps the two empty fields, and quoted `"${(Q)=u}"` keeps only the
 		// one at the edge, exactly as a letter split does. See expandFlagged.
 		bare = nil
-		for i, w := range words {
-			v, complaint := r.unquoteFlaggedReporting(w)
-			if complaint != "" && reportsFlagErrors(e) {
-				r.diagf("%s\n", complaint)
-				r.expandErr = true
-				return nil, false, false, false
-			}
-			words[i] = v
+		if !r.unquoteFlaggedWords(e, words) {
+			return nil, false, false, false
 		}
 	}
 	// `D`: each value written as a directory the way `%~` draws one — under
@@ -800,22 +557,7 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 	// drawing `print -D` and the prompt already share (#5980).
 	if strings.ContainsRune(e.Flags, 'D') {
 		bare = nil
-		doubled := r.DoubledQuoteInSingleQuotes()
-		for i, w := range words {
-			w = stripLiveMarks(w)
-			// The tilde word the drawing put in front is not quoted, and the
-			// rest is: `~/a\ b` and not `\~/a\ b`, while a `~` that was in
-			// the value is quoted like any other character.
-			drawn, head := r.abbreviatedDirectory(w), ""
-			if drawn != w {
-				tail := drawnTail(drawn)
-				head, drawn = drawn[:len(drawn)-len(tail)], tail
-			}
-			if drawn != "" {
-				drawn = quoteFlagged(drawn, 1, 0, false, doubled, r.historyQuoting())
-			}
-			words[i] = head + drawn
-		}
+		r.directoryFlagged(words)
 	}
 	// And after the quoting, which is the order `${(Vq)}` measures: a tab
 	// comes out `a$'\t'b`, so the quoting saw the control character and
@@ -955,6 +697,355 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 		}
 	}
 	return words, isList, markJoin && escapeSep != nil, true
+}
+
+// splitFlaggedWords is rule 11 of Runner.flaggedWords: words split, by IFS
+// when ifsSplit and by the group's own `s` or `f` otherwise, with the bare
+// mark of each field the split leaves. bare is the marks words came with.
+func (r *Runner) splitFlaggedWords(e *syntax.ParamExpr, words []string, bare []bool, ifsSplit, quoted bool) (split []string, splitBare []bool) {
+	for i, w := range words {
+		from := len(split)
+		if w == "" {
+			// An empty word splits into itself, in either context, and
+			// keeps what it was: measured, unquoted `${(q)=e}` with
+			// `e=` is the one word `''`, where `${=e}` is no word at
+			// all — the empty value going the way an unquoted empty
+			// value goes once the group is done with it.
+			split = append(split, "")
+			splitBare = append(splitBare, i < len(bare) && bare[i])
+			continue
+		}
+		if ifsSplit {
+			// `${=spec}` splitting, which is field splitting on IFS and
+			// not a separator the group named. Quoted it keeps the
+			// fields at the edges — see interp/splitflag.go.
+			//
+			// The words here are the text they came to, not the
+			// escaped form — the escaping happens after the group has
+			// run — so they are split as plain text. Reading them as
+			// escaped took a value's backslash for a quote and a
+			// value's NUL for the value-backslash mark, so `${(@)=v}`
+			// never split at the NUL zsh's default IFS holds, and an
+			// IFS of a backslash split at the NUL instead (#5263).
+			ifs, set := r.ifs()
+			split = append(split, r.splitFieldsAsking(w, ifs, set, quoted, false)...)
+		} else {
+			split = append(split, r.splitFlagged(w, e)...)
+		}
+		// What a split of a word with something in it leaves empty is a
+		// bare field; a word that was already empty splits into itself
+		// and keeps what it was. Measured on zsh 5.9.2 with IFS=:, `d=:`
+		// and `e=`: `${(@q)=d}` is two empty words, `${(@q)=e}` is `''`.
+		splitBare = bareEmptyMarks(split[from:], splitBare)
+	}
+	return split, splitBare
+}
+
+// caseFlagged rewrites words in place by the case letters of e's group, `U`,
+// `L`, `C` and `#`, each in the order it was written. It reports false when
+// `#` refused a word, the refusal reported.
+func (r *Runner) caseFlagged(e *syntax.ParamExpr, words []string) bool {
+	// Each letter in the order it was written, so the last of `U`, `L` and
+	// `C` is what the value ends as: measured on zsh 5.9.2 with `a="xyZ
+	// abC"`, `${(CU)a}` is `XYZ ABC` and `${(UC)a}` is `Xyz Abc`.
+	for _, c := range e.Flags {
+		switch c {
+		case 'U', 'L':
+			for i, w := range words {
+				words[i] = r.convertCase(w, c == 'U')
+			}
+		case 'C':
+			for i, w := range words {
+				words[i] = r.capitalizedRuns(w)
+			}
+		case '#':
+			for i, w := range words {
+				c, complaint := r.characterForCodeReporting(w)
+				if complaint != "" && reportsFlagErrors(e) {
+					r.diagf("%s\n", complaint)
+					r.expandErr = true
+					return false
+				}
+				words[i] = c
+			}
+		}
+	}
+	return true
+}
+
+// promptEscapeFlagged draws the prompt escapes of each of words in place, for
+// a group holding `%`. It reports false when a drawing failed.
+func (r *Runner) promptEscapeFlagged(e *syntax.ParamExpr, words []string) bool {
+	// Written *twice* is a second question, and the only one of the
+	// repeated flags in this file that is. Measured on zsh 5.9.2,
+	// 2026-09-11, with `V=WORLD` and `s='a${V}b'`:
+	//
+	//	setopt promptsubst    ${(%)s}   a${V}b     ${(%%)s}   aWORLDb
+	//	unsetopt promptsubst  ${(%)s}   a${V}b     ${(%%)s}   a${V}b
+	//
+	// So one `%` draws the escapes and never expands, and two also run
+	// the value through parameter, command and arithmetic expansion —
+	// gated on PROMPT_SUBST, which is what the third row says. A third
+	// `%` adds nothing over the second.
+	subst := strings.Count(e.Flags, "%") >= 2
+	for i, w := range words {
+		v, pok := r.promptEscapes(w, e, subst)
+		if !pok {
+			return false
+		}
+		words[i] = v
+	}
+	return true
+}
+
+// quoteFlaggedWords quotes each of words in place in the style n `q` letters
+// and e's modifier name. A word is quoted as empty when nothing was
+// substituted or its bare mark says so.
+func (r *Runner) quoteFlaggedWords(e *syntax.ParamExpr, words []string, bare []bool, n int, nothing bool) {
+	for i, w := range words {
+		doubled := r.DoubledQuoteInSingleQuotes()
+		empty := nothing || i < len(bare) && bare[i]
+		if r.liveMarksRead(w) {
+			// An operand's own pattern characters: the single `q`
+			// leaves them as they are, live, and every other style
+			// quotes them with the rest. See operandTokenWords.
+			if n == 1 && e.QuoteModifier == 0 {
+				words[i] = quoteAroundLiveMarks(w, empty, r.historyQuoting().plain)
+			} else {
+				words[i] = quoteFlagged(stripLiveMarks(w), n, e.QuoteModifier, empty, doubled, r.historyQuoting())
+			}
+			continue
+		}
+		words[i] = quoteFlagged(w, n, e.QuoteModifier, empty, doubled, r.historyQuoting())
+	}
+}
+
+// unquoteFlaggedWords takes one level of quoting off each of words in place,
+// for a group holding `Q`. It reports false when a word was refused, the
+// refusal reported.
+func (r *Runner) unquoteFlaggedWords(e *syntax.ParamExpr, words []string) bool {
+	for i, w := range words {
+		v, complaint := r.unquoteFlaggedReporting(w)
+		if complaint != "" && reportsFlagErrors(e) {
+			r.diagf("%s\n", complaint)
+			r.expandErr = true
+			return false
+		}
+		words[i] = v
+	}
+	return true
+}
+
+// directoryFlagged draws each of words in place as a directory, the way `%~`
+// does, for a group holding `D`. See Runner.flaggedWords for the measurements.
+func (r *Runner) directoryFlagged(words []string) {
+	doubled := r.DoubledQuoteInSingleQuotes()
+	for i, w := range words {
+		w = stripLiveMarks(w)
+		// The tilde word the drawing put in front is not quoted, and the
+		// rest is: `~/a\ b` and not `\~/a\ b`, while a `~` that was in
+		// the value is quoted like any other character.
+		drawn, head := r.abbreviatedDirectory(w), ""
+		if drawn != w {
+			tail := drawnTail(drawn)
+			head, drawn = drawn[:len(drawn)-len(tail)], tail
+		}
+		if drawn != "" {
+			drawn = quoteFlagged(drawn, 1, 0, false, doubled, r.historyQuoting())
+		}
+		words[i] = head + drawn
+	}
+}
+
+// nestedBareMarks is the bare mark of each of words, the elements a nested
+// list handed e, and keeps says the marks hold unquoted too. Both are zero
+// where the elements are not bare.
+func (r *Runner) nestedBareMarks(e *syntax.ParamExpr, words []string, quoted bool) (marks []bool, keeps bool) {
+	// Unquoted, a list's empty elements never got here — see
+	// unquotedInnerDropsItsEmpties — so the marks are for the quoted
+	// list and for an `=` split a level down, which keeps its bare
+	// fields unquoted as one in the group itself does: `${(q)${=u}}` and
+	// `${(@)${=u}}` are four words, two of them empty.
+	if kind := r.nestedElementsAreBare(e); kind == nestedBareFromAnIFSSplit ||
+		(kind == nestedBareFromAList && quoted) {
+		return bareEmptyMarks(words, nil), !quoted
+	}
+	return nil, false
+}
+
+// joinFlaggedList is rule 5's join of words into one, for a quoted list
+// whose fields were not asked for. A slice that runs ahead of the join is
+// taken first, and sliced says one was. refused reports a slice that was
+// refused, the refusal reported.
+func (r *Runner) joinFlaggedList(e *syntax.ParamExpr, words []string) (joined []string, sliced, refused bool) {
+	if slicesElementsBeforeTheJoin(e) {
+		words = sliceElems(r.positionalSliceElems(e, words), r.numOf(e.Arg, e, e.Arg2), e, r)
+		sliced = true
+	} else if kept, refused, handled := r.joinedSliceDropsModifiers(words, e); refused {
+		return nil, false, true
+	} else if handled {
+		// The modifiers after the slice change nothing here. See
+		// Runner.joinedSliceDropsModifiers (#7889).
+		words = kept
+		sliced = true
+	}
+	return []string{strings.Join(words, r.flagJoinSep(e))}, sliced, false
+}
+
+// checkNounsetThrough asks nounset about e's unset base, naming it through
+// the `(P)` reference indirect when that resolved.
+func (r *Runner) checkNounsetThrough(e *syntax.ParamExpr, indirect *indirectTarget) {
+	if indirect != nil && indirect.set {
+		// The name a `(P)` resolved to is what is unset, and it is named
+		// as the text it came from, which for an array is its elements
+		// joined: measured 2026-10-03 on zsh 5.9.2, `setopt nounset;
+		// n=(a b); ${(P)n}` is `a b: parameter not set`, `s=a; ${(P)s}`
+		// is `a: …` and `n=(); ${(P)n}` is `: …`. An unset base is
+		// named as itself: `${(P)nope}` is `nope: …`.
+		saved := r.unboundByIndirection
+		r.unboundByIndirection = &indirect.text
+		r.checkNounset(e)
+		r.unboundByIndirection = saved
+		return
+	}
+	r.checkNounset(e)
+}
+
+// reportAFlagGroupError reports the character e's flag group could not carry,
+// which the parser deferred to here, and marks the expansion failed.
+func (r *Runner) reportAFlagGroupError(e *syntax.ParamExpr) {
+	// A character the group could not carry, deferred here by the
+	// parser: reached in a branch never taken, it is no error at all,
+	// which is measured. The position counts from the `$`.
+	//
+	// What is quoted is the rest of the *word* the group stands in and
+	// not the expansion alone (#1647) — see ParamExpr.FlagsErrTail for
+	// the measurements, and for the shapes where there is no word to
+	// recover and the expansion is all there is to say. A control
+	// character in that text is made visible rather than written into
+	// the diagnostic, which is measured on the same shell: a tab is
+	// `\t`, a newline `\n`, and a backslash is left alone — the same
+	// rendering `(V)` uses, so the two share one function.
+	text := e.FlagsErrTail
+	if text == "" {
+		text = "${" + e.Src + "}"
+	}
+	r.diagf("%s\n", Wording(r.diag().ExpansionFlagsError,
+		"error in flags near position %[1]d in '%[2]s'",
+		e.FlagsErrPos, visibleText(text)))
+	r.expandErr = true
+}
+
+// refuseAnUncarriedFlagGroup refuses, by name, a flag group of e that this
+// interpreter does not carry: a letter it does not have, or a composition of
+// letters, operator and split that it has not measured. refused reports that
+// it did, and the refusal has been reported. markJoin is whether `(~)` marks
+// the group's join separator, which the flag pipeline reads again.
+func (r *Runner) refuseAnUncarriedFlagGroup(e *syntax.ParamExpr, sp splitPolicy) (markJoin, refused bool) {
+	// Which of the two readings the group's `+` or `-` had was settled by
+	// the parser, which keeps the eaten one out of Flags — so this pass has
+	// one question to ask of each character and not two, and a `-` reaching
+	// it is the sort flag by construction.
+	for _, c := range e.Flags {
+		if !r.paramFlagCarried(c) {
+			r.diagf("${%s}: the (%c) expansion flag is not implemented\n", e.Src, c)
+			r.expandErr = true
+			return false, true
+		}
+	}
+	if strings.ContainsRune(e.Flags, 'I') && e.Op == syntax.ParamReplace {
+		// `I` is carried for a searching trim, which is what reads it — see
+		// matchIndexFlag. Over a substitution it picks which match is
+		// replaced, and that half is not built: refused by name rather than
+		// answered with the first match at status 0.
+		r.diagf("${%s}: the (I) expansion flag is not implemented beside a substitution\n", e.Src)
+		r.expandErr = true
+		return false, true
+	}
+	if reportsAboutTheMatch(e) && reportsAnElementOperator(e.Op) {
+		// The four reporting flags reach the trims and are refused over an
+		// operator that reshapes a list. They do something there and the
+		// family does not do it alike — see interp/reportflags.go for the
+		// measurement — so a projection of the trim's span would be a
+		// plausible value at status 0 rather than an answer.
+		r.diagf("${%s}: the (%c) expansion flag is not implemented beside this operator\n",
+			e.Src, firstOf(e.Flags, "BENR"))
+		r.expandErr = true
+		return false, true
+	}
+
+	if extendedQuoteRefusal(e) {
+		// The one legal `q+` group this slice does not carry. See
+		// interp/minimalquote.go for what that shell answers instead.
+		r.diagf("${%s}: the (q+) expansion flag is not implemented beside a further (q)\n", e.Src)
+		r.expandErr = true
+		return false, true
+	}
+	// `(~)` marks the string argument of a flag written behind it, and the
+	// only argument this interpreter can hold marked is the join separator.
+	// The compositions it cannot are named rather than carried — see
+	// interp/tildeflaggroup.go for the measurement behind each.
+	markJoin = tildeMarksJoinSep(e)
+	if why, refuse := tildeMarkRefusal(e, markJoin, splitFlagInGroup(e, sp)); refuse {
+		r.diagf("${%s}: the (~) expansion flag is not implemented %s\n", e.Src, why)
+		r.expandErr = true
+		return false, true
+	}
+	if arrayAssignFlag(e) && isAssignOp(e.Op) && strings.ContainsRune(e.Flags, 'P') {
+		// `(A)` beside a `(P)`: the array would be the *target* the
+		// indirection names, and that target is a text rather than a name —
+		// it may spell an element or a reference, each of which stores
+		// differently. Measured on zsh 5.9.2, `v=tgt; ${(AP)v::=x y}` leaves
+		// `tgt` a one-element array, and the shapes beside it are a
+		// measurement this does not carry. Named rather than stored as a
+		// scalar, which is what the pair did before the single letter's
+		// assignment was carried at all.
+		r.diagf("${%s}: the (A) expansion flag is not implemented beside a (P) for an assignment\n", e.Src)
+		r.expandErr = true
+		return false, true
+	}
+	if assocAssignFlag(e) && isAssignOp(e.Op) {
+		// `(A)` is the one flag whose whole job is a *side effect*: it makes
+		// the name an array — `(AA)` an association — where the expansion
+		// assigns, and does nothing at all where it does not. Measured on
+		// zsh 5.9.2, both halves:
+		//
+		//	unset u; ${(A)u=x y}   leaves `typeset -a u=( 'x y' )`
+		//	unset u; ${(A)u:-x y}  leaves u unset, `:-` being no assignment
+		//	v="a b"; ${(A)#v}      3, the string's length, exactly as ${#v}
+		//	v="a b"; "${(A)v}"     one field, exactly as "${v}"
+		//	v="a|b"; ${(As:|:)v}   `a b`, exactly as ${(s:|:)v}
+		//
+		// The single letter's assignment is carried now — see
+		// interp/arrayassignflag.go, which is the other half of the rows
+		// above. **The doubled letter is not**, and that is a narrowing
+		// rather than an omission: `(AA)` makes the name an *association*,
+		// so the value's fields have to pair off and an odd count is a
+		// refusal with wording of its own — `${(AA)u=k v}` on zsh 5.9.2 is
+		// `bad set of key/value pairs for associative array`, the one word
+		// `k v` being an odd number of fields, where `${(AA)=u=k v}` splits
+		// into two and builds the table. That is a separate measurement and
+		// this does not carry it, so the letter is named rather than left to
+		// look like it worked: an assignment silently making an indexed
+		// array where the script asked for a table is the shape a later
+		// `${u[k]}` reads as empty.
+		//
+		// Refused for the *operator* rather than for the assignment actually
+		// firing, which is deliberate. `${(AA)u=k v}` assigns nothing when
+		// `u` is already set, so a check on whether it fired would refuse a
+		// line on one run and carry it on the next, and the reader would have
+		// nothing to go on. The refusal is a statement about the construct.
+		r.diagf("${%s}: the (AA) expansion flag is not implemented for an assignment\n", e.Src)
+		r.expandErr = true
+		return false, true
+	}
+	if strings.Count(e.Flags, "q") > 4 {
+		r.diagf("${%s}: the (%s) expansion flag is not implemented\n",
+			e.Src, strings.Repeat("q", strings.Count(e.Flags, "q")))
+		r.expandErr = true
+		return false, true
+	}
+	return markJoin, false
 }
 
 // assignThroughFlags is the assignment side of `${(U)u:=def}` and of

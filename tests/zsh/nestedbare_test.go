@@ -43,3 +43,18 @@ show ${(Q)${=u}}`)
 		t.Errorf("got %q (status %d), want %q", out, st, want)
 	}
 }
+
+// **A letter split carries a nested list's bare empty through it.** The empty
+// element is split into itself, and it is still the bare empty the single `q`
+// leaves alone, not a value it quotes. Measured 2026-12-28 on zsh 5.9.3
+// (`-f`): with the array of the test, `"${(@qs.:.)${b[@]}}"` and `"${(@qf)${b[@]}}"`
+// are both `[x][][y]`, the same answer `"${(@q)${b[@]}}"` gives above.
+func TestALetterSplitKeepsANestedEmptyBare(t *testing.T) {
+	t.Parallel()
+	out, st := runZsh(t, t.TempDir(), `b=(x '' y)
+printf '[%s]' "${(@qs.:.)${b[@]}}"; print
+printf '[%s]' "${(@qf)${b[@]}}"; print`)
+	if want := "[x][][y]\n[x][][y]\n"; out != want || st != 0 {
+		t.Errorf("got %q (status %d), want %q", out, st, want)
+	}
+}

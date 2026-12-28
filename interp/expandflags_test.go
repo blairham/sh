@@ -119,6 +119,19 @@ func TestExpansionFlagValues(t *testing.T) {
 	}
 }
 
+// A fifth `q` is past the four quoting styles, and it is refused rather than
+// read as the fourth. Measured 2026-12-28 on zsh 5.9.3 (`-f`): `x="a b";
+// print -r -- ${(qqqqq)x}` is `error in flags near position 8` and writes
+// nothing, where `${(qqqq)x}` is `$'a b'`. This shell names the group as not
+// implemented; what the row pins is that the word is refused, not quoted.
+func TestAFifthQuotingFlagIsRefused(t *testing.T) {
+	t.Parallel()
+	out, errs, st := flagsRun(t, `x="a b"; printf "[%s]" "${(qqqqq)x}"`)
+	if st == 0 || errs == "" || strings.Contains(out, "a b") {
+		t.Errorf("out=%q errs=%q st=%d, want the group refused and nothing quoted", out, errs, st)
+	}
+}
+
 func TestExpansionFlagFields(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, src, want string }{

@@ -8917,7 +8917,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 		// shadow does nothing when there is no scope to save into, which is
 		// the dialect that took this as a global: there is nothing to put
 		// back, and it becomes a plain assignment.
-		r.localOverACycle(name)
+		r.localOverACycle(name, lineFlags, hasValue, value)
 		fresh, redeclared := r.shadow(name)
 		if r.kindLetterUntiesAScriptTie(name, lineFlags) {
 			// The same untie `typeset` makes, on the one declaration route

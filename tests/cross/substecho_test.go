@@ -330,6 +330,23 @@ func TestASubstitutionRefusalQuotesTheScript(t *testing.T) {
 			},
 		},
 		{
+			// And the script's text is back once such a function returns: the
+			// call takes the file's text for its body and hands the script's
+			// back, so a refusal on the script's line after the call quotes the
+			// script. A call that kept the file's text wrote no second line in
+			// bash. The script writes its own sourced file, because lib.sh's
+			// body is itself refused. Measured 2026-12-28, bash 5.3.20 and
+			// zsh 5.9.3, the same way as the rest of the table (#7907).
+			name: "the script's text is back after a call into a sourced file",
+			src:  "printf 'g() { :; }\\n' > ok.sh\n. ./ok.sh\ng\nq=1; v=$(echo hi; for); z=2\n",
+			want: map[string]string{
+				"bash": "s.sh: line 4: syntax error near unexpected token `)'\n" +
+					"s.sh: line 4: `q=1; v=$(echo hi; for); z=2'\n",
+				"zsh": "s.sh:4: parse error near `)'\n" +
+					"s.sh:5: parse error near `v=$(echo hi; for); z...'\n",
+			},
+		},
+		{
 			// A **process substitution's** body, which is read with the line
 			// in the columns that read a `$( … )` body that way — and was
 			// read only by the shell that ran it, so the line was not

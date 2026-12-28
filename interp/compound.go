@@ -2115,8 +2115,6 @@ type inPlaceCall struct {
 // here and one everywhere else.
 //
 // nil is "look both up", which is every other call.
-//
-//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name string,
 	args []string, inPlace *inPlaceCall,
 ) error {
@@ -2283,14 +2281,8 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	r.callTested = r.tested
 	defer func() { r.callTested = savedCallTested }()
 	// A function the dialect's prelude defined is the shell speaking rather
-	// than the script, so what it reports is named after it and located where
-	// it was called. The outermost such call owns both: a prelude helper it
-	// calls in turn adds nothing, because the script named the outer one.
-	savedSpeaker, savedSpeakerLine, savedSpeakerDepth := r.speaker, r.speakerLine, r.speakerDepth
-	if r.speaker == "" && r.speaksForTheShell(fn) {
-		r.speaker, r.speakerLine, r.speakerDepth = fn.Name, r.line, len(r.frames)
-	}
-	defer func() { r.speaker, r.speakerLine, r.speakerDepth = savedSpeaker, savedSpeakerLine, savedSpeakerDepth }()
+	// than the script. See Runner.enterTheSpeaker.
+	defer r.leaveTheSpeaker(r.enterTheSpeaker(fn))
 	// Where the function was written, so a dialect that numbers a message
 	// from the function rather than from the file can subtract it. The frame
 	// above carries the same line, for the dialect that reports it per frame
@@ -2334,27 +2326,7 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	// this engine reported `line 1` (#2565). Where the dialect numbers
 	// `eval`'s text from one there was no offset in force to record, so the
 	// origin holds nothing and this is the zero it always was.
-	savedBase, savedText, savedOffset, savedOrigin := r.lineBase, r.runText, r.fileLineOffset, r.lineOrigin
-	if numberFrom == nil {
-		r.lineBase = origin.bodyLineBase()
-		// And the numbering the body's text had, which a file and the `-c`
-		// string do not share. See funcOrigin.bodyLineOrigin.
-		r.lineOrigin = origin.bodyLineOrigin(r.lineOrigin)
-		r.fileLineOffset = origin.fileOffset
-		// And the text the body was read from, on the same terms: a
-		// function defined in a sourced file quotes that file however it is
-		// called. See runningText.
-		r.runText = origin.text
-	}
-	// A body that keeps the caller's numbering keeps the **whole** of it,
-	// offset and text included. Moving only funcLine left the one call made
-	// from inside borrowed text answering one line short: `$(() print -r --
-	// $LINENO)` written on line 2 is 2 on the reference, which is what the
-	// substitution itself answers there, and was 1 here because the offset
-	// the substitution was running under had been reset underneath it.
-	defer func() {
-		r.lineBase, r.runText, r.fileLineOffset, r.lineOrigin = savedBase, savedText, savedOffset, savedOrigin
-	}()
+	defer r.leaveABodysNumbering(r.enterABodysNumbering(origin, numberFrom == nil))
 	// This call's own serial, because the RETURN trap fires for the one
 	// function whose body set it and for nobody else — not a caller, and
 	// not a sibling entered after it returned.
@@ -2369,74 +2341,9 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	// A scope the function's locals unwind into. Opened and closed by the
 	// pair above this function, because a call is not the only thing that
 	// opens one.
-	sc := r.pushScope(fn.Keyword)
-	if fn.Keyword {
-		// Counted for the front end's watch, which hands a death from
-		// outside over where one of these would end on it. See
-		// keywordcalldeath.go.
-		r.keywordCalls++
-	}
-	// The frame now knows where its own scope sits, which is what a frame
-	// selection needs to read the locals standing in it. Here rather than at
-	// the push, because the frame goes on the stack before the scope does
-	// and the window starts above the call's own. See Frame.scopeBase.
-	r.markFrameScopeBase()
-	// And a `getopts` cursor of its own, where the dialect gives a function
-	// one. A function that parses options is only callable twice if the
-	// second call starts over, which is why one shell's own function library
-	// is written without the `local OPTIND=1` the others need.
-	r.localizeGetoptsCursor(sc)
-	// And, in the dialect whose bodies read past them, the declarations the
-	// calls below this one made — put aside for the duration. Here rather
-	// than at the first read, because the seal is over the shell's one table
-	// of names and a body that never reads `v` may still write it. See
-	// staticscope.go.
-	r.sealCallerLocals(sc)
-	// And the export the cells an enclosing call's prefix made carry, which
-	// such a body does not hand its own children. See
-	// Runner.sealEnclosingPrefixExports.
-	r.sealEnclosingPrefixExports(sc)
-	// And, in the dialect with a second declaration word, the names the
-	// calls below this one declared **private** — put aside for exactly the
-	// same reason and through the same machinery, over a set of names
-	// instead of over all of them. Here rather than at the first read
-	// because the boundary is the *frame*: a body that never mentions the
-	// name may still write it, and a subshell or a command substitution
-	// inside the declaring call is not a frame and sees it. See
-	// interp/privatescope.go, where the measured table is.
-	r.sealPrivateNames(sc)
-	// And whatever a dialect saves around every call, taken now rather than
-	// when the body asks for it: the option table, in the shell whose
-	// options are function-scoped. See AtEveryFunctionCall for why the
-	// moment has to be this one and why the runner is handed in.
-	for _, save := range r.aroundFunctionCalls {
-		if restore := save(r); restore != nil {
-			sc.onReturn = append(sc.onReturn, restore)
-		}
-	}
-	// What the EXIT trap was on the way in, so zsh can tell whether this
-	// function set one of its own — and the answer the axis gave when that
-	// inherited trap was set, which goes back with it.
-	outerTrap, outerDepth, outerLocal := r.exitTrap, r.trapDepth, r.exitTrapLocal
-	// And the function the EXIT handler is spelled as, which is part of the
-	// same slot: see restoreTheExitTrapFunction.
-	outerTrapFn := r.trapFuncs["EXIT"]
-	outerTrapDecl := r.funcs[outerTrapFn]
-	// And whether the scoping was on at the *entry*, which is a second
-	// moment and a second question: it decides whether this call holds the
-	// trap it inherited, where Semantics.ExitTrapIsFunctionLocal read at the
-	// `trap` command decides whether the call's own trap fires here. The two
-	// come apart, and measured on zsh 5.9.2 (`-f`, 2026-09-25) they come
-	// apart in both directions — see the branches at the return.
-	enteredHoldingTheTrap := r.sem().ExitTrapIsFunctionLocal == Yes
-	// Except for the call the EXIT trap is firing, which is the handler
-	// itself running at the exit and holds nothing from itself: measured
-	// 2026-10-02 on zsh 5.9.2, `TRAPEXIT() { print E; functions TRAPEXIT
-	// >/dev/null; print f=$? }; TRAPEXIT` writes f=1 for the call the
-	// script makes and f=0 for the one the exit makes, and a `trap` in the
-	// second lists the function.
-	firing := r.inExitTrap && outerTrap == nil && outerTrapFn != ""
-	enteredHoldingTheTrap = enteredHoldingTheTrap && !firing
+	// See Runner.enterACallsScope.
+	sc := r.enterACallsScope(fn.Keyword)
+	held, enteredHoldingTheTrap := r.exitTrapOnEntry()
 	// And, in the shell where a `function name { … }` call gets a trap table
 	// of its own, the rest of that table — taken and emptied here, put back
 	// as the call unwinds. EXIT goes with it, which is why this is beside
@@ -2446,29 +2353,7 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	// And the shell's last command, where this call is it and the dialect
 	// runs such a body as the last. See keywordcalltail.go.
 	defer r.handTheTailToAKeywordBody(fn)()
-	// Whether the call is holding the shell's EXIT trap off to one side,
-	// which the shell still runs at its end if a death goes on past the
-	// call. See Runner.exitTrapsHeldByCalls.
-	holdsAnExitTrap := sc.trapTableWasTaken && outerTrap != nil
-	if holdsAnExitTrap {
-		r.exitTrapsHeldByCalls++
-	}
-	if sc.trapTableWasTaken {
-		r.exitTrap, r.trapDepth, r.exitTrapLocal = nil, 0, Unspecified
-	} else if enteredHoldingTheTrap && (outerTrap != nil || outerTrapFn != "") {
-		// Held, the caller's handler is not this call's at all: it is set
-		// aside for the length of the body and comes back at the return,
-		// whatever the body did to EXIT. Measured 2026-10-02 on zsh 5.9.2:
-		// `fn1() { trap 'print EXIT1' EXIT; fn2() { trap - EXIT }; fn2 };
-		// fn1` writes EXIT1, and with fn1's handler spelled `TRAPEXIT`,
-		// fn2's `unfunction TRAPEXIT` is `no such hash table element` —
-		// the function is not there to remove (#5147).
-		r.exitTrap, r.trapDepth = nil, 0
-		if outerTrapFn != "" {
-			delete(r.trapFuncs, "EXIT")
-			r.dropFunc(outerTrapFn)
-		}
-	}
+	holdsAnExitTrap := r.setTheExitTrapAsideForABody(sc, held, enteredHoldingTheTrap)
 	// And, in that same shell, the option table — which the same word
 	// scopes and the same word does *not* empty. The body is handed the
 	// caller's options live and gives them back at the return, where the
@@ -2499,71 +2384,9 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	r.line = enteredAt
 
 	// A function this shell has been asked to **trace** runs its body with
-	// the trace on and gives it back at the return, whatever the caller had.
-	// See Runner.SetTracedFunctions, and note that this is a property of the
-	// call rather than of the option: a function the mark is on traces
-	// wherever it is called from, and the function it calls in turn does
-	// not.
-	// Set for **every** call and not only for a marked one, which is what
-	// makes the mark stop at the body it is on: entering an unmarked
-	// function clears it, so the function a traced one calls is traced only
-	// in the caller's line that calls it.
-	wasMarked := r.xtraceByMark
-	r.xtraceByMark = r.tracesFunction(name, fn.Keyword)
-	defer func() { r.xtraceByMark = wasMarked }()
-	// And the *other* trace mark, which is a different shell's and behaves
-	// the other way round: it turns the real `xtrace` option on rather than
-	// carrying a flag beside it, and what a marked body calls is traced too
-	// unless the letter says otherwise. See interp/functiontrace.go, and
-	// Runner.funcTraceMarks for why the two tables are not one.
-	//
-	// The option is saved and put back for **every** call in the column that
-	// restores it, marked or not — that is the general rule the mark leans
-	// on, and it is why `set +x` inside a traced body does not outlive the
-	// call. A column that does not restore only saves where this call is
-	// about to change the option, so an ordinary `f() { set -x }` goes on
-	// leaving the trace on there.
-	mode := r.functionTraceMarkMode(name)
-	boundOutside := r.xtraceBoundToTheBody
-	// A nameless function is part of the body it is written in, so it
-	// carries that body's mark rather than being the first body past it.
-	// Measured 2026-10-01 on zsh 5.9.2: with `fn() { () { gn; () { true } }
-	// }` and `functions -T fn`, both nameless bodies trace and gn's does
-	// not — the call line `+(anon):0> gn` is written and nothing under it.
-	// It still restores the option on the way out: `() { set -x }; print
-	// after` traces nothing after.
-	inheritsTheMark := inPlace != nil && mode == functionTraceUnmarked
-	if inheritsTheMark {
-		mode = functionTraceUnmarked
-		if boundOutside {
-			mode = functionTraceBodyAlone
-		}
-	}
-	if r.functionCallRestoresTheTrace() || mode != functionTraceUnmarked || boundOutside {
-		wasTracing := r.xtrace
-		defer func() {
-			if r.xtrace != wasTracing {
-				r.xtrace = wasTracing
-				r.MarkOptionsMoved()
-			}
-		}()
-	}
-	switch {
-	case inheritsTheMark:
-		// Neither on nor off: the trace is whatever the body around it had.
-	case mode != functionTraceUnmarked:
-		r.xtrace = true
-		r.MarkOptionsMoved()
-	case boundOutside:
-		// The caller's mark said its trace stops at its own body, and this
-		// is the body it stops before. A name holding a mark of its own
-		// never gets here, which is measured: `-T f` calling `g` calling a
-		// `-t h` traces h.
-		r.xtrace = false
-		r.MarkOptionsMoved()
-	}
-	r.xtraceBoundToTheBody = mode == functionTraceBodyAlone
-	defer func() { r.xtraceBoundToTheBody = boundOutside }()
+	// the trace on and gives it back at the return. See
+	// Runner.enterAFunctionsTrace.
+	defer r.leaveAFunctionsTrace(r.enterAFunctionsTrace(name, fn.Keyword, inPlace != nil))
 	// And the body itself is never a head, in any column, however it is
 	// written — measured, though the column that writes a head for a `{ }`
 	// standing on its own writes none here. See Runner.suppressedHead.
@@ -2624,167 +2447,23 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	// before the call's own EXIT trap below, which reads what the shell held
 	// where the signal landed. The call's status is the signal's, once that
 	// trap has run. See keywordcalldeath.go.
-	var endedBy syscall.Signal
-	if holdsAnExitTrap {
-		r.exitTrapsHeldByCalls--
-	}
-	if fn.Keyword {
-		r.keywordCalls--
-		endedBy = r.endTheCallOnADeath(r.depth)
-	}
-	// The call's own EXIT trap, where what is leaving the call is a stop that
-	// ends the shell from inside it: fired here, while the frame still
-	// stands, so it reads the call's locals, parameters and stack as the stop
-	// left them. The stop decides, and not the trap: an ordinary return fires
-	// the same trap in the caller, below. Measured 2026-12-26 on zsh 5.9.3
-	// under `-f -c`, `f() { local x=in; trap 'echo "x=$x a=$1 ft=$funcstack"'
-	// EXIT; STOP; }; x=out; set -- top; f arg`:
-	//
-	//	false under set -e, : ${q?b}, kill -HUP $$   x=in a=arg ft=f
-	//	the same body with no STOP, or exit 3        x=out a=top ft=
-	//
-	// It is the set Runner.heldExitTrapIsLost answers for, which holds
-	// whether or not the caller had a trap for the call to hold: the rows
-	// above have none. Spelled as `TRAPEXIT` it is the same. ksh93u+'s
-	// `function` scope fires its trap in the caller for every one of these,
-	// and that shell takes a table of its own rather than holding the trap,
-	// so it never reaches here (#7148).
-	var exitTrapReturned bool
-	if enteredHoldingTheTrap && !sc.trapTableWasTaken && r.heldExitTrapIsLost() &&
-		r.exitTrap != nil && r.exitTrap != outerTrap && r.trapDepth == r.depth &&
-		r.ask(r.exitTrapLocal, "an EXIT trap set in a function firing when it returns") {
-		// Nothing comes back under it: the held trap, if there was one, is
-		// lost below with the slot empty.
-		body := *r.exitTrap
-		r.exitTrap, r.trapDepth, r.exitTrapLocal = nil, 0, Unspecified
-		exitTrapReturned = r.runFunctionExitTrap(ctx, body)
-		r.restoreTheExitTrapFunction("", nil)
-	}
-	r.depth--
-	r.popScope(sc)
-	// The last thing read off the scope, so it goes back for the next call
-	// once that is read. See scopespares.go.
-	tableTaken := sc.trapTableWasTaken
-	r.spares.releaseScope(sc)
-	// zsh runs an EXIT trap set *inside* a function when the function
-	// returns, and then forgets it; the other three keep it for the end of
-	// the script. Only a trap this call installed counts, which is what the
-	// depth records — an inherited one is the caller's business.
-	// The handler runs with the call already left: in the caller's frame,
-	// with the caller's parameters, at the line of the call. Measured
-	// 2026-10-16, and the two columns that fire a function-local EXIT trap
-	// agree — `f(){ local v=in; trap 'echo v=$v a=$1 ft=$funcstack' EXIT; };
-	// v=out; set -- top; f arg` is `v=out a=top ft=` on zsh 5.9.2, and the
-	// `function f` spelling is `v=out a=top` on ksh93u+. Where it fired is
-	// the call's line too: a body line after it is the caller's line plus
-	// the body's in ksh93 (`t.sh: line 10:` for a call on line 9, with no
-	// `f:` frame) and the call's line in zsh (`z2.sh:9:`). This ran it inside
-	// the frame, so it read the function's `$1`, its stack, and the body's
-	// last line (#6720).
-	fireInTheCaller := func(body string) bool {
-		params, inFunc, funcLine, line := r.Params, r.inFunc, r.funcLine, r.line
-		r.Params, r.inFunc, r.funcLine, r.line = saved, savedIn, savedLine, calledAt
-		var top Frame
-		popped := len(r.frames) > 0
-		if popped {
-			top = r.frames[len(r.frames)-1]
-			r.frames = r.frames[:len(r.frames)-1]
-		}
-		defer func() {
-			if popped {
-				r.frames = append(r.frames, top)
-			}
-			r.Params, r.inFunc, r.funcLine, r.line = params, inFunc, funcLine, line
-		}()
-		return r.runFunctionExitTrap(ctx, body)
-	}
-	// Whether the trap this call is holding goes back at all. A stop that
-	// ends the shell from inside the call leaves it where it was set aside,
-	// so the shell ends without it; only the call's own trap still fires on
-	// the way out. See Runner.heldExitTrapIsLost, and
-	// Semantics.StopInsideACallLosesTheHeldExitTrap for the panel (#6952,
-	// #7007).
-	held := heldExitTrap{outerTrap, outerDepth, outerLocal, outerTrapFn, outerTrapDecl}
-	losing := enteredHoldingTheTrap && (outerTrap != nil || outerTrapFn != "") && r.heldExitTrapIsLost()
-	switch {
-	case tableTaken:
-		// The call had a table of its own, so anything standing under EXIT
-		// now is this call's: it fires here, and the caller's comes back
-		// whether or not there was one to fire — unless the shell ended
-		// inside this table, which the caller's never comes back to. See
-		// keywordcalltail.go.
-		body := r.exitTrap
-		r.exitTrap, r.trapDepth, r.exitTrapLocal = outerTrap, outerDepth, outerLocal
-		if r.endedInsideACallsTable {
-			r.exitTrap, r.trapDepth, r.exitTrapLocal = nil, 0, Unspecified
-		}
-		if body != nil {
-			exitTrapReturned = fireInTheCaller(*body)
-		}
-		r.restoreTheExitTrapFunction(outerTrapFn, outerTrapDecl)
-	case r.exitTrap != nil && r.exitTrap != outerTrap && r.trapDepth == r.depth+1:
-		// The call set an EXIT trap of its own. Whether it fires here is
-		// the answer the axis gave when the `trap` command ran — recorded
-		// then rather than asked now, because one dialect spells the axis
-		// as an option a body can move after setting the trap and the two
-		// moments disagree. See Runner.exitTrapLocal for the pair that
-		// separates them.
-		switch {
-		case r.ask(r.exitTrapLocal, "an EXIT trap set in a function firing when it returns"):
-			body := *r.exitTrap
-			if losing {
-				// The call's own fires and nothing comes back under it:
-				// measured, `f() { trap 'echo FT' EXIT; false; }` under
-				// `set -e` writes FT and not the caller's T.
-				r.exitTrap, r.trapDepth, r.exitTrapLocal = nil, 0, Unspecified
-				exitTrapReturned = fireInTheCaller(body)
-				r.restoreTheExitTrapFunction("", nil)
-				r.loseTheHeldExitTrap(held)
-			} else {
-				r.exitTrap, r.trapDepth, r.exitTrapLocal = outerTrap, outerDepth, outerLocal
-				exitTrapReturned = fireInTheCaller(body)
-				r.restoreTheExitTrapFunction(outerTrapFn, outerTrapDecl)
-			}
-		case losing:
-			// It does not fire here, and the held trap does not come back
-			// over it either, so the body's stands and fires at the end:
-			// measured, `f() { setopt posixtraps; trap 'echo F' EXIT;
-			// false; }` under `set -e` writes F where T was set at the top.
-			r.loseTheHeldExitTrap(held)
-		case enteredHoldingTheTrap && outerTrap != nil:
-			// It does not fire, and the call was nonetheless entered with
-			// the scoping on — so the trap it inherited was held for it and
-			// comes back now, over the top of the one the body set.
-			//
-			// Measured on zsh 5.9.2 (`-f`, 2026-09-25) with a `print
-			// TOP-EXIT` trap at the top level: `f() { setopt posixtraps;
-			// trap 'print F-EXIT' EXIT }` leaves `trap` listing TOP-EXIT
-			// after the call and writes TOP-EXIT at exit, while the same
-			// body with the `setopt` moved *above* the call leaves F-EXIT
-			// listed and writes F-EXIT. Only the state at the entry differs.
-			//
-			// The inherited trap has to be there to come back: with no
-			// top-level trap the same body leaves its own F-EXIT installed
-			// and fires it at the shell's exit, which is why this is not a
-			// plain restore. And a shell that never holds the trap — the
-			// other four dialects, where the axis is No — never reaches
-			// here, so a function's EXIT trap replaces the caller's there
-			// as it always has.
-			r.exitTrap, r.trapDepth, r.exitTrapLocal = outerTrap, outerDepth, outerLocal
-			r.restoreTheExitTrapFunction(outerTrapFn, outerTrapDecl)
-		}
-	case enteredHoldingTheTrap && r.exitTrap == nil && (outerTrap != nil || outerTrapFn != ""):
-		// The body set nothing, or took away what it had: the handler set
-		// aside at the entry comes back. See the entry.
-		if losing {
-			r.loseTheHeldExitTrap(held)
-		} else {
-			r.exitTrap, r.trapDepth, r.exitTrapLocal = outerTrap, outerDepth, outerLocal
-			r.restoreTheExitTrapFunction(outerTrapFn, outerTrapDecl)
-		}
-	}
+	endedBy := r.leaveACallsCounts(fn.Keyword, holdsAnExitTrap)
+	caller := callersPlace{params: saved, inFunc: savedIn, funcLine: savedLine, line: calledAt}
+	exitTrapReturned := r.leaveACallsScope(ctx, sc, held, enteredHoldingTheTrap, caller)
 	r.Params, r.inFunc, r.funcLine = saved, savedIn, savedLine
 	r.paramsReplacedBySet = savedReplaced
+	return r.finishACall(ctx, fn, name, frameSerial, calledAt, exitTrapReturned, endedBy, err)
+}
+
+// finishACall is the last of Runner.callFuncInPlace, once the call's EXIT
+// traps have settled and before its deferred restores run: the RETURN trap
+// fires, the line goes back to the call, a `return` is consumed, and an error
+// or a death that ends at the call is taken. Split out of it (#7907), and
+// still run before those restores, because it runs before callFuncInPlace
+// returns.
+func (r *Runner) finishACall(ctx context.Context, fn *syntax.FuncDecl, name string, frameSerial, calledAt int,
+	exitTrapReturned bool, endedBy syscall.Signal, err error,
+) error {
 	// The RETURN trap, if this call's own body set one. After the locals
 	// and parameters are back — the action runs in the caller — and before
 	// controlReturn is cleared, so an explicit `return` still fires it.
@@ -2855,6 +2534,486 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 		}
 	}
 	return err
+}
+
+// speakerRecord is who was speaking for the shell, for Runner.leaveTheSpeaker
+// to put back.
+type speakerRecord struct {
+	name        string
+	line, depth int
+}
+
+// enterTheSpeaker makes a call the shell's speaker where it is the outermost
+// call of a function the dialect's prelude defined, and returns who was
+// speaking before. Split out of Runner.callFuncInPlace (#7907).
+//
+// Such a function is the shell speaking rather than the script, so what it
+// reports is named after it and located where it was called. The outermost
+// such call owns both: a prelude helper it calls in turn adds nothing, because
+// the script named the outer one.
+func (r *Runner) enterTheSpeaker(fn *syntax.FuncDecl) speakerRecord {
+	saved := speakerRecord{r.speaker, r.speakerLine, r.speakerDepth}
+	if r.speaker == "" && r.speaksForTheShell(fn) {
+		r.speaker, r.speakerLine, r.speakerDepth = fn.Name, r.line, len(r.frames)
+	}
+	return saved
+}
+
+// leaveTheSpeaker puts back who Runner.enterTheSpeaker found speaking.
+func (r *Runner) leaveTheSpeaker(saved speakerRecord) {
+	r.speaker, r.speakerLine, r.speakerDepth = saved.name, saved.line, saved.depth
+}
+
+// bodyNumbering is the numbering Runner.enterABodysNumbering found standing,
+// for Runner.leaveABodysNumbering to put back.
+type bodyNumbering struct {
+	base, offset, origin int
+	text                 runningText
+}
+
+// enterABodysNumbering moves the line numbering into a call's body, where the
+// body is renumbered, and returns what it found. Split out of
+// Runner.callFuncInPlace (#7907).
+//
+// A body that keeps the caller's numbering keeps the **whole** of it, offset
+// and text included, so renumber false moves nothing — but what stood is still
+// put back. Moving only funcLine left the one call made from inside borrowed
+// text answering one line short: `$(() print -r -- $LINENO)` written on line 2
+// is 2 on the reference, which is what the substitution itself answers there,
+// and was 1 here because the offset the substitution was running under had
+// been reset underneath it.
+func (r *Runner) enterABodysNumbering(origin funcOrigin, renumber bool) bodyNumbering {
+	saved := bodyNumbering{base: r.lineBase, offset: r.fileLineOffset, origin: r.lineOrigin, text: r.runText}
+	if renumber {
+		r.lineBase = origin.bodyLineBase()
+		// And the numbering the body's text had, which a file and the `-c`
+		// string do not share. See funcOrigin.bodyLineOrigin.
+		r.lineOrigin = origin.bodyLineOrigin(r.lineOrigin)
+		r.fileLineOffset = origin.fileOffset
+		// And the text the body was read from, on the same terms: a
+		// function defined in a sourced file quotes that file however it is
+		// called. See runningText.
+		r.runText = origin.text
+	}
+	return saved
+}
+
+// leaveABodysNumbering puts back what Runner.enterABodysNumbering found.
+func (r *Runner) leaveABodysNumbering(saved bodyNumbering) {
+	r.lineBase, r.runText, r.fileLineOffset, r.lineOrigin = saved.base, saved.text, saved.offset, saved.origin
+}
+
+// leaveACallsCounts takes a returning call out of the counts it entered, and
+// answers the fatal signal that ends a keyword call rather than the shell, or
+// zero. Split out of Runner.callFuncInPlace (#7907).
+func (r *Runner) leaveACallsCounts(keyword, holdsAnExitTrap bool) syscall.Signal {
+	if holdsAnExitTrap {
+		r.exitTrapsHeldByCalls--
+	}
+	if !keyword {
+		return 0
+	}
+	r.keywordCalls--
+	return r.endTheCallOnADeath(r.depth)
+}
+
+// enterACallsScope opens the scope a call's locals unwind into and puts aside,
+// inside it, what the body must not see or must give back. Split out of
+// Runner.callFuncInPlace (#7907).
+func (r *Runner) enterACallsScope(keyword bool) *scope {
+	sc := r.pushScope(keyword)
+	if keyword {
+		// Counted for the front end's watch, which hands a death from
+		// outside over where one of these would end on it. See
+		// keywordcalldeath.go.
+		r.keywordCalls++
+	}
+	// The frame now knows where its own scope sits, which is what a frame
+	// selection needs to read the locals standing in it. Here rather than at
+	// the push, because the frame goes on the stack before the scope does
+	// and the window starts above the call's own. See Frame.scopeBase.
+	r.markFrameScopeBase()
+	// And a `getopts` cursor of its own, where the dialect gives a function
+	// one. A function that parses options is only callable twice if the
+	// second call starts over, which is why one shell's own function library
+	// is written without the `local OPTIND=1` the others need.
+	r.localizeGetoptsCursor(sc)
+	// And, in the dialect whose bodies read past them, the declarations the
+	// calls below this one made — put aside for the duration. Here rather
+	// than at the first read, because the seal is over the shell's one table
+	// of names and a body that never reads `v` may still write it. See
+	// staticscope.go.
+	r.sealCallerLocals(sc)
+	// And the export the cells an enclosing call's prefix made carry, which
+	// such a body does not hand its own children. See
+	// Runner.sealEnclosingPrefixExports.
+	r.sealEnclosingPrefixExports(sc)
+	// And, in the dialect with a second declaration word, the names the
+	// calls below this one declared **private** — put aside for exactly the
+	// same reason and through the same machinery, over a set of names
+	// instead of over all of them. Here rather than at the first read
+	// because the boundary is the *frame*: a body that never mentions the
+	// name may still write it, and a subshell or a command substitution
+	// inside the declaring call is not a frame and sees it. See
+	// interp/privatescope.go, where the measured table is.
+	r.sealPrivateNames(sc)
+	// And whatever a dialect saves around every call, taken now rather than
+	// when the body asks for it: the option table, in the shell whose
+	// options are function-scoped. See AtEveryFunctionCall for why the
+	// moment has to be this one and why the runner is handed in.
+	for _, save := range r.aroundFunctionCalls {
+		if restore := save(r); restore != nil {
+			sc.onReturn = append(sc.onReturn, restore)
+		}
+	}
+	return sc
+}
+
+// functionTrace is what Runner.enterAFunctionsTrace found standing, for
+// Runner.leaveAFunctionsTrace to put back.
+type functionTrace struct {
+	wasMarked    bool
+	boundOutside bool
+	// restore is whether the xtrace option goes back at the return, and
+	// wasTracing what it goes back to.
+	restore    bool
+	wasTracing bool
+}
+
+// enterAFunctionsTrace sets the trace for a call's body and returns what it
+// found, for Runner.leaveAFunctionsTrace. Split out of Runner.callFuncInPlace
+// (#7907); the three restores that were deferred one by one there are one
+// deferred call now, made in the same order.
+//
+// A function this shell has been asked to **trace** runs its body with the
+// trace on and gives it back at the return, whatever the caller had. See
+// Runner.SetTracedFunctions, and note that this is a property of the call
+// rather than of the option: a function the mark is on traces wherever it is
+// called from, and the function it calls in turn does not.
+func (r *Runner) enterAFunctionsTrace(name string, keyword, nameless bool) functionTrace {
+	// Set for **every** call and not only for a marked one, which is what
+	// makes the mark stop at the body it is on: entering an unmarked
+	// function clears it, so the function a traced one calls is traced only
+	// in the caller's line that calls it.
+	t := functionTrace{wasMarked: r.xtraceByMark}
+	r.xtraceByMark = r.tracesFunction(name, keyword)
+	// And the *other* trace mark, which is a different shell's and behaves
+	// the other way round: it turns the real `xtrace` option on rather than
+	// carrying a flag beside it, and what a marked body calls is traced too
+	// unless the letter says otherwise. See interp/functiontrace.go, and
+	// Runner.funcTraceMarks for why the two tables are not one.
+	//
+	// The option is saved and put back for **every** call in the column that
+	// restores it, marked or not — that is the general rule the mark leans
+	// on, and it is why `set +x` inside a traced body does not outlive the
+	// call. A column that does not restore only saves where this call is
+	// about to change the option, so an ordinary `f() { set -x }` goes on
+	// leaving the trace on there.
+	mode := r.functionTraceMarkMode(name)
+	t.boundOutside = r.xtraceBoundToTheBody
+	// A nameless function is part of the body it is written in, so it
+	// carries that body's mark rather than being the first body past it.
+	// Measured 2026-10-01 on zsh 5.9.2: with `fn() { () { gn; () { true } }
+	// }` and `functions -T fn`, both nameless bodies trace and gn's does
+	// not — the call line `+(anon):0> gn` is written and nothing under it.
+	// It still restores the option on the way out: `() { set -x }; print
+	// after` traces nothing after.
+	inheritsTheMark := nameless && mode == functionTraceUnmarked
+	if inheritsTheMark {
+		mode = functionTraceUnmarked
+		if t.boundOutside {
+			mode = functionTraceBodyAlone
+		}
+	}
+	if r.functionCallRestoresTheTrace() || mode != functionTraceUnmarked || t.boundOutside {
+		t.restore, t.wasTracing = true, r.xtrace
+	}
+	switch {
+	case inheritsTheMark:
+		// Neither on nor off: the trace is whatever the body around it had.
+	case mode != functionTraceUnmarked:
+		r.xtrace = true
+		r.MarkOptionsMoved()
+	case t.boundOutside:
+		// The caller's mark said its trace stops at its own body, and this
+		// is the body it stops before. A name holding a mark of its own
+		// never gets here, which is measured: `-T f` calling `g` calling a
+		// `-t h` traces h.
+		r.xtrace = false
+		r.MarkOptionsMoved()
+	}
+	r.xtraceBoundToTheBody = mode == functionTraceBodyAlone
+	return t
+}
+
+// leaveAFunctionsTrace puts back what Runner.enterAFunctionsTrace found, in
+// the reverse of the order it was taken.
+func (r *Runner) leaveAFunctionsTrace(t functionTrace) {
+	r.xtraceBoundToTheBody = t.boundOutside
+	if t.restore && r.xtrace != t.wasTracing {
+		r.xtrace = t.wasTracing
+		r.MarkOptionsMoved()
+	}
+	r.xtraceByMark = t.wasMarked
+}
+
+// exitTrapOnEntry records the EXIT trap a call is entered under, and answers
+// whether the call holds it. Split out of Runner.callFuncInPlace (#7907).
+//
+// What the EXIT trap was on the way in, so zsh can tell whether this function
+// set one of its own — and the answer the axis gave when that inherited trap
+// was set, which goes back with it. And the function the EXIT handler is
+// spelled as, which is part of the same slot: see restoreTheExitTrapFunction.
+func (r *Runner) exitTrapOnEntry() (heldExitTrap, bool) {
+	outerTrapFn := r.trapFuncs["EXIT"]
+	held := heldExitTrap{r.exitTrap, r.trapDepth, r.exitTrapLocal, outerTrapFn, r.funcs[outerTrapFn]}
+	// And whether the scoping was on at the *entry*, which is a second
+	// moment and a second question: it decides whether this call holds the
+	// trap it inherited, where Semantics.ExitTrapIsFunctionLocal read at the
+	// `trap` command decides whether the call's own trap fires here. The two
+	// come apart, and measured on zsh 5.9.2 (`-f`, 2026-09-25) they come
+	// apart in both directions — see the branches at the return.
+	enteredHoldingTheTrap := r.sem().ExitTrapIsFunctionLocal == Yes
+	// Except for the call the EXIT trap is firing, which is the handler
+	// itself running at the exit and holds nothing from itself: measured
+	// 2026-10-02 on zsh 5.9.2, `TRAPEXIT() { print E; functions TRAPEXIT
+	// >/dev/null; print f=$? }; TRAPEXIT` writes f=1 for the call the
+	// script makes and f=0 for the one the exit makes, and a `trap` in the
+	// second lists the function.
+	firing := r.inExitTrap && held.trap == nil && outerTrapFn != ""
+	return held, enteredHoldingTheTrap && !firing
+}
+
+// setTheExitTrapAsideForABody empties the EXIT slot for the length of a body,
+// where the call took a trap table of its own or holds the caller's trap, and
+// answers whether the call is holding the shell's EXIT trap off to one side.
+// Split out of Runner.callFuncInPlace (#7907).
+//
+// The answer is what the shell still runs at its end if a death goes on past
+// the call. See Runner.exitTrapsHeldByCalls.
+func (r *Runner) setTheExitTrapAsideForABody(sc *scope, held heldExitTrap, enteredHoldingTheTrap bool) bool {
+	holdsAnExitTrap := sc.trapTableWasTaken && held.trap != nil
+	if holdsAnExitTrap {
+		r.exitTrapsHeldByCalls++
+	}
+	if sc.trapTableWasTaken {
+		r.exitTrap, r.trapDepth, r.exitTrapLocal = nil, 0, Unspecified
+	} else if enteredHoldingTheTrap && (held.trap != nil || held.fn != "") {
+		// Held, the caller's handler is not this call's at all: it is set
+		// aside for the length of the body and comes back at the return,
+		// whatever the body did to EXIT. Measured 2026-10-02 on zsh 5.9.2:
+		// `fn1() { trap 'print EXIT1' EXIT; fn2() { trap - EXIT }; fn2 };
+		// fn1` writes EXIT1, and with fn1's handler spelled `TRAPEXIT`,
+		// fn2's `unfunction TRAPEXIT` is `no such hash table element` —
+		// the function is not there to remove (#5147).
+		r.exitTrap, r.trapDepth = nil, 0
+		if held.fn != "" {
+			delete(r.trapFuncs, "EXIT")
+			r.dropFunc(held.fn)
+		}
+	}
+	return holdsAnExitTrap
+}
+
+// leaveACallsScope closes the scope Runner.enterACallsScope opened, firing
+// and settling the EXIT traps on either side of it, and reports whether a trap
+// that fired returned. Split out of Runner.callFuncInPlace (#7907).
+func (r *Runner) leaveACallsScope(ctx context.Context, sc *scope, held heldExitTrap, enteredHoldingTheTrap bool,
+	caller callersPlace,
+) bool {
+	// The call's own EXIT trap, where what is leaving the call is a stop that
+	// ends the shell from inside it. See Runner.fireAStoppedCallsExitTrap.
+	exitTrapReturned := r.fireAStoppedCallsExitTrap(ctx, sc, held, enteredHoldingTheTrap)
+	r.depth--
+	r.popScope(sc)
+	// The last thing read off the scope, so it goes back for the next call
+	// once that is read. See scopespares.go.
+	tableTaken := sc.trapTableWasTaken
+	r.spares.releaseScope(sc)
+	// zsh runs an EXIT trap set *inside* a function when the function
+	// returns, and ksh93 runs the one a call's own table holds. See
+	// Runner.returnTheExitTraps.
+	return r.returnTheExitTraps(ctx, held, enteredHoldingTheTrap, tableTaken, caller, exitTrapReturned)
+}
+
+// fireAStoppedCallsExitTrap runs the call's own EXIT trap where what is
+// leaving the call is a stop that ends the shell from inside it, and reports
+// whether the trap returned. Split out of Runner.callFuncInPlace (#7907).
+//
+// Fired while the frame still stands, so it reads the call's locals,
+// parameters and stack as the stop left them. The stop decides, and not the
+// trap: an ordinary return fires the same trap in the caller, in
+// Runner.returnTheExitTraps. Measured 2026-12-26 on zsh 5.9.3 under `-f -c`,
+// `f() { local x=in; trap 'echo "x=$x a=$1 ft=$funcstack"' EXIT; STOP; };
+// x=out; set -- top; f arg`:
+//
+//	false under set -e, : ${q?b}, kill -HUP $$   x=in a=arg ft=f
+//	the same body with no STOP, or exit 3        x=out a=top ft=
+//
+// It is the set Runner.heldExitTrapIsLost answers for, which holds whether or
+// not the caller had a trap for the call to hold: the rows above have none.
+// Spelled as `TRAPEXIT` it is the same. ksh93u+'s `function` scope fires its
+// trap in the caller for every one of these, and that shell takes a table of
+// its own rather than holding the trap, so it never reaches here (#7148).
+func (r *Runner) fireAStoppedCallsExitTrap(ctx context.Context, sc *scope, held heldExitTrap,
+	enteredHoldingTheTrap bool,
+) bool {
+	if !enteredHoldingTheTrap || sc.trapTableWasTaken || !r.heldExitTrapIsLost() ||
+		r.exitTrap == nil || r.exitTrap == held.trap || r.trapDepth != r.depth ||
+		!r.ask(r.exitTrapLocal, "an EXIT trap set in a function firing when it returns") {
+		return false
+	}
+	// Nothing comes back under it: the held trap, if there was one, is lost
+	// below with the slot empty.
+	body := *r.exitTrap
+	r.exitTrap, r.trapDepth, r.exitTrapLocal = nil, 0, Unspecified
+	returned := r.runFunctionExitTrap(ctx, body)
+	r.restoreTheExitTrapFunction("", nil)
+	return returned
+}
+
+// callersPlace is what a call returns its caller to: the parameters, the
+// function and its line, and the line the call was made on.
+type callersPlace struct {
+	params   []string
+	inFunc   string
+	funcLine int
+	line     int
+}
+
+// fireExitTrapInTheCaller runs an EXIT trap a call set, with the call already
+// left: in the caller's frame, with the caller's parameters, at the line of
+// the call. Measured 2026-10-16, and the two columns that fire a
+// function-local EXIT trap agree — `f(){ local v=in; trap 'echo v=$v a=$1
+// ft=$funcstack' EXIT; }; v=out; set -- top; f arg` is `v=out a=top ft=` on
+// zsh 5.9.2, and the `function f` spelling is `v=out a=top` on ksh93u+. Where
+// it fired is the call's line too: a body line after it is the caller's line
+// plus the body's in ksh93 (`t.sh: line 10:` for a call on line 9, with no
+// `f:` frame) and the call's line in zsh (`z2.sh:9:`). This ran it inside the
+// frame, so it read the function's `$1`, its stack, and the body's last line
+// (#6720).
+func (r *Runner) fireExitTrapInTheCaller(ctx context.Context, body string, caller callersPlace) bool {
+	params, inFunc, funcLine, line := r.Params, r.inFunc, r.funcLine, r.line
+	r.Params, r.inFunc, r.funcLine, r.line = caller.params, caller.inFunc, caller.funcLine, caller.line
+	var top Frame
+	popped := len(r.frames) > 0
+	if popped {
+		top = r.frames[len(r.frames)-1]
+		r.frames = r.frames[:len(r.frames)-1]
+	}
+	defer func() {
+		if popped {
+			r.frames = append(r.frames, top)
+		}
+		r.Params, r.inFunc, r.funcLine, r.line = params, inFunc, funcLine, line
+	}()
+	return r.runFunctionExitTrap(ctx, body)
+}
+
+// returnTheExitTraps settles the EXIT slot as a call returns: the call's own
+// trap fires or stands, and the trap it held comes back or is lost. It answers
+// whether a trap that fired returned, and passes returned through where none
+// fired. Split out of Runner.callFuncInPlace (#7907).
+//
+// zsh runs an EXIT trap set *inside* a function when the function returns,
+// and then forgets it; the other three keep it for the end of the script.
+// Only a trap this call installed counts, which is what the depth records —
+// an inherited one is the caller's business.
+func (r *Runner) returnTheExitTraps(ctx context.Context, held heldExitTrap, enteredHoldingTheTrap, tableTaken bool,
+	caller callersPlace, returned bool,
+) bool {
+	// Whether the trap this call is holding goes back at all. A stop that
+	// ends the shell from inside the call leaves it where it was set aside,
+	// so the shell ends without it; only the call's own trap still fires on
+	// the way out. See Runner.heldExitTrapIsLost, and
+	// Semantics.StopInsideACallLosesTheHeldExitTrap for the panel (#6952,
+	// #7007).
+	losing := enteredHoldingTheTrap && (held.trap != nil || held.fn != "") && r.heldExitTrapIsLost()
+	switch {
+	case tableTaken:
+		// The call had a table of its own, so anything standing under EXIT
+		// now is this call's: it fires here, and the caller's comes back
+		// whether or not there was one to fire — unless the shell ended
+		// inside this table, which the caller's never comes back to. See
+		// keywordcalltail.go.
+		body := r.exitTrap
+		r.exitTrap, r.trapDepth, r.exitTrapLocal = held.trap, held.depth, held.local
+		if r.endedInsideACallsTable {
+			r.exitTrap, r.trapDepth, r.exitTrapLocal = nil, 0, Unspecified
+		}
+		if body != nil {
+			returned = r.fireExitTrapInTheCaller(ctx, *body, caller)
+		}
+		r.restoreTheExitTrapFunction(held.fn, held.decl)
+	case r.exitTrap != nil && r.exitTrap != held.trap && r.trapDepth == r.depth+1:
+		returned = r.returnACallsOwnExitTrap(ctx, held, enteredHoldingTheTrap, losing, caller, returned)
+	case enteredHoldingTheTrap && r.exitTrap == nil && (held.trap != nil || held.fn != ""):
+		// The body set nothing, or took away what it had: the handler set
+		// aside at the entry comes back. See the entry.
+		if losing {
+			r.loseTheHeldExitTrap(held)
+		} else {
+			r.exitTrap, r.trapDepth, r.exitTrapLocal = held.trap, held.depth, held.local
+			r.restoreTheExitTrapFunction(held.fn, held.decl)
+		}
+	}
+	return returned
+}
+
+// returnACallsOwnExitTrap is Runner.returnTheExitTraps for a call that set an
+// EXIT trap of its own. Whether it fires here is the answer the axis gave when
+// the `trap` command ran — recorded then rather than asked now, because one
+// dialect spells the axis as an option a body can move after setting the trap
+// and the two moments disagree. See Runner.exitTrapLocal for the pair that
+// separates them.
+func (r *Runner) returnACallsOwnExitTrap(ctx context.Context, held heldExitTrap, enteredHoldingTheTrap, losing bool,
+	caller callersPlace, returned bool,
+) bool {
+	switch {
+	case r.ask(r.exitTrapLocal, "an EXIT trap set in a function firing when it returns"):
+		body := *r.exitTrap
+		if losing {
+			// The call's own fires and nothing comes back under it:
+			// measured, `f() { trap 'echo FT' EXIT; false; }` under
+			// `set -e` writes FT and not the caller's T.
+			r.exitTrap, r.trapDepth, r.exitTrapLocal = nil, 0, Unspecified
+			returned = r.fireExitTrapInTheCaller(ctx, body, caller)
+			r.restoreTheExitTrapFunction("", nil)
+			r.loseTheHeldExitTrap(held)
+		} else {
+			r.exitTrap, r.trapDepth, r.exitTrapLocal = held.trap, held.depth, held.local
+			returned = r.fireExitTrapInTheCaller(ctx, body, caller)
+			r.restoreTheExitTrapFunction(held.fn, held.decl)
+		}
+	case losing:
+		// It does not fire here, and the held trap does not come back
+		// over it either, so the body's stands and fires at the end:
+		// measured, `f() { setopt posixtraps; trap 'echo F' EXIT;
+		// false; }` under `set -e` writes F where T was set at the top.
+		r.loseTheHeldExitTrap(held)
+	case enteredHoldingTheTrap && held.trap != nil:
+		// It does not fire, and the call was nonetheless entered with
+		// the scoping on — so the trap it inherited was held for it and
+		// comes back now, over the top of the one the body set.
+		//
+		// Measured on zsh 5.9.2 (`-f`, 2026-09-25) with a `print
+		// TOP-EXIT` trap at the top level: `f() { setopt posixtraps;
+		// trap 'print F-EXIT' EXIT }` leaves `trap` listing TOP-EXIT
+		// after the call and writes TOP-EXIT at exit, while the same
+		// body with the `setopt` moved *above* the call leaves F-EXIT
+		// listed and writes F-EXIT. Only the state at the entry differs.
+		//
+		// The inherited trap has to be there to come back: with no
+		// top-level trap the same body leaves its own F-EXIT installed
+		// and fires it at the shell's exit, which is why this is not a
+		// plain restore. And a shell that never holds the trap — the
+		// other four dialects, where the axis is No — never reaches
+		// here, so a function's EXIT trap replaces the caller's there
+		// as it always has.
+		r.exitTrap, r.trapDepth, r.exitTrapLocal = held.trap, held.depth, held.local
+		r.restoreTheExitTrapFunction(held.fn, held.decl)
+	}
+	return returned
 }
 
 // functionExitTrapSkippedByAGiveUp reports whether the call is being left by

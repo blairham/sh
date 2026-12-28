@@ -364,3 +364,86 @@ func (l *redirList) closeThroughName(fdVar string) (stop bool) {
 	r.coprocEndClosedByName(fdVar, n)
 	return false
 }
+
+// locateOnACompound moves the line rd of the list rs is reported at, and how
+// far past it the body of a here-document is, for a list written on a
+// compound command, from where the command began to where the dialect
+// reports it.
+func (r *Runner) locateOnACompound(rd *syntax.Redirect, rs []*syntax.Redirect, bracketed bool, owner redirOwner) {
+	switch r.diag().RedirectFailureLine {
+	case LineOfRedirect:
+		r.line = r.lineOf(rd.Pos())
+	case LineBeforeRedirect:
+		// One below, and **nought is a number this reaches** rather than a
+		// floor to clamp against: the dialect that counts this way writes no
+		// line at all where the count lands there. Measured 2026-09-26 over a
+		// script file, ksh93u+ 2012-08-01, `env -i PATH=/usr/bin:/bin
+		// HOME=<scratch> LC_ALL=C /bin/ksh f.sh` with stdin from /dev/null:
+		//
+		//	{ echo RAN; } <<END on line 1   f.sh:  1/0 : divide by zero
+		//	the same on line 2              f.sh: line 1:  1/0 : divide by zero
+		//	( cat ) < nosuch on line 1      f.sh: nosuch: cannot open …
+		//	the same on line 2              f.sh: line 1: nosuch: cannot open …
+		//
+		// So the body's failure and the open's failure agree, and clamping to
+		// 1 wrote `line 1` for the first of each pair — a line of the file,
+		// and the wrong one. See Runner.locatedWithoutALine (#4710).
+		r.line = r.lineOf(rd.Pos()) - 1
+		r.locatedWithoutALine = r.line < 1
+	}
+	// And how far past that the **body** of a here-document on this command
+	// is reported, which one column answers with where the reader had got to
+	// rather than with where the command began. Only the body moves: a
+	// redirection that could not be *opened* is reported at the line above
+	// in that column too. Taken as a distance rather than as a line so that
+	// the body's own numbering moves with it, and a refusal inside the body
+	// and a failure of the body itself cannot disagree. See
+	// heredoccommandend.go (#4690, #4712).
+	if r.heredocBodyOnAReservedWordCompound(true, bracketed, owner) {
+		if end := r.reservedWordCompoundEndLine(rs); end > r.line {
+			r.heredocBodyLineShift = end - r.line
+		}
+	}
+}
+
+// coprocLetterTarget is the descriptor a coprocess letter name stands for as
+// the target of rd, written on fd, and whether a coprocess was running to
+// give one. Where none was, the refusal is reported and the redirection has
+// failed.
+func (r *Runner) coprocLetterTarget(rd *syntax.Redirect, fd int, name string) (target string, running bool) {
+	end, running := r.coprocRedirectEnd(rd.Op)
+	if !running {
+		// Not an open that failed: the duplication's own refusal, with the
+		// word where a number usually stands.
+		r.diagf("%v\n", r.errBadFd(-1, Wording(
+			r.diag().CoprocessDuplicationTargetName, "%[1]s", name,
+		), fd))
+		r.status = r.redirectFailureStatus()
+		r.redirErr = true
+		return name, false
+	}
+	return itoa(end), true
+}
+
+// moveSource reads the move suffix off a duplication's target word name,
+// whose digits before the suffix are src: the source a `N<&M-` or `N>&M-`
+// closes and the word without its suffix, or -1 and the word as it was where
+// the suffix is not the operator. It says whether the list stops.
+func (r *Runner) moveSource(rd *syntax.Redirect, src, name string) (moveFrom int, word string, stop bool) {
+	moveFrom, word = -1, name
+	form := r.fdMove()
+	if r.unspecified {
+		r.redirErr = true
+		return moveFrom, word, true
+	}
+	if form != FdMoveIsNotAnOperator && r.moveSuffixCounts(rd) {
+		// atoi cannot fail: fdMoveSource answered for digits.
+		moveFrom, _ = atoi(src)
+		word = src
+	}
+	if r.unspecified {
+		r.redirErr = true
+		return moveFrom, word, true
+	}
+	return moveFrom, word, false
+}

@@ -1513,6 +1513,32 @@ func (r *Runner) namerefAttributeRemoved(name string) (finished, consumed bool) 
 	if !r.isNameref(name) {
 		return false, false
 	}
+	if text := r.nameref[name]; r.referenceResolvesOutward(name) && !r.attrHas(name, attrReadonly) {
+		// A reference that resolves outward says the circular pair and
+		// leaves its own text behind as the value: measured 2026-12-27 on
+		// bash 5.3.20, `x=G; g(){ declare -n x=y y=x; declare +n x; declare
+		// -p x; }; g` is two circular warnings and `declare -- x="y"`, and
+		// the shell's own x is still G. Here it left an empty `x` (#7932).
+		r.warnAboutACycle(name)
+		r.warnAboutACycle(name)
+		r.unsetNameref(name)
+		r.setVar(name, text)
+		return true, false
+	}
+	if r.nameref[name] != name && !r.cycleIsAFunctions(name) {
+		if _, cycle, _ := r.namerefWalk(name); cycle {
+			// The shell's own cycle keeps the reference: the letter does not
+			// come off, and the pair is all that is said. Measured
+			// 2026-12-27 on bash 5.3.20, `declare -n x=y y=x; declare +n x`
+			// is two circular warnings, 0, and `declare -n x="y"` still;
+			// `typeset +n x y` the pair about each, and `declare -g +n x`
+			// in a function the same. Here the reference came off and left
+			// an empty `x` (#7932).
+			r.warnAboutACycle(name)
+			r.warnAboutACycle(name)
+			return true, false
+		}
+	}
 	target, aimed := r.namerefTarget(name)
 	// A **frozen reference that is aimed** may not be taken apart: measured
 	// 2026-09-17, `w=2; declare -rn k=w; declare +n k` is `declare: k:
@@ -1799,6 +1825,11 @@ func (r *Runner) warnAboutASelfReferenceOnTheBuiltin(builtin, name string) {
 // the resolution below is a single step to the outer cell and never a walk.
 // Where a walk does give up at it, that is Semantics.NamerefDepthLimit.
 func (r *Runner) warnAboutNamerefDepth(name string) {
+	if _, mixed := r.cycleThroughTheShellsOwnReference(name); mixed {
+		// A mixed cycle's write is said nowhere. See
+		// Runner.cycleThroughTheShellsOwnReference.
+		return
+	}
 	if w := r.diag().NamerefDepthWarning; w != "" {
 		r.DiagnoseAsTheShellf("%s\n", Wording(w, "warning: %[1]s: maximum nameref depth exceeded", name))
 	}
@@ -1836,7 +1867,59 @@ func (r *Runner) warnAboutNamerefDepth(name string) {
 // same shape walked the long way round (#7911).
 func (r *Runner) selfNameref(name string) bool {
 	target, ok := r.nameref[name]
-	return ok && (target == name || r.cycleOfAFunctionsOwn(name))
+	if !ok {
+		return false
+	}
+	if target == name || r.cycleOfAFunctionsOwn(name) {
+		return true
+	}
+	_, mixed := r.cycleThroughTheShellsOwnReference(name)
+	return mixed
+}
+
+// referenceResolvesOutward reports whether name is a reference that resolves
+// outward and some live call has shadowed the shell's own cell it lands on —
+// the shape every route below lifts that shadow for.
+func (r *Runner) referenceResolvesOutward(name string) bool {
+	return isPlainName(name) && r.selfNameref(name) && r.outermostScopeHolding(name) != nil
+}
+
+// cycleThroughTheShellsOwnReference reports whether name, a reference a live
+// call has taken over, is the start of a cycle that passes through a
+// reference **no call** has taken over — the mixed cycle — and answers the
+// name that reference is aimed at, which is where a scalar write lands.
+//
+// **Where the walk starts decides it.** Measured 2026-12-27 on bash 5.3.20,
+// `-c`, five runs a row, every run identical:
+//
+//	declare -n y=x; x=G; g(){ declare -n x=y; LINE; }; g
+//	  echo "[$x]"   the circular warning, and `[G]`
+//	  x=1           nothing said, 0, and the shell's own x is 1
+//	  y=1           the circular warning, and the script ends at 1: the
+//	                walk starts at the shell's own y, and that is the shell's
+//	                own cycle (Runner.cycleWriteRefused)
+//
+// So the mixed cycle is the function cycle's route (cycleOfAFunctionsOwn)
+// with one sentence fewer: no write through it says the depth warning. Every
+// other row of that route is the same line for line — elements, literals,
+// `read -a`, `mapfile`, `export`, `declare`, the prefix — measured over
+// nineteen lines. A scalar write lands where the reference no call took over
+// points: `declare -n z=x; g(){ declare -n x=y y=z; y=1; }` writes the
+// shell's own x and leaves the shell's own y alone, where the read `$y` in
+// the same place answers that y (#7932).
+func (r *Runner) cycleThroughTheShellsOwnReference(name string) (string, bool) {
+	if len(r.scopes) == 0 || !r.cycleIsAFunctions(name) {
+		return "", false
+	}
+	if _, cycle, deep, _ := r.namerefWalkDeep(name); !cycle || deep {
+		return "", false
+	}
+	for n := r.nameref[name]; n != name; n = r.nameref[n] {
+		if !r.cycleIsAFunctions(n) {
+			return r.nameref[n], true
+		}
+	}
+	return "", false
 }
 
 // cycleOfAFunctionsOwn reports whether name is a member of a reference cycle
@@ -1861,7 +1944,8 @@ func (r *Runner) selfNameref(name string) bool {
 //
 // Every member, because one that is not the call's own is a different shape:
 // `declare -n y=x; g(){ declare -n x=y; x=1; }` writes the global x in bash
-// with nothing said, through the global y, and is not this route (#7932).
+// with nothing said, through the global y: the mixed cycle, which
+// Runner.cycleThroughTheShellsOwnReference answers (#7932).
 func (r *Runner) cycleOfAFunctionsOwn(name string) bool {
 	if len(r.scopes) == 0 {
 		return false
@@ -1984,6 +2068,80 @@ func (r *Runner) containerWriteResolvesOutward(a *syntax.Assign) func() {
 	return r.liftToTheShellsOwnCell(a.Name)
 }
 
+// arrayFillResolvesOutward is the array `read -a` and `mapfile` fill, named
+// by a reference that resolves outward: the circular warning, once, and the
+// shadow over the shell's own cell comes off until the function handed back
+// puts it on again, so the builtin fills that cell as it would any name. nil
+// where name is no such reference.
+//
+// Measured 2026-12-27 on bash 5.3.20, `-c`, five runs a row, every run
+// identical, as `x=G; g(){ declare -n x=y y=x; LINE; }; g; declare -p x`,
+// and the same with `local -n x=x` in place of the cycle:
+//
+//	read -a x <<< "a b"   one circular warning, 0, `declare -a x=([0]="a"
+//	                      [1]="b")`
+//	mapfile x < /dev/null one circular warning, 0, `declare -a x=()`
+//
+// Here both were the scalar write's depth warning, and the shell's own x
+// took the first word as a string (#7932).
+func (r *Runner) arrayFillResolvesOutward(name string) func() {
+	if !r.referenceResolvesOutward(name) {
+		return nil
+	}
+	r.warnAboutACycle(name)
+	return r.liftToTheShellsOwnCell(name)
+}
+
+// declarationOverAnOutwardReference is a `declare`, `typeset` or `local`
+// operand, without `-g`, naming a reference that resolves outward. A
+// valueless one says the circular pair and goes on to put its letters on the
+// reference; a value that is not a name is refused here, before the letters
+// land, and the result says the operand is finished.
+//
+// **The value decides whether this line's letters stay.** Measured
+// 2026-12-27 on bash 5.3.20, `-c`, five runs a row, every run identical, as
+// `x=G; g(){ declare -n x=y y=x; LINE; declare -p x; }; g; declare -p x`,
+// and the same with `local -n x=x` in place of the cycle:
+//
+//	declare -x x, local -i x, typeset -x x, declare x, declare +x x
+//	                     two circular warnings, 0, the letter on the
+//	                     reference (`declare -nx x="y"`)
+//	declare -n x         three, 0, the reference as it was
+//	declare -x x=1       two, `` `1': invalid variable name for name
+//	                     reference``, 1, and `declare -n x="y"`: the letter
+//	                     gone with the value
+//	declare -i x; declare x=1   the same refusal, and `-in` kept: only
+//	                     this line's letters go
+//	declare -i x=foo     two, 1, nothing said, `-in` kept (see
+//	                     Runner.declarationAimsTheReference)
+//
+// The pair was said nowhere here, and the refused value left its letters on
+// the reference (#7932). The array letters say the same pair; bash then
+// lists the reference as `declare -an x=()` and reads it back as text that
+// is not there — `declare -a x; x=1` is an invalid-name refusal quoting
+// bytes that are not in the script — which is not something to copy, so
+// the reference keeps its text here.
+func (r *Runner) declarationOverAnOutwardReference(name, value string, df declareFlags, hasValue, appends bool) bool {
+	if df.namerefOff || !r.referenceResolvesOutward(name) {
+		return false
+	}
+	if !hasValue {
+		r.warnAboutACycle(name)
+		r.warnAboutACycle(name)
+		if df.nameref {
+			r.warnAboutACycle(name)
+		}
+		return false
+	}
+	if appends || df.nameref || df.array || df.assoc || df.compoundVar || r.namerefTargetIsAName(value) {
+		return false
+	}
+	r.warnAboutACycle(name)
+	r.warnAboutACycle(name)
+	r.refuseNameref(r.builtinComplaintName(r.inBuiltin), r.namerefBadTargetWording(value, false))
+	return true
+}
+
 // declarationAimsTheReference is a declaration's value over a reference that
 // resolves outward, which **aims** the reference rather than being written
 // through it, and reports whether it was one.
@@ -2002,12 +2160,8 @@ func (r *Runner) containerWriteResolvesOutward(a *syntax.Assign) func() {
 //	                 never comes here)
 //
 // Here every row was the write's depth warning and the value in the shell's
-// own cell (#7911). The integer letter is left as it was: `declare -i x=foo`
-// fails at 1 there with nothing said, which is a question of its own.
+// own cell (#7911). The integer letter is answered below (#7932).
 func (r *Runner) declarationAimsTheReference(name, value string, form assignForm) bool {
-	if r.attrHas(name, attrInteger) {
-		return false
-	}
 	switch {
 	case form == assignedByDeclaration && (r.inBuiltin == "declare" || r.inBuiltin == "typeset"):
 	case form == assignedAnyhow && r.inBuiltin == "local":
@@ -2017,6 +2171,20 @@ func (r *Runner) declarationAimsTheReference(name, value string, form assignForm
 	}
 	r.warnAboutACycle(name)
 	r.warnAboutACycle(name)
+	if r.attrHas(name, attrInteger) && r.namerefTargetIsAName(value) {
+		// The integer letter makes the name a number before it can aim
+		// anything, and a number is never a name: the expression is read,
+		// with whatever its reads say, and the aim fails at 1 with nothing
+		// said and the letters kept. Measured 2026-12-27 on bash 5.3.20,
+		// `-c`, five runs a row, every run identical: `declare -i x=foo`,
+		// `x=bar` unset and `x=q` with `q=zz` are the pair, 1, `declare -in
+		// x="y"`; `declare -i x=y` adds the circular warning about `y`, its
+		// own read; the shell's own x is G in every row. The silent refusal
+		// interp/declarationtakenback.go describes for `declare -ni r=v`.
+		r.integerNumber(value)
+		r.assignFailed = true
+		return true
+	}
 	if !r.namerefTargetIsAName(value) {
 		r.refuseNameref(r.builtinComplaintName(r.inBuiltin), r.namerefBadTargetWording(value, false))
 		r.assignFailed = true
@@ -2074,16 +2242,16 @@ func (r *Runner) liftToTheShellsOwnCell(name string) func() {
 // builtin returns, so what this hands back joins the builtin's list for
 // putBackNewestFirst; nil where the operand is no such reference.
 func (r *Runner) operandResolvesOutward(name string, hasValue bool) func() {
-	if !isPlainName(name) || !r.selfNameref(name) {
-		return nil
-	}
-	putBack := r.liftToTheShellsOwnCell(name)
-	if putBack == nil {
+	if !r.referenceResolvesOutward(name) {
 		return nil
 	}
 	if hasValue {
+		// Ahead of the lift, which takes the reference that decides the
+		// sentence aside: a mixed cycle says none. See
+		// Runner.cycleThroughTheShellsOwnReference.
 		r.warnAboutNamerefDepth(name)
 	}
+	putBack := r.liftToTheShellsOwnCell(name)
 	r.warnAboutACycle(name)
 	return putBack
 }
@@ -2113,6 +2281,11 @@ func (o *outwardOperands) putBackNewestFirst() {
 // to write to, and bash says `circular name reference` there rather than the
 // depth it says when the write does land.
 func (r *Runner) selfNamerefStore(name, value string) bool {
+	if lands, mixed := r.cycleThroughTheShellsOwnReference(name); mixed && r.cycleIsAFunctions(lands) {
+		// A mixed cycle's scalar write lands where the reference no call
+		// took over points. See Runner.cycleThroughTheShellsOwnReference.
+		name = lands
+	}
 	for _, sc := range r.scopes {
 		if !sc.shadowsValue(name) {
 			continue
@@ -2156,6 +2329,18 @@ func (r *Runner) selfNamerefAssignment(name, value string, form assignForm) {
 		return
 	}
 	if r.selfNamerefStored(name, value) {
+		return
+	}
+	if r.arithStoring != arithNotStoring {
+		// An arithmetic store into a reference that is itself the shell's
+		// own cell fails nothing: the expression answers its own status and
+		// the line goes on. Measured 2026-12-27 on bash 5.3.20, `-c`, five
+		// runs a row, every run identical, `x=G; g(){ declare -gn x=x; LINE;
+		// echo "in $?"; }; g`: `let x=1`, `((x=1))` and `: $((x=5))` are the
+		// declaration's pair, two circular warnings and `in 0`; `let x=0` and
+		// `let x++` the same at `in 1`; `echo $((x=3))` writes 3. The shell's
+		// own x is left as it was in every row, as the cycle's arithmetic
+		// store leaves it (Runner.cycleWriteRefused, #7932).
 		return
 	}
 	r.assignFailed = true
@@ -2398,7 +2583,13 @@ func (r *Runner) declarationThroughAReferenceShadowsTheTarget(
 func (r *Runner) exportedNamerefs() []string {
 	var out []string
 	for k, target := range r.nameref {
-		if target == "" || !r.isExported(k) {
+		if target != "" && !r.isExported(k) {
+			if entry, ok := r.outwardExportedEntry(k); ok {
+				out = append(out, entry)
+			}
+			continue
+		}
+		if target == "" {
 			continue
 		}
 		if _, own := r.varsLookup(k); own {
@@ -2408,6 +2599,29 @@ func (r *Runner) exportedNamerefs() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// outwardExportedEntry is the entry a child is handed for name, a reference
+// that resolves outward and does not carry the export letter itself, where
+// the shell's own cell it lands on does: that cell's value, as an exported
+// global stands behind any local not exported. Measured 2026-12-27 on bash
+// 5.3.20, `-c`, five runs a row, every run identical:
+//
+//	x=G; g(){ declare -n x=y y=x; export x=1; env | grep ^x=; }; g   x=1
+//	x=G; g(){ local -n x=x; export x; env | grep ^x=; }; g           x=G
+//	export x=G; g(){ local +x x=L; env | grep ^x=; }; g              x=G
+//
+// The third is the control: a local that is not exported is not what the
+// child is handed. Here the first two handed the child nothing (#7932).
+func (r *Runner) outwardExportedEntry(name string) (string, bool) {
+	if !r.referenceResolvesOutward(name) {
+		return "", false
+	}
+	b := bindingFromScope(r.outermostScopeHolding(name), name)
+	if !b.exportedSaid || !b.exported || !b.valueExists {
+		return "", false
+	}
+	return name + "=" + b.value, true
 }
 
 // namerefBadTargetWording is the refusal a declaration gives a word it will

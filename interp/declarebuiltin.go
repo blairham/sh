@@ -2393,6 +2393,16 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 			}
 		}
 		r.refusalSpokenAs = outerSpokenAs
+		if !df.global && r.declarationOverAnOutwardReference(name, value, df, hasValue, appends) {
+			// A value that cannot aim the reference, refused before this
+			// line's letters land. See
+			// Runner.declarationOverAnOutwardReference.
+			if r.unspecified || r.ctl == controlExit {
+				return r.status
+			}
+			r.assignFailed = true
+			continue
+		}
 		if (len(r.scopes) == 0 || df.global) && !df.array && !df.assoc {
 			// `declare -x a=(1)` over the cycle: the three warnings, and the
 			// array takes the letter. See Runner.literalOperandOverACycle.

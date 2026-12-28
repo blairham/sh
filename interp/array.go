@@ -2629,6 +2629,16 @@ func (r *Runner) readArraySubscript(e *syntax.ParamExpr) ([]string, bool) {
 		copied.Name = target
 		e = &copied
 	}
+	if r.referenceResolvesOutward(e.Name) {
+		// A reference resolving outward reads the shell's own cell's
+		// elements, as its store writes them: measured 2026-12-27 on bash
+		// 5.3.20, `x=(a 7); g(){ declare -n x=y y=x; echo "[${x[1]}]"; }; g`
+		// is two circular warnings and `[7]`, and `${x[@]}` is `[a 7]`.
+		// After the walk above, which has said the warnings (#7932).
+		if putBack := r.liftToTheShellsOwnCell(e.Name); putBack != nil {
+			defer putBack()
+		}
+	}
 	if r.refusesEmptyParamSubscript(e) {
 		// Refused, and every reading below is about a subscript there is
 		// none of. Handled rather than absent, so no caller falls through to

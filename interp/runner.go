@@ -10551,7 +10551,8 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		// `c=(noglob echo); $c a[b]c` prints the three characters.
 		if execScan.reading || builtinNameNext {
 			fields, argv, noglob, builtinNameNext = r.takeTheWordsAModifierAsks(
-				fields, argv, noglob, builtinNameNext, &execScan)
+				fields, argv, noglob, builtinNameNext, &execScan,
+			)
 		}
 		if scanning && len(fields) > 0 {
 			if m, ok := r.precommand(fields[0]); !ok {
@@ -10564,7 +10565,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 					scanning, noglob, dash, sawModifier, sawRedirectionForm,
 					stoppedAtCommand, builtinNameNext, modifierWords,
 				}, &execScan)
-				scanning, noglob, dash, sawModifier, sawRedirectionForm = s.scanning, s.noglob, s.dash,
+				scanning, noglob, dash, sawModifier, sawRedirectionForm = s.scanning, s.globOff, s.dash,
 					s.sawModifier, s.sawRedirectionForm
 				stoppedAtCommand, builtinNameNext, modifierWords = s.stoppedAtCommand, s.builtinNameNext,
 					s.modifierWords
@@ -10863,7 +10864,7 @@ func (r *Runner) readTheWordUnder(keepsTheStatus, declaredYet bool, wordsRule fa
 // read so far. It is the walk's own variables, gathered only for the length
 // of a scan that found a modifier: see Runner.scanThePrecommands.
 type precommandScan struct {
-	scanning, noglob, dash            bool
+	scanning, globOff, dash           bool
 	sawModifier, sawRedirectionForm   bool
 	stoppedAtCommand, builtinNameNext bool
 	modifierWords                     int
@@ -10876,19 +10877,20 @@ func (r *Runner) scanThePrecommands(
 	m PrecommandModifier, fields, argv []string, s precommandScan, execScan *execOptionScan,
 ) ([]string, []string, precommandScan) {
 	for {
-		if m == PrecommandNoGlob {
+		switch m {
+		case PrecommandNoGlob:
 			// Taken away, and not matched itself: the modifier is a word of
 			// the command line and the scan reads it before anything is a
 			// pattern.
-			s.noglob, s.sawModifier = true, true
+			s.globOff, s.sawModifier = true, true
 			fields = fields[1:]
-		} else if m == PrecommandDash {
+		case PrecommandDash:
 			// Taken away too, and what it asks for is carried below: a dash on
 			// the command's argv[0], and no option scan for the modifiers
 			// behind it.
 			s.dash, s.sawModifier = true, true
 			fields = fields[1:]
-		} else {
+		default:
 			// It stays — it is a builtin with work of its own — and the scan
 			// carries on past a transparent one, so a modifier may stand
 			// behind it.
@@ -10896,13 +10898,14 @@ func (r *Runner) scanThePrecommands(
 			if m == PrecommandRedirectionForm {
 				s.sawRedirectionForm = true
 			}
-			argv = append(argv, r.globFieldsUnlessSuppressed(fields[:1], s.noglob)...)
+			argv = append(argv, r.globFieldsUnlessSuppressed(fields[:1], s.globOff)...)
 			s.modifierWords++
 			execScan.reading = !s.dash && r.execOptionWordsAhead(fields[0])
 			s.builtinNameNext = !s.dash && r.builtinNameWordAhead(fields[0])
 			fields = fields[1:]
-			fields, argv, s.noglob, s.builtinNameNext = r.takeTheWordsAModifierAsks(
-				fields, argv, s.noglob, s.builtinNameNext, execScan)
+			fields, argv, s.globOff, s.builtinNameNext = r.takeTheWordsAModifierAsks(
+				fields, argv, s.globOff, s.builtinNameNext, execScan,
+			)
 			if m == PrecommandStopsTheScan {
 				// What follows is a command name and not a modifier, which is
 				// measured: `command builtin >f` looks `builtin` up on the

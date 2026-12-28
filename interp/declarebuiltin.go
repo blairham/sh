@@ -7068,7 +7068,7 @@ func (r *Runner) declarationShadowRefused(name string) bool {
 // The result reports whether this call is what took the scope's copy — see
 // shadow, and declareEmpty, which is the one caller that needs to know.
 func (r *Runner) shadowTypeset(name string) (fresh, redeclared bool) {
-	if !r.typesetDeclaresALocalHere() {
+	if !r.typesetDeclaresALocalHere() || r.dottedNameIsDeclaredWhereItsParentIs(name) {
 		// No binding is made, so whatever the name holds it is holding
 		// already — the same answer the no-scope case gives and for the same
 		// reason.

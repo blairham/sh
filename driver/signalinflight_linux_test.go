@@ -93,7 +93,9 @@ func threadSigmask(how int, set, old *uint64) error {
 	if old != nil {
 		o = uintptr(unsafe.Pointer(old))
 	}
-	if _, _, errno := syscall.RawSyscall6(syscall.SYS_RT_SIGPROCMASK, uintptr(how), uintptr(unsafe.Pointer(set)), o, sigsetBytes, 0, 0); errno != 0 {
+	s := uintptr(unsafe.Pointer(set))
+	_, _, errno := syscall.RawSyscall6(syscall.SYS_RT_SIGPROCMASK, uintptr(how), s, o, sigsetBytes, 0, 0)
+	if errno != 0 {
 		return errno
 	}
 	return nil

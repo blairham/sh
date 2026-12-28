@@ -9,6 +9,23 @@ import (
 	"github.com/blairham/sh/syntax"
 )
 
+// placeAPrefixElementForAChild is an element write in front of a program, in
+// ex, the shell the walk holds the prefix in: held as the element it writes
+// where placeable says its subscript is read in turn and the subscript places,
+// which the entries behind it read in the child (#6985), and the array's name
+// appended to env in the column that hands the child one. It returns env.
+func (r *Runner) placeAPrefixElementForAChild(ex *Runner, held *heldPrefix, a *syntax.Assign, part string,
+	placeable bool, env []string,
+) []string {
+	if placeable && ex.placePrefixSubscript(a, false) {
+		ex.holdPrefixElement(held, a, part)
+	}
+	if entry, ok := r.prefixElementBaseForAChild(ex, a); ok {
+		env = append(env, entry)
+	}
+	return env
+}
+
 // prefixElementBaseForAChild is the environment entry a program is handed for
 // the array that an element write in its prefix wrote, and false where it is
 // handed none. a is the entry. Asked where the walk has held the element, so

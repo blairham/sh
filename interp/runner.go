@@ -12307,16 +12307,11 @@ func (r *Runner) runAPrefixedProgram(
 			// echo v) /usr/bin/true` writes `side` in ksh93 and zsh and
 			// leaves the element where it was. And so is the subscript, in
 			// the child's copy, as the store would read it.
-			if inTurn && !ex.prefixWalkFailed(walk) && ex.placePrefixSubscript(a, false) {
-				// And held as the element it writes, which the entries
-				// behind it read in the child (#6985).
-				ex.holdPrefixElement(&held, a, part)
-			}
-			// And the array's name, in the column that hands the child one.
-			// See interp/prefixelementbase.go (#7669).
-			if entry, ok := r.prefixElementBaseForAChild(ex, a); ok {
-				prefixEnv = append(prefixEnv, entry)
-			}
+			// Held as the element it writes, and the array's name handed
+			// on where the column does. See
+			// Runner.placeAPrefixElementForAChild.
+			prefixEnv = r.placeAPrefixElementForAChild(ex, &held, a, part,
+				inTurn && !ex.prefixWalkFailed(walk), prefixEnv)
 			if r.unspecified {
 				held.release(ex)
 				return nil

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -133,7 +132,7 @@ func (r *Runner) applyRedirList(
 		// Runner.writeHandedText.
 		r.writeHandedText()
 	}
-	var closers []io.Closer
+	l := &redirList{r: r, holds: holds}
 	// What this command has already aimed each stream at, so a second
 	// redirection of the same one can be combined with the first where the
 	// dialect combines them.
@@ -146,11 +145,11 @@ func (r *Runner) applyRedirList(
 	// the file twice, because by then the thing being duplicated is already
 	// the fan-out (#1261). Reading the earlier note as "the shell's own
 	// stream is never a target" is what left the duplication out.
-	opened := map[int]io.Writer{}
+	l.opened = map[int]io.Writer{}
 	// The same set for the other direction, which the same axis governs: a
 	// descriptor read from twice arrives as both sources in the order they
 	// were written, rather than as the last one alone.
-	sources := map[int]io.Reader{}
+	l.sources = map[int]io.Reader{}
 	// The pipe this command is an element of is one more target on the side
 	// it occupies, so it goes in the maps before the list is walked and the
 	// first redirection joins it rather than replacing it. Taken rather than
@@ -167,28 +166,23 @@ func (r *Runner) applyRedirList(
 	// disagreement. So the ends go in only where the answer is already Yes.
 	// The direction each descriptor has been joined in so far, where the
 	// dialect joins at all. See joinModes.
-	var modes *joinModes
 	if pipe := r.takePipeMultio(); r.sem().RedirectsUseEveryTarget == Yes {
-		modes = &joinModes{}
+		l.modes = &joinModes{}
 		if pipe.out != nil {
-			opened[1] = pipe.out
+			l.opened[1] = pipe.out
 			holds.reach(1)
-			modes.set(1, false)
+			l.modes.set(1, false)
 		}
 		if pipe.in != nil {
-			sources[0] = pipe.in
+			l.sources[0] = pipe.in
 			holds.reach(0)
-			modes.set(0, true)
+			l.modes.set(0, true)
 		}
 	}
 	// Saved streams are restored when the command finishes, which is why the
 	// caller closes what comes back rather than this doing it.
-	savedOut, savedIn, savedErr := r.Stdout, r.Stdin, r.Stderr
-	closers = append(closers, closerFunc(func() error {
-		r.Stdout, r.Stdin, r.Stderr = savedOut, savedIn, savedErr
-		r.forgetReadMarkOfAnotherStdin(savedIn)
-		return nil
-	}))
+	l.savedOut, l.savedIn, l.savedErr = r.Stdout, r.Stdin, r.Stderr
+	l.closers = append(l.closers, redirListStreams{l})
 	// And one more list standing until the command ends. See
 	// Runner.redirListsStanding. The outermost one records the streams and
 	// the table it found, which are the shell's own: what every list standing
@@ -202,153 +196,7 @@ func (r *Runner) applyRedirList(
 		r.simpleRedirListsStanding++
 	}
 	r.redirListsStanding++
-	closers = append(closers, standingRedirList{r, !compound})
-	// The descriptor table is restored the same way the streams are, and by
-	// the same mechanism that lets `exec`'s outlive the command: copy on the
-	// first write, and a closer that puts the original back. `exec` skips
-	// every closer, so what it wrote stays written.
-	fdsTouched := false
-	// Held outside the closure because a move under FdMoveDuplicatesThenCloses
-	// has to reach *into* the save: the source's close is not a redirection
-	// the command takes back, so the table that is put back afterwards must
-	// not have it either. See closeMovedSource.
-	var savedFds map[int]any
-	var savedExecFds, savedDupFds map[int]bool
-	var savedReadMarks map[int]readMark
-	saveFds := func() {
-		if fdsTouched {
-			return
-		}
-		fdsTouched = true
-		savedFds = r.fds
-		// The marks travel with the table, because they are about the table:
-		// a command that redirects a number `exec` had opened is using that
-		// number for itself, and when the command ends the number goes back
-		// to being `exec`'s. Likewise a copy a command made over a number
-		// is that command's, and the number is what it was again after.
-		savedExecFds, savedDupFds, savedReadMarks = r.execFds, r.dupFds, r.readMarks
-		r.fds = maps.Clone(r.fds)
-		r.execFds = maps.Clone(r.execFds)
-		r.dupFds = maps.Clone(r.dupFds)
-		r.readMarks = maps.Clone(r.readMarks)
-		closers = append(closers, closerFunc(func() error {
-			r.fds, r.execFds, r.dupFds = savedFds, savedExecFds, savedDupFds
-			r.readMarks = savedReadMarks
-			return nil
-		}))
-	}
-	// dropFdVarDescriptor takes back a descriptor the shell had picked for a
-	// `{name}` redirection whose name would not take the number.
-	//
-	// The open happened before the store was tried — it has to, since the
-	// number the name receives is the number the open produced — so a
-	// refused store leaves a descriptor nothing published and nothing can
-	// reach. Measured 2026-09-22 on bash 5.3.20: `readonly v=42` and then
-	// three refused `{v}>` redirections in a row, and the next `exec
-	// {q}</dev/null` still answers 10. Here it answered 13, because each
-	// refusal kept the number and the file behind it — which moves every
-	// descriptor a script picks afterwards.
-	//
-	// The file is closed only where this redirection owns the close. A
-	// descriptor that does *not* outlive its command already has its closer
-	// on the list above, and closing it twice is what a second close here
-	// would be.
-	dropFdVarDescriptor := func(fd int, own io.Closer, persists bool) {
-		delete(r.fds, fd)
-		delete(r.execFds, fd)
-		delete(r.dupFds, fd)
-		if persists && own != nil {
-			_ = own.Close()
-		}
-	}
-	// setFdVar stores a `{name}` redirection's number, and on a command that
-	// is a process of its own first takes what the store overwrites so the
-	// command's end can put it back. See fdvarexternal.go.
-	var fdVarsHeld fdVarsInTheCommand
-	setFdVar := func(ref, value, readTarget string) bool {
-		if restore := fdVarsHeld.beforeStore(r, ref); restore != nil {
-			closers = append(closers, restore)
-		}
-		return r.setFdVar(ref, value, readTarget)
-	}
-	// storeFdVar is the last step of every `{name}` redirection that picked
-	// a descriptor — a file, a duplication, a here-document — and the one
-	// place all three settle the descriptor's fate: a refused store takes the
-	// descriptor back (dropFdVarDescriptor), and an accepted one on a
-	// descriptor that outlives its command is written into the table the
-	// command's end puts back, if one was saved.
-	//
-	// That last half is what a persisting descriptor had been missing. The
-	// table is saved whole, on the first redirection that touches it, so a
-	// `{name}` written behind such a redirection was installed into a copy
-	// the command's end then threw away: bash's `true 5>/dev/null
-	// {v}>/dev/null; true >&$v` is 0 and ours said `$v: Bad file
-	// descriptor`. The same throwaway is what a move's source has to be put
-	// back from (closeMovedSource), so a `{v}<&9-` that gives 9 back needs
-	// it too. Measured 2026-10-15 on bash 5.3.20 (#6626).
-	storeFdVar := func(fdVar string, fd int, own io.Closer, persists bool, readTarget string) bool {
-		if !setFdVar(fdVar, itoa(fd), readTarget) {
-			dropFdVarDescriptor(fd, own, persists)
-			return false
-		}
-		if persists && fdsTouched {
-			// Clone before writing: the saved table is the one the Runner
-			// had, and a sibling may be holding it.
-			savedFds = maps.Clone(savedFds)
-			if savedFds == nil {
-				savedFds = map[int]any{}
-			}
-			savedFds[fd] = r.fds[fd]
-		}
-		return true
-	}
-	// closeMovedSource is the second half of `N<&M-`: M is closed, and
-	// forKeeps says whether the command takes that back when it ends.
-	//
-	// No descriptor is really closed here. The move duplicated the source
-	// first, so the open file behind it has another name and ending it would
-	// take that one with it — the same rule `exec {s}>&1; exec {s}>&-` is
-	// about (#2127). Dropping the name is the whole of a move's close.
-	closeMovedSource := func(m int, forKeeps bool) {
-		switch m {
-		case 0:
-			r.Stdin = closedFd{}
-			if forKeeps {
-				savedIn = closedFd{}
-			}
-		case 1:
-			r.redirectStdout(closedFd{})
-			if forKeeps {
-				savedOut = closedFd{}
-			}
-		case 2:
-			r.Stderr = closedFd{}
-			if forKeeps {
-				savedErr = closedFd{}
-			}
-		default:
-			if !forKeeps {
-				// There has to be something to put the number back from.
-				// The destination's own save is not enough: `0<&5-` writes
-				// a named stream and never touches the table, and the
-				// relocating form still owes 5 back when the command ends.
-				saveFds()
-			}
-			delete(r.fds, m)
-			delete(r.execFds, m)
-			delete(r.dupFds, m)
-			if forKeeps && fdsTouched {
-				// Clone before writing: the saved table is the one the
-				// Runner had, and a sibling may be holding it.
-				savedFds = maps.Clone(savedFds)
-				delete(savedFds, m)
-				savedExecFds = maps.Clone(savedExecFds)
-				delete(savedExecFds, m)
-				savedDupFds = maps.Clone(savedDupFds)
-				delete(savedDupFds, m)
-			}
-		}
-	}
+	l.closers = append(l.closers, standingRedirList{r, !compound})
 
 	// Where a failed open is reported is the dialect's answer, and the three
 	// they give differ only when the redirect and its command are on
@@ -375,11 +223,11 @@ func (r *Runner) applyRedirList(
 	if bad, unanswered := r.substitutionTargetWithMore(rs); bad >= 0 || unanswered {
 		if unanswered {
 			r.redirErr = true
-			return closers, nil
+			return l.closers, nil
 		}
 		defer holds.makeFirst(ctx, rs[:bad])()
 		r.refuseSubstitutionTargetWithMore()
-		return closers, nil
+		return l.closers, nil
 	}
 	defer holds.makeFirst(ctx, rs)()
 	trace := r.beginRedirTrace(rs)
@@ -390,7 +238,7 @@ func (r *Runner) applyRedirList(
 		trace.flush()
 		if !firing.fire(ctx, r) {
 			r.redirErr = true
-			return closers, nil
+			return l.closers, nil
 		}
 		last := i == len(rs)-1
 		// Every dialect reports a *simple* command at the line it began
@@ -455,22 +303,22 @@ func (r *Runner) applyRedirList(
 		// the dialect that refuses it first. See fdvarbadname.go.
 		if fdVar != "" && r.fdVarBadNameFailsTheRedirection(fdVar) {
 			r.redirErr = true
-			return closers, nil
+			return l.closers, nil
 		}
 		if fdVar != "" {
 			fdVar = r.fdVarStoredName(fdVar)
 		}
 		// A join of one descriptor's targets and sources that goes both
 		// ways is refused, in the dialect that joins. See modes.
-		if fdVar == "" && modes != nil && modes.mismatch(rd, fd) {
+		if fdVar == "" && l.modes != nil && l.modes.mismatch(rd, fd) {
 			r.diagf("%s\n", Wording(r.diag().JoinedModeMismatch,
-				"file mode mismatch on fd %[1]d", modes.at))
+				"file mode mismatch on fd %[1]d", l.modes.at))
 			r.status = 1
 			r.redirErr = true
 			// And the shell ends on the boundary a duplication target that
 			// is not a descriptor ends it on. See endsTheShellOverABadTarget.
 			r.badDupTarget = true
-			return closers, nil
+			return l.closers, nil
 		}
 		// `<#` and `>#` move where a descriptor next reads or writes. No
 		// file is opened, closed or duplicated, so this is settled before
@@ -485,7 +333,7 @@ func (r *Runner) applyRedirList(
 			}
 			if !r.seekRedirect(rd, fd) {
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 			continue
 		}
@@ -504,7 +352,7 @@ func (r *Runner) applyRedirList(
 				// redirection was for is where that happened — so the
 				// command is what was given up, not the shell. See
 				// giveUpTheCommand.
-				return closers, nil
+				return l.closers, nil
 			}
 			trace.hold(r, heredocTracePiece(rd, body), last, true)
 			// The descriptor it was written for, which this branch used to
@@ -532,26 +380,26 @@ func (r *Runner) applyRedirList(
 				persists = r.fdVarOutlivesItsCommand()
 				if r.unspecified {
 					r.redirErr = true
-					return closers, nil
+					return l.closers, nil
 				}
 				hfd = r.nextFreeFd(-1)
 				holds.took(hfd)
 			}
 			if r.refuseFdOverLimitFor(fdVar, hfd, "") || r.unspecified {
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 			// The text is put on a real descriptor, which is what lets a
 			// child that names the number itself read it. See
 			// Runner.heredocReader.
 			src, closer := r.heredocReader(body)
 			if closer != nil && !persists {
-				closers = append(closers, closer)
+				l.closers = append(l.closers, closer)
 			}
 			// A body joins the set as an opened file does: `cat <f <<<hi` is the
 			// file and then the line, measured, so the source need not be a file
 			// to be one of several.
-			held := r.eachSource(hfd, src, sources)
+			held := r.eachSource(hfd, src, l.sources)
 			if fdVar == "" {
 				holds.join(hfd, true)
 			}
@@ -573,13 +421,13 @@ func (r *Runner) applyRedirList(
 				}
 			default:
 				if !persists {
-					saveFds()
+					l.saveFds()
 				}
 				r.setFd(hfd, held)
 				r.redirWrote(hfd)
-				if fdVar != "" && !storeFdVar(fdVar, hfd, closer, persists, "") {
+				if fdVar != "" && !l.storeFdVar(fdVar, hfd, closer, persists, "") {
 					r.redirErr = true
-					return closers, nil
+					return l.closers, nil
 				}
 			}
 			continue
@@ -599,7 +447,7 @@ func (r *Runner) applyRedirList(
 		// opened. See redirtarget.go.
 		names, bad := r.redirectTargetForItsProcess(rd)
 		if bad {
-			return closers, nil
+			return l.closers, nil
 		}
 		// The word as one name, for the questions that are about the *word*
 		// rather than about what it opens. Several words are not a
@@ -626,7 +474,7 @@ func (r *Runner) applyRedirList(
 			form := r.fdMove()
 			if r.unspecified {
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 			if form != FdMoveIsNotAnOperator && r.moveSuffixCounts(rd) {
 				// atoi cannot fail: fdMoveSource answered for digits.
@@ -635,7 +483,7 @@ func (r *Runner) applyRedirList(
 			}
 			if r.unspecified {
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 		}
 
@@ -659,7 +507,7 @@ func (r *Runner) applyRedirList(
 				), fd))
 				r.status = r.redirectFailureStatus()
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 			name = itoa(end)
 			// And in the dialect that hands the end over rather than
@@ -701,13 +549,13 @@ func (r *Runner) applyRedirList(
 			numbered = rd.N != nil && fdVar == "" && fd != 1
 		} else if r.unspecified {
 			r.redirErr = true
-			return closers, nil
+			return l.closers, nil
 		}
 
 		if op == syntax.TokGreatAmp || op == syntax.TokLessAmp {
 			if !isDescriptorSpec(name) {
 				r.refuseDupTarget(rd, name, fdVar, fd)
-				return closers, nil
+				return l.closers, nil
 			}
 			if rd.N == nil && op == syntax.TokLessAmp {
 				fd = 0
@@ -743,7 +591,7 @@ func (r *Runner) applyRedirList(
 			// single digit, and refuses before it looks at what is open.
 			if r.refuseWideDupTarget(name) || r.unspecified {
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 			if fdVar != "" {
 				if name == "-" {
@@ -768,11 +616,11 @@ func (r *Runner) applyRedirList(
 						}
 						r.status = 1
 						r.redirErr = true
-						return closers, nil
+						return l.closers, nil
 					}
 					if r.unspecified {
 						r.redirErr = true
-						return closers, nil
+						return l.closers, nil
 					}
 					// `exec {name}>&-` closes the descriptor the variable
 					// holds. The close is for keeps — this path never joins
@@ -787,11 +635,11 @@ func (r *Runner) applyRedirList(
 								"%[1]s: ambiguous redirect", fdVar))
 							r.status = 1
 							r.redirErr = true
-							return closers, nil
+							return l.closers, nil
 						}
 						if r.unspecified {
 							r.redirErr = true
-							return closers, nil
+							return l.closers, nil
 						}
 						continue
 					}
@@ -815,7 +663,7 @@ func (r *Runner) applyRedirList(
 					}
 					if r.unspecified {
 						r.redirErr = true
-						return closers, nil
+						return l.closers, nil
 					}
 					if held, ok := r.fds[n]; ok {
 						delete(r.fds, n)
@@ -849,22 +697,22 @@ func (r *Runner) applyRedirList(
 			// Runner.fdVarFrozenRefusedFirst.
 			if r.fdVarFrozenRefusedFirst(fdVar, "") {
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 			persists := fdVar != "" && r.fdVarOutlivesItsCommand()
 			if r.unspecified {
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 			// The number, before the duplication that would use it. There is
 			// no file here for a refusal to have created, which is the whole
 			// of why this side is checked earlier than the other.
 			if r.refuseFdOverLimitFor(fdVar, fd, name) || r.unspecified {
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 			if fd > 2 && !persists {
-				saveFds()
+				l.saveFds()
 			}
 			// Whether a move's destination was open as the move was made,
 			// which bash reads twice: such a move says first that it could
@@ -881,7 +729,7 @@ func (r *Runner) applyRedirList(
 				name,
 				r.dupTargetText(rd, fd, moveFrom, expanded),
 				rd.Op != syntax.TokLessAmp,
-				opened,
+				l.opened,
 			); err != nil {
 				// One dialect says first that the descriptor it picked for
 				// the name could not be made a copy of the source — and the
@@ -904,7 +752,7 @@ func (r *Runner) applyRedirList(
 				// them measured.
 				r.status = r.redirectFailureStatus()
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 			if handOverCoprocEnd {
 				r.coprocEndHandedOver(rd.Op)
@@ -918,15 +766,15 @@ func (r *Runner) applyRedirList(
 				r.markDuplicated(fd, movesACopy)
 			}
 			if moveFrom >= 0 && moveFrom != fd {
-				closeMovedSource(moveFrom, r.moveCloseIsForKeeps(fdVar, destOpen))
+				l.closeMovedSource(moveFrom, r.moveCloseIsForKeeps(fdVar, destOpen))
 			}
 			r.redirWrote(fd)
 			// A duplication opens nothing of its own — the entry is a second
 			// name for a file something else holds — so a refused store
 			// takes only the name.
-			if fdVar != "" && !storeFdVar(fdVar, fd, nil, persists, "") {
+			if fdVar != "" && !l.storeFdVar(fdVar, fd, nil, persists, "") {
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 			continue
 		}
@@ -957,7 +805,7 @@ func (r *Runner) applyRedirList(
 				blocks, unanswered := r.noclobberBlocksAppend()
 				if unanswered {
 					r.redirErr = true
-					return closers, nil
+					return l.closers, nil
 				}
 				if blocks {
 					flags &^= os.O_CREATE
@@ -1008,7 +856,7 @@ func (r *Runner) applyRedirList(
 					blocks, unanswered := r.noclobberBlocksAppend()
 					if unanswered {
 						r.redirErr = true
-						return closers, nil
+						return l.closers, nil
 					}
 					if blocks {
 						flags &^= os.O_CREATE
@@ -1030,7 +878,7 @@ func (r *Runner) applyRedirList(
 				fd = -1
 			}
 		default:
-			return closers, fmt.Errorf("not implemented yet: the %s redirection", rd.Op)
+			return l.closers, fmt.Errorf("not implemented yet: the %s redirection", rd.Op)
 		}
 		if rd.N == nil && flags == os.O_RDONLY {
 			fd = 0
@@ -1048,7 +896,7 @@ func (r *Runner) applyRedirList(
 			}
 			if r.unspecified {
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 		}
 		if fdVar == "" && (fd == 1 || fd == -1) {
@@ -1086,7 +934,7 @@ func (r *Runner) applyRedirList(
 			}
 			if r.fdVarFrozenRefusedFirst(fdVar, readTarget) {
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 			// `set -C` protects the *name* in one shell, and it is checked
 			// here — before any file is opened — because the reference
@@ -1100,7 +948,7 @@ func (r *Runner) applyRedirList(
 				}
 				r.status = 1
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 			// The session's own switch can only take the descriptor back
 			// sooner, never keep it longer — see
@@ -1108,7 +956,7 @@ func (r *Runner) applyRedirList(
 			persists = r.fdVarOutlivesItsCommand()
 			if r.unspecified {
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 		}
 
@@ -1217,7 +1065,7 @@ func (r *Runner) applyRedirList(
 				r.restrictedRedirect(restrictedRedirectWord(rd, name))
 				r.status = restrictedStatus
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 			path := r.atDir(name)
 			if op == syntax.TokLessGreat {
@@ -1242,13 +1090,13 @@ func (r *Runner) applyRedirList(
 			// is opened — the same reading `.` takes (#3402).
 			if flags == os.O_RDONLY && fdVar == "" && (path == "/dev/stdin" || path == "/dev/fd/0") {
 				if fd > 2 {
-					saveFds()
+					l.saveFds()
 				}
-				if err := r.dupFd(fd, "0", "", false, opened); err != nil {
+				if err := r.dupFd(fd, "0", "", false, l.opened); err != nil {
 					r.diagf("%v\n", err)
 					r.status = r.redirectFailureStatus()
 					r.redirErr = true
-					return closers, nil
+					return l.closers, nil
 				}
 				r.redirWrote(fd)
 				continue
@@ -1273,7 +1121,7 @@ func (r *Runner) applyRedirList(
 				// was.
 				r.status = r.redirectFailureStatus()
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 
 			// `>;` never opens the target. The command writes into a
@@ -1308,7 +1156,7 @@ func (r *Runner) applyRedirList(
 				if !r.allowed(ctx, action) {
 					r.status = r.redirectFailureStatus()
 					r.redirErr = true
-					return closers, nil
+					return l.closers, nil
 				}
 			}
 			// A background job's pid is settled before an open that may never
@@ -1330,7 +1178,7 @@ func (r *Runner) applyRedirList(
 				r.reportRefusal(action)
 				r.status = r.redirectFailureStatus()
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 			if err != nil {
 				r.emit(ctx, Event{Kind: EventError, Action: action, Err: err})
@@ -1361,13 +1209,13 @@ func (r *Runner) applyRedirList(
 					r.diagf("%s\n", Wording(r.diag().EmptyRedirectTarget, "", name))
 					r.status = r.redirectFailureStatus()
 					r.redirErr = true
-					return closers, nil
+					return l.closers, nil
 				}
 				r.diagf("%s\n", Wording(format, fallback,
 					name, r.diag().openReason(err, creating)))
 				r.status = r.redirectFailureStatus()
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 			// The open that happened, not only the one that failed: an audit
 			// trail fed by the error path alone held every file the shell could
@@ -1384,47 +1232,47 @@ func (r *Runner) applyRedirList(
 			if r.refuseFdOverLimitFor(fdVar, fd, name) || r.unspecified {
 				_ = f.Close()
 				r.redirErr = true
-				return closers, nil
+				return l.closers, nil
 			}
 			switch {
 			case truncateAtEnd && !persists:
 				// The cut is the close, for the reason the rename below is:
 				// one closer, so the file is closed once.
-				closers = append(closers, truncateOnSuccess{r: r, f: f, serial: r.stmtSerial})
+				l.closers = append(l.closers, truncateOnSuccess{r: r, f: f, serial: r.stmtSerial})
 			case renameTo != "":
 				// The rename is the close, and it has to be *this* closer
 				// rather than an extra one beside it: closing the file twice
 				// is what a plain closer and a rename closer together would
 				// do. See renameOnSuccess, which reads the status the
 				// command ended at.
-				closers = append(closers, renameOnSuccess{
+				l.closers = append(l.closers, renameOnSuccess{
 					r: r, f: f, temp: path, target: renameTo,
 				})
 			case !persists:
 				// A descriptor that outlives the command must not be closed
 				// when it ends, which is the same exemption `exec` already has
 				// — exec skips every closer.
-				closers = append(closers, f)
+				l.closers = append(l.closers, f)
 			}
 
 			switch fd {
 			case -1:
-				w := r.eachTarget(-1, f, opened)
+				w := r.eachTarget(-1, f, l.opened)
 				r.Stdout, r.Stderr = w, w
 			case 0:
-				r.Stdin = r.eachSource(0, f, sources)
+				r.Stdin = r.eachSource(0, f, l.sources)
 				r.noteOpenedStdin()
 			case 1:
-				r.redirectStdout(r.eachTarget(1, f, opened))
+				r.redirectStdout(r.eachTarget(1, f, l.opened))
 			case 2:
-				r.Stderr = r.eachTarget(2, f, opened)
+				r.Stderr = r.eachTarget(2, f, l.opened)
 			default:
 				// A descriptor beyond the three named streams goes into the
 				// table, where `>&N` finds it. `default` used to land on stdout,
 				// so `exec 3>out.txt` sent every later `echo` into the file —
 				// then it was refused outright, and now the number is kept.
 				if !persists {
-					saveFds()
+					l.saveFds()
 				}
 				// And a number repeated in one redirection list joins its
 				// targets exactly as a named stream does, under the dialect
@@ -1446,9 +1294,9 @@ func (r *Runner) applyRedirList(
 				var held any = f
 				switch {
 				case flags == os.O_RDONLY:
-					held = r.eachSource(fd, f, sources)
+					held = r.eachSource(fd, f, l.sources)
 				case flags&os.O_RDWR == 0:
-					held = r.eachTarget(fd, f, opened)
+					held = r.eachTarget(fd, f, l.opened)
 				}
 				r.setFd(fd, held)
 				r.redirWrote(fd)
@@ -1461,9 +1309,9 @@ func (r *Runner) applyRedirList(
 					if flags&os.O_WRONLY == 0 {
 						readTarget = name
 					}
-					if !storeFdVar(fdVar, fd, f, persists, readTarget) {
+					if !l.storeFdVar(fdVar, fd, f, persists, readTarget) {
 						r.redirErr = true
-						return closers, nil
+						return l.closers, nil
 					}
 					if bothStreams {
 						// And standard error goes to the name's file with
@@ -1474,7 +1322,7 @@ func (r *Runner) applyRedirList(
 						// fills both, measured 2026-10-15 on zsh 5.9.2
 						// (#6665). Put back with the command's other streams
 						// unless the command is `exec`.
-						r.Stderr = r.eachTarget(2, f, opened)
+						r.Stderr = r.eachTarget(2, f, l.opened)
 					}
 				}
 			}
@@ -1494,7 +1342,7 @@ func (r *Runner) applyRedirList(
 				// that writes to every target of a stream writes to this one
 				// twice. `unsetopt multios` leaves one copy, which is the
 				// same axis answering the other way.
-				r.Stderr = r.eachTarget(2, f, opened)
+				r.Stderr = r.eachTarget(2, f, l.opened)
 			}
 		}
 	}
@@ -1502,7 +1350,7 @@ func (r *Runner) applyRedirList(
 	if !firing.fire(ctx, r) {
 		r.redirErr = true
 	}
-	return closers, nil
+	return l.closers, nil
 }
 
 // openRaised opens path for a redirection and moves the file out of the way

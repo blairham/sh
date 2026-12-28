@@ -378,21 +378,38 @@ func (r *Runner) unsealCallerLocals(sc *scope) {
 
 // callerShadowHolders is, per name any call below this one declared local,
 // the innermost such call's scope.
+//
+// A name a caller has itself sealed, above every local of it, has none: what
+// that caller holds is already the shell's own name, so sealing it again would
+// make a second holder of one saved copy, and the outer seal's return would
+// write its own view back over a write this call made. Measured 2026-12-28 on
+// ksh93u+ 2012-08-01, five runs, every run identical (#7980): `x=5; function h
+// { typeset x=H; g; echo "h=$x"; }; function g { f; echo "g=$x"; }; function
+// f { typeset -n x=x; x=7; }; h; echo "out=$x"` prints g=7, h=H and out=7.
 func (r *Runner) callerShadowHolders() map[string]*scope {
 	var holders map[string]*scope
+	var settled map[string]bool
 	for i := len(r.scopes) - 2; i >= 0; i-- {
 		for _, rec := range r.scopes[i].records {
 			if !rec.holds(recValue) {
 				continue
 			}
 			name := rec.name
-			if _, taken := holders[name]; taken {
+			if _, taken := holders[name]; taken || settled[name] {
 				continue
 			}
 			if holders == nil {
 				holders = map[string]*scope{}
 			}
 			holders[name] = r.scopes[i]
+		}
+		for name := range r.scopes[i].sealed {
+			if _, taken := holders[name]; !taken {
+				if settled == nil {
+					settled = map[string]bool{}
+				}
+				settled[name] = true
+			}
 		}
 	}
 	return holders

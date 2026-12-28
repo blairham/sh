@@ -171,9 +171,10 @@ type liftedShadow struct {
 // wants and is right for the opposite reason: a seal is reading past *one*
 // call's declaration, and this is writing past all of them. setGlobalVar
 // walks the stack the same way for the scalar spelling, so the two routes
-// name the same cell.
+// name the same cell. Counted from the innermost seal on name, where there is
+// one; see scopesPastTheSeal.
 func (r *Runner) outermostScopeHolding(name string) *scope {
-	for _, sc := range r.scopes {
+	for _, sc := range r.scopesPastTheSeal(name) {
 		if sc.shadowsValue(name) {
 			return sc
 		}

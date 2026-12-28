@@ -308,7 +308,7 @@ func (r *Runner) declarationSplitForTheRedirections(
 		preAt[i] = len(pre)
 		pre = append(pre, argv[i])
 		post[i] = declarationOperandName(argv[i])
-		if appended != nil && appended[i] {
+		if i < len(appended) && appended[i] {
 			// `c+=(b=1)` is stored at its turn ahead, under its name, and the
 			// utility behind refuses the name `c+` into the redirections
 			// (#8096).

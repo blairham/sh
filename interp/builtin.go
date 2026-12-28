@@ -8499,8 +8499,6 @@ func biLocal(r *Runner, ctx context.Context, args []string) int {
 }
 
 // localLine is biLocal's full road, for a line or the rest of one.
-//
-//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 	written := args
 	defer func() {
@@ -8578,6 +8576,16 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 	// `local -P + v` is reached, and ahead of every operand below because the
 	// answer is the line's. See Runner.signAloneIsNotAPrivateDeclaration.
 	r.signAloneIsNotAPrivateDeclaration(args, f)
+	if code, answered := r.localListings(word, args, f); answered {
+		return code
+	}
+	return r.localLineDeclares(word, args, f, nowhere)
+}
+
+// localListings is the part of localLine that is a listing rather than a
+// declaration: a tie, the filtered listing, and the bare and `-p` forms. The
+// bool is whether the line was one.
+func (r *Runner) localListings(word string, args []string, f declareFlags) (int, bool) {
 	// The `-T` letter's own shapes, which this word carries and did not act
 	// on: `local -T A a` declared two ordinary names and left them untied.
 	// Answered through the same helper `typeset` and `declare` reach, which
@@ -8596,7 +8604,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 	// variables` there (#5101).
 	if !f.print || (f.remove && len(args) > 0) {
 		if code, isTie := r.tieDeclaration(word, args, f, true); isTie {
-			return code
+			return code, true
 		}
 	}
 	// And the filtered listing, which is `declare -p`'s and not this word's:
@@ -8605,72 +8613,83 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 	// below, which would otherwise take it. See Runner.filteredPrintListing.
 	if len(args) == 0 {
 		if code, answered := r.filteredPrintListing(f); answered {
-			return code
+			return code, true
 		}
 	}
 	if len(args) == 0 || f.print {
-		// Bare `local` is a listing, and the shells do not agree what of —
-		// see BareLocalListingForm. `local -p` is the same listing spelled
-		// as a letter, except when operands narrow it to named declarations.
-		//
-		// At the top level too, in the dialect that lets the word run there
-		// at all: zsh 5.9.2's top-level `local -p` lists exactly as `typeset
-		// -p` does — the named row, `no such variable` at 1 for a missing
-		// name, the whole table with no operand — and a bare `local` and
-		// `local +` write what `typeset` and `typeset +` write. Measured
-		// 2026-10-15 under `env -i PATH=/usr/bin:/bin` and `-f`. This gated
-		// on a running function, so every one of those wrote nothing at 0
-		// (#6450).
-		//
-		// Narrowed to the running call's own names in the dialect that reads
-		// the word that way — the *listing* is `declare -p`'s, and which
-		// names are in it is this word's. See Runner.localListingSkipsAName.
-		// There is no running call at the top level, so nothing to narrow to.
-		//
-		// The operands are the listing's to perform first, through the same
-		// helper `typeset -p` reaches: `f(){ local -p y=(1 2); }` declares
-		// and lists `y` in bash 5.3.20, and `x=5; local -p x=7` lists `x=5`
-		// in zsh 5.9.2, where this word refused both as names not found.
-		if len(args) > 0 {
-			if len(r.scopes) > 0 {
-				defer r.localListingIsTheRunningCallsOwn()()
-			}
-			if code, took := r.declarePrintPerformsItsOperands(word, args, f); took {
-				return code
-			}
-			return r.declarePrint(args)
-		}
-		listsEvery := r.sem().BareLocalListing == BareLocalListsEveryParameter
-		if (f.remove || listsEvery && f.attributeLetterWritten()) && !f.print {
-			// A plus sign with nothing after it is `typeset`'s plus listing
-			// and not this word's own, whole table and all. Measured
-			// 2026-10-01 on zsh 5.9.2 inside a function: `local +` writes
-			// what `typeset +` writes, names and no values, and `local +x`
-			// writes the exported names, where this wrote every value
-			// (#5157).
-			//
-			// The minus form too, where the bare word lists every parameter:
-			// measured 2026-10-16 on zsh 5.9.2 inside a function, `local -i`
-			// writes `typeset -i`'s integer rows, `local -a` the arrays,
-			// `local -x` the exports and `local -F` nothing on a table with
-			// no float, where this wrote the whole table for every one of
-			// them (#6810).
-			if code, answered := r.declarationListing(f); answered {
-				return code
-			}
-		}
-		if f.print && r.sem().BareLocalListing == BareLocalListsEveryParameter {
-			// Where the bare word lists every parameter, the letter picks
-			// `-p`'s form for it as it does for `typeset`: measured
-			// 2026-10-15 on zsh 5.9.2, `local -p` writes exactly what
-			// `typeset -p` writes — 75 rows to the bare word's 131 — inside a
-			// function and at the top level alike. This wrote the bare form
-			// for both. The form that lists the call's locals writes them in
-			// `-p`'s shape already, with or without the letter (#6450).
-			return r.declarePrint(nil)
-		}
-		return r.bareLocalListing()
+		return r.localListing(word, args, f), true
 	}
+	return 0, false
+}
+
+// localListing is bare `local`, `local -p` and their plus forms.
+func (r *Runner) localListing(word string, args []string, f declareFlags) int {
+	// Bare `local` is a listing, and the shells do not agree what of —
+	// see BareLocalListingForm. `local -p` is the same listing spelled
+	// as a letter, except when operands narrow it to named declarations.
+	//
+	// At the top level too, in the dialect that lets the word run there
+	// at all: zsh 5.9.2's top-level `local -p` lists exactly as `typeset
+	// -p` does — the named row, `no such variable` at 1 for a missing
+	// name, the whole table with no operand — and a bare `local` and
+	// `local +` write what `typeset` and `typeset +` write. Measured
+	// 2026-10-15 under `env -i PATH=/usr/bin:/bin` and `-f`. This gated
+	// on a running function, so every one of those wrote nothing at 0
+	// (#6450).
+	//
+	// Narrowed to the running call's own names in the dialect that reads
+	// the word that way — the *listing* is `declare -p`'s, and which
+	// names are in it is this word's. See Runner.localListingSkipsAName.
+	// There is no running call at the top level, so nothing to narrow to.
+	//
+	// The operands are the listing's to perform first, through the same
+	// helper `typeset -p` reaches: `f(){ local -p y=(1 2); }` declares
+	// and lists `y` in bash 5.3.20, and `x=5; local -p x=7` lists `x=5`
+	// in zsh 5.9.2, where this word refused both as names not found.
+	if len(args) > 0 {
+		if len(r.scopes) > 0 {
+			defer r.localListingIsTheRunningCallsOwn()()
+		}
+		if code, took := r.declarePrintPerformsItsOperands(word, args, f); took {
+			return code
+		}
+		return r.declarePrint(args)
+	}
+	listsEvery := r.sem().BareLocalListing == BareLocalListsEveryParameter
+	if (f.remove || listsEvery && f.attributeLetterWritten()) && !f.print {
+		// A plus sign with nothing after it is `typeset`'s plus listing
+		// and not this word's own, whole table and all. Measured
+		// 2026-10-01 on zsh 5.9.2 inside a function: `local +` writes
+		// what `typeset +` writes, names and no values, and `local +x`
+		// writes the exported names, where this wrote every value
+		// (#5157).
+		//
+		// The minus form too, where the bare word lists every parameter:
+		// measured 2026-10-16 on zsh 5.9.2 inside a function, `local -i`
+		// writes `typeset -i`'s integer rows, `local -a` the arrays,
+		// `local -x` the exports and `local -F` nothing on a table with
+		// no float, where this wrote the whole table for every one of
+		// them (#6810).
+		if code, answered := r.declarationListing(f); answered {
+			return code
+		}
+	}
+	if f.print && r.sem().BareLocalListing == BareLocalListsEveryParameter {
+		// Where the bare word lists every parameter, the letter picks
+		// `-p`'s form for it as it does for `typeset`: measured
+		// 2026-10-15 on zsh 5.9.2, `local -p` writes exactly what
+		// `typeset -p` writes — 75 rows to the bare word's 131 — inside a
+		// function and at the top level alike. This wrote the bare form
+		// for both. The form that lists the call's locals writes them in
+		// `-p`'s shape already, with or without the letter (#6450).
+		return r.declarePrint(nil)
+	}
+	return r.bareLocalListing()
+}
+
+// localLineDeclares is localLine once the line is a declaration: `local -`,
+// `local -g`, the names, and every operand declared in the running call.
+func (r *Runner) localLineDeclares(word string, args []string, f declareFlags, nowhere bool) int {
 	if kept, dash := localDashOperands(args); dash {
 		// `local -` is the operand that is not a name — see localdash.go.
 		// Taken out before the names are checked, because that check is what
@@ -8728,26 +8747,7 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 		return status
 	}
 	if nowhere {
-		// The names have been read and a bad one has already been refused;
-		// what does not happen is the declaration. See
-		// Semantics.LocalThroughCommandDeclaresNothing.
-		if ended {
-			return r.endAfterABadName(status)
-		}
-		// And a value the name would not take is still refused: measured
-		// 2026-10-15 on dash 0.5.12, `f() { command local OPTIND=x; echo
-		// $?; }; f` is `local: Illegal number: x` and then 2, the script
-		// going on. See RefuseValues.
-		for _, a := range args {
-			if name, value, hasValue, _ := r.declarationOperand(a); hasValue &&
-				r.refuseTheValue(name, value, assignedByDeclaration) {
-				if r.ctl == controlExit {
-					return r.status
-				}
-				status = 1
-			}
-		}
-		return status
+		return r.localDeclaresNothing(args, status, ended)
 	}
 	defer func(was bool) { r.declarationEvaluatesItsValue = was }(r.declarationEvaluatesItsValue)
 	// What a valueless operand asks of the letters, answered once for the
@@ -8760,445 +8760,8 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 		plainScope = r.scopes[len(r.scopes)-1]
 	}
 	for _, a := range args {
-		// The line's letters, copied per operand: what one operand adds to
-		// them is its own. A fresh local of one of the shell's own integer
-		// slots takes the integer letter below, and written onto the line's
-		// flags it reached every name after it — `local OPTIND o` made `o`
-		// an integer, so `getopts ab o` stored 0 for every letter, where zsh
-		// 5.9.2 leaves `o` a plain scalar (getopts/a-function-with-its-own-
-		// optind). A subscripted operand's array letter is the same shape.
-		lineFlags, asked := f, lineAsked
-		name, value, hasValue, appends := r.declarationOperand(a)
-		// See declareNames: this line's numeric letter evaluates the value.
-		r.declarationEvaluatesItsValue = hasValue && (lineFlags.integer || lineFlags.float)
-		if plainScope != nil {
-			// The line has no letters, or only `-i` (onlyTheIntegerLetter) or
-			// `-a`/`-A` (onlyTheContainerLetter), and the step is the one
-			// localPlainLine takes: see plainline.go.
-			taken, stop := r.localOverNothing(plainScope, name, value, hasValue, appends, lineFlags, asked)
-			if stop {
-				return r.status
-			}
-			if taken {
-				continue
-			}
-		}
-		// The hide-in-scope letter asks for an ordinary local over the
-		// shell's own name, which is the one way past the second reason
-		// alone. Measured — see Runner.refusePrivateDeclaration. The bare
-		// sign is the other way past and is not asked here any more: such a
-		// line is not a private declaration at all, and
-		// signAloneIsNotAPrivateDeclaration says so once for the call.
-		if r.kindLetterOverAShellParameterRefused(name, lineFlags) {
-			// A kind letter aimed at one of the shell's own parameters. Ahead
-			// of `private`'s two refusals, which is measured rather than
-			// chosen: `f(){ private -A path }` is the type sentence and is
-			// fatal, where `f(){ private -i RANDOM }` — a letter that slot
-			// takes — is the scope sentence at 1 with the script carrying on.
-			// See interp/parameterkindfixed.go.
+		if r.localOperand(word, a, f, lineAsked, plainScope, &status) == operandEndsTheBuiltin {
 			return r.status
-		}
-		if r.refusePrivateDeclaration(name, lineFlags.hideNamed && lineFlags.hide) {
-			// `private` over a name the running call has already declared,
-			// or over one the shell holds a binding for — the two refusals
-			// that belong to the second word and not to this one. Ahead of
-			// everything below, because the declaration does not happen: the
-			// binding standing there keeps its value and its letters, and the
-			// operands after it are still declared. See
-			// interp/privatescope.go.
-			status = 1
-			continue
-		}
-		if r.fixedSlotRefusesThisOperand(name, lineFlags) {
-			// A kind letter aimed at a name this call declared **private**,
-			// whose slot takes the one kind the declaration gave it. Behind
-			// `private`'s own scope refusal, which is measured: `private at;
-			// private -a at` is `can't change scope of existing param` at 1
-			// with the script carrying on, so that word never reaches this.
-			// See interp/privatekindfixed.go.
-			return r.status
-		}
-		if lineFlags.nameref && r.namerefNameCannotBeSubscripted(word, name) {
-			// A reference is a name, and a subscript is not part of one —
-			// `local` refuses it in the same words `declare` does, under its
-			// own word. Ahead of the subscript branch below, which would
-			// otherwise declare the element the operand names. See
-			// Runner.namerefNameCannotBeSubscripted.
-			if r.unspecified || r.ctl == controlExit {
-				return r.status
-			}
-			r.assignFailed = true
-			continue
-		}
-		if !hasValue && r.subscriptedLiteralOperandRefused(name, lineFlags) {
-			// `local b[1]=(p q)`, the same question `typeset` asks of it.
-			// See Runner.subscriptedLiteralOperandRefused (#6828).
-			return r.status
-		}
-		if r.typeLetterOverAnArrayLiteralRefused(name, lineFlags) {
-			// `local -i z=(1 2)` is refused in the same words `typeset -i
-			// z=(1 2)` is, with `local` in the location — see
-			// typeLetterOverAnArrayLiteralRefused, which is one gate for all
-			// four declaration utilities.
-			return r.status
-		}
-		if r.unspecified {
-			return r.status
-		}
-		if base, subs, subscripted := r.operandSubscripts(word, name); subscripted {
-			if hasValue {
-				if len(r.scopes) > 0 && r.producedLocalRefused(base) {
-					// `local FUNCNAME[0]=x` is refused as the whole name
-					// is. See ProducedDeclaration.LocalIsRefused.
-					continue
-				}
-				// `local a[1]=v` is `typeset a[1]=v` under the other word, and
-				// the scope is the whole of what it adds — see declareelement.go.
-				r.declareElement(base, subs[:len(subs)-1], subs[len(subs)-1], value, appends, lineFlags, true)
-				if r.unspecified || r.operandGaveUpTheBuiltin() {
-					return r.status
-				}
-				continue
-			}
-			// And with no value the brackets are still read where the
-			// dialect reads them, and the name declared is the *base* with
-			// the array letter on it — measured, bash's `local 'a[1]'`
-			// leaves `declare -a a`, a fresh local array, where this
-			// declared a local literally named `a[1]` (#3501, #1380).
-			n, letters, done := r.valuelessSubscriptedOperand(base, subs, lineFlags, true)
-			if done {
-				if r.unspecified || r.operandGaveUpTheBuiltin() {
-					return r.status
-				}
-				continue
-			}
-			if r.unspecified {
-				return r.status
-			}
-			name, lineFlags = n, letters
-			asked = askLetters(lineFlags)
-		}
-		// Before the attributes, for the reason biTypeset gives: `-x` here
-		// must not answer for the name this declaration shadows.
-		wasExported := r.isExported(name)
-		if r.restrictedDeclarationRefused(name, lineFlags, hasValue, true) {
-			// A name restricted mode froze, which this local may not shadow.
-			// See Runner.restrictedDeclarationRefused.
-			if r.unspecified || r.ctl == controlExit {
-				return r.status
-			}
-			r.assignFailed = true
-			continue
-		}
-		if r.valuelessLocalKeepsTheFreeze(name, hasValue) {
-			// dash's `local a` over a frozen `a`: silent, 0, and the frozen
-			// binding is what the call sees. See valuelessfrozenlocal.go.
-			continue
-		}
-		if r.unspecified {
-			return r.status
-		}
-		if r.declarationShadowRefused(name) {
-			// See biDeclare: the operand is refused and the rest are still
-			// declared, which is what the shell that refuses does — and the
-			// fatal answer keeps its own status, which the `return 1` at the
-			// end of this would otherwise overwrite.
-			if r.unspecified || r.ctl == controlExit {
-				return r.status
-			}
-			r.assignFailed = true
-			continue
-		}
-		if len(r.scopes) > 0 && r.producedLocalRefused(name) {
-			// A parameter the shell keeps for itself. See
-			// ProducedDeclaration.LocalIsRefused.
-			continue
-		}
-		// shadow does nothing when there is no scope to save into, which is
-		// the dialect that took this as a global: there is nothing to put
-		// back, and it becomes a plain assignment.
-		r.localOverACycle(name, lineFlags, hasValue, value)
-		fresh, redeclared := r.shadow(name)
-		if r.kindLetterUntiesAScriptTie(name, lineFlags) {
-			// The same untie `typeset` makes, on the one declaration route
-			// that does not go through declareNames: a call's own tie given a
-			// kind letter by `local` in that call. Measured 2026-10-15 on zsh
-			// 5.9.2, `f(){ typeset -T FOO foo; local -i FOO }` leaves `foo`
-			// gone and `FOO` `integer-local`, as the `typeset -i FOO`
-			// spelling does. A fresh local over an outer tie answers no,
-			// because the tie does not describe the binding just made. See
-			// Runner.kindLetterUntiesAScriptTie.
-			if r.unspecified || r.ctl == controlExit {
-				return r.status
-			}
-			r.assignFailed = true
-			continue
-		}
-		// And a name already holding a **reference** puts everything below on
-		// what it points at. After the shadow, which is what leaves a fresh
-		// binding out of it: the copy drops the reference along with every
-		// other attribute. See interp/namerefattribute.go.
-		if target, follows := r.attributeFollowsTheReference(name, lineFlags); follows {
-			name = target
-			wasExported = r.isExported(name)
-			// **The binding this word makes is the target's.** `local`
-			// declares, and what it declares through a reference is the name
-			// the reference points at — so the shadow is taken there too, and
-			// what the line writes goes away with the call like any other
-			// local. See Runner.aDeclarationThroughAReferenceIsTheTargets.
-			fresh, redeclared = r.declarationThroughAReferenceShadowsTheTarget(name, fresh, redeclared, r.shadow)
-		}
-		// After the shadow, for the reason biDeclare gives: the cell this
-		// declaration writes is a fresh binding, and an attribute applied
-		// ahead of the shadow was saved as the *outer* name's and came back
-		// on return as its own (#1673).
-		// What the name carries before the letters land, so a refused
-		// reference below can put it back — the same hold biDeclare takes,
-		// and one function rather than two. See declarationtakenback.go.
-		// A fresh local of one of the shell's own slots takes the slot's
-		// kind. See Runner.localSlotKind.
-		slot := ScalarParameter
-		if fresh {
-			slot = r.localSlotKind(name, lineFlags)
-			r.slotLettersSurviveTheShadow(name, lineFlags)
-			if r.localKeepsTheOuterValue(name) {
-				// A name whose local starts as the outer binding, value and
-				// attributes — a freeze among them, which then refuses this
-				// line's value. See Runner.MarkLocalKeepsTheOuterValue.
-				r.restoreTheOuterBinding(name)
-				r.restoreTheOuterFreeze(name)
-			}
-			r.localIntegerLetterOwnsTheBase(name, lineFlags)
-		}
-		if slot == IntegerParameter {
-			lineFlags.integer, lineFlags.base, lineFlags.baseNamed = true, r.localSlotBase(name), true
-			asked = askLetters(lineFlags)
-		}
-		// What the name carried before the letters land, which only a
-		// reference's refused aim puts back — so held only where the line
-		// writes the letter (#6373).
-		var held declarationHeld
-		if lineFlags.nameref {
-			held = r.holdTheDeclaration(name)
-		}
-		r.noteALetterMakingAFrozenScalarAContainer(name, lineFlags)
-		r.applyAttributes(name, lineFlags)
-		// Over a binding this line made only — see biDeclare's call.
-		if !redeclared {
-			r.localExportAttribute(name, lineFlags.export)
-		}
-		if r.unspecified {
-			// The declaration is not made at all: reporting the unanswered
-			// axis and then assigning anyway is the silent wrong answer.
-			return r.status
-		}
-		r.shadowedExport(name, wasExported)
-		// After the shadow, for the reason biDeclare gives: the scope has
-		// just saved the outer name's attribute and this is what may change
-		// it. See hideinscope.go.
-		r.setHideInScope(name, lineFlags)
-		// After the shadow, the same order `typeset -A` keeps: the caller's
-		// absence comes back when the function returns. Through the shared
-		// mark rather than an `if` of its own, because the copy that stood
-		// here had the table's half and not the array's — see
-		// markDeclaredCompound and #1535.
-		if !r.markDeclaredCompound(name, fresh, lineFlags, hasValue) {
-			if r.unspecified || r.ctl == controlExit {
-				return r.status
-			}
-			r.assignFailed = true
-			continue
-		}
-		// A plain word over a name really holding an array, which is the
-		// same refusal `typeset`, `declare`, `readonly` and `export` already
-		// make and which this word was the one not making (#5074).
-		//
-		// **The rule is keyed on the word doing the second declaration**,
-		// which is what a grid over the *first* word cannot see. Holding the
-		// first fixed and moving the second is what found it:
-		//
-		//	typeset -a v; typeset v=x 	refused	<- has the gate
-		//	local   -a v; typeset v=x 	refused	<- has the gate
-		//	typeset -a v; local   v=x 	taken  	<- no gate
-		//	local   -a v; local   v=x 	taken  	<- no gate
-		//
-		// It is not about `private`, which is how the issue was first framed
-		// and which its own controls disproved: the rows with no `private`
-		// anywhere refuse identically, and so do the rows with no
-		// `zsh/param/private` loaded at all.
-		//
-		// `fresh` is the loop's own answer rather than a constant, unlike
-		// the `readonly`/`export` site which has no shadow to take: a
-		// declaration that really did make a new binding writes a cell
-		// holding nothing, and that is the case the gate's own doc exempts.
-		//
-		// **It cannot be observed to matter here, and that is measured**:
-		// the shadow above has already replaced the cell by the time this
-		// asks, so wherever `fresh` is true `compoundCell` is false and the
-		// gate returns at its first line either way. A mutant passing a
-		// constant `false` survives the whole of interp and dialect and
-		// agrees with the reference on `local -a v=(1 2)` over an outer
-		// array, over an outer association, and from inside a named
-		// function. It is passed anyway because the argument is the *shared*
-		// gate's, four other callers answer it for real, and a constant at
-		// this one site would be a difference between the five that the next
-		// reader has to re-derive. Recorded so that reader does not go
-		// looking for the row that would kill it.
-		//
-		// Its **position** is free for the same reason: moved ahead of the
-		// compound mark above, all sixty-four grid rows still agree. It sits
-		// behind the mark because that is the order the other four words ask
-		// in, not because anything measured requires it.
-		if hasValue && r.inconsistentTypeRefused(name, fresh, lineFlags) {
-			return r.status
-		}
-		if r.unspecified {
-			return r.status
-		}
-		if lineFlags.readonly && lineFlags.readonlyOff {
-			// `local +r y` after this same call's `local -r y=1`, which is
-			// the one shape that reaches this with a freeze still standing:
-			// the shadow above clears an attribute it *displaced*, and a
-			// second declaration of a name this scope already shadowed
-			// finds the copy made and nothing left to displace. Measured
-			// 2026-09-07 — zsh answers `in=[2]`, bash refuses the
-			// declaration before it gets here, and the two shells without
-			// `local` never arrive.
-			if code := r.removeReadonly(name, hasValue); code != 0 {
-				return code
-			}
-			if r.unspecified || r.ctl == controlExit {
-				return r.status
-			}
-		}
-		if lineFlags.nameref {
-			// `local -n out=$1` — the common spelling of a name reference,
-			// and the reason the letter is on this word at all. Behind the
-			// shadow, which is the whole of what `local` adds to it: the
-			// reference belongs to this call and the caller's own name of
-			// the same spelling gets itself back on return. See
-			// interp/nameref.go.
-			// The same adopt the `declare` spelling makes, and folded here
-			// rather than left behind: a value an assignment prefix put in
-			// this cell is this call's own, so `f() { local -n r; }; r=tgt
-			// f` aims at `tgt` where the *caller's* `r=tgt` is not adopted.
-			// See the declaration loop in interp/declarebuiltin.go, where
-			// the rows are.
-			adopts := !fresh || r.prefixEntryIsInThisCell(name)
-			if code := r.declareNameref(word, name, value, lineFlags, hasValue,
-				appends, r.attrHas(name, attrReadonly) && !lineFlags.readonlyOff, adopts, held,
-				fresh); code != 0 {
-				status = code
-				if r.ctl == controlExit {
-					return r.status
-				}
-				r.assignFailed = true
-				continue
-			}
-			// The readonly letter, which is marked at the bottom of this
-			// loop and which this branch's `continue` walked past — the same
-			// line biDeclare's reference branch was missing. `local -rn`
-			// freezes the call's own reference and the caller gets its own
-			// back on return, which is what the shadow is for.
-			if lineFlags.readonly && !lineFlags.readonlyOff {
-				r.markReadonly(name)
-			}
-			continue
-		}
-		switch {
-		case hasValue && r.arrayLiteralHiddenByQuoting(name, value, appends):
-			// `local -a q="(1 2)"` is the same operand `typeset -a q="(1 2)"`
-			// carries, and the word does not change what the text means —
-			// measured, bash leaves two elements under either spelling. Ahead
-			// of both stores below for the reason it is ahead of biDeclare's:
-			// they would put the characters in element 0. This builtin has a
-			// loop of its own, so the rule has to be asked in both places or
-			// the shell answers one spelling and not the other.
-			//
-			// And the give-up with it: `local -a x="(a;b)"` is refused
-			// inside the re-read and costs the rest of the line, exactly as
-			// the other word's operand does.
-			if r.unspecified || r.operandGaveUpTheBuiltin() {
-				return r.status
-			}
-		case hasValue && appends:
-			// `local a+=2` joins what the *local* is holding, which the
-			// shadow above has already made: with no outer value carried
-			// in, `f(){ local a+=2; }` leaves `2`. See declarationAppend.
-			if !r.declarationAppend(name, value, false, fresh) {
-				return r.status
-			}
-			if r.ctl == controlExit {
-				return r.status
-			}
-		case hasValue && slot == ArrayParameter:
-			r.setDeclaredSlotArray(name, value)
-		case hasValue && r.refuseTheValue(name, value, assignedByDeclaration):
-			// A value the name does not take. Asked here, as the
-			// declaration it is, because the store below is setVar's and
-			// would ask it as a command's write — and measured 2026-10-15
-			// on dash 0.5.12, `f() { local OPTIND=x; }; f` is `local:
-			// Illegal number: x` and the script ends at 2, as `export
-			// OPTIND=x` does. See RefuseValues.
-			if r.ctl == controlExit {
-				return r.status
-			}
-			status = 1
-		case hasValue:
-			r.setVar(name, value)
-			if r.ctl == controlExit {
-				return r.status
-			}
-			// `set -a` reaches a local's value as it reaches every other
-			// declaration's: `set -a; f() { local sb=1; }` lists `declare -x
-			// sb="1"` in bash 5.3.20 and `scalar-local-export` in zsh 5.9.2,
-			// and dash 0.5.12 and BusyBox ash list `export sb='1'`. The store
-			// is setVar's rather than a declaration's, which is why the mark
-			// that setVarAs makes for the other words is made here (#7283).
-			r.markForAllexport(name)
-		default:
-			if r.deferredNameListsAsAnOperand(name, asked.none, redeclared) {
-				// And the deferred name's bare row under this word too,
-				// which is not a copy of the branch in biDeclare but the
-				// same question asked in the loop this builtin keeps of its
-				// own: `local funcstack` at the top level writes `funcstack`
-				// and inside a function writes nothing, in the reference and
-				// here, because there the declaration really does make the
-				// binding. See Runner.deferredNameListsAsAnOperand.
-				r.printf("%s\n", name)
-				continue
-			}
-			if r.valuelessDeclarationLists(name, asked.none, redeclared) {
-				// The same listing under the other word, on a name this
-				// scope has already made local: `f(){ local s=1; local s; }`
-				// writes `s=1` in the shell that lists. See
-				// valuelessDeclarationLists.
-				r.listStandingDeclaration(name)
-			}
-			if r.unspecified {
-				return r.status
-			}
-			// No guard on r.unspecified here, deliberately. The one axis
-			// declareEmpty asks that this builtin could not already reach —
-			// InheritedValueSurvivesADeclaredType — needs a cell the
-			// declaration did *not* just make, and `local` inside a function
-			// always makes one. Adding a guard would change what the axes
-			// this builtin has always reached do, which is not this change's
-			// business, and nothing could exercise it either way.
-			if !r.declarationCarriesAnArrayLiteral(name) {
-				born := r.nothingStandsUnder(name, fresh)
-				r.declareEmpty(name, fresh, lineFlags.export || lineFlags.readonly,
-					asked.any,
-					lineFlags.leavesAnAttribute(),
-					lineFlags.inherit || r.LocalInheritsTheOuterValue(), false)
-				r.markADeclaredNameForAllexport(name, born, fresh)
-				if r.unspecified {
-					return r.status
-				}
-			}
-		}
-		if lineFlags.readonly && !lineFlags.readonlyOff {
-			r.markReadonly(name)
 		}
 	}
 	if ended {
@@ -9211,6 +8774,559 @@ func localLine(r *Runner, _ context.Context, args []string) (endStatus int) {
 		return 1
 	}
 	return status
+}
+
+// localDeclaresNothing is `command local` in the dialect where it declares
+// nothing.
+func (r *Runner) localDeclaresNothing(args []string, status int, ended bool) int {
+	// The names have been read and a bad one has already been refused;
+	// what does not happen is the declaration. See
+	// Semantics.LocalThroughCommandDeclaresNothing.
+	if ended {
+		return r.endAfterABadName(status)
+	}
+	// And a value the name would not take is still refused: measured
+	// 2026-10-15 on dash 0.5.12, `f() { command local OPTIND=x; echo
+	// $?; }; f` is `local: Illegal number: x` and then 2, the script
+	// going on. See RefuseValues.
+	for _, a := range args {
+		if name, value, hasValue, _ := r.declarationOperand(a); hasValue &&
+			r.refuseTheValue(name, value, assignedByDeclaration) {
+			if r.ctl == controlExit {
+				return r.status
+			}
+			status = 1
+		}
+	}
+	return status
+}
+
+// localOperand declares one operand of localLine's loop. A status it leaves
+// behind for the line is written through status.
+func (r *Runner) localOperand(
+	word, a string,
+	f declareFlags,
+	lineAsked lettersAsked,
+	plainScope *scope,
+	status *int,
+) operandStep {
+	// The line's letters, copied per operand: what one operand adds to
+	// them is its own. A fresh local of one of the shell's own integer
+	// slots takes the integer letter below, and written onto the line's
+	// flags it reached every name after it — `local OPTIND o` made `o`
+	// an integer, so `getopts ab o` stored 0 for every letter, where zsh
+	// 5.9.2 leaves `o` a plain scalar (getopts/a-function-with-its-own-
+	// optind). A subscripted operand's array letter is the same shape.
+	lineFlags, asked := f, lineAsked
+	name, value, hasValue, appends := r.declarationOperand(a)
+	// See declareNames: this line's numeric letter evaluates the value.
+	r.declarationEvaluatesItsValue = hasValue && (lineFlags.integer || lineFlags.float)
+	if plainScope != nil {
+		// The line has no letters, or only `-i` (onlyTheIntegerLetter) or
+		// `-a`/`-A` (onlyTheContainerLetter), and the step is the one
+		// localPlainLine takes: see plainline.go.
+		taken, stop := r.localOverNothing(plainScope, name, value, hasValue, appends, lineFlags, asked)
+		if stop {
+			return operandEndsTheBuiltin
+		}
+		if taken {
+			return operandDone
+		}
+	}
+	if step := r.localOperandRefused(word, name, hasValue, lineFlags, status); step != operandGoesOn {
+		return step
+	}
+	if base, subs, subscripted := r.operandSubscripts(word, name); subscripted {
+		var step operandStep
+		name, lineFlags, step = r.localSubscriptedOperand(base, subs, value, hasValue, appends, lineFlags)
+		if step != operandGoesOn {
+			return step
+		}
+		asked = askLetters(lineFlags)
+	}
+	return r.localDeclaresTheName(word, name, value, hasValue, appends, lineFlags, asked, status)
+}
+
+// localOperandRefused is the refusals ahead of everything a `local` operand
+// declares: each is one the shell makes before the name is touched.
+func (r *Runner) localOperandRefused(word, name string, hasValue bool, lineFlags declareFlags, status *int) operandStep {
+	// The hide-in-scope letter asks for an ordinary local over the
+	// shell's own name, which is the one way past the second reason
+	// alone. Measured — see Runner.refusePrivateDeclaration. The bare
+	// sign is the other way past and is not asked here any more: such a
+	// line is not a private declaration at all, and
+	// signAloneIsNotAPrivateDeclaration says so once for the call.
+	if r.kindLetterOverAShellParameterRefused(name, lineFlags) {
+		// A kind letter aimed at one of the shell's own parameters. Ahead
+		// of `private`'s two refusals, which is measured rather than
+		// chosen: `f(){ private -A path }` is the type sentence and is
+		// fatal, where `f(){ private -i RANDOM }` — a letter that slot
+		// takes — is the scope sentence at 1 with the script carrying on.
+		// See interp/parameterkindfixed.go.
+		return operandEndsTheBuiltin
+	}
+	if r.refusePrivateDeclaration(name, lineFlags.hideNamed && lineFlags.hide) {
+		// `private` over a name the running call has already declared,
+		// or over one the shell holds a binding for — the two refusals
+		// that belong to the second word and not to this one. Ahead of
+		// everything below, because the declaration does not happen: the
+		// binding standing there keeps its value and its letters, and the
+		// operands after it are still declared. See
+		// interp/privatescope.go.
+		*status = 1
+		return operandDone
+	}
+	if r.fixedSlotRefusesThisOperand(name, lineFlags) {
+		// A kind letter aimed at a name this call declared **private**,
+		// whose slot takes the one kind the declaration gave it. Behind
+		// `private`'s own scope refusal, which is measured: `private at;
+		// private -a at` is `can't change scope of existing param` at 1
+		// with the script carrying on, so that word never reaches this.
+		// See interp/privatekindfixed.go.
+		return operandEndsTheBuiltin
+	}
+	if lineFlags.nameref && r.namerefNameCannotBeSubscripted(word, name) {
+		// A reference is a name, and a subscript is not part of one —
+		// `local` refuses it in the same words `declare` does, under its
+		// own word. Ahead of the subscript branch below, which would
+		// otherwise declare the element the operand names. See
+		// Runner.namerefNameCannotBeSubscripted.
+		return r.localWriteFailed()
+	}
+	if !hasValue && r.subscriptedLiteralOperandRefused(name, lineFlags) {
+		// `local b[1]=(p q)`, the same question `typeset` asks of it.
+		// See Runner.subscriptedLiteralOperandRefused (#6828).
+		return operandEndsTheBuiltin
+	}
+	if r.typeLetterOverAnArrayLiteralRefused(name, lineFlags) {
+		// `local -i z=(1 2)` is refused in the same words `typeset -i
+		// z=(1 2)` is, with `local` in the location — see
+		// typeLetterOverAnArrayLiteralRefused, which is one gate for all
+		// four declaration utilities.
+		return operandEndsTheBuiltin
+	}
+	if r.unspecified {
+		return operandEndsTheBuiltin
+	}
+	return operandGoesOn
+}
+
+// localWriteFailed is how a `local` operand leaves when what it would declare
+// was refused: a failed write, and the builtin given up only where the line
+// is.
+func (r *Runner) localWriteFailed() operandStep {
+	if r.unspecified || r.ctl == controlExit {
+		return operandEndsTheBuiltin
+	}
+	r.assignFailed = true
+	return operandDone
+}
+
+// localSubscriptedOperand is a `local` operand naming an element. It answers
+// the name the rest of the operand declares, the *base*, and the letters its
+// brackets gave it.
+func (r *Runner) localSubscriptedOperand(
+	base string,
+	subs []string,
+	value string,
+	hasValue, appends bool,
+	lineFlags declareFlags,
+) (string, declareFlags, operandStep) {
+	if hasValue {
+		if len(r.scopes) > 0 && r.producedLocalRefused(base) {
+			// `local FUNCNAME[0]=x` is refused as the whole name
+			// is. See ProducedDeclaration.LocalIsRefused.
+			return "", lineFlags, operandDone
+		}
+		// `local a[1]=v` is `typeset a[1]=v` under the other word, and
+		// the scope is the whole of what it adds — see declareelement.go.
+		r.declareElement(base, subs[:len(subs)-1], subs[len(subs)-1], value, appends, lineFlags, true)
+		return "", lineFlags, r.elementOperandFinished()
+	}
+	// And with no value the brackets are still read where the
+	// dialect reads them, and the name declared is the *base* with
+	// the array letter on it — measured, bash's `local 'a[1]'`
+	// leaves `declare -a a`, a fresh local array, where this
+	// declared a local literally named `a[1]` (#3501, #1380).
+	n, letters, done := r.valuelessSubscriptedOperand(base, subs, lineFlags, true)
+	if done {
+		return "", lineFlags, r.elementOperandFinished()
+	}
+	if r.unspecified {
+		return "", lineFlags, operandEndsTheBuiltin
+	}
+	return n, letters, operandGoesOn
+}
+
+// localDeclaresTheName is the rest of a `local` operand once the name is the
+// one it declares: the shadow, the attributes, the reference and the value.
+func (r *Runner) localDeclaresTheName(
+	word, name, value string,
+	hasValue, appends bool,
+	lineFlags declareFlags,
+	asked lettersAsked,
+	status *int,
+) operandStep {
+	// Before the attributes, for the reason biTypeset gives: `-x` here
+	// must not answer for the name this declaration shadows.
+	wasExported := r.isExported(name)
+	if step := r.localShadowRefused(name, hasValue, lineFlags); step != operandGoesOn {
+		return step
+	}
+	// shadow does nothing when there is no scope to save into, which is
+	// the dialect that took this as a global: there is nothing to put
+	// back, and it becomes a plain assignment.
+	r.localOverACycle(name, lineFlags, hasValue, value)
+	fresh, redeclared := r.shadow(name)
+	if r.kindLetterUntiesAScriptTie(name, lineFlags) {
+		// The same untie `typeset` makes, on the one declaration route
+		// that does not go through declareNames: a call's own tie given a
+		// kind letter by `local` in that call. Measured 2026-10-15 on zsh
+		// 5.9.2, `f(){ typeset -T FOO foo; local -i FOO }` leaves `foo`
+		// gone and `FOO` `integer-local`, as the `typeset -i FOO`
+		// spelling does. A fresh local over an outer tie answers no,
+		// because the tie does not describe the binding just made. See
+		// Runner.kindLetterUntiesAScriptTie.
+		return r.localWriteFailed()
+	}
+	// And a name already holding a **reference** puts everything below on
+	// what it points at. After the shadow, which is what leaves a fresh
+	// binding out of it: the copy drops the reference along with every
+	// other attribute. See interp/namerefattribute.go.
+	if target, follows := r.attributeFollowsTheReference(name, lineFlags); follows {
+		name = target
+		wasExported = r.isExported(name)
+		// **The binding this word makes is the target's.** `local`
+		// declares, and what it declares through a reference is the name
+		// the reference points at — so the shadow is taken there too, and
+		// what the line writes goes away with the call like any other
+		// local. See Runner.aDeclarationThroughAReferenceIsTheTargets.
+		fresh, redeclared = r.declarationThroughAReferenceShadowsTheTarget(name, fresh, redeclared, r.shadow)
+	}
+	// After the shadow, for the reason biDeclare gives: the cell this
+	// declaration writes is a fresh binding, and an attribute applied
+	// ahead of the shadow was saved as the *outer* name's and came back
+	// on return as its own (#1673).
+	// What the name carries before the letters land, so a refused
+	// reference below can put it back — the same hold biDeclare takes,
+	// and one function rather than two. See declarationtakenback.go.
+	// A fresh local of one of the shell's own slots takes the slot's
+	// kind. See Runner.localSlotKind.
+	slot := ScalarParameter
+	if fresh {
+		slot = r.localFreshSlot(name, lineFlags)
+	}
+	if slot == IntegerParameter {
+		lineFlags.integer, lineFlags.base, lineFlags.baseNamed = true, r.localSlotBase(name), true
+		asked = askLetters(lineFlags)
+	}
+	// What the name carried before the letters land, which only a
+	// reference's refused aim puts back — so held only where the line
+	// writes the letter (#6373).
+	var held declarationHeld
+	if lineFlags.nameref {
+		held = r.holdTheDeclaration(name)
+	}
+	r.noteALetterMakingAFrozenScalarAContainer(name, lineFlags)
+	r.applyAttributes(name, lineFlags)
+	// Over a binding this line made only — see biDeclare's call.
+	if !redeclared {
+		r.localExportAttribute(name, lineFlags.export)
+	}
+	if r.unspecified {
+		// The declaration is not made at all: reporting the unanswered
+		// axis and then assigning anyway is the silent wrong answer.
+		return operandEndsTheBuiltin
+	}
+	r.shadowedExport(name, wasExported)
+	// After the shadow, for the reason biDeclare gives: the scope has
+	// just saved the outer name's attribute and this is what may change
+	// it. See hideinscope.go.
+	r.setHideInScope(name, lineFlags)
+	// After the shadow, the same order `typeset -A` keeps: the caller's
+	// absence comes back when the function returns. Through the shared
+	// mark rather than an `if` of its own, because the copy that stood
+	// here had the table's half and not the array's — see
+	// markDeclaredCompound and #1535.
+	if !r.markDeclaredCompound(name, fresh, lineFlags, hasValue) {
+		return r.localWriteFailed()
+	}
+	// A plain word over a name really holding an array, which is the
+	// same refusal `typeset`, `declare`, `readonly` and `export` already
+	// make and which this word was the one not making (#5074).
+	//
+	// **The rule is keyed on the word doing the second declaration**,
+	// which is what a grid over the *first* word cannot see. Holding the
+	// first fixed and moving the second is what found it:
+	//
+	//	typeset -a v; typeset v=x 	refused	<- has the gate
+	//	local   -a v; typeset v=x 	refused	<- has the gate
+	//	typeset -a v; local   v=x 	taken  	<- no gate
+	//	local   -a v; local   v=x 	taken  	<- no gate
+	//
+	// It is not about `private`, which is how the issue was first framed
+	// and which its own controls disproved: the rows with no `private`
+	// anywhere refuse identically, and so do the rows with no
+	// `zsh/param/private` loaded at all.
+	//
+	// `fresh` is the loop's own answer rather than a constant, unlike
+	// the `readonly`/`export` site which has no shadow to take: a
+	// declaration that really did make a new binding writes a cell
+	// holding nothing, and that is the case the gate's own doc exempts.
+	//
+	// **It cannot be observed to matter here, and that is measured**:
+	// the shadow above has already replaced the cell by the time this
+	// asks, so wherever `fresh` is true `compoundCell` is false and the
+	// gate returns at its first line either way. A mutant passing a
+	// constant `false` survives the whole of interp and dialect and
+	// agrees with the reference on `local -a v=(1 2)` over an outer
+	// array, over an outer association, and from inside a named
+	// function. It is passed anyway because the argument is the *shared*
+	// gate's, four other callers answer it for real, and a constant at
+	// this one site would be a difference between the five that the next
+	// reader has to re-derive. Recorded so that reader does not go
+	// looking for the row that would kill it.
+	//
+	// Its **position** is free for the same reason: moved ahead of the
+	// compound mark above, all sixty-four grid rows still agree. It sits
+	// behind the mark because that is the order the other four words ask
+	// in, not because anything measured requires it.
+	if hasValue && r.inconsistentTypeRefused(name, fresh, lineFlags) {
+		return operandEndsTheBuiltin
+	}
+	if r.unspecified {
+		return operandEndsTheBuiltin
+	}
+	if lineFlags.readonly && lineFlags.readonlyOff {
+		// `local +r y` after this same call's `local -r y=1`, which is
+		// the one shape that reaches this with a freeze still standing:
+		// the shadow above clears an attribute it *displaced*, and a
+		// second declaration of a name this scope already shadowed
+		// finds the copy made and nothing left to displace. Measured
+		// 2026-09-07 — zsh answers `in=[2]`, bash refuses the
+		// declaration before it gets here, and the two shells without
+		// `local` never arrive.
+		// removeReadonly's nonzero answer is always r.status, so the
+		// builtin's `return code` is the ordinary end.
+		if code := r.removeReadonly(name, hasValue); code != 0 {
+			return operandEndsTheBuiltin
+		}
+		if r.unspecified || r.ctl == controlExit {
+			return operandEndsTheBuiltin
+		}
+	}
+	if lineFlags.nameref {
+		return r.localNameref(word, name, value, hasValue, appends, fresh, lineFlags, held, status)
+	}
+	step := r.localStoresTheValue(name, value, hasValue, appends, fresh, redeclared, slot, asked, lineFlags, status)
+	if step != operandGoesOn {
+		return step
+	}
+	if lineFlags.readonly && !lineFlags.readonlyOff {
+		r.markReadonly(name)
+	}
+	return operandDone
+}
+
+// localNameref is a `local` operand under the reference letter.
+func (r *Runner) localNameref(
+	word, name, value string,
+	hasValue, appends, fresh bool,
+	lineFlags declareFlags,
+	held declarationHeld,
+	status *int,
+) operandStep {
+	// `local -n out=$1` — the common spelling of a name reference,
+	// and the reason the letter is on this word at all. Behind the
+	// shadow, which is the whole of what `local` adds to it: the
+	// reference belongs to this call and the caller's own name of
+	// the same spelling gets itself back on return. See
+	// interp/nameref.go.
+	// The same adopt the `declare` spelling makes, and folded here
+	// rather than left behind: a value an assignment prefix put in
+	// this cell is this call's own, so `f() { local -n r; }; r=tgt
+	// f` aims at `tgt` where the *caller's* `r=tgt` is not adopted.
+	// See the declaration loop in interp/declarebuiltin.go, where
+	// the rows are.
+	adopts := !fresh || r.prefixEntryIsInThisCell(name)
+	if code := r.declareNameref(word, name, value, lineFlags, hasValue,
+		appends, r.attrHas(name, attrReadonly) && !lineFlags.readonlyOff, adopts, held,
+		fresh); code != 0 {
+		*status = code
+		if r.ctl == controlExit {
+			return operandEndsTheBuiltin
+		}
+		r.assignFailed = true
+		return operandDone
+	}
+	// The readonly letter, which is marked at the bottom of this
+	// loop and which this branch's `continue` walked past — the same
+	// line biDeclare's reference branch was missing. `local -rn`
+	// freezes the call's own reference and the caller gets its own
+	// back on return, which is what the shadow is for.
+	if lineFlags.readonly && !lineFlags.readonlyOff {
+		r.markReadonly(name)
+	}
+	return operandDone
+}
+
+// localStoresTheValue is the value of a `local` operand, or what a valueless
+// one leaves. It goes on only where the readonly letter is still to land.
+func (r *Runner) localStoresTheValue(
+	name, value string,
+	hasValue, appends, fresh, redeclared bool,
+	slot ParameterKind,
+	asked lettersAsked,
+	lineFlags declareFlags,
+	status *int,
+) operandStep {
+	switch {
+	case hasValue && r.arrayLiteralHiddenByQuoting(name, value, appends):
+		// `local -a q="(1 2)"` is the same operand `typeset -a q="(1 2)"`
+		// carries, and the word does not change what the text means —
+		// measured, bash leaves two elements under either spelling. Ahead
+		// of both stores below for the reason it is ahead of biDeclare's:
+		// they would put the characters in element 0. This builtin has a
+		// loop of its own, so the rule has to be asked in both places or
+		// the shell answers one spelling and not the other.
+		//
+		// And the give-up with it: `local -a x="(a;b)"` is refused
+		// inside the re-read and costs the rest of the line, exactly as
+		// the other word's operand does.
+		if r.unspecified || r.operandGaveUpTheBuiltin() {
+			return operandEndsTheBuiltin
+		}
+	case hasValue && appends:
+		// `local a+=2` joins what the *local* is holding, which the
+		// shadow above has already made: with no outer value carried
+		// in, `f(){ local a+=2; }` leaves `2`. See declarationAppend.
+		if !r.declarationAppend(name, value, false, fresh) {
+			return operandEndsTheBuiltin
+		}
+		if r.ctl == controlExit {
+			return operandEndsTheBuiltin
+		}
+	case hasValue && slot == ArrayParameter:
+		r.setDeclaredSlotArray(name, value)
+	case hasValue && r.refuseTheValue(name, value, assignedByDeclaration):
+		// A value the name does not take. Asked here, as the
+		// declaration it is, because the store below is setVar's and
+		// would ask it as a command's write — and measured 2026-10-15
+		// on dash 0.5.12, `f() { local OPTIND=x; }; f` is `local:
+		// Illegal number: x` and the script ends at 2, as `export
+		// OPTIND=x` does. See RefuseValues.
+		if r.ctl == controlExit {
+			return operandEndsTheBuiltin
+		}
+		*status = 1
+	case hasValue:
+		r.setVar(name, value)
+		if r.ctl == controlExit {
+			return operandEndsTheBuiltin
+		}
+		// `set -a` reaches a local's value as it reaches every other
+		// declaration's: `set -a; f() { local sb=1; }` lists `declare -x
+		// sb="1"` in bash 5.3.20 and `scalar-local-export` in zsh 5.9.2,
+		// and dash 0.5.12 and BusyBox ash list `export sb='1'`. The store
+		// is setVar's rather than a declaration's, which is why the mark
+		// that setVarAs makes for the other words is made here (#7283).
+		r.markForAllexport(name)
+	default:
+		return r.localValueless(name, fresh, redeclared, asked, lineFlags)
+	}
+	return operandGoesOn
+}
+
+// localValueless is what a `local` operand with no value leaves: a listing
+// row where the dialect writes one, and the declared empty.
+func (r *Runner) localValueless(name string, fresh, redeclared bool, asked lettersAsked, lineFlags declareFlags) operandStep {
+	if r.deferredNameListsAsAnOperand(name, asked.none, redeclared) {
+		// And the deferred name's bare row under this word too,
+		// which is not a copy of the branch in biDeclare but the
+		// same question asked in the loop this builtin keeps of its
+		// own: `local funcstack` at the top level writes `funcstack`
+		// and inside a function writes nothing, in the reference and
+		// here, because there the declaration really does make the
+		// binding. See Runner.deferredNameListsAsAnOperand.
+		r.printf("%s\n", name)
+		return operandDone
+	}
+	if r.valuelessDeclarationLists(name, asked.none, redeclared) {
+		// The same listing under the other word, on a name this
+		// scope has already made local: `f(){ local s=1; local s; }`
+		// writes `s=1` in the shell that lists. See
+		// valuelessDeclarationLists.
+		r.listStandingDeclaration(name)
+	}
+	if r.unspecified {
+		return operandEndsTheBuiltin
+	}
+	// No guard on r.unspecified here, deliberately. The one axis
+	// declareEmpty asks that this builtin could not already reach —
+	// InheritedValueSurvivesADeclaredType — needs a cell the
+	// declaration did *not* just make, and `local` inside a function
+	// always makes one. Adding a guard would change what the axes
+	// this builtin has always reached do, which is not this change's
+	// business, and nothing could exercise it either way.
+	if !r.declarationCarriesAnArrayLiteral(name) {
+		born := r.nothingStandsUnder(name, fresh)
+		r.declareEmpty(name, fresh, lineFlags.export || lineFlags.readonly,
+			asked.any,
+			lineFlags.leavesAnAttribute(),
+			lineFlags.inherit || r.LocalInheritsTheOuterValue(), false)
+		r.markADeclaredNameForAllexport(name, born, fresh)
+		if r.unspecified {
+			return operandEndsTheBuiltin
+		}
+	}
+	return operandGoesOn
+}
+
+// localFreshSlot is what a fresh local of one of the shell's own slots takes
+// from the slot, and the slot's kind.
+func (r *Runner) localFreshSlot(name string, lineFlags declareFlags) ParameterKind {
+	slot := r.localSlotKind(name, lineFlags)
+	r.slotLettersSurviveTheShadow(name, lineFlags)
+	if r.localKeepsTheOuterValue(name) {
+		// A name whose local starts as the outer binding, value and
+		// attributes — a freeze among them, which then refuses this
+		// line's value. See Runner.MarkLocalKeepsTheOuterValue.
+		r.restoreTheOuterBinding(name)
+		r.restoreTheOuterFreeze(name)
+	}
+	r.localIntegerLetterOwnsTheBase(name, lineFlags)
+	return slot
+}
+
+// localShadowRefused is the refusals a `local` operand meets ahead of the
+// shadow, each of which leaves the name as it stands.
+func (r *Runner) localShadowRefused(name string, hasValue bool, lineFlags declareFlags) operandStep {
+	if r.restrictedDeclarationRefused(name, lineFlags, hasValue, true) {
+		// A name restricted mode froze, which this local may not shadow.
+		// See Runner.restrictedDeclarationRefused.
+		return r.localWriteFailed()
+	}
+	if r.valuelessLocalKeepsTheFreeze(name, hasValue) {
+		// dash's `local a` over a frozen `a`: silent, 0, and the frozen
+		// binding is what the call sees. See valuelessfrozenlocal.go.
+		return operandDone
+	}
+	if r.unspecified {
+		return operandEndsTheBuiltin
+	}
+	if r.declarationShadowRefused(name) {
+		// See biDeclare: the operand is refused and the rest are still
+		// declared, which is what the shell that refuses does — and the
+		// fatal answer keeps its own status, which the `return 1` at the
+		// end of localLine would otherwise overwrite.
+		return r.localWriteFailed()
+	}
+	if len(r.scopes) > 0 && r.producedLocalRefused(name) {
+		// A parameter the shell keeps for itself. See
+		// ProducedDeclaration.LocalIsRefused.
+		return operandDone
+	}
+	return operandGoesOn
 }
 
 // bareOrDashP picks the listing shape for `export` and `readonly`: the one
@@ -9273,8 +9389,6 @@ func (r *Runner) readonlyRecordsTheCompound() bool {
 }
 
 // biReadonly marks variables immutable.
-//
-//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func biReadonly(r *Runner, ctx context.Context, args []string) int {
 	var outward outwardOperands
 	defer outward.putBackNewestFirst()
@@ -9323,50 +9437,7 @@ func biReadonly(r *Runner, ctx context.Context, args []string) int {
 		assoc:    strings.ContainsRune(opts, 'A'),
 	}
 	if strings.ContainsRune(opts, 'f') {
-		if r.sem().FunctionAttributeLetters != "" {
-			// The `f` letter names the *function* table, which is a
-			// different freeze under the same word — `readonly f` makes a
-			// variable immutable and `readonly -f f` makes a function
-			// undefinable. The letter was in ReadonlyOptions and reached
-			// nothing, so the option was accepted, no record was kept, and
-			// the function could be redefined and unset afterwards at
-			// status 0 (#3192).
-			//
-			// With no name it is the listing `declare -fr` writes, `-p` or
-			// not: measured on bash 5.3.20, `readonly -f` and `readonly -pf`
-			// are the same bytes.
-			if len(args) == 0 {
-				return r.attributedFunctionListing(functionAttributeReadonly)
-			}
-			names, status, ended := r.builtinNames("readonly", args, false)
-			if r.unspecified || ended {
-				return status
-			}
-			return r.freezeFunctions(names)
-		}
-		// Empty FunctionAttributeLetters means this dialect has no readonly
-		// *function* attribute at all — zsh, where `readonly -f` is
-		// `typeset -fr` and the `r` is inert on the `f` line, leaving an
-		// ordinary function listing. `-p` writes the same bytes, measured
-		// 2026-09-22 on zsh 5.9.2 under LC_ALL=C from a script file:
-		// `readonly -f b`, `readonly -pf b`, `readonly -f` and `readonly -pf`
-		// (bare) are each byte-identical to their non-`p` twin. A missing
-		// name is silent and leaves 1 behind without stopping the rest of
-		// the listing — `readonly -f b nosuch` writes `b`'s body and still
-		// answers 1 — which is declareFunctions' own rule for a name that is
-		// not there (#4215).
-		//
-		// Before this, the guard above skipped the whole `f` branch here:
-		// the option was accepted and reached nothing, so `readonly -f`
-		// wrote nothing at 0 and a missing name did too, where zsh leaves 1.
-		if len(args) == 0 {
-			return r.declareFunctions(nil, false, false, false, false, false)
-		}
-		names, status, ended := r.builtinNames("readonly", args, false)
-		if r.unspecified || ended {
-			return status
-		}
-		return r.declareFunctions(names, false, false, false, false, false)
+		return r.readonlyFunctions(args)
 	}
 	if strings.ContainsRune(opts, 'p') || ((opts == "" || opts == "n") && len(args) == 0) {
 		// The listing: readonly names alone, in the dialect's shape. `-p` and
@@ -9400,339 +9471,8 @@ func biReadonly(r *Runner, ctx context.Context, args []string) int {
 	// walked out of one must not leave the next command inside it.
 	defer func(was bool) { r.rereadingAQuotedLiteral = was }(r.rereadingAQuotedLiteral)
 	for _, a := range args {
-		name, value, hasValue, appends := r.declarationOperand(a)
-		// The array letter a valueless operand's brackets gave the name,
-		// which this word has no letter to write — see
-		// valuelessSubscriptedOperand.
-		var bracketed declareFlags
-		// A **member path** whose base is a reference is a member of the name
-		// the reference points at, and the whole operand is about that cell.
-		// Here rather than beside attributeFollowsTheReference below, which
-		// runs *after* the scope is taken: that rule is keyed on whole names
-		// and never saw a dotted one, and redirecting after the shadow would
-		// leave the copy standing over `c.b` — a binding nothing reads, with
-		// this line's letter recorded on it and given back at the return. See
-		// Runner.compoundMemberThroughAReference.
-		name = r.compoundMemberThroughAReference(name)
-		if r.restrictedDeclarationRefused(name, f, hasValue, false) {
-			// The freeze `readonly` would add over a name restricted mode
-			// froze, which the dialect that words the two apart refuses in
-			// the mode's words. This loop is where `readonly` declares when
-			// the dialect does not send it through declareNames. See
-			// Runner.restrictedDeclarationRefused.
-			if r.unspecified || r.ctl == controlExit {
-				return r.status
-			}
-			r.assignFailed = true
-			continue
-		}
-		// The shell whose function keeps the freeze and gives the caller the
-		// value. Ahead of the subscript and the scope below, because both
-		// halves are decided here — `readonly a[1]=5` writes the caller's
-		// element and freezes a local `a` — and the rest of this loop is the
-		// freeze on the name the shell already has. See
-		// Semantics.ReadonlyFreezeStaysWithTheCall.
-		if r.readonlyFreezesACallLocal(name, value, hasValue, appends) {
-			if r.unspecified || r.ctl == controlExit {
-				return r.status
-			}
-			continue
-		}
-		if r.unspecified {
+		if r.readonlyOperand(a, f, freezes, &outward) == operandEndsTheBuiltin {
 			return r.status
-		}
-		if base, subs, subscripted := r.operandSubscripts("readonly", name); subscripted {
-			sub := subs[len(subs)-1]
-			// The readonly attribute on an element is the axis with three
-			// answers — see Semantics.ReadonlyElement. Only the two dialects
-			// that take a subscripted operand at all arrive here.
-			//
-			// Asked without a value as well, because the refusal is about
-			// the attribute rather than about the assignment: measured,
-			// `readonly "a[1]"` is refused in the same words as
-			// `readonly a[1]=v`. Nothing else changes for the valueless
-			// form, which falls through to the path it always took.
-			if hasValue {
-				r.declareElement(base, subs[:len(subs)-1], sub, value, appends, declareFlags{readonly: true}, false)
-				if r.unspecified || r.operandGaveUpTheBuiltin() {
-					return r.status
-				}
-				continue
-			}
-			n, letters, done := r.valuelessSubscriptedOperand(base, subs, declareFlags{readonly: true}, false)
-			if done {
-				if r.unspecified || r.operandGaveUpTheBuiltin() {
-					return r.status
-				}
-				continue
-			}
-			if r.unspecified {
-				return r.status
-			}
-			if r.elementDeclarationRefused(base, sub, declareFlags{readonly: true}, false) {
-				return r.status
-			}
-			// And the name this freezes is the *base*: `readonly 'a[1]'`
-			// froze a variable literally named `a[1]` and left `a` writable,
-			// where ksh93 leaves `typeset -r -a a` (#3501, #1380).
-			name = n
-			if letters.array && !f.array && !f.assoc {
-				// The brackets named an element past the first, which makes
-				// the name an array under this word as under `typeset`:
-				// measured 2026-10-15 on ksh93u+, `readonly x[1]` lists
-				// `typeset -r -a x=([0]=)` (#6490).
-				bracketed = declareFlags{readonly: f.readonly, array: true, emptiedArray: letters.emptiedArray}
-			}
-		}
-		if r.fixedSlotRefusesThisOperand(name, f) {
-			// An array literal over a name this call declared **private**
-			// whose slot is not a container, which this word refuses in its
-			// own sentence exactly as the other three declaration words do.
-			// Ahead of the scope below because the shell that refuses
-			// declares nothing. See interp/privatekindfixed.go.
-			//
-			// The *letter* half of that rule is out of reach from here and
-			// says so rather than being half-answered: this loop builds its
-			// own declareFlags without the letter record kindLetterWritten
-			// reads, and this word's letter set is short by thirteen of the
-			// eighteen it takes — `readonly -i path` is `bad option` here
-			// where the reference answers the type sentence.
-			return r.status
-		}
-		// The scope, where this dialect reads `readonly` as its own
-		// `typeset -r` — see Semantics.ReadonlyDeclaresALocal. Ahead of
-		// everything the operand does, the order biLocal and biDeclare keep:
-		// the copy has to be taken before an attribute or a value lands, or
-		// the caller's name gets this call's back on return (#1673).
-		fresh := r.readonlyDeclaresALocal(name)
-		if r.unspecified {
-			return r.status
-		}
-		// The freeze belongs to what a reference points at, which is the row
-		// of #3136 that costs a script something: a helper handed the name of
-		// a caller's variable and told to freeze it froze the reference, and
-		// the caller's variable stayed writable at status 0. See
-		// interp/namerefattribute.go.
-		//
-		// And a reference aimed at one **element** parts the value from the
-		// freeze — see biExport, where the same two lines stand for the same
-		// reason. This is the row of #3881 that costs a script something: the
-		// freeze landed on the whole array in a dialect that freezes nothing
-		// here, so the next ordinary write to any element was refused.
-		// Over a cycle, a container letter with a value makes the name the
-		// container and freezes it — measured, `readonly -a a=(1)` and
-		// `readonly -a a=x` are one warning, 0, and `declare -ar a=…` — while
-		// the valueless `readonly -a a` is the two warnings and nothing
-		// applied. See Runner.arrayWriteOverACycle.
-		// The literal of `readonly -a a=(1)` is stored by the command after
-		// this loop, so its operand reaches here with no value and is known
-		// by the literal mark instead.
-		// A reference that resolves outward hands the operand the shell's own
-		// cell first. See Runner.operandResolvesOutward.
-		outward.add(r.operandResolvesOutward(name, hasValue))
-		if (hasValue || r.literalOperands[name]) && (f.array || f.assoc) {
-			r.arrayWriteOverACycle(name)
-		}
-		r.literalOperandOverACycle(name)
-		if r.declarationOverACycle(name, declareFlags{nameref: f.nameref, namerefOff: f.namerefOff}, freezes) {
-			// Nothing to freeze, and a value is a failed write. See
-			// Runner.declarationOverACycle.
-			if hasValue {
-				r.setVarAs(name, value, assignedByDeclaration)
-				if r.ctl == controlExit {
-					return r.status
-				}
-			}
-			continue
-		}
-		valueTarget, letters := r.nameOperandThroughAReference("readonly", name, f, freezes)
-		if r.unspecified {
-			return r.status
-		}
-		if target, follows := r.attributeFollowsTheReference(name, f); follows {
-			name = target
-		}
-		// A value whose parentheses the quoting hid is the builtin's own to
-		// read, and a refusal anywhere in this operand names it — the mark
-		// below included, which is what reports a frozen name. Per operand
-		// rather than deferred, because this loop leaves an operand by half
-		// a dozen `continue`s and the next one is a question of its own. See
-		// Runner.operandHidesALiteral.
-		r.rereadingAQuotedLiteral = hasValue && r.operandHidesALiteral(name, value, f, true)
-		// And the refusal in front of the whole operand, because everything
-		// below it writes: the kind mark converts a standing scalar and the
-		// store lays the elements down, and each of them reports on its own
-		// once it has already written. Measured, bash answers this operand
-		// with **one** sentence and leaves the array exactly as it was —
-		// `a=(1); readonly a; readonly -a a="(4)"` is still `([0]="1")`.
-		if r.rereadingAQuotedLiteral && r.refuseReadonly(name, assignedByDeclaration) {
-			r.assignFailed = true
-			if r.ctl == controlExit {
-				return r.status
-			}
-			continue
-		}
-		// With a value the letter names the kind the value is stored as, and
-		// the axis is not asked: measured 2026-09-22, `readonly -a d=4` is
-		// `declare -ar d=([0]="4")` in bash 5.3.20 — the shell whose
-		// *valueless* `readonly -a` records nothing — and zsh refuses the
-		// same line as an inconsistent type before the question is reached.
-		// The axis was written from the valueless measurement and was
-		// standing in front of both, so a valued `readonly -a` stored a
-		// scalar here and `readonly -a q="(1 2)"` below could not see an
-		// array to read its text again for.
-
-		if bracketed.array {
-			// Not the letter ReadonlyRecordsTheCompoundAttribute is about:
-			// nothing was written, the brackets said it.
-			if !r.markDeclaredCompound(name, fresh, bracketed, hasValue) {
-				if r.unspecified || r.ctl == controlExit {
-					return r.status
-				}
-				r.assignFailed = true
-				continue
-			}
-		} else if (f.array || f.assoc) && (hasValue || r.literalOperands[name] || r.readonlyRecordsTheCompound()) {
-			// Ahead of the assignment, the order every other declaration
-			// loop keeps: the letters say what the name is and the value
-			// then lands in it.
-			if !r.markDeclaredCompound(name, fresh, f, hasValue) {
-				if r.unspecified || r.ctl == controlExit {
-					return r.status
-				}
-				r.assignFailed = true
-				continue
-			}
-		}
-		if r.unspecified {
-			return r.status
-		}
-		if hasValue {
-			// See biExport: a declaration's plain word over a name really
-			// holding an array is the same refusal under this word.
-			if r.inconsistentTypeRefused(name, false, declareFlags{}) {
-				return r.status
-			}
-			if r.unspecified {
-				return r.status
-			}
-			// `readonly -a q="(1 2)"` is the same operand `typeset -a
-			// q="(1 2)"` carries, and the word does not change what the text
-			// means: the quoting hid the parentheses from the parser and the
-			// letter on this line says the name is an array, so the text is
-			// read again as the literal it was written as. Ahead of the
-			// append and the plain store for the reason it is ahead of
-			// biDeclare's and biLocal's — they would put the characters in
-			// element 0, which is what this word did (`declare -p` came back
-			// `([0]="(1 2)")` where the other two spellings leave two
-			// elements). This builtin has a loop of its own, so the rule has
-			// to be asked here as well or the shell answers one spelling and
-			// not the other.
-			//
-			// And the give-up with it: a text the re-read cannot take is
-			// refused inside it and costs the rest of the line, exactly as
-			// the other words' operands do.
-			if r.rereadingAQuotedLiteral && r.arrayLiteralHiddenByQuoting(name, value, appends) {
-				if r.unspecified || r.operandGaveUpTheBuiltin() {
-					return r.status
-				}
-				if !letters {
-					continue
-				}
-				r.declarationAssignmentResets(name, fresh, false, false)
-				if r.unspecified {
-					return r.status
-				}
-				if freezes {
-					r.markReadonly(name)
-				}
-				continue
-			}
-			// `readonly a+=2` joins what the name holds and then freezes it
-			// — over the standing value where this builtin took no scope,
-			// and over the fresh local's nothing where it did.
-			if appends {
-				if !r.declarationAppend(r.orName(valueTarget, name), value, false, fresh) {
-					return r.status
-				}
-				if r.ctl == controlExit {
-					return r.status
-				}
-				if !letters {
-					// The refused attribute: the join has happened and this
-					// operand is finished. See the tail of this loop.
-					continue
-				}
-				r.declarationAssignmentResets(name, fresh, false, false)
-				if r.unspecified {
-					return r.status
-				}
-				if freezes {
-					r.markReadonly(name)
-				}
-				continue
-			}
-			if letters {
-				// `readonly` is one shell's `typeset -r` and resets here
-				// where that shell's `typeset` does, ahead of the store:
-				// `typeset -i s=1; readonly s=2+3` holds `2+3`. See
-				// declarationAssignmentResets.
-				r.declarationAssignmentResets(name, fresh, false, true)
-				if r.unspecified {
-					return r.status
-				}
-			}
-			r.setVarAs(r.orName(valueTarget, name), value, assignedByDeclaration)
-			if r.ctl == controlExit {
-				// See biExport.
-				return r.status
-			}
-			if !letters {
-				continue
-			}
-		}
-		if !letters {
-			// The column that refuses the attribute has already said so, and
-			// the value above is the whole of what it does: measured,
-			// `readonly b=Y` over a reference to `a[1]` leaves `p Y r` with
-			// `a` **unfrozen**, at 0. Nothing is declared and nothing is
-			// frozen, so the rest of the loop does not run.
-			continue
-		}
-		// `readonly` is an attribute word too — see biExport and
-		// declarationOwnsTheStandingEmpty.
-		if hasValue {
-			r.declarationOwnsTheStandingEmpty(name)
-		} else {
-			// A valueless declaration: the name shows whatever
-			// DeclaredNameWithoutValueIsEmpty says a declared name holds,
-			// which is the same question every other declaration word asks.
-			// Without it a `readonly R` inside a function left the local
-			// unset where the shell that scopes it leaves the empty string,
-			// and a `readonly R` at the *top level* did the same in that
-			// shell — the freeze landed on a name that did not exist, so
-			// `${R-unset}` took its default there and nowhere else (#2887).
-			//
-			// The scope gate this used to carry was doing the standing-empty
-			// call's job as well: declareEmpty owns that half, so `fresh` is
-			// passed rather than tested. `readonly` has no letter for
-			// inheriting and the shell-wide name is about a *local*
-			// declaration: measured 2026-09-17, `readonly R` inside a
-			// function with the option on takes the enclosing value the same
-			// way `local R` does.
-			// `readonly` has no removal form, so the word always leaves the
-			// attribute it names: the two answers are the same here.
-			r.declareEmpty(name, fresh, true, true, true, r.LocalInheritsTheOuterValue(), true)
-			if r.unspecified || r.ctl == controlExit {
-				return r.status
-			}
-		}
-		if freezes {
-			// The `n` letter's whole effect: the name is declared, holds what
-			// it holds and is not frozen. Nothing is taken *off* either — a
-			// name the shell already froze stays frozen, which is why this is
-			// a skip of the mark rather than an unmark.
-			r.markReadonly(name)
 		}
 	}
 	if ended {
@@ -9744,6 +9484,460 @@ func biReadonly(r *Runner, ctx context.Context, args []string) int {
 		return 1
 	}
 	return status
+}
+
+// readonlyFunctions is `readonly -f`: the freeze on the *function* table, or
+// where the dialect has no such attribute, the plain function listing.
+func (r *Runner) readonlyFunctions(args []string) int {
+	if r.sem().FunctionAttributeLetters != "" {
+		// The `f` letter names the *function* table, which is a
+		// different freeze under the same word — `readonly f` makes a
+		// variable immutable and `readonly -f f` makes a function
+		// undefinable. The letter was in ReadonlyOptions and reached
+		// nothing, so the option was accepted, no record was kept, and
+		// the function could be redefined and unset afterwards at
+		// status 0 (#3192).
+		//
+		// With no name it is the listing `declare -fr` writes, `-p` or
+		// not: measured on bash 5.3.20, `readonly -f` and `readonly -pf`
+		// are the same bytes.
+		if len(args) == 0 {
+			return r.attributedFunctionListing(functionAttributeReadonly)
+		}
+		names, status, ended := r.builtinNames("readonly", args, false)
+		if r.unspecified || ended {
+			return status
+		}
+		return r.freezeFunctions(names)
+	}
+	// Empty FunctionAttributeLetters means this dialect has no readonly
+	// *function* attribute at all — zsh, where `readonly -f` is
+	// `typeset -fr` and the `r` is inert on the `f` line, leaving an
+	// ordinary function listing. `-p` writes the same bytes, measured
+	// 2026-09-22 on zsh 5.9.2 under LC_ALL=C from a script file:
+	// `readonly -f b`, `readonly -pf b`, `readonly -f` and `readonly -pf`
+	// (bare) are each byte-identical to their non-`p` twin. A missing
+	// name is silent and leaves 1 behind without stopping the rest of
+	// the listing — `readonly -f b nosuch` writes `b`'s body and still
+	// answers 1 — which is declareFunctions' own rule for a name that is
+	// not there (#4215).
+	//
+	// Before this, the guard above skipped the whole `f` branch here:
+	// the option was accepted and reached nothing, so `readonly -f`
+	// wrote nothing at 0 and a missing name did too, where zsh leaves 1.
+	if len(args) == 0 {
+		return r.declareFunctions(nil, false, false, false, false, false)
+	}
+	names, status, ended := r.builtinNames("readonly", args, false)
+	if r.unspecified || ended {
+		return status
+	}
+	return r.declareFunctions(names, false, false, false, false, false)
+}
+
+// readonlyOperand declares and freezes one operand of biReadonly's loop.
+// operandDone is the loop's `continue`, operandEndsTheBuiltin its
+// `return r.status`.
+func (r *Runner) readonlyOperand(a string, f declareFlags, freezes bool, outward *outwardOperands) operandStep {
+	name, value, hasValue, appends := r.declarationOperand(a)
+	// The array letter a valueless operand's brackets gave the name,
+	// which this word has no letter to write — see
+	// valuelessSubscriptedOperand.
+	var bracketed declareFlags
+	// A **member path** whose base is a reference is a member of the name
+	// the reference points at, and the whole operand is about that cell.
+	// Here rather than beside attributeFollowsTheReference below, which
+	// runs *after* the scope is taken: that rule is keyed on whole names
+	// and never saw a dotted one, and redirecting after the shadow would
+	// leave the copy standing over `c.b` — a binding nothing reads, with
+	// this line's letter recorded on it and given back at the return. See
+	// Runner.compoundMemberThroughAReference.
+	name = r.compoundMemberThroughAReference(name)
+	if r.restrictedDeclarationRefused(name, f, hasValue, false) {
+		// The freeze `readonly` would add over a name restricted mode
+		// froze, which the dialect that words the two apart refuses in
+		// the mode's words. This loop is where `readonly` declares when
+		// the dialect does not send it through declareNames. See
+		// Runner.restrictedDeclarationRefused.
+		if r.unspecified || r.ctl == controlExit {
+			return operandEndsTheBuiltin
+		}
+		r.assignFailed = true
+		return operandDone
+	}
+	// The shell whose function keeps the freeze and gives the caller the
+	// value. Ahead of the subscript and the scope below, because both
+	// halves are decided here — `readonly a[1]=5` writes the caller's
+	// element and freezes a local `a` — and the rest of this loop is the
+	// freeze on the name the shell already has. See
+	// Semantics.ReadonlyFreezeStaysWithTheCall.
+	if r.readonlyFreezesACallLocal(name, value, hasValue, appends) {
+		if r.unspecified || r.ctl == controlExit {
+			return operandEndsTheBuiltin
+		}
+		return operandDone
+	}
+	if r.unspecified {
+		return operandEndsTheBuiltin
+	}
+	if base, subs, subscripted := r.operandSubscripts("readonly", name); subscripted {
+		var step operandStep
+		name, bracketed, step = r.readonlySubscriptedOperand(base, subs, value, hasValue, appends, f)
+		if step != operandGoesOn {
+			return step
+		}
+	}
+	return r.readonlyDeclaresTheName(name, value, hasValue, appends, f, bracketed, freezes, outward)
+}
+
+// readonlySubscriptedOperand is an operand of biReadonly naming an element.
+// It answers the name the rest of the operand freezes, which is the *base*,
+// and the array letter its brackets gave it.
+func (r *Runner) readonlySubscriptedOperand(
+	base string,
+	subs []string,
+	value string,
+	hasValue, appends bool,
+	f declareFlags,
+) (name string, bracketed declareFlags, step operandStep) {
+	sub := subs[len(subs)-1]
+	// The readonly attribute on an element is the axis with three
+	// answers — see Semantics.ReadonlyElement. Only the two dialects
+	// that take a subscripted operand at all arrive here.
+	//
+	// Asked without a value as well, because the refusal is about
+	// the attribute rather than about the assignment: measured,
+	// `readonly "a[1]"` is refused in the same words as
+	// `readonly a[1]=v`. Nothing else changes for the valueless
+	// form, which falls through to the path it always took.
+	if hasValue {
+		r.declareElement(base, subs[:len(subs)-1], sub, value, appends, declareFlags{readonly: true}, false)
+		return "", declareFlags{}, r.elementOperandFinished()
+	}
+	n, letters, done := r.valuelessSubscriptedOperand(base, subs, declareFlags{readonly: true}, false)
+	if done {
+		return "", declareFlags{}, r.elementOperandFinished()
+	}
+	if r.unspecified {
+		return "", declareFlags{}, operandEndsTheBuiltin
+	}
+	if r.elementDeclarationRefused(base, sub, declareFlags{readonly: true}, false) {
+		return "", declareFlags{}, operandEndsTheBuiltin
+	}
+	// And the name this freezes is the *base*: `readonly 'a[1]'`
+	// froze a variable literally named `a[1]` and left `a` writable,
+	// where ksh93 leaves `typeset -r -a a` (#3501, #1380).
+	if letters.array && !f.array && !f.assoc {
+		// The brackets named an element past the first, which makes
+		// the name an array under this word as under `typeset`:
+		// measured 2026-10-15 on ksh93u+, `readonly x[1]` lists
+		// `typeset -r -a x=([0]=)` (#6490).
+		bracketed = declareFlags{readonly: f.readonly, array: true, emptiedArray: letters.emptiedArray}
+	}
+	return n, bracketed, operandGoesOn
+}
+
+// elementOperandFinished is how an operand that wrote or declared one element
+// leaves the loop: on to the next operand, or out of the builtin where the
+// write gave it up.
+func (r *Runner) elementOperandFinished() operandStep {
+	if r.unspecified || r.operandGaveUpTheBuiltin() {
+		return operandEndsTheBuiltin
+	}
+	return operandDone
+}
+
+// readonlyDeclaresTheName is the rest of biReadonly's operand once the name is
+// the one it freezes: the scope, the reference, the kind, the value and the
+// freeze.
+func (r *Runner) readonlyDeclaresTheName(
+	name, value string,
+	hasValue, appends bool,
+	f, bracketed declareFlags,
+	freezes bool,
+	outward *outwardOperands,
+) operandStep {
+	if r.fixedSlotRefusesThisOperand(name, f) {
+		// An array literal over a name this call declared **private**
+		// whose slot is not a container, which this word refuses in its
+		// own sentence exactly as the other three declaration words do.
+		// Ahead of the scope below because the shell that refuses
+		// declares nothing. See interp/privatekindfixed.go.
+		//
+		// The *letter* half of that rule is out of reach from here and
+		// says so rather than being half-answered: this loop builds its
+		// own declareFlags without the letter record kindLetterWritten
+		// reads, and this word's letter set is short by thirteen of the
+		// eighteen it takes — `readonly -i path` is `bad option` here
+		// where the reference answers the type sentence.
+		return operandEndsTheBuiltin
+	}
+	// The scope, where this dialect reads `readonly` as its own
+	// `typeset -r` — see Semantics.ReadonlyDeclaresALocal. Ahead of
+	// everything the operand does, the order biLocal and biDeclare keep:
+	// the copy has to be taken before an attribute or a value lands, or
+	// the caller's name gets this call's back on return (#1673).
+	fresh := r.readonlyDeclaresALocal(name)
+	if r.unspecified {
+		return operandEndsTheBuiltin
+	}
+	// The freeze belongs to what a reference points at, which is the row
+	// of #3136 that costs a script something: a helper handed the name of
+	// a caller's variable and told to freeze it froze the reference, and
+	// the caller's variable stayed writable at status 0. See
+	// interp/namerefattribute.go.
+	//
+	// And a reference aimed at one **element** parts the value from the
+	// freeze — see biExport, where the same two lines stand for the same
+	// reason. This is the row of #3881 that costs a script something: the
+	// freeze landed on the whole array in a dialect that freezes nothing
+	// here, so the next ordinary write to any element was refused.
+	// Over a cycle, a container letter with a value makes the name the
+	// container and freezes it — measured, `readonly -a a=(1)` and
+	// `readonly -a a=x` are one warning, 0, and `declare -ar a=…` — while
+	// the valueless `readonly -a a` is the two warnings and nothing
+	// applied. See Runner.arrayWriteOverACycle.
+	// The literal of `readonly -a a=(1)` is stored by the command after
+	// this loop, so its operand reaches here with no value and is known
+	// by the literal mark instead.
+	// A reference that resolves outward hands the operand the shell's own
+	// cell first. See Runner.operandResolvesOutward.
+	outward.add(r.operandResolvesOutward(name, hasValue))
+	if (hasValue || r.literalOperands[name]) && (f.array || f.assoc) {
+		r.arrayWriteOverACycle(name)
+	}
+	r.literalOperandOverACycle(name)
+	if r.declarationOverACycle(name, declareFlags{nameref: f.nameref, namerefOff: f.namerefOff}, freezes) {
+		// Nothing to freeze, and a value is a failed write. See
+		// Runner.declarationOverACycle.
+		if hasValue {
+			r.setVarAs(name, value, assignedByDeclaration)
+			if r.ctl == controlExit {
+				return operandEndsTheBuiltin
+			}
+		}
+		return operandDone
+	}
+	valueTarget, letters := r.nameOperandThroughAReference("readonly", name, f, freezes)
+	if r.unspecified {
+		return operandEndsTheBuiltin
+	}
+	if target, follows := r.attributeFollowsTheReference(name, f); follows {
+		name = target
+	}
+	// A value whose parentheses the quoting hid is the builtin's own to
+	// read, and a refusal anywhere in this operand names it — the mark
+	// below included, which is what reports a frozen name. Per operand
+	// rather than deferred, because this loop leaves an operand by half
+	// a dozen `continue`s and the next one is a question of its own. See
+	// Runner.operandHidesALiteral.
+	r.rereadingAQuotedLiteral = hasValue && r.operandHidesALiteral(name, value, f, true)
+	// And the refusal in front of the whole operand, because everything
+	// below it writes: the kind mark converts a standing scalar and the
+	// store lays the elements down, and each of them reports on its own
+	// once it has already written. Measured, bash answers this operand
+	// with **one** sentence and leaves the array exactly as it was —
+	// `a=(1); readonly a; readonly -a a="(4)"` is still `([0]="1")`.
+	if r.rereadingAQuotedLiteral && r.refuseReadonly(name, assignedByDeclaration) {
+		r.assignFailed = true
+		if r.ctl == controlExit {
+			return operandEndsTheBuiltin
+		}
+		return operandDone
+	}
+	if step := r.readonlyMarksTheKind(name, fresh, hasValue, f, bracketed); step != operandGoesOn {
+		return step
+	}
+	if hasValue {
+		step := r.readonlyStoresTheValue(name, value, valueTarget, appends, fresh, letters, freezes)
+		if step != operandGoesOn {
+			return step
+		}
+	}
+	if !letters {
+		// The column that refuses the attribute has already said so, and
+		// the value above is the whole of what it does: measured,
+		// `readonly b=Y` over a reference to `a[1]` leaves `p Y r` with
+		// `a` **unfrozen**, at 0. Nothing is declared and nothing is
+		// frozen, so the rest of the loop does not run.
+		return operandDone
+	}
+	return r.readonlyFreezesTheName(name, hasValue, fresh, freezes)
+}
+
+// readonlyMarksTheKind records the array kind biReadonly's operand names,
+// from its brackets or its letters, ahead of the value.
+func (r *Runner) readonlyMarksTheKind(name string, fresh, hasValue bool, f, bracketed declareFlags) operandStep {
+	// With a value the letter names the kind the value is stored as, and
+	// the axis is not asked: measured 2026-09-22, `readonly -a d=4` is
+	// `declare -ar d=([0]="4")` in bash 5.3.20 — the shell whose
+	// *valueless* `readonly -a` records nothing — and zsh refuses the
+	// same line as an inconsistent type before the question is reached.
+	// The axis was written from the valueless measurement and was
+	// standing in front of both, so a valued `readonly -a` stored a
+	// scalar here and `readonly -a q="(1 2)"` below could not see an
+	// array to read its text again for.
+	if bracketed.array {
+		// Not the letter ReadonlyRecordsTheCompoundAttribute is about:
+		// nothing was written, the brackets said it.
+		if !r.markDeclaredCompound(name, fresh, bracketed, hasValue) {
+			return r.readonlyKindRefused()
+		}
+	} else if (f.array || f.assoc) && (hasValue || r.literalOperands[name] || r.readonlyRecordsTheCompound()) {
+		// Ahead of the assignment, the order every other declaration
+		// loop keeps: the letters say what the name is and the value
+		// then lands in it.
+		if !r.markDeclaredCompound(name, fresh, f, hasValue) {
+			return r.readonlyKindRefused()
+		}
+	}
+	if r.unspecified {
+		return operandEndsTheBuiltin
+	}
+	return operandGoesOn
+}
+
+// readonlyKindRefused is how biReadonly's operand leaves when its kind mark
+// was refused: a failed write, and the builtin given up only where the line is.
+func (r *Runner) readonlyKindRefused() operandStep {
+	if r.unspecified || r.ctl == controlExit {
+		return operandEndsTheBuiltin
+	}
+	r.assignFailed = true
+	return operandDone
+}
+
+// readonlyStoresTheValue is the value of biReadonly's operand: a literal the
+// quoting hid, an append, or a plain store. It goes on only where the value
+// is stored and the attribute is still to land.
+func (r *Runner) readonlyStoresTheValue(
+	name, value, valueTarget string,
+	appends, fresh, letters, freezes bool,
+) operandStep {
+	// See biExport: a declaration's plain word over a name really
+	// holding an array is the same refusal under this word.
+	if r.inconsistentTypeRefused(name, false, declareFlags{}) {
+		return operandEndsTheBuiltin
+	}
+	if r.unspecified {
+		return operandEndsTheBuiltin
+	}
+	// `readonly -a q="(1 2)"` is the same operand `typeset -a
+	// q="(1 2)"` carries, and the word does not change what the text
+	// means: the quoting hid the parentheses from the parser and the
+	// letter on this line says the name is an array, so the text is
+	// read again as the literal it was written as. Ahead of the
+	// append and the plain store for the reason it is ahead of
+	// biDeclare's and biLocal's — they would put the characters in
+	// element 0, which is what this word did (`declare -p` came back
+	// `([0]="(1 2)")` where the other two spellings leave two
+	// elements). This builtin has a loop of its own, so the rule has
+	// to be asked here as well or the shell answers one spelling and
+	// not the other.
+	//
+	// And the give-up with it: a text the re-read cannot take is
+	// refused inside it and costs the rest of the line, exactly as
+	// the other words' operands do.
+	if r.rereadingAQuotedLiteral && r.arrayLiteralHiddenByQuoting(name, value, appends) {
+		if r.unspecified || r.operandGaveUpTheBuiltin() {
+			return operandEndsTheBuiltin
+		}
+		if !letters {
+			return operandDone
+		}
+		return r.readonlyResetsAndFreezes(name, fresh, freezes)
+	}
+	// `readonly a+=2` joins what the name holds and then freezes it
+	// — over the standing value where this builtin took no scope,
+	// and over the fresh local's nothing where it did.
+	if appends {
+		if !r.declarationAppend(r.orName(valueTarget, name), value, false, fresh) {
+			return operandEndsTheBuiltin
+		}
+		if r.ctl == controlExit {
+			return operandEndsTheBuiltin
+		}
+		if !letters {
+			// The refused attribute: the join has happened and this
+			// operand is finished. See the tail of readonlyDeclaresTheName.
+			return operandDone
+		}
+		return r.readonlyResetsAndFreezes(name, fresh, freezes)
+	}
+	if letters {
+		// `readonly` is one shell's `typeset -r` and resets here
+		// where that shell's `typeset` does, ahead of the store:
+		// `typeset -i s=1; readonly s=2+3` holds `2+3`. See
+		// declarationAssignmentResets.
+		r.declarationAssignmentResets(name, fresh, false, true)
+		if r.unspecified {
+			return operandEndsTheBuiltin
+		}
+	}
+	r.setVarAs(r.orName(valueTarget, name), value, assignedByDeclaration)
+	if r.ctl == controlExit {
+		// See biExport.
+		return operandEndsTheBuiltin
+	}
+	if !letters {
+		return operandDone
+	}
+	return operandGoesOn
+}
+
+// readonlyResetsAndFreezes finishes a value biReadonly has already laid down
+// by a path of its own — the re-read literal or the append: the declaration
+// resets, and then the freeze.
+func (r *Runner) readonlyResetsAndFreezes(name string, fresh, freezes bool) operandStep {
+	r.declarationAssignmentResets(name, fresh, false, false)
+	if r.unspecified {
+		return operandEndsTheBuiltin
+	}
+	if freezes {
+		r.markReadonly(name)
+	}
+	return operandDone
+}
+
+// readonlyFreezesTheName is the end of biReadonly's operand: the standing
+// empty or the declared one, and the freeze.
+func (r *Runner) readonlyFreezesTheName(name string, hasValue, fresh, freezes bool) operandStep {
+	// `readonly` is an attribute word too — see biExport and
+	// declarationOwnsTheStandingEmpty.
+	if hasValue {
+		r.declarationOwnsTheStandingEmpty(name)
+	} else {
+		// A valueless declaration: the name shows whatever
+		// DeclaredNameWithoutValueIsEmpty says a declared name holds,
+		// which is the same question every other declaration word asks.
+		// Without it a `readonly R` inside a function left the local
+		// unset where the shell that scopes it leaves the empty string,
+		// and a `readonly R` at the *top level* did the same in that
+		// shell — the freeze landed on a name that did not exist, so
+		// `${R-unset}` took its default there and nowhere else (#2887).
+		//
+		// The scope gate this used to carry was doing the standing-empty
+		// call's job as well: declareEmpty owns that half, so `fresh` is
+		// passed rather than tested. `readonly` has no letter for
+		// inheriting and the shell-wide name is about a *local*
+		// declaration: measured 2026-09-17, `readonly R` inside a
+		// function with the option on takes the enclosing value the same
+		// way `local R` does.
+		// `readonly` has no removal form, so the word always leaves the
+		// attribute it names: the two answers are the same here.
+		r.declareEmpty(name, fresh, true, true, true, r.LocalInheritsTheOuterValue(), true)
+		if r.unspecified || r.ctl == controlExit {
+			return operandEndsTheBuiltin
+		}
+	}
+	if freezes {
+		// The `n` letter's whole effect: the name is declared, holds what
+		// it holds and is not frozen. Nothing is taken *off* either — a
+		// name the shell already froze stays frozen, which is why this is
+		// a skip of the mark rather than an unmark.
+		r.markReadonly(name)
+	}
+	return operandDone
 }
 
 // readonlyReferenceLetterFreezes asks what the `n` letter does here, and

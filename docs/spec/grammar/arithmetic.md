@@ -738,6 +738,23 @@ Where the dialect has floats the operator is a float operation like any
 other — `9**0.5` is 3 — and bash, having no floats, rejects `0.5` as a
 literal before the operator is reached.
 
+bash's refusal names an error token, and **where the right operand ends
+decides it**. The token starts at the first token written after the
+exponent, and where nothing follows, at the exponent's own last token.
+Measured 2026-12-28 on bash 5.3.20, five runs a row (#7970):
+
+| expression | error token |
+|---|---|
+| `2**-1+1`, `11 + 2**-1 + 3` | `+1`, `+ 3` |
+| `(2**-1)+5`, `2**-1?3:4`, `1?2**-1:4` | `)+5`, `?3:4`, `:4` |
+| `2**-1`, `1 + 2**-1`, `2** - 1` | `1` |
+| `2**-(1)`, `2**(0-1)` | `)` |
+| `2**-a[0]`, `2**-x++` (x=1) | `a[0]`, `++` |
+
+The text after the exponent, the closing `)` of a group, is kept whatever
+it is. The parser records the offset on the `**` node (`TailStart`), because
+the spelling of the operand's leaf finds the wrong `1` in `1 + 2**-1`.
+
 Overflow is under "what this does not cover" below: bash and zsh wrap at
 the word size where ksh93 slides into float, which is the shells' general
 disagreement about integer width rather than anything `**` adds.

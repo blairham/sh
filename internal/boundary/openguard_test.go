@@ -132,6 +132,10 @@ var exempt = map[string]string{
 	"driver.holdLowDescriptors": "os.DevNull, opened once and duplicated to occupy the low " +
 		"descriptor numbers before main. A fixed path, nothing is read from it, and it happens " +
 		"before there is a script — or a policy — to ask about.",
+	"driver.signalInFlight": "/proc/self/status and /proc/self/task, read as a wait settles to " +
+		"learn whether a thread of this process is still taking a TERM (#7935). Fixed paths the " +
+		"front end chose, naming only this process's own signal masks, and a policy that refused " +
+		"them would lose a death while protecting no file.",
 	"repl.lookupTerminal": "/dev, listed to name this session's terminal. A fixed path, and " +
 		"no content is read.",
 	"repl.readTerminalDescription": "the terminal's compiled description, read out of a " +

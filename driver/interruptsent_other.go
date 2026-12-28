@@ -8,7 +8,8 @@ package driver
 // darwin's kernel lets the wait for a program get ahead of a SIGINT or a
 // SIGTERM the program sent, and can be asked about it: see
 // interruptsent_darwin.go. Linux's lets it get ahead too and cannot be asked
-// (#7935). Elsewhere nothing is noted, and the end of a hold, or of a wait a death could give up, waits for
+// what was sent, only what is still in flight, which settleDeaths waits out
+// for a TERM (signalinflight_linux.go, #7935). Elsewhere nothing is noted, and the end of a hold, or of a wait a death could give up, waits for
 // nothing more than the flush already does.
 
 func heldForInterrupts(int) bool { return false }

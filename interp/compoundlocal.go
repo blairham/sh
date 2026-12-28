@@ -3,7 +3,10 @@
 
 package interp
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // A local declaration takes the name's **members** with it.
 //
@@ -189,6 +192,104 @@ func (r *Runner) localizeMemberWrite(name string) {
 		sc.rememberCompoundMark(name, r.compoundVariable[name])
 		return
 	}
+	r.sealMemberAWriteMakes(name)
+}
+
+// sealMemberAWriteMakes puts a member a sealed call is about to create
+// behind the seal its parent already stands behind, so the caller that made
+// the parent local does not see it and the shell's own name keeps it.
+//
+// **Whose parent the member is decides**, and not which call wrote it.
+// Measured 2026-12-28 on ksh93u+ 2012-08-01, `-c`, five runs a row, every
+// run identical (#8015):
+//
+//	a=0; function g { a.b=2; }; function f { typeset a=1; g;
+//	  echo "f [${a.b}]"; }; f; echo "[${a.b}]"           f [], then [2]
+//	a=0; a.b=7; function g { a.b=2; }; function f { typeset a=1; g;
+//	  echo "f [${a.b}]"; }; f; echo "[${a.b}]"           f [], then [2]
+//	a=0; function g { a.c=2; }; function f { typeset a=1; a.b=5; g;
+//	  echo "f [${a.b}] [${a.c}]"; }; f; echo "[${a.b}] [${a.c}]"
+//	                                                     f [5] [], then [] [2]
+//	a=0; function g { a.b=2; }; function f { g; echo "f [${a.b}]"; }; f
+//	                                                     f [2]: no local a
+//
+// g reads past f's local a to the shell's own, so a member g writes is a
+// member of the shell's own a: f, whose a is its own, sees nothing under
+// it, and the shell's a.b is there after f returns. The second row is the
+// member that already existed, which the seal already covered; the first
+// is the same member made during the call, which no seal had a copy of.
+//
+// The member is shadowed in the scope that holds the parent, saving what
+// the shell's own name has now, and sealed in the call whose seal stands
+// in front of the parent, holding what the caller sees: nothing. The
+// return of that call then hands the write to the holder's saved copy, as
+// it does for every sealed name. See Runner.sealCallerLocals.
+//
+// Where the holder is itself a sealed call that made the parent local, the
+// same goes one seal further out, and on until a holder stands behind no
+// seal: `function h { typeset a=H; g; }` called from f's body, with g
+// writing `a.b=2`, leaves h and f both reading nothing and the shell's a.b
+// at 2, measured in the same run.
+func (r *Runner) sealMemberAWriteMakes(name string) {
+	sealer, holder, parent := r.sealStandingInFrontOfAParent(name)
+	if sealer == nil {
+		return
+	}
+	now := r.captureBinding(name)
+	for sealer != nil && holder.record(name) == nil {
+		idx := slices.Index(r.scopes, holder)
+		if idx < 0 {
+			break
+		}
+		r.installBinding(name, now)
+		// Runner.shadow makes its record in the innermost scope, so the
+		// scopes above the holder are set aside for the length of the call.
+		above := r.scopes
+		r.scopes = r.scopes[:idx+1]
+		r.ownNameInNamespace(holder, name)
+		r.shadow(name)
+		holder.rememberCompoundMark(name, r.compoundVariable[name])
+		r.scopes = above
+		r.varsDel(name)
+		r.arraysDel(name)
+		r.dropAssocTable(name)
+		delete(r.compoundVariable, name)
+		r.attrClear(name, attrRemoved)
+		sealer.sealed[name] = sealedName{holder: holder, held: r.captureBinding(name)}
+		sealer = nil
+		if sn, sealed := holder.sealed[parent]; sealed {
+			if _, already := holder.sealed[name]; !already {
+				sealer, holder = holder, sn.holder
+			}
+		}
+	}
+	r.installBinding(name, now)
+}
+
+// sealStandingInFrontOfAParent answers the call whose seal stands in front
+// of one of name's parents, the scope that holds that parent, and the
+// parent, where no call nearer than that seal has a parent or the member of
+// its own.
+func (r *Runner) sealStandingInFrontOfAParent(name string) (sealer, holder *scope, parent string) {
+	for i := len(r.scopes) - 1; i >= 0; i-- {
+		sc := r.scopes[i]
+		if _, sealed := sc.sealed[name]; sealed || sc.shadows(name) {
+			return nil, nil, ""
+		}
+		for j := 1; j < len(name); j++ {
+			if name[j] != memberSep[0] {
+				continue
+			}
+			p := name[:j]
+			if sn, sealed := sc.sealed[p]; sealed {
+				return sc, sn.holder, p
+			}
+			if sc.shadows(p) {
+				return nil, nil, ""
+			}
+		}
+	}
+	return nil, nil, ""
 }
 
 // restoreCompoundNamespace puts a namespace back the way the scope found it:

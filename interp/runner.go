@@ -10793,6 +10793,16 @@ type theExpandedWords struct {
 	prefixStopped      bool
 }
 
+// aFiringBehindThePrefix is the DEBUG firing over a command's words that
+// waits for its prefix, stored ahead of the redirections, to fire first: the
+// command that was running, and the words and operand positions as they
+// stood. See Runner.debugFiresBehindThePrefix.
+type aFiringBehindThePrefix struct {
+	started  RunningCommand
+	words    []string
+	operands []int
+}
+
 // finishTheWordsAndHandThemOn is [Runner.simpleCommand] from the point every
 // word is expanded and matched: the held refusal and the DEBUG firing that
 // waited for the words, the operand positions, the stops, the null command
@@ -10837,11 +10847,13 @@ func (r *Runner) finishTheWordsAndHandThemOn(
 	// Semantics.DebugTrapFiresOnceTheWordsAreExpanded.
 	// Unless a prefix stored ahead of the redirections fires first, which
 	// puts this firing behind it. See Runner.debugFiresBehindThePrefix.
-	behindThePrefix := waits && r.debugFiresBehindThePrefix(c, argv)
-	var wordsAtTheFiring []string
-	var operandsAtTheFiring []int
-	if behindThePrefix {
-		wordsAtTheFiring, operandsAtTheFiring = slices.Clone(argv), slices.Clone(operandAt)
+	var behind *aFiringBehindThePrefix
+	if waits && r.debugFiresBehindThePrefix(c, argv) {
+		behind = &aFiringBehindThePrefix{
+			started:  started,
+			words:    slices.Clone(argv),
+			operands: slices.Clone(operandAt),
+		}
 	} else if waits && !r.fireDebugTrapOverTheOperands(ctx, started, argv, operandAt) {
 		return nil
 	}
@@ -11126,7 +11138,7 @@ func (r *Runner) finishTheWordsAndHandThemOn(
 	if len(argv) == 0 {
 		return r.storeTheAssignmentsAlone(ctx, c, argv)
 	}
-	return r.runTheCommandItsWordsName(ctx, c, written, argv, prefixHeld, turn, beforeLastArg, beforeLastArgSet)
+	return r.runTheCommandItsWordsName(ctx, c, written, argv, prefixHeld, turn, behind, beforeLastArg, beforeLastArgSet)
 }
 
 // runTheCommandItsWordsName is the rest of [Runner.simpleCommand] once the
@@ -11135,13 +11147,15 @@ func (r *Runner) finishTheWordsAndHandThemOn(
 // names.
 //
 // prefixHeld and turn are the caller's own, by address, because the caller's
-// deferred release reads them after this returns.
+// deferred release reads them after this returns. behind is the DEBUG firing
+// that waits for the prefix stored ahead of the redirections, or nil.
 func (r *Runner) runTheCommandItsWordsName(
 	ctx context.Context,
 	c, written *syntax.SimpleCmd,
 	argv []string,
 	prefixHeld *heldPrefix,
 	turn **operandsInTurn,
+	behind *aFiringBehindThePrefix,
 	beforeLastArg string,
 	beforeLastArgSet bool,
 ) error {
@@ -11323,6 +11337,7 @@ func (r *Runner) runTheCommandItsWordsName(
 		written,
 		argv,
 		lateTrace,
+		behind,
 		tracesPrefix,
 		prefixFollows,
 		early,
@@ -11343,6 +11358,7 @@ func (r *Runner) walkAndTraceThePrefixAheadOfTheRedirections(
 	c, written *syntax.SimpleCmd,
 	argv []string,
 	lateTrace []func(),
+	behind *aFiringBehindThePrefix,
 	tracesPrefix, prefixFollows, early, traceLater, holdsItsLine bool,
 	beforeLastArg string,
 	beforeLastArgSet bool,
@@ -11411,7 +11427,7 @@ func (r *Runner) walkAndTraceThePrefixAheadOfTheRedirections(
 		}
 	}
 	// The firing the prefix went ahead of. See Runner.debugFiresBehindThePrefix.
-	if behindThePrefix && !r.fireDebugTrapOverTheOperands(ctx, started, wordsAtTheFiring, operandsAtTheFiring) {
+	if behind != nil && !r.fireDebugTrapOverTheOperands(ctx, behind.started, behind.words, behind.operands) {
 		return nil
 	}
 	// Whether the prefix traced after the redirections failed to expand,

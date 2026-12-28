@@ -178,8 +178,8 @@ var theRoadToNoWords = []string{
 // piece itself is not a question of its own. A piece listed here and missing
 // from runner.go fails both guards, as a road does.
 var simpleCommandsPieces = []string{
-	"callTheFunctionTheWordNames", "callAFunctionUnderItsPrefix", "runTheBuiltinTheWordNames", "runABuiltinUnderItsLinesRecords",
-	"storeABuiltinsOperandsBehindIt", "traceThePrefixAheadOfTheRedirections",
+	"callTheFunctionTheWordNames", "callAFunctionUnderItsPrefix", "runTheBuiltinTheWordNames",
+	"runABuiltinUnderItsLinesRecords", "storeABuiltinsOperandsBehindIt", "traceThePrefixAheadOfTheRedirections",
 	"giveUpOverAFailedRedirection", "putACommandsRedirectionsBack",
 }
 

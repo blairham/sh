@@ -11415,7 +11415,17 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	// Runner.reservedWordOutranksAFunction.
 	if fn, ok := r.funcs[r.namespaceFuncLookup(argv[0])]; ok && !r.presentedButSwitchedOff(argv[0]) &&
 		!r.specialBuiltinOutranksAFunction(argv[0]) && !r.reservedWordOutranksAFunction(argv[0]) {
-		return r.callTheFunctionTheWordNames(ctx, c, written, argv, fn, fdStores, nothingBack, beforeLastArg, beforeLastArgSet)
+		return r.callTheFunctionTheWordNames(
+			ctx,
+			c,
+			written,
+			argv,
+			fn,
+			fdStores,
+			nothingBack,
+			beforeLastArg,
+			beforeLastArgSet,
+		)
 	}
 
 	// A builtin runs in this shell, which is the whole reason it is one:

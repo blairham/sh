@@ -3930,6 +3930,10 @@ func Semantics() interp.Semantics {
 	// the same five lines here as in the bash columns — `2`, `A`, `3`,
 	// `4 st=1`, `B`. There is no option in this shell that moves it.
 	s.DebugTrapRunsBeforeTheCommand = interp.Yes
+	// But not ahead of the expansion: the words are expanded first, so
+	// `i=0; trap 'echo "T i=$i"' DEBUG; echo $((i+=1))` is `T i=1`
+	// (#8001). See interp.Semantics.DebugTrapFiresOnceTheWordsAreExpanded.
+	s.DebugTrapFiresOnceTheWordsAreExpanded = interp.Yes
 	// `(trap)` and `$(trap)` still list the parent's traps, EXIT included —
 	// measured, and the working state is still reset: `trap 'echo x' USR1;
 	// (trap)` prints the trap it will not fire. A pipeline element or a
@@ -7516,6 +7520,8 @@ func Apply(r *interp.Runner) {
 	// be a *special* builtin here. See newgrp.go.
 	registerNewgrp(r)
 	registerSleep(r)
+	// `${.sh.command}` in a DEBUG action. See debugcommand.go.
+	registerDebugCommand(r)
 	// The two marks a `-f` line puts on a function: `-u` reads the body from
 	// `$FPATH` at the first call, and `-t` traces it. See fpath.go.
 	registerFPath(r)

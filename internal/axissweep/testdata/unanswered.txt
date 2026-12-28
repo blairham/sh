@@ -111,6 +111,7 @@ ash   ConditionWholeArraySubscript
 ash   ContainerWriteThroughAReferenceNamesTheReference
 ash   CoprocEndsInAnArray
 ash   CountedReadEndsItsValueAtANul
+ash   DebugTrapFiresOnceTheWordsAreExpanded
 ash   DebugTrapRefiresOnEnteringAFunction
 ash   DebugTrapRunsBeforeTheCommand
 ash   DebugTrapRunsInSubshells
@@ -538,6 +539,7 @@ dash  ContainerWriteThroughAReferenceNamesTheReference
 dash  CoprocEndsInAnArray
 dash  CountedReadEndsItsValueAtANul
 dash  CountedReadStopTurnsTheNextNewlineIntoANul
+dash  DebugTrapFiresOnceTheWordsAreExpanded
 dash  DebugTrapRefiresOnEnteringAFunction
 dash  DebugTrapRunsBeforeTheCommand
 dash  DebugTrapRunsInSubshells

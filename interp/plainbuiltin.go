@@ -441,6 +441,10 @@ func (r *Runner) paramValuedOperandsPlain(c *syntax.SimpleCmd, argv []string) bo
 // valued is plainBuiltinShape's: the command is a declaration with a
 // `name=$param` operand.
 func (r *Runner) plainBuiltinCommand(ctx context.Context, c *syntax.SimpleCmd, fired, valued bool) error {
+	if r.debugTrapWaitsForTheWords(fired) {
+		// The firing that waits for the words is simpleCommand's to make.
+		return r.simpleCommand(ctx, c, fired)
+	}
 	if !r.startSimpleCommand(ctx, fired) {
 		return nil
 	}

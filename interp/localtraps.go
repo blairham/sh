@@ -69,6 +69,10 @@ type savedTrapState struct {
 	// written as an action, or for none.
 	fname string
 	decl  *syntax.FuncDecl
+	// keptIn marks the one condition a keyword call's taken table leaves
+	// standing: the caller's DEBUG trap. See
+	// Runner.debugTrapAtTheReturnOfAKeywordCall.
+	keptIn bool
 }
 
 // localizeTrap records what a condition holds, just before a `trap` command
@@ -201,12 +205,17 @@ func (r *Runner) setPseudoTrapOrigin(name string, frame int, inherited bool) {
 // moved, while a body that stops asking for *this* still has its traps put
 // back.
 func (r *Runner) restoreLocalTraps(sc *scope) {
+	debugNow := r.debugTrap
 	if sc.trapTableWasTaken {
 		r.emptyTheTrapTable(sc.savedTraps)
 	}
 	for _, name := range sortedTrapNames(sc.savedTraps) {
 		s := sc.savedTraps[name]
 		r.restoreTrapFunction(s.name, s.fname, s.decl)
+		if s.keptIn {
+			r.debugTrapAtTheReturnOfAKeywordCall(s, debugNow)
+			continue
+		}
 		if s.pseudo {
 			*r.pseudoTrapSlot(s.name) = s.action
 			r.setPseudoTrapOrigin(s.name, s.frame, s.inherited)
@@ -296,6 +305,13 @@ func (r *Runner) takeTheTrapTable(sc *scope) {
 		}
 		s := savedTrapState{name: name, pseudo: true, action: *slot}
 		s.frame, s.inherited = r.pseudoTrapOrigin(name)
+		if name == "DEBUG" {
+			// The caller's DEBUG trap stays with the call. See
+			// Runner.debugTrapAtTheReturnOfAKeywordCall.
+			s.keptIn = true
+			sc.savedTraps[name] = s
+			continue
+		}
 		sc.savedTraps[name] = s
 		*slot = nil
 	}

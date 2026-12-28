@@ -1,0 +1,100 @@
+// SPDX-FileCopyrightText: 2026 Blair Hamilton
+// SPDX-License-Identifier: Apache-2.0
+
+package ksh
+
+import (
+	"strings"
+
+	"github.com/blairham/sh/interp"
+)
+
+// registerDebugCommand produces `${.sh.command}`: inside a DEBUG action, the
+// simple command it stands for once the words are expanded, each field
+// written back so the shell would read it as that one field.
+//
+// Measured 2026-12-28 on ksh93u+ 2012-08-01, `-c`, five runs a row, every run
+// identical, with `trap 'print -r -- "C=[${.sh.command}]"' DEBUG` (#8001):
+//
+//	echo "a  b" c           C=[echo 'a  b' c]
+//	set -- "p q" r          C=[set -- 'p q' r]
+//	echo "*"                C=[echo '*']
+//	x=1                     C=[x=1]
+//	echo "" e'f'g           C=[echo '' efg]
+//	print -r -- a\\b        C=[print -r -- 'a\b']
+//	x=1; echo "$x" z        C=[x=1], then C=[echo 1 z]
+//
+// Outside an action it is unset, `${.sh.command-U}` reading `U`, and what a
+// script assigned to it reads back. A firing that does not stand for a simple
+// command's words, a compound command's head, reads it the same way here.
+func registerDebugCommand(r *interp.Runner) {
+	// And every firing leaves its command's line in `${.sh.lineno}`. See
+	// interp.Runner.WriteTheCommandsLine.
+	r.SetBeforeDebugTrap(func(rr *interp.Runner) { rr.WriteTheCommandsLine() })
+	r.SetDynamic(".sh.command", func(rr *interp.Runner) string {
+		if words := rr.RunningCommand().Words; words != nil {
+			quoted := make([]string, len(words))
+			for i, w := range words {
+				quoted[i] = debugCommandField(w)
+			}
+			return strings.Join(quoted, " ")
+		}
+		v, _ := rr.Assigned(".sh.command")
+		return v
+	})
+	r.SetDynamicPresence(".sh.command", func(rr *interp.Runner) bool {
+		if rr.RunningCommand().Words != nil {
+			return true
+		}
+		_, ok := rr.Assigned(".sh.command")
+		return ok
+	})
+}
+
+// debugCommandField writes one field of `${.sh.command}`: as it is where
+// nothing in it is special, in single quotes where nothing in it is a quote
+// or a control character, and as `$'…'` otherwise.
+func debugCommandField(w string) string {
+	if w == "" {
+		return "''"
+	}
+	plain, quotable := true, true
+	for i := 0; i < len(w); i++ {
+		c := w[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9',
+			strings.IndexByte("_-./=:,+@%", c) >= 0:
+		case c == '\'' || c < 0x20 || c == 0x7f:
+			plain, quotable = false, false
+		default:
+			plain = false
+		}
+	}
+	switch {
+	case plain:
+		return w
+	case quotable:
+		return "'" + w + "'"
+	}
+	var b strings.Builder
+	b.WriteString("$'")
+	for i := 0; i < len(w); i++ {
+		switch c := w[i]; {
+		case c == '\'' || c == '\\':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		case c == '\n':
+			b.WriteString(`\n`)
+		case c == '\t':
+			b.WriteString(`\t`)
+		case c < 0x20 || c == 0x7f:
+			b.WriteString(`\x`)
+			b.WriteByte("0123456789abcdef"[c>>4])
+			b.WriteByte("0123456789abcdef"[c&0xf])
+		default:
+			b.WriteByte(c)
+		}
+	}
+	b.WriteByte('\'')
+	return b.String()
+}

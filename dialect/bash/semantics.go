@@ -3172,6 +3172,10 @@ func Semantics() interp.Semantics {
 	// `4 st=1`, `B`, so every firing stands ahead of its command and the
 	// status the action reads is the previous one's.
 	s.DebugTrapRunsBeforeTheCommand = interp.Yes
+	// And ahead of the words' expansion: measured 2026-12-28 on 5.3.20,
+	// `i=0; trap 'echo "T i=$i"' DEBUG; echo $((i+=1))` is `T i=0` (#8001).
+	// See interp.Semantics.DebugTrapFiresOnceTheWordsAreExpanded.
+	s.DebugTrapFiresOnceTheWordsAreExpanded = interp.No
 	// The shell that keeps the parent's trap listing across every boundary
 	// but a process substitution — `(trap)`, `$(trap)`, `trap | cat` and
 	// `trap &` all print what the parent had, EXIT trap included, though a

@@ -6586,7 +6586,9 @@ func biPwd(r *Runner, _ context.Context, args []string) int {
 // Without -r a backslash escapes the character after it, including a newline,
 // which is why -r is what scripts should use and rarely do.
 //
-//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
+// The builtin is a readCall asked its steps in order: settle in
+// readsettings.go, the source and the segment in readsource.go, and the
+// filling in readfill.go.
 func biRead(r *Runner, ctx context.Context, args []string) int {
 	// Every leading `-` word was skipped here, whatever it was — so
 	// `read -s v` echoed what was meant to be hidden and `read -n 1 v` read
@@ -6611,10 +6613,11 @@ func biRead(r *Runner, ctx context.Context, args []string) int {
 	if code != 0 {
 		return code
 	}
-	raw := strings.Contains(opts, "r")
+	rc := newReadCall(ctx, r, args, opts, optArg)
+	rc.raw = strings.Contains(opts, "r")
 	// And what this dialect's `-e` and `-E` mean, which is a question only a
 	// call that spelled one of them puts. See interp/readecho.go.
-	echo := r.readEchoLetters(opts)
+	rc.echo = r.readEchoLetters(opts)
 	if r.unspecified {
 		return r.status
 	}
@@ -6623,16 +6626,9 @@ func biRead(r *Runner, ctx context.Context, args []string) int {
 	// stream, the names judged before reading, the prompt, the delimiter, the
 	// counts, the array and the deadline — in the order the builtin asks it.
 	// See readCall.
-	rc := newReadCall(r, args, opts, optArg)
-	if code, stop := rc.settle(); stop {
-		return code
+	if st, stop := rc.settle(); stop {
+		return st
 	}
-	args = rc.args
-	coprocSource, in, readFd, stream := rc.coprocSource, rc.in, rc.readFd, rc.stream
-	delim, wideDelim, count, exact := rc.delim, rc.wideDelim, rc.count, rc.exact
-	keys, readsKeys, query := rc.keys, rc.readsKeys, rc.query
-	array, named := rc.array, rc.named
-	timeout, timed := rc.timeout, rc.timed
 
 	// -s is parsed and deliberately does nothing more: silence is about a
 	// terminal's echo, and this runner never echoes what it reads. Parsing
@@ -6662,244 +6658,36 @@ func biRead(r *Runner, ctx context.Context, args []string) int {
 	// read: off a terminal there is nothing to get to, and saying it cost
 	// `read.tests` five lines and two statuses (#4170).
 
-	// The terminal, for -k, and before the byte source is built so that -t
-	// still bounds it — measured, `read -k -t 1` inside a widget waits a
-	// second for a keystroke and reports 1 when none comes. A source -u or -p
-	// already named is left alone: it may not be a terminal, and `read -k 2
-	// -u 3 v` on a file reads two bytes of the file.
-	if readsKeys {
-		explicit := io.Reader(nil)
-		if _, uNamed := optArg['u']; uNamed || coprocSource >= 0 {
-			explicit = in
-		}
-		src, restore, held := r.readKeySource(explicit)
+	// The terminal, for -k. See readCall.holdTheTerminal. Deferred here, so
+	// it is put back when the builtin returns and not before.
+	if rc.readsKeys {
+		restore, st, stop := rc.holdTheTerminal()
 		defer restore()
-		if !held {
-			return r.readNoTerminal()
+		if stop {
+			return st
 		}
-		in = src
 	}
-
-	// `-z` does not read the shell's input at all: it takes one entry off the
-	// editor buffer stack and reads *that*, leaving the stream for the next
-	// reader. So the substitution is of the **source** and nothing else —
-	// every rule below is the one an ordinary `read` follows, which is what
-	// the measurement says: the entry is split on IFS, the last name takes
-	// its remainder, `-r` decides the escapes, and `-E` echoes the values.
-	//
-	// An empty stack is a source at end of input, which is the measured
-	// answer rather than a special case: `read -z l` with nothing pushed
-	// leaves `l` cleared and *present* at status 1 — exactly what a plain
-	// `read` at end of input does. See interp/editorbuffer.go.
-	//
-	// It rides the letter rather than an axis for the reason `-q` beside it
-	// does: no other shell in the panel has a `read -z` at all. Measured
-	// 2026-09-28 — `invalid option` on bash 5.3.20, `unknown option` on
-	// ksh93u+, `Illegal option -z` on dash, each at 2 (#4966).
-	buffered := strings.Contains(opts, "z")
-	if buffered {
-		entry, popped := r.popEditorBuffer()
-		text := ""
-		if popped {
-			// The delimiter the rest of this builtin is looking for. An
-			// entry never carries one of its own — measured, `print -z`
-			// joins its operands with a space and adds no terminator — so
-			// the newline is what turns a popped entry into a record.
-			text = entry + "\n"
-		}
-		in = strings.NewReader(text)
-	}
-	// A number a `-n` read found at its end, in the dialect where that
-	// sticks, reads as an empty record without a byte being asked for; and
-	// in the dialect that finds a pipe `exec` opened at its end under a
-	// count, the stream is read as though it had ended once it has something
-	// to read (#7179). See countedreadend.go. Neither is about `-p`, `-k` or
-	// `-z`.
-	stuck := false
-	if coprocSource < 0 && !readsKeys && !buffered {
-		stuck = r.readIsStuck(readFd, stream)
-		if !stuck && count > 0 && !exact && r.execFds[readFd] {
-			if f, finds := countedReadFindsItsEnd(in); finds {
-				if r.ask(r.sem().ReadCountOfAPipeExecOpenedFindsItsEnd,
-					"a `read -n` of a pipe `exec` opened finding it at its end") {
-					in = streamAtItsEnd{ctx: ctx, f: f}
-				}
-				if r.unspecified {
-					return 2
-				}
-			}
-		}
+	if st, stop := rc.chooseTheSource(); stop {
+		return st
 	}
 	// Blocks put back on a regular file, a byte per call on anything else —
 	// see lineByteSource. The give-back runs as soon as the segment is read,
 	// ahead of the assignment, so that nothing an assignment can run reads
 	// the stream before its offset is right; the deferred call is for the
 	// paths that return before then.
-	next, giveBack := lineByteSource(in)
+	next, giveBack := lineByteSource(rc.in)
 	defer giveBack()
-	// A regular file read in the dialect that holds what it read of one in
-	// blocks, where a counted read that stopped on its count left a NUL in
-	// the place of a newline (#7216). See countedreadnul.go.
-	var inBlocks *heldRead
-	if coprocSource < 0 && !readsKeys && !buffered && !stuck {
-		inBlocks = r.holdRead(in, timed)
+	next, stopWaiting, st, stop := rc.boundTheWait(next)
+	if stopWaiting != nil {
+		defer stopWaiting()
 	}
-	// What a trapped signal that gives this read up looks at, in the dialect
-	// that gives one up: the number the stream was named by and whether the
-	// read counts. See Semantics.ReadAbandonedWhen. The signal itself is
-	// cleared first, since only this read's may be reported.
-	r.readAbandonedBy = 0
-	readsFrom := readFd
-	if coprocSource >= 0 {
-		readsFrom = coprocSource
+	if stop {
+		return st
 	}
-	switch {
-	case timed && timeout == 0:
-		// A timeout of zero is a question about the stream rather than a
-		// deadline that has already passed, and the panel answers it three
-		// ways — see ReadZeroTimeoutStyle.
-		if src, reads := r.zeroTimeoutSource(in); reads {
-			next = src
-			break
-		}
-		if r.sem().ReadZeroTimeout != ReadZeroTimeoutPolls {
-			r.diagf("%s\n", r.unanswered("what `read -t 0` asks of the stream"))
-			r.status = 2
-			r.unspecified = true
-			return 2
-		}
-		// The status is the whole answer: nothing is read and no name is
-		// touched, in either direction.
-		if inputWaiting(in) {
-			return 0
-		}
-		return 1
-	case timed:
-		// A deadline bounds the wait but does not remove it, and a shell
-		// that started this job is blocked for the whole of it.
-		r.settleBackgroundJobBeforeABlockingRead(in)
-		var stop func()
-		whole := !r.ask(r.sem().ReadTimeoutBoundsReadability,
-			"`read -t` bounding the wait for the first byte rather than the whole read")
-		if r.unspecified {
-			return 2
-		}
-		// A regular file never makes a reader wait, so no deadline can pass
-		// while one is read and the block source above is already the
-		// answer. Handing it to the timed machinery instead read it a byte
-		// per system call, each byte a round trip to a goroutine: about
-		// 20 µs a line, against nothing for the same `read` without `-t`.
-		// F-Sy-H reads its theme files with `read -r -t 1`, three of them
-		// at every interactive start (#6363).
-		if _, regular := rewindableFile(in); regular {
-			break
-		}
-		// A descriptor — standard input, a pipe, a `-u` number, the terminal
-		// `read -k` holds — is asked whether a byte is there before one is
-		// read, so no read is left in flight when the deadline passes to
-		// take a byte the next reader was owed (#7021). See
-		// pollingDeadlineSource. Only a stream that is not a descriptor keeps
-		// the reader goroutine.
-		//
-		// A trapped signal still gives it up, in the dialects that give one
-		// up (#7027), and in the others may still end its wait for the first
-		// byte as the deadline would (#7032), or stop it to run its handler
-		// (#7031).
-		watch := r.timedReadWatchFor(ctx, in, readsFrom, count >= 0, exact)
-		if polled, can := polledTimedSource(ctx, in, timeout, whole, watch); can {
-			next = polled
-			break
-		}
-		next, stop = r.timedByteSource(ctx, in, timeout, whole)
-		defer stop()
-	default:
-		// The read that never returns, which is the one a coprocess makes
-		// by construction.
-		r.settleBackgroundJobBeforeABlockingRead(in)
-		// Or one a trapped signal gives up, in the dialect that does, or
-		// stops to run its handler in the middle of, in the dialect that
-		// does that. See Semantics.ReadIsAbandonedByATrappedSignal and
-		// Semantics.ReadHandlersRun.
-		if watch, ok := r.readWatchFor(ctx, in, readsFrom, count >= 0, exact); ok && !buffered {
-			src, stop := r.trapInterruptibleByteSource(in, watch)
-			next = src
-			defer stop()
-		}
+	if st, stop = rc.readTheSegment(next, giveBack); stop {
+		return st
 	}
-	next = inBlocks.source(next)
-	// What a `-N` read a trapped signal gave up had taken from this number,
-	// in the dialect that keeps it, is read ahead of the stream (#7177). See
-	// Runner.keptRead.
-	var kept *keptFirst
-	if coprocSource < 0 && !readsKeys && !buffered && !stuck {
-		if held := r.keptRead(readFd, stream); held != "" {
-			kept = &keptFirst{kept: held, next: next}
-			next = kept.read
-		}
-	}
-	if query {
-		return r.readQueryInto(next, keys, r.readKeyTarget(array, named, args))
-	}
-	if readsKeys {
-		return r.readKeysInto(next, keys, r.readKeyTarget(array, named, args))
-	}
-	if delim != 0 {
-		// A NUL that is not the delimiter is a byte of the record, and what
-		// the dialect does with one is asked as it arrives. See
-		// Runner.readDropsNul.
-		next = r.readNulFilter(next, count >= 0)
-	}
-	text, lits, end := "", []bool(nil), endDelim
-	if !stuck {
-		text, lits, end = readSegment(next, raw, delim, wideDelim, count, exact,
-			r.countsTheLocalesCharacters, r.readCharacterWidth)
-	}
-	giveBack()
-	inBlocks.finish(end == endCount && count > 0 && !exact)
-	// A NUL a counted read took ends its value, in the dialect where it does.
-	// See Semantics.CountedReadEndsItsValueAtANul.
-	if count >= 0 && r.sem().CountedReadEndsItsValueAtANul == Yes {
-		text, lits = cutAtANul(text, lits, exact)
-	}
-	// What this read did not take of the kept bytes is still the number's.
-	left := ""
-	if kept != nil {
-		left = kept.rest()
-		r.keepRead(readFd, stream, left)
-	}
-	if r.unspecified {
-		return 2
-	}
-	if r.ctl != controlNone && !r.readLeftByAReturnEndsAsAtTheEnd() {
-		// A handler run in the middle of the read left the shell or the
-		// function the read is in, and the read ended there with no name
-		// touched: measured 2026-10-31, an EXIT trap after `exit 3` in one
-		// reads the name as it was in bash, zsh and ksh93, and a `return 5`
-		// returns 5 in bash 5.3 and ksh93. The status is the handler's. See
-		// Semantics.ReadHandlersRun.
-		if r.unspecified {
-			return 2
-		}
-		return r.status
-	}
-	// A `-n` read that found the end before its first character, which one
-	// dialect remembers against the number it read. Not one a trapped signal
-	// gave up: that is not the end of anything. See
-	// Semantics.ReadCountAtTheEndSticksTheDescriptor.
-	if end == endEOF && text == "" && count > 0 && !exact && r.readAbandonedBy == 0 &&
-		coprocSource < 0 && !readsKeys && !buffered {
-		if r.ask(r.sem().ReadCountAtTheEndSticksTheDescriptor,
-			"a `read -n` that found the end sticking the descriptor it read") {
-			r.stickRead(readFd, stream)
-		}
-		if r.unspecified {
-			return 2
-		}
-	}
-
-	// The status, the names and the filling. See readCall.fillAfterTheRead.
-	rc.in, rc.buffered, rc.echo = in, buffered, echo
-	rc.text, rc.lits, rc.end, rc.left = text, lits, end, left
+	// The status, the names and the filling.
 	return rc.fillAfterTheRead()
 }
 

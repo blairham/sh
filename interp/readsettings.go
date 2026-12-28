@@ -4,6 +4,7 @@
 package interp
 
 import (
+	"context"
 	"io"
 	"strconv"
 	"strings"
@@ -55,10 +56,18 @@ type readCall struct {
 	timeout time.Duration
 	timed   bool
 
-	// What -e and -E echo, and whether -z took the source from the editor
-	// buffer stack.
-	echo     readEcho
+	// The context the read's waits are bound to, whether -r keeps the
+	// backslashes, and what -e and -E echo.
+	ctx  context.Context
+	raw  bool
+	echo readEcho
+
+	// Whether -z took the source from the editor buffer stack, whether the
+	// number is stuck at its end so nothing is read at all, and the blocks
+	// held of a regular file.
 	buffered bool
+	stuck    bool
+	inBlocks *heldRead
 
 	// The segment read, its literal mask, the end it reached, and what was
 	// left of the bytes a given-up read kept.
@@ -89,9 +98,9 @@ type readCall struct {
 
 // newReadCall is a read of args under the letters the option reader found,
 // with nothing settled yet.
-func newReadCall(r *Runner, args []string, opts string, optArg map[byte]string) readCall {
+func newReadCall(ctx context.Context, r *Runner, args []string, opts string, optArg map[byte]string) readCall {
 	return readCall{
-		r: r, args: args, opts: opts, optArg: optArg,
+		r: r, ctx: ctx, args: args, opts: opts, optArg: optArg,
 		coprocSource: -1, delim: '\n', count: -1, timeout: -1,
 	}
 }

@@ -2226,12 +2226,17 @@ func (r *Runner) evalBinary(x *syntax.ArithBinary) (arithNum, error) {
 		//	$(( 2**-1 ))     exponent less than 0 (error token is "1 ")
 		//
 		// A division names the *divisor as written*, so the parser's offset
-		// is what answers it; the exponent names the last operand read, which
-		// is the leaf the tree already hands back and which the sign is not
-		// part of. -1 asks for the second.
+		// is what answers it. The exponent names what follows its right
+		// operand, or that operand's last token where nothing does, and the
+		// parser located that too — searching for the leaf's spelling found
+		// the first `1` in `1 + 2**-1` (#7970). See
+		// [syntax.ArithBinary].TailStart.
 		ae.blameTail, ae.from = true, -1
-		if x.Op == "/" || x.Op == "%" {
+		switch x.Op {
+		case "/", "%":
 			ae.from = x.YStart
+		case "**":
+			ae.from = x.TailStart
 		}
 		err = ae
 	}

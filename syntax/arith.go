@@ -213,6 +213,27 @@ type ArithBinary struct {
 	// the expression for the operand's leaf text answers neither, and answers
 	// `0/0` with the dividend. The offset is the only thing that does.
 	YStart int
+	// TailStart is the byte offset, within the expression's own text, where
+	// the text a failed exponent blames begins. It is set on `**` alone.
+	//
+	// **Where the right operand ends decides it.** The blame starts at the
+	// first token written after the exponent, and where nothing is, at the
+	// exponent's own last token. Measured 2026-12-28 on bash 5.3.20, five
+	// runs a row, every run identical (#7970):
+	//
+	//	11 + 2**-1 + 3   error token is "+ 3"
+	//	1+2**-1*3        "*3"
+	//	(2**-1)+5        ")+5"
+	//	2**-1?3:4        "?3:4"
+	//	2**-1            "1"
+	//	1 + 2**-1        "1"
+	//	2**-(1)          ")"
+	//	2**-a[0]         "a[0]"
+	//	2**-x++          "++"
+	//
+	// The leaf's spelling cannot answer it: `1 + 2**-1` holds a `1` before
+	// the one that failed, and `2**-(1)` names a parenthesis no leaf has.
+	TailStart int
 }
 
 // Pos returns the left operand's Pos; see [ArithExpr].
@@ -645,6 +666,11 @@ type arithParser struct {
 	// re-blame from *after* a quote the first had stepped over. -1 rather
 	// than 0 so that the first call at the start of the text still runs.
 	stopped int
+	// lastToken is where the token the cursor last stepped past began: space
+	// sets it to the previous stop on its way to the next one. It is what an
+	// exponent's failure blames when nothing was written after the exponent
+	// — see [ArithBinary].TailStart.
+	lastToken int
 }
 
 // arithLadder is the ladder this dialect reads binary operators with.
@@ -1037,6 +1063,7 @@ func (a *arithParser) space() {
 	if a.off == a.stopped {
 		return
 	}
+	a.lastToken = max(a.stopped, 0)
 	for {
 		a.blanks()
 		if !a.outputFormat() {
@@ -1505,7 +1532,12 @@ func (a *arithParser) power(level int) ArithExpr {
 		a.failArith(ErrArithOperandEnd, a.src[at:])
 		return x
 	}
-	return &ArithBinary{Op: "**", X: x, Y: y, YStart: yStart}
+	a.space()
+	tail := a.off
+	if tail >= len(a.src) {
+		tail = a.lastToken
+	}
+	return &ArithBinary{Op: "**", X: x, Y: y, YStart: yStart, TailStart: tail}
 }
 
 func (a *arithParser) unary() ArithExpr {

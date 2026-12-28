@@ -126,7 +126,7 @@ func spellingOnly(t reflect.Type, name string) bool {
 		// move this list. See [File.Substitutions].
 		return t == fileType
 	}
-	if name == "YStart" {
+	if name == "YStart" || name == "TailStart" {
 		// A position, spelled as an offset rather than as a Pos because it
 		// indexes one expression's own text. It is skipped for the reason
 		// every Pos is skipped: printed source has its own offsets, and

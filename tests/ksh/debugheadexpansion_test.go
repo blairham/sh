@@ -33,7 +33,11 @@ func TestADebugTrapHeadNamesItsExpansion(t *testing.T) {
 			"C=[((  i=2 ))] i=\nC=[((  i<2+1 ))] i=2\nC=[:] i=2\nC=[(( i+=2  ))] i=2\nC=[((  i<2+1 ))] i=4\n", 0,
 		},
 		{"an unwritten condition is 1", c + `for ((;;)); do break; done`, "C=[(( 1 ))] i=\nC=[break] i=\n", 0},
-		{"the condition alone", c + `for (( ; i<1 ; )); do i=1; done`, "C=[((  i<1 ))] i=\nC=[i=1] i=1\nC=[((  i<1 ))] i=1\n", 0},
+		{
+			"the condition alone",
+			c + `for (( ; i<1 ; )); do i=1; done`,
+			"C=[((  i<1 ))] i=\nC=[i=1] i=1\nC=[((  i<1 ))] i=1\n", 0,
+		},
 		{"an exit in the action ends it", `trap 'exit 3' DEBUG; for i in a; do print no; done`, "", 3},
 	})
 }

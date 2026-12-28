@@ -67,15 +67,38 @@ func awaitDeathsInFlight() {
 	awaitSignalInFlight(syscall.SIGTERM, waitingOnTheShell(), sentButUnheardGrace)
 }
 
+// awaitInterruptsInFlight is awaitDeathsInFlight for SIGINT, as a hold ends
+// (#7956). The race is the same one: a program that sends this shell SIGINT
+// and exits wakes the wait for it while the thread that took the signal can
+// still be short of the runtime's handler, and an interrupt the watch hears of
+// after the hold has ended is taken as one that came after the program, which
+// ends the shell where bash carries on. Measured 2026-12-27 in the setup
+// above, with SIGINT for SIGTERM: with the /proc reads made and ignored, 4 of
+// 1833 runs did not have the SIGINT at the flush; waiting it out, 0 of 1839.
+func awaitInterruptsInFlight() {
+	if signal.Ignored(syscall.SIGINT) {
+		return
+	}
+	awaitSignalInFlight(syscall.SIGINT, waitingOnTheShell(), sentButUnheardGrace)
+}
+
 // inFlightPoll is how long awaitSignalInFlight sleeps between looks: about
 // what a handler takes once its thread runs again.
 const inFlightPoll = 50 * time.Microsecond
+
+// whileASignalIsInFlight, when set, runs each time awaitSignalInFlight finds
+// a signal in flight. Nil outside tests: it is how one lets a signal a thread
+// is made to hold through once the wait for it has seen it, and only then.
+var whileASignalIsInFlight func()
 
 // awaitSignalInFlight returns once signalInFlight says no for sig, once
 // giveWay is closed, or once grace has passed.
 func awaitSignalInFlight(sig syscall.Signal, giveWay <-chan struct{}, grace time.Duration) {
 	deadline := time.Now().Add(grace)
 	for signalInFlight(sig) && time.Now().Before(deadline) {
+		if whileASignalIsInFlight != nil {
+			whileASignalIsInFlight()
+		}
 		select {
 		case <-giveWay:
 			return

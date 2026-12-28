@@ -643,7 +643,10 @@ func holdInterrupts() {
 // No timer: signal.Stop on a subscription of its own returns only once
 // os/signal has handed everything the runtime had received to every channel,
 // and the marker queued behind those on the watch's channel is closed once the
-// watch has answered them.
+// watch has answered them. Before that flush it waits for what the runtime has
+// yet to have: a SIGINT darwin's kqueue says was sent (interruptsent_darwin.go),
+// and one a thread is still between taking and handling on Linux
+// (signalinflight_linux.go, #7956).
 func settleInterrupts() {
 	if asTheHoldEnds != nil {
 		asTheHoldEnds()
@@ -655,6 +658,7 @@ func settleInterrupts() {
 		return
 	}
 	awaitInterruptsSent()
+	awaitInterruptsInFlight()
 	answeredSoFarFor(syscall.SIGINT, true)
 }
 

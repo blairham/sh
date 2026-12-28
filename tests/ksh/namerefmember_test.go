@@ -215,25 +215,21 @@ func TestWhatAimingAtAMemberDoesNotReach(t *testing.T) {
 			}
 		})
 	}
-	// The `no parent` sentence is written at the **declaration** and nowhere
-	// else. ksh93u+ refuses the other aiming routes too, and in a different
-	// location form — `typeset -n c=qq.b` is `t.sh[1]: typeset: qq.b: no
-	// parent` against `typeset -n c; c=qq.x`'s `t.sh: line 1: qq.x: no
-	// parent` — so the two are not one sentence in two places and the
-	// location form is its own question. Those routes keep the refusal they
-	// already made: the wrong noun at the right status, unchanged by this.
-	// The assignment's is this shell's bad-name sentence since #7085, which
-	// still is not `no parent`.
+	// The `no parent` sentence is written on every aiming route, each in its
+	// own location form: `typeset -n c=qq.b` is `t.sh[1]: typeset: qq.b: no
+	// parent` and `typeset -n c; c=qq.x` is `t.sh: line 1: qq.x: no parent`
+	// in ksh93u+. Measured again 2026-12-28 under `-c`, where these two rows
+	// were pinned at the bad-name sentence until #8026.
 	for _, c := range []struct{ name, src, want string }{
 		{
 			"an assignment aiming at a parentless member",
 			`typeset -n c; c=qq.x`,
-			"sh: qq.x: invalid variable name\n",
+			"sh: qq.x: no parent\n",
 		},
 		{
 			"a parentless member value adopted by the valueless form",
 			`c=qq.x; typeset -n c`,
-			"sh: typeset: qq.x: invalid variable name\n",
+			"sh: typeset: qq.x: no parent\n",
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {

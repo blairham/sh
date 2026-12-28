@@ -2773,6 +2773,20 @@ func (r *Runner) outwardExportedEntry(name string) (string, bool) {
 // aim wrote before it asked here (#7085).
 func (r *Runner) namerefBadTargetWording(target string, ordinary bool) string {
 	d := r.diag()
+	if r.namerefMemberWithoutAParent(target) {
+		// A well-formed member path whose parent is missing has no parent,
+		// whichever route aims the reference at it. The declaration asks
+		// this first, and an assignment, a `+=`, a `for` loop and a
+		// declaration over an existing reference all reach this sentence
+		// instead. Measured 2026-12-28 on ksh93u+ 2012-08-01, under `-c` and
+		// from a script file, five runs a row: `typeset -n x; x=zz.q`,
+		// `x=zz.`, `x+=zz.q`, `for x in zz.q` and `typeset x=zz.q` each
+		// write `zz.q: no parent` (or `zz.:`), where this wrote the bad-name
+		// sentence. **What stands before the final dot decides**, as it does
+		// at the declaration: `x=1a.q` and `x=a..b` are still bad names
+		// (#8026).
+		return Wording(d.NamerefTargetHasNoParent, "%[1]s: no parent", target)
+	}
 	if ordinary && (d.NamerefEmptyTargetIsAnOrdinaryBadName != "" || d.NamerefBadTarget == "") {
 		return Wording(d.NamerefEmptyTargetIsAnOrdinaryBadName, "`%[1]s': not a valid identifier", target)
 	}

@@ -792,7 +792,7 @@ func (r *Runner) assignArrayLiteral(name string, elems []*syntax.ArrayElem, appe
 	// one of failedHeading's three causes that streams — in the columns that
 	// stream, which is a question asked only once a placement has been
 	// refused. See the note at the head of this function.
-	if !appendTo && nestingRetypesTheLiteral(parsed) {
+	if !appendTo && nestingRetypesTheLiteral(parsed) && !r.declarationLineSaysIndexed() {
 		r.storeRetypedNestedLiteral(name, built)
 		return
 	}
@@ -1090,7 +1090,9 @@ func (r *Runner) literalInto(name string, a Array, next int, parsed []literalEle
 			wrote[pos] = true
 		}
 	}
-	for _, e := range parsed {
+	// Each placement is traced as it lands, for a literal operand holding a
+	// compound element; see interp/compoundelementinturn.go.
+	for i, e := range parsed {
 		if e.members != nil && !e.subscripted {
 			// A compound variable's body standing where an element goes, at
 			// the next position going. The body is run only now, because the
@@ -1102,6 +1104,7 @@ func (r *Runner) literalInto(name string, a Array, next int, parsed []literalEle
 			}
 			a.Set(next, value)
 			mark(next)
+			r.traceElementPlacedAtItsTurn(name, parsed, &parsed[i], next, a)
 			next++
 			continue
 		}
@@ -1112,6 +1115,7 @@ func (r *Runner) literalInto(name string, a Array, next int, parsed []literalEle
 			// than four, and `${a[1][0]}` reach the `3`.
 			a.Set(next, *e.nested)
 			mark(next)
+			r.traceElementPlacedAtItsTurn(name, parsed, &parsed[i], next, a)
 			next++
 			continue
 		}
@@ -1119,6 +1123,7 @@ func (r *Runner) literalInto(name string, a Array, next int, parsed []literalEle
 			for _, f := range e.fields {
 				a.Set(next, Scalar(f))
 				mark(next)
+				r.traceElementPlacedAtItsTurn(name, parsed, &parsed[i], next, a)
 				next++
 			}
 			continue
@@ -1138,6 +1143,7 @@ func (r *Runner) literalInto(name string, a Array, next int, parsed []literalEle
 			}
 			a.Set(pos, value)
 			mark(pos)
+			r.traceElementPlacedAtItsTurn(name, parsed, &parsed[i], pos, a)
 			if pos >= next {
 				next = pos + 1
 			}
@@ -1153,6 +1159,7 @@ func (r *Runner) literalInto(name string, a Array, next int, parsed []literalEle
 			}
 			a.Set(pos, nestedAppended(a.Get(pos), *e.nested, e.appendValue))
 			mark(pos)
+			r.traceElementPlacedAtItsTurn(name, parsed, &parsed[i], pos, a)
 			if pos >= next {
 				next = pos + 1
 			}
@@ -1185,6 +1192,7 @@ func (r *Runner) literalInto(name string, a Array, next int, parsed []literalEle
 		}
 		a.Set(pos, Scalar(value))
 		mark(pos)
+		r.traceElementPlacedAtItsTurn(name, parsed, &parsed[i], pos, a)
 		// A bare element after a subscripted one continues from there rather
 		// than from where the count had reached: `a=(x [3]=y z)` puts z at 4.
 		// Measured in both shells that accept the mixture, and it follows the

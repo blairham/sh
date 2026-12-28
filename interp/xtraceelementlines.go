@@ -71,11 +71,15 @@ func (r *Runner) traceUnstoredElementLines(e *expandedAssign) {
 	}
 }
 
+// An empty held line is a compound element's, whose member lines stand in its
+// place and were written as its body ran. See interp/compoundelementinturn.go.
 func (r *Runner) writeHeldElementLine(e *expandedAssign) {
-	d := r.diag()
-	r.awaitTraceTurn()
-	r.traceLine(e.elementLines[e.elementLinesWritten], d)
-	r.releaseTraceTurn()
+	if line := e.elementLines[e.elementLinesWritten]; line != "" {
+		d := r.diag()
+		r.awaitTraceTurn()
+		r.traceLine(line, d)
+		r.releaseTraceTurn()
+	}
 	e.elementLinesWritten++
 }
 

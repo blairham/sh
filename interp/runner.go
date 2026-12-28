@@ -18342,6 +18342,12 @@ type expandedAssign struct {
 	// and each pair's line is written by the store. See
 	// Runner.assignAssocElemsAsTheyExpand.
 	elementsTracedAsStored bool
+
+	// elementsTracedAtTheirTurn says a declaration's literal operand holding
+	// a compound body as an element is stored at its turn, and each element
+	// is traced as it is placed — a compound one by its member lines, which
+	// stand in its own line's place. See interp/compoundelementinturn.go.
+	elementsTracedAtTheirTurn bool
 }
 
 // resolvedNestedElement records what an element write that stores an array

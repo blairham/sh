@@ -103,7 +103,7 @@ func (r *Runner) performCompoundOperandInTurn(
 	}
 	utility := argv[k]
 	letters, ok := compoundTurnLetters(utility, argv[k+1:])
-	if !ok {
+	if !ok || (a.Members == nil && lineCarriesAValueLetter(argv[k+1:])) {
 		return true, false
 	}
 	// A freeze over a name holding nothing lets the body through, which is
@@ -114,15 +114,28 @@ func (r *Runner) performCompoundOperandInTurn(
 		turn.stop(r, argv)
 		return false, true
 	}
+	// A literal holding a compound element is expanded here, as the walk
+	// expands any literal operand; its bodies run as the store places them.
+	// See interp/compoundelementinturn.go.
+	var e *expandedAssign
+	if a.Members == nil {
+		if e, ok = r.expandACompoundElementLiteral(a, argv, turn); !ok {
+			return false, true
+		}
+	}
 	if utility == "typeset" && (letters != "" || r.operandMakesAFreshLocal(a.Name, argv)) {
-		if !r.declareACompoundOperandAtItsTurn(ctx, c, a, argv[:k+1], letters) {
+		if !r.declareACompoundOperandAtItsTurn(ctx, c, a, e, argv[:k+1], letters) {
 			turn.stop(r, argv)
 			return false, true
 		}
 	} else {
 		declaring := r.writingADeclarationsOperand
 		r.writingADeclarationsOperand = true
-		r.assign(ctx, a)
+		if e != nil {
+			r.withPreparedValue(ctx, e)
+		} else {
+			r.assign(ctx, a)
+		}
 		r.writingADeclarationsOperand = declaring
 	}
 	if r.unspecified || r.givingUpAlready() || r.ctl != controlNone {
@@ -180,6 +193,7 @@ func (r *Runner) declareACompoundOperandAtItsTurn(
 	ctx context.Context,
 	c *syntax.SimpleCmd,
 	a *syntax.Assign,
+	e *expandedAssign,
 	lead []string,
 	letters string,
 ) bool {
@@ -198,7 +212,7 @@ func (r *Runner) declareACompoundOperandAtItsTurn(
 	one := syntax.SimpleCmd{Assigns: []*syntax.Assign{a}, Start: c.Start, Stop: c.Stop}
 	arrayOps, declOps, declArgv := r.arrayOperands, r.declarationOperands, r.declarationArgv
 	rejoined := r.operandWasRejoined
-	r.arrayOperands = []arrayOperand{{assign: a, at: len(words) - 1}}
+	r.arrayOperands = []arrayOperand{{assign: a, at: len(words) - 1, expanded: e}}
 	r.declarationOperands, r.declarationArgv = nil, words
 	r.operandWasRejoined = false
 	err := r.runABuiltinUnderItsLinesRecords(ctx, &one, words, fn, false)

@@ -2315,6 +2315,12 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 		// no-scope case returns it: a declaration that makes no binding —
 		// `typeset -g` — is writing over whatever is standing there.
 		fresh, redeclared := false, true
+		r.cyclePairOpensWith = ""
+		if end, lands := r.declarationLandsOnASelfReference(name, df); lands {
+			// The self reference at the end of the chain is what this
+			// operand declares. See interp/selfrefchain.go (#8036).
+			name, wasExported = end, r.isExported(end)
+		}
 		if !df.global {
 			r.localOverACycle(name, df, hasValue, value)
 			fresh, redeclared = r.shadowTypeset(name)
@@ -2434,14 +2440,6 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 				return r.status
 			}
 			r.assignFailed = true
-			continue
-		}
-		if !df.global && r.declarationRefusedOverAChainToASelfReference(name, value, df, hasValue, appends) {
-			// The refused value takes the line's letters with it. See
-			// interp/selfrefchain.go (#8018).
-			if r.ctl == controlExit {
-				return r.status
-			}
 			continue
 		}
 		if (len(r.scopes) == 0 || df.global) && !df.array && !df.assoc {

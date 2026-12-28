@@ -2844,6 +2844,11 @@ type Runner struct {
 	// own cycle owes once its own self reference pair is said. See
 	// Runner.localOverACycle.
 	pairOverACycleOwed bool
+	// cyclePairOpensWith is the operand a declaration was written through,
+	// where it lands on the self reference at the end of the operand's
+	// chain: the next circular warning names it rather than the self
+	// reference. See Runner.declarationLandsOnASelfReference.
+	cyclePairOpensWith string
 	// arithOutward is the arithmetic element accesses through a reference
 	// that resolves outward that are under way. See arithoutward.go.
 	arithOutward arithOutwardState

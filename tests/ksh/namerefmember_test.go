@@ -182,15 +182,15 @@ func TestAMemberPathIsRefusedForItsShapeAndForItsParentSeparately(t *testing.T) 
 	}
 }
 
-// Two shapes this rule deliberately does not reach, pinned at what this shell
-// answers so that a later change to either is one somebody made on purpose.
-// Neither is ksh93u+'s answer.
+// Shapes at the edge of this rule.
 //
 //   - A **subscript on the member**: `typeset -n c='zz.x[1]'` reads the
-//     element there and nothing here. The path is admitted — the declaration
-//     is taken — and it is the read that does not follow the subscript
-//     through a reference whose base is a member.
-//   - A parent the script **unset again**. ksh93u+ keeps a node for a name
+//     element there, `[2]`, in ksh93u+ and now here. It was pinned at `[]`
+//     until #8028, when the read did not follow a subscript through a
+//     reference whose base is a member.
+//   - A parent the script **unset again**, which is not ksh93u+'s answer and
+//     is pinned so that a change to it is one somebody made on purpose.
+//     ksh93u+ keeps a node for a name
 //     that was ever written and `unset` does not take it away, so `zz=1;
 //     unset zz; typeset -n c=zz.b` is taken there — while `unset qq` over a
 //     name nothing ever wrote is still `no parent`, which is what says it is
@@ -204,7 +204,7 @@ func TestWhatAimingAtAMemberDoesNotReach(t *testing.T) {
 		{
 			"a subscript on the member the reference names",
 			`typeset zz=(x=(1 2)); typeset -n c='zz.x[1]'; print -r -- "[${c}]"`,
-			"[]\n",
+			"[2]\n",
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {

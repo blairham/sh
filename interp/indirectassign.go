@@ -70,7 +70,16 @@ func (t *indirectTarget) name(written string) string {
 // does and are the assignment's own refusal to make rather than this split's.
 func (r *Runner) indirectElement(name string) (base, sub string, ok bool) {
 	base, sub, ok = r.subscriptOperand(name)
-	if !ok || !isNameLike(base) {
+	if !ok || !(isNameLike(base) || r.dottedName(base)) {
+		// A dotted base is a base like any other where the dialect reads a
+		// dotted name as one. Measured 2026-12-28 on ksh93u+ 2012-08-01,
+		// under `-c` and from a script file, five runs a row: with
+		// `.sh.q=(a b c)`, `typeset -n t=.sh.q[0]` reads `a`, `t=Z` through
+		// `.sh.q[1]` writes the element, and `zz.q[1]`, `.foo.q[1]` in a
+		// namespace and `.sh.m[k]` on a table read theirs, exactly as
+		// `typeset -n t=q[1]` does. Here the reference was taken and then read
+		// empty and wrote nowhere, because only an undotted base was split
+		// (#8028).
 		return "", "", false
 	}
 	return base, sub, true

@@ -1785,6 +1785,9 @@ type Runner struct {
 	// are. See interp/namespace.go.
 	namespaces map[string]bool
 	namespace  string
+	// namespaceMade holds the member keys a namespace body has written, which
+	// is what a namespace's own name lists. See interp/namespacelisting.go.
+	namespaceMade map[string]bool
 
 	// aliases is the table `alias` and `unalias` keep. Substitution happens
 	// when a line is parsed, which is the other half of the feature and lives
@@ -6193,6 +6196,11 @@ type Runner struct {
 	// export letter's operand with a value is a store, and meets its parent
 	// first. See Runner.refuseAnOperandWithNoParent.
 	dottedOperandRefusedWithAValue bool
+	// namespaceMovedOperands holds the operands a declaration in a namespace
+	// body moved into the namespace, which the two refusals above do not
+	// reach: the script wrote a plain name. See
+	// Runner.namespaceDeclarationOperands.
+	namespaceMovedOperands map[string]bool
 	// indexedLetterHere is the subset of those names whose declaration also
 	// carried the *indexed* container letter — `typeset -a a=([5]=q)` and not
 	// `typeset -a a` followed by the assignment on the next line.
@@ -16517,7 +16525,9 @@ func (r *Runner) setVarAs(name, value string, form assignForm) {
 	// only for a member path, because a plain `u=5` *aims* the reference
 	// rather than writing through it, which is namerefAssignmentTarget's
 	// job further down. See Diagnostics.NamerefUnaimedUse.
-	if strings.Contains(name, memberSep) {
+	// Not where the dotted name is the reference itself, which a namespace
+	// body's `typeset -n r; r=x` makes of `.ns.r`: that aims it (#8042).
+	if strings.Contains(name, memberSep) && !r.isNameref(name) {
 		if aimless, unaimed := r.unaimedReferenceBase(name); unaimed {
 			r.refuseUnaimedReference(aimless, "")
 			r.fatalQuiet()
@@ -17140,6 +17150,11 @@ func (r *Runner) storedValue(name string, folded bool) (string, bool) {
 	// against the empty string in every shell that has no such block, which is
 	// five of the six columns and every line of the sixth outside one. See
 	// interp/namespace.go.
+	if v, set, ok := r.namespaceReferenceByItsPath(name); ok {
+		// A reference a namespace body declared, named by its dotted path,
+		// reads as the name it points at. See namespacedeclaration.go.
+		return v, set
+	}
 	name = r.namespaceReadName(name)
 	// And a member path whose base is a reference is the member of what that
 	// reference points at, which the walk below cannot see: it is keyed on
@@ -17191,6 +17206,9 @@ func (r *Runner) storedValue(name string, folded bool) (string, bool) {
 		// per member, `)`. Ahead of every table because the name is in none
 		// of them: see interp/compoundvariable.go.
 		return r.compoundVariableText(name), true
+	}
+	if v, ok := r.namespaceListing(name); ok {
+		return v, true
 	}
 	if v, set, diverted := r.valueInSelectedFrame(name); diverted {
 		// A script has pointed this shell at another frame, and something

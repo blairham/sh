@@ -76,7 +76,10 @@ var thePlainLineSetup = map[string][]string{
 		"functionLineUnderBothSigns", "functionsHoldingATraceMark", "functionsHoldingAttributes",
 		"globalDeclarationRunsOnTheShellsOwnCell", "globalDeclarationRunsUnderItsOwnPrefix",
 		"globalLetterHere", "line", "listingWithoutValues", "literalOperands", "markUndefinedFunctions",
-		"markedFunctionListing", "markingLetters", "name", "noteTheHideLetter", "plainTypesetLine",
+		"markedFunctionListing", "markingLetters", "name",
+		// Inside a namespace body only (#8042), which plainLineRunner refuses.
+		"namespaceDeclarationOperands", "namespaceMovedOperands",
+		"noteTheHideLetter", "plainTypesetLine",
 		"plusLettersSelectNothing", "refusalSpokenAs", "refuseWithUsage", "rereadingAQuotedLiteral",
 		"restrictedRefusalStatus", "retypingFrozen", "scopes", "sem", "setFunctionAttributes",
 		"setFunctionTraceMarks", "status", "tieDeclaration", "traceLettersWritten", "unanswered",

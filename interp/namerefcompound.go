@@ -153,6 +153,20 @@ func (r *Runner) unaimedReferenceBase(name string) (string, bool) {
 	if dot := strings.IndexByte(name, '.'); dot > 0 {
 		base = name[:dot]
 	}
+	if _, _, member := r.splitNamespaceMember(base); member {
+		// A reference a namespace body declared, named by its dotted path, is
+		// not used through: it reads as the name it points at and `unset`
+		// takes it away (#8042). See namespaceReferenceByItsPath.
+		return "", false
+	}
+	written := base
+	if r.namespace != "" {
+		// And named plainly inside the body it is the member, which is what
+		// the refusal is about while the sentence names the word written:
+		// `namespace foo { typeset -n r; echo $r; }` is `r: no reference
+		// name` in ksh93u+.
+		base = r.namespaceReadName(base)
+	}
 	if !r.isNameref(base) {
 		return "", false
 	}
@@ -161,7 +175,7 @@ func (r *Runner) unaimedReferenceBase(name string) (string, bool) {
 		// one, and an aimed reference is the ordinary case.
 		return "", false
 	}
-	return base, true
+	return written, true
 }
 
 // refuseUnaimedReference writes the sentence and leaves the cost to the

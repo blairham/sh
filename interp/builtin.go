@@ -3883,6 +3883,7 @@ func (r *Runner) unsetOneName(name string) {
 	// interp/namespace.go.
 	if ns, ok := r.namespaceUnsetTarget(name); ok {
 		delete(r.namespaces, ns)
+		r.forgetNamespaceMembers(name)
 		for _, m := range r.compoundDescendants(name) {
 			r.unsetOneName(m)
 		}

@@ -87,6 +87,7 @@ func (c *Runner) ownTables(r *Runner) {
 	// x=1; } )` then `${.ns.x}` is unset. The members go with it, since they
 	// are ordinary names in the tables above.
 	c.namespaces = maps.Clone(r.namespaces)
+	c.namespaceMade = maps.Clone(r.namespaceMade)
 
 	// The attribute tables `declare` and `typeset` write. A subshell's
 	// attribute must not outlive it: measured, `x=1; (readonly x); x=2`

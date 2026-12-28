@@ -34,6 +34,10 @@ var sharedTables = map[string]string{
 	"elementTails":        "the commands a pipeline element's fork would exec, built whole at the element's start or a call's entry and never written after — the same discipline as jobTails, so a subshell sharing the set can only read it",
 	"listingEnded":        "built whole before a `jobs` listing writes its rows, never written in place, and set back to nil once the listing is done — and nothing a listing does clones a runner, so no subshell is ever made while it is set",
 	"noticedJobs":         "never written, only replaced whole by noticeFinishedJobs — so a subshell that shares its parent's set and then notices a job gets a set of its own, and neither runner ever sees the other's notices",
+
+	// Held for the length of one declaration.
+	"namespaceMovedOperands": "built whole by one declaration in a namespace body, never written in place, and put back to the outer value when that declaration returns — a subshell sharing it can only read the set its declaration made",
+
 	// Copied on write rather than at the clone. The test for these is
 	// TestASubshellWriteToASharedTableStaysInTheSubshell, which writes each
 	// one from either side and on two goroutines at once.
@@ -555,6 +559,8 @@ func seedTables(r *Runner) {
 	r.preludeCommands = map[string]Builtin{"seed": func(*Runner, context.Context, []string) int { return 0 }}
 	r.compoundVariable = map[string]bool{"seed": true}
 	r.namespaces = map[string]bool{"seed": true}
+	r.namespaceMade = map[string]bool{".seed.x": true}
+	r.namespaceMovedOperands = map[string]bool{".seed.x": true}
 	r.declaring = map[string]bool{"seed": true}
 	r.disabledBuiltins = map[string]bool{"seed": true}
 	r.reservedOff = map[string]bool{"seed": true}

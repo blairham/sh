@@ -73,7 +73,7 @@ func plainLineWords(args []string) bool {
 func (r *Runner) plainLineRunner() bool {
 	return plainLineShortcut && !r.unspecified && !r.restricted && r.restrictedRefusedOperand == "" &&
 		!r.localUnderCommandPrefix && len(r.literalOperands) == 0 && len(r.arrayOperands) == 0 &&
-		len(r.compoundOperands) == 0
+		len(r.compoundOperands) == 0 && r.namespace == ""
 }
 
 // containerLetterLine reports whether a `local` line is one container letter

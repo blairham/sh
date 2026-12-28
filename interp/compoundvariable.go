@@ -260,7 +260,7 @@ func (r *Runner) unsetCompoundMembers(name string) {
 // made by the paths that make any other name, and a nested literal —
 // `c=(a=1 b=(y=2))` — reaches this function again under the name `c.b`.
 func (r *Runner) assignCompoundVariable(ctx context.Context, a *syntax.Assign) {
-	name := a.Name
+	name := r.namespaceWriteName(a.Name)
 	if a.Append && len(a.Members) == 0 && r.nameHoldsAContainer(name) {
 		// `name+=()` over a name that is already an array or a table adds
 		// nothing and changes nothing — measured, `a=(x y); a+=()` is

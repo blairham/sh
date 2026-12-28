@@ -84,6 +84,9 @@ var theFullRoad = map[string][]string{
 		"registeredGuard", "attributeFolded", "chainEndsAtAnOutwardSelfReference", "compoundMemberThroughAReference",
 		"compoundVariableRetyped", "disciplineWrite", "endProducerUnsetEnded", "fatal",
 		"fatalQuiet", "forgetEveryHashedCommand", "ignoredNamesAssigned", "indirectElement",
+		// A namespace member that is itself a reference (#8042): storesAPlainScalar
+		// refuses inside a namespace body and wherever any reference exists.
+		"isNameref",
 		"localizeMemberWrite", "markForAllexport", "mirrorScalarToArray", "nameIsBack",
 		"namerefAssignmentTarget", "namespaceWriteName", "noteHiddenWrite", "pipelineStatuses",
 		"producersLookup", "refuseReadonly", "refuseTheValue", "refuseUnaimedReference", "scalarOverCompound",

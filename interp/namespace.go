@@ -158,6 +158,13 @@ func isNamespaceName(s string) bool {
 // The tables directly, and never through a reader: this is what decides which
 // name a read *is*, so asking a reader would be circular.
 func (r *Runner) namespaceHoldsTheName(name string) bool {
+	if _, ok := r.nameref[name]; ok {
+		// A reference declared in the body is the member, so `$r` there reads
+		// through it rather than through a global `r` (#8042). Ahead of the
+		// removed mark, which a reference's own cell carries: it holds no
+		// value of its own.
+		return true
+	}
 	if r.attrHas(name, attrRemoved) {
 		return false
 	}
@@ -197,7 +204,9 @@ func (r *Runner) namespaceWriteName(name string) string {
 	if r.namespace == "" || !isNamespaceName(name) {
 		return name
 	}
-	return namespaceMemberName(r.namespace, name)
+	member := namespaceMemberName(r.namespace, name)
+	r.recordNamespaceMember(member)
+	return member
 }
 
 // namespaceFuncName is namespaceWriteName for a function definition. Separate

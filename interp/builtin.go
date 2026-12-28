@@ -2922,7 +2922,6 @@ func (r *Runner) parameterNames() []string {
 	return out
 }
 
-//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func biUnset(r *Runner, _ context.Context, args []string) int {
 	letters := r.sem().UnsetOptions
 	if letters == "" {
@@ -2977,52 +2976,8 @@ func biUnset(r *Runner, _ context.Context, args []string) int {
 		// Ahead of the axis below, which is the question about a name that is
 		// *not* a reference — a real disagreement, and one this branch does
 		// not reach. See interp/nameref.go.
-		rest := args[:0:0]
-		status := 0
-		for _, name := range args {
-			if !r.isNameref(name) {
-				rest = append(rest, name)
-				continue
-			}
-			if r.attrHas(name, attrReadonly) {
-				// A **frozen reference**, which `declare -rn r=v` makes and
-				// which this branch used to take away in silence. The freeze
-				// is the reference's own — measured 2026-09-16 on bash
-				// 5.3.20, `v=1; declare -rn r=v; unset -n r` is `unset: r:
-				// cannot unset: readonly variable` at 1 and leaves `r` still
-				// aimed at `v`, while `unset -n` over an unfrozen reference
-				// is the silent 0 above. Same sentence and same route as the
-				// plain `unset` refusal, so a script cannot use `-n` to take
-				// apart what it may not unset.
-				if code := r.unsetReadonly(name); code != 0 {
-					status = code
-				}
-				if r.unspecified || r.ctl == controlExit {
-					return r.status
-				}
-				continue
-			}
-			r.unsetNameref(name)
-			// And the **variable** goes with the reference, letters and
-			// all. `unset -n` is not "take the `n` letter off" — that is
-			// `typeset +n`, which leaves the target's name behind as an
-			// ordinary value. Measured 2026-09-22 on bash 5.3.20:
-			//
-			//	typeset -nx r=v; unset -n r; typeset -p r   r: not found
-			//	the same, then `r=plain; typeset -p r`      declare -- r="plain"
-			//	the same, then `env`                        no `r` at all
-			//
-			// So the export attribute does not survive it, and neither does
-			// anything else the cell carried. Deleting the reference alone
-			// left `declare -x r` standing over nothing, and a later plain
-			// assignment was then still handed to every child.
-			//
-			// unsetOneName rather than unsetName: the reference is already
-			// gone from the table, so there is nothing left to walk through,
-			// and walking would remove what the reference used to point at.
-			r.unsetOneName(name)
-		}
-		if len(rest) == 0 {
+		rest, status, done := r.unsetReferences(args)
+		if done {
 			return status
 		}
 		args = rest
@@ -3040,6 +2995,63 @@ func biUnset(r *Runner, _ context.Context, args []string) int {
 		// silent at 0 where plain `unset 1x` refuses the identifier.
 		return r.unsetOnlyRefusingReadonly(args)
 	}
+	return r.unsetVariables(args, opts)
+}
+
+// unsetReferences removes the references among args for `unset -n`, and
+// answers the names that are not references, and the status where that is
+// the end of the builtin.
+func (r *Runner) unsetReferences(args []string) (rest []string, status int, done bool) {
+	rest = args[:0:0]
+	for _, name := range args {
+		if !r.isNameref(name) {
+			rest = append(rest, name)
+			continue
+		}
+		if r.attrHas(name, attrReadonly) {
+			// A **frozen reference**, which `declare -rn r=v` makes and
+			// which this branch used to take away in silence. The freeze
+			// is the reference's own — measured 2026-09-16 on bash
+			// 5.3.20, `v=1; declare -rn r=v; unset -n r` is `unset: r:
+			// cannot unset: readonly variable` at 1 and leaves `r` still
+			// aimed at `v`, while `unset -n` over an unfrozen reference
+			// is the silent 0 above. Same sentence and same route as the
+			// plain `unset` refusal, so a script cannot use `-n` to take
+			// apart what it may not unset.
+			if code := r.unsetReadonly(name); code != 0 {
+				status = code
+			}
+			if r.unspecified || r.ctl == controlExit {
+				return nil, r.status, true
+			}
+			continue
+		}
+		r.unsetNameref(name)
+		// And the **variable** goes with the reference, letters and
+		// all. `unset -n` is not "take the `n` letter off" — that is
+		// `typeset +n`, which leaves the target's name behind as an
+		// ordinary value. Measured 2026-09-22 on bash 5.3.20:
+		//
+		//	typeset -nx r=v; unset -n r; typeset -p r   r: not found
+		//	the same, then `r=plain; typeset -p r`      declare -- r="plain"
+		//	the same, then `env`                        no `r` at all
+		//
+		// So the export attribute does not survive it, and neither does
+		// anything else the cell carried. Deleting the reference alone
+		// left `declare -x r` standing over nothing, and a later plain
+		// assignment was then still handed to every child.
+		//
+		// unsetOneName rather than unsetName: the reference is already
+		// gone from the table, so there is nothing left to walk through,
+		// and walking would remove what the reference used to point at.
+		r.unsetOneName(name)
+	}
+	return rest, status, len(rest) == 0
+}
+
+// unsetVariables is `unset` of the variables args name, opts being the
+// letters it was given.
+func (r *Runner) unsetVariables(args []string, opts string) int {
 	// After `-f`, so that a function name keeps its own laxer rule: bash
 	// takes `unset -f 1x` without a word where it refuses `unset 1x`.
 	letterV := strings.ContainsRune(opts, 'v')
@@ -3156,179 +3168,14 @@ func biUnset(r *Runner, _ context.Context, args []string) int {
 			continue
 		}
 		if subscripted {
-			// A parameter this shell has not got refuses by name, ahead of
-			// every reading of the brackets — the subscript of a name that
-			// holds nothing is read as arithmetic, and the complaint that
-			// came back was about the *key's* value rather than about the
-			// table. See refuseAbsentParameterUnset.
-			if reason, absent := r.refuseAbsentParameterUnset(base); absent {
-				r.diagf("%s: %s\n", base, reason)
-				status = 1
-				continue
+			var stop bool
+			el := unsetOperand{
+				base: base, raw: raw, sub: sub, name: name,
+				lexed: lexed, throughAReference: subscriptIsTheReferences,
 			}
-			// A name the shell has never heard of takes its brackets with
-			// it: they are not read, so the arithmetic in them neither
-			// fails nor increments anything. Read rather than asked, for
-			// ArithSubscriptSkippedWhenNameUnset's reason — the readings
-			// agree on every subscript that has no error and no side
-			// effect, so asking here would refuse `unset nope[1]` over a
-			// difference it cannot make.
-			//
-			// It carries no status either, which is the row that separates
-			// this from "the operand succeeded": under
-			// UnsetStatusIsTheLastSubscripts an earlier failure still
-			// stands behind it.
-			if r.sem().UnsetSubscriptSkippedWhenNameUnset == Yes && !r.nameIsSet(base) {
-				continue
+			if status, stop = r.unsetElement(el, status); stop {
+				return status
 			}
-			// **And the round is here, behind the name**, because it is an
-			// expansion and an expansion in a subscript can run a command.
-			// A script passing text it did not write into `unset` — `v='a[$(
-			// … )]'; unset "$v"` — had that command run here where bash
-			// never reaches it, which is the defect and not an edge (#4037).
-			//
-			// Measured 2026-09-21, bash 5.3.20 and 3.2.57 alike, with
-			// `$(echo INJECTION! >&2 ; echo 0)` as the subscript's text:
-			//
-			//	unset "$v", no variable of that name   nothing runs, status 0
-			//	unset "$v", `a` readonly               refused, nothing runs
-			//	unset "$v", `a=(x y z)`                it runs, element gone
-			//	read "$v" / printf -v "$v" / declare "$v=hi" / test -v "$v"
-			//	                                       it runs, in both shells
-			//
-			// So it is the **route** that decides and not the text, and this
-			// route's answer is "only once the name is there". The two
-			// refusals above — an absent parameter and a frozen one — are
-			// measured ahead of it in the same sweep and were already
-			// written ahead of it here; what stood in the wrong place was
-			// this round alone, which ran before either of them could
-			// answer. Semantics.UnsetExpandsAFlatSubscript is whether this
-			// shell rounds and Runner.ExpandsAnOperandsSubscriptAgain
-			// whether the session still permits it — one of the four
-			// surfaces `shopt -s assoc_expand_once` names (#3298).
-			//
-			// The whole-array reading is about the **token the operand
-			// carried**, so it is read here, in front of the round. `@` and
-			// `*` name every element when they are what the subscript says;
-			// an `@` a round *produces* is an operand the arithmetic reader
-			// has no value for, and the array is left standing. Measured
-			// 2026-09-21 from a directory holding three files, bash 5.3.20
-			// and 3.2.57 alike, over `a=(x y)`:
-			//
-			//	unset "a[@]"                       the array is emptied
-			//	w='a[$(echo @)]'; unset "$w"       `@: operand expected`, 1
-			//	k=@; w='a[$k]'; unset "$w"         the same sentence
-			//	unset "a[*]" / the arrived `*`     the same pair of answers
-			//
-			// Both columns agree, so this is not a version's quirk; and the
-			// two spellings of the arrival agree with each other, so it is
-			// the *provenance* and not the substitution. Read off the text
-			// rather than off a flag because that is what the round moves:
-			// `sub` after it is the key, and this is the question about what
-			// was written (#4070).
-			everyElement := sub == "@" || sub == "*"
-			if !lexed {
-				// A subscript the parser read is not read again: it reached
-				// `unset` as a word and was expanded once, which is the
-				// measurement in subscriptOperandRead — `unset m[$b]` with
-				// `b='x$y'` and a table holding both `x$y` and `xZZZ` takes
-				// the literal key away in bash 5.3.20, where `unset "m[$b]"`
-				// takes the expanded one. The axis is about the *text* shape
-				// and the switch beside it is a script turning that round
-				// off; a lexed subscript never reaches either.
-				sub = r.operandSubscriptText(base, raw, sub, r.sem().UnsetExpandsAFlatSubscript,
-					"`unset` expanding a subscript that reached it as text")
-				if r.unspecified {
-					return r.status
-				}
-			}
-			// `unset a[1]` is about one element and not about the array.
-			// The subscript was read as part of the name, so the whole thing
-			// was deleted from a table it was never in and nothing happened
-			// at all.
-			if r.assocDeclared(base) {
-				// The compatibility level reaches a keyed array too, and it
-				// is the one place the span spelling is not the key's:
-				// measured 2026-09-22 on bash 5.3.20, `declare -A a=([k]=1);
-				// BASH_COMPAT=51; unset a[@]` removes the variable at status
-				// 0, where the modern reading takes the element called `@`
-				// and leaves the table standing. Asked before the key
-				// reading rather than inside it, because the older answer is
-				// not about a key at all.
-				if everyElement && r.compatAtMost(51) {
-					status = r.carryUnsetStatus(status, r.unsetName(base))
-					continue
-				}
-				// `[@]` is a key like any other where the attribute is on:
-				// no shell measured clears a keyed array through it, so the
-				// whole-array reading below is the indexed array's alone.
-				r.unsetAssocElem(base, sub)
-				continue
-			}
-			if everyElement {
-				// Every element rather than one, in two of the three shells
-				// with arrays. The third reads the brackets as an expression
-				// here as everywhere else, and falls through to it.
-				if handled, code := r.unsetWholeArray(base); handled {
-					status = r.carryUnsetStatus(status, code)
-					continue
-				}
-			}
-			if handled, code := r.unsetSubscriptRange(base, sub); handled {
-				// A subscript written as a pair, where the dialect reads the
-				// comma as a range rather than as the arithmetic operator
-				// whose value is its right operand. Ahead of the single
-				// reading rather than inside it, because a range names a
-				// span and a span is not a subscript.
-				status = r.carryUnsetStatus(status, code)
-				if r.ctl == controlExit {
-					return status
-				}
-				continue
-			}
-			if r.unspecified {
-				return r.status
-			}
-			if handled, code := r.unsetFlaggedSubscript(base, name, sub); handled {
-				// A subscript flag group — `unset 'a[(r)y]'` — which names
-				// its element by searching rather than by counting. Ahead of
-				// the arithmetic below, which is what the whole operand went
-				// to before and what made it `bad math expression`.
-				status = r.carryUnsetStatus(status, code)
-				if r.ctl == controlExit {
-					return status
-				}
-				continue
-			}
-			if handled, code := r.unsetEmptySubscript(base, sub); handled {
-				// A subscript written with nothing in it, which is what
-				// `unset "a[$i]"` is once a blank `$i` has gone in. Ahead of
-				// the arithmetic below, which read it as the expression that
-				// is zero in every dialect and so removed the array's
-				// *first* element at status 0. See unsetEmptySubscript.
-				status = r.carryUnsetStatus(status, code)
-				if r.ctl == controlExit {
-					return status
-				}
-				continue
-			}
-			idx, err := r.subscriptValueOfReference(sub)
-			if err != nil {
-				// Reported by every shell in the panel, and silent here: the
-				// error came back and nothing read it, so `unset a[b c]` was
-				// a no-op at status 0. What follows differs — bash gives up
-				// on the script and the other two leave a failed builtin
-				// behind — but nobody says nothing.
-				status = r.badSubscriptToUnset(sub, err)
-				if r.operandGaveUpTheBuiltin() {
-					return status
-				}
-				continue
-			}
-			outerRef := r.unsetElementThroughAReference
-			r.unsetElementThroughAReference = subscriptIsTheReferences
-			status = r.carryUnsetStatus(status, r.unsetArrayElem(base, idx, sub))
-			r.unsetElementThroughAReference = outerRef
 			continue
 		}
 		if handled, code := r.unsetTheFunctionInstead(name, letterV); handled {
@@ -3361,6 +3208,240 @@ func biUnset(r *Runner, _ context.Context, args []string) int {
 	return status
 }
 
+// unsetOperand is one subscripted operand of `unset`, taken apart: the name
+// the removal lands on, the subscript as written and as it stands, and the
+// operand itself.
+type unsetOperand struct {
+	base, raw, sub, name string
+	// lexed says the brackets were the parser's. See
+	// Runner.operandBracketsWereLexed.
+	lexed bool
+	// throughAReference says the subscript is a reference's rather than
+	// the script's. See refuseSubscriptOnAScalar.
+	throughAReference bool
+}
+
+// unsetElement removes the element a subscripted operand names, and answers
+// the builtin's status after it and whether the builtin ends there. status is
+// the status before it.
+func (r *Runner) unsetElement(el unsetOperand, status int) (int, bool) {
+	base, sub := el.base, el.sub
+	// A parameter this shell has not got refuses by name, ahead of
+	// every reading of the brackets — the subscript of a name that
+	// holds nothing is read as arithmetic, and the complaint that
+	// came back was about the *key's* value rather than about the
+	// table. See refuseAbsentParameterUnset.
+	if reason, absent := r.refuseAbsentParameterUnset(base); absent {
+		r.diagf("%s: %s\n", base, reason)
+		return 1, false
+	}
+	// A name the shell has never heard of takes its brackets with
+	// it: they are not read, so the arithmetic in them neither
+	// fails nor increments anything. Read rather than asked, for
+	// ArithSubscriptSkippedWhenNameUnset's reason — the readings
+	// agree on every subscript that has no error and no side
+	// effect, so asking here would refuse `unset nope[1]` over a
+	// difference it cannot make.
+	//
+	// It carries no status either, which is the row that separates
+	// this from "the operand succeeded": under
+	// UnsetStatusIsTheLastSubscripts an earlier failure still
+	// stands behind it.
+	if r.sem().UnsetSubscriptSkippedWhenNameUnset == Yes && !r.nameIsSet(base) {
+		return status, false
+	}
+	// **And the round is here, behind the name**, because it is an
+	// expansion and an expansion in a subscript can run a command.
+	// A script passing text it did not write into `unset` — `v='a[$(
+	// … )]'; unset "$v"` — had that command run here where bash
+	// never reaches it, which is the defect and not an edge (#4037).
+	//
+	// Measured 2026-09-21, bash 5.3.20 and 3.2.57 alike, with
+	// `$(echo INJECTION! >&2 ; echo 0)` as the subscript's text:
+	//
+	//	unset "$v", no variable of that name   nothing runs, status 0
+	//	unset "$v", `a` readonly               refused, nothing runs
+	//	unset "$v", `a=(x y z)`                it runs, element gone
+	//	read "$v" / printf -v "$v" / declare "$v=hi" / test -v "$v"
+	//	                                       it runs, in both shells
+	//
+	// So it is the **route** that decides and not the text, and this
+	// route's answer is "only once the name is there". The two
+	// refusals above — an absent parameter and a frozen one — are
+	// measured ahead of it in the same sweep and were already
+	// written ahead of it here; what stood in the wrong place was
+	// this round alone, which ran before either of them could
+	// answer. Semantics.UnsetExpandsAFlatSubscript is whether this
+	// shell rounds and Runner.ExpandsAnOperandsSubscriptAgain
+	// whether the session still permits it — one of the four
+	// surfaces `shopt -s assoc_expand_once` names (#3298).
+	//
+	// The whole-array reading is about the **token the operand
+	// carried**, so it is read here, in front of the round. `@` and
+	// `*` name every element when they are what the subscript says;
+	// an `@` a round *produces* is an operand the arithmetic reader
+	// has no value for, and the array is left standing. Measured
+	// 2026-09-21 from a directory holding three files, bash 5.3.20
+	// and 3.2.57 alike, over `a=(x y)`:
+	//
+	//	unset "a[@]"                       the array is emptied
+	//	w='a[$(echo @)]'; unset "$w"       `@: operand expected`, 1
+	//	k=@; w='a[$k]'; unset "$w"         the same sentence
+	//	unset "a[*]" / the arrived `*`     the same pair of answers
+	//
+	// Both columns agree, so this is not a version's quirk; and the
+	// two spellings of the arrival agree with each other, so it is
+	// the *provenance* and not the substitution. Read off the text
+	// rather than off a flag because that is what the round moves:
+	// `sub` after it is the key, and this is the question about what
+	// was written (#4070).
+	everyElement := sub == "@" || sub == "*"
+	if !el.lexed {
+		// A subscript the parser read is not read again: it reached
+		// `unset` as a word and was expanded once, which is the
+		// measurement in subscriptOperandRead — `unset m[$b]` with
+		// `b='x$y'` and a table holding both `x$y` and `xZZZ` takes
+		// the literal key away in bash 5.3.20, where `unset "m[$b]"`
+		// takes the expanded one. The axis is about the *text* shape
+		// and the switch beside it is a script turning that round
+		// off; a lexed subscript never reaches either.
+		sub = r.operandSubscriptText(base, el.raw, sub, r.sem().UnsetExpandsAFlatSubscript,
+			"`unset` expanding a subscript that reached it as text")
+		if r.unspecified {
+			return r.status, true
+		}
+	}
+	// `unset a[1]` is about one element and not about the array.
+	// The subscript was read as part of the name, so the whole thing
+	// was deleted from a table it was never in and nothing happened
+	// at all.
+	if r.assocDeclared(base) {
+		// The compatibility level reaches a keyed array too, and it
+		// is the one place the span spelling is not the key's:
+		// measured 2026-09-22 on bash 5.3.20, `declare -A a=([k]=1);
+		// BASH_COMPAT=51; unset a[@]` removes the variable at status
+		// 0, where the modern reading takes the element called `@`
+		// and leaves the table standing. Asked before the key
+		// reading rather than inside it, because the older answer is
+		// not about a key at all.
+		if everyElement && r.compatAtMost(51) {
+			return r.carryUnsetStatus(status, r.unsetName(base)), false
+		}
+		// `[@]` is a key like any other where the attribute is on:
+		// no shell measured clears a keyed array through it, so the
+		// whole-array reading below is the indexed array's alone.
+		r.unsetAssocElem(base, sub)
+		return status, false
+	}
+	if everyElement {
+		// Every element rather than one, in two of the three shells
+		// with arrays. The third reads the brackets as an expression
+		// here as everywhere else, and falls through to it.
+		if handled, code := r.unsetWholeArray(base); handled {
+			return r.carryUnsetStatus(status, code), false
+		}
+	}
+	return r.unsetOneElement(el, sub, status)
+}
+
+// unsetOneElement removes the one element, or span of them, that sub names
+// in the indexed array el.base, for unsetElement.
+func (r *Runner) unsetOneElement(el unsetOperand, sub string, status int) (int, bool) {
+	base := el.base
+	if handled, code := r.unsetSubscriptRange(base, sub); handled {
+		// A subscript written as a pair, where the dialect reads the
+		// comma as a range rather than as the arithmetic operator
+		// whose value is its right operand. Ahead of the single
+		// reading rather than inside it, because a range names a
+		// span and a span is not a subscript.
+		status = r.carryUnsetStatus(status, code)
+		return status, r.ctl == controlExit
+	}
+	if r.unspecified {
+		return r.status, true
+	}
+	if handled, code := r.unsetFlaggedSubscript(base, el.name, sub); handled {
+		// A subscript flag group — `unset 'a[(r)y]'` — which names
+		// its element by searching rather than by counting. Ahead of
+		// the arithmetic below, which is what the whole operand went
+		// to before and what made it `bad math expression`.
+		status = r.carryUnsetStatus(status, code)
+		return status, r.ctl == controlExit
+	}
+	if handled, code := r.unsetEmptySubscript(base, sub); handled {
+		// A subscript written with nothing in it, which is what
+		// `unset "a[$i]"` is once a blank `$i` has gone in. Ahead of
+		// the arithmetic below, which read it as the expression that
+		// is zero in every dialect and so removed the array's
+		// *first* element at status 0. See unsetEmptySubscript.
+		status = r.carryUnsetStatus(status, code)
+		return status, r.ctl == controlExit
+	}
+	idx, err := r.subscriptValueOfReference(sub)
+	if err != nil {
+		// Reported by every shell in the panel, and silent here: the
+		// error came back and nothing read it, so `unset a[b c]` was
+		// a no-op at status 0. What follows differs — bash gives up
+		// on the script and the other two leave a failed builtin
+		// behind — but nobody says nothing.
+		status = r.badSubscriptToUnset(sub, err)
+		return status, r.operandGaveUpTheBuiltin()
+	}
+	outerRef := r.unsetElementThroughAReference
+	r.unsetElementThroughAReference = el.throughAReference
+	status = r.carryUnsetStatus(status, r.unsetArrayElem(base, idx, sub))
+	r.unsetElementThroughAReference = outerRef
+	return status, false
+}
+
+// unsetTheOtherHalf is what an `unset` of name does to the other half of the
+// tie t it is one half of. See unsetName for the measurements.
+func (r *Runner) unsetTheOtherHalf(name string, t tie) {
+	other := t.scalar
+	if name == t.scalar {
+		other = t.array
+	}
+	if !t.wordless {
+		if !t.special {
+			r.untie(name)
+		}
+		orphans := r.unsetOrphansTheArrayHalf(t)
+		r.unsetOneName(other)
+		if orphans {
+			// A local of the scalar half, which held the array half
+			// only as its mirror: the caller's array half goes too, and
+			// stays gone. See interp/tieorphan.go (#6838).
+			r.orphanTheArrayHalf(t)
+		}
+		return
+	}
+	// The half that stays is **emptied** rather than left holding
+	// what the pair held, which is the row a set test alone cannot
+	// see: measured, `watch=(a b); unset watch` leaves `$WATCH`
+	// empty at `${+WATCH}` of 1, and `unset WATCH` leaves
+	// `${#watch}` at 0. Written through the mirror guard, because
+	// the half being removed is about to go and a mirror into it
+	// would put the emptied value back on a name nothing should
+	// have.
+	// And only where the other half is still there: a script that
+	// takes both halves away one line at a time ends with neither,
+	// which is what `${+WATCH}` and `${+watch}` both being 0 after
+	// `unset watch; unset WATCH` says. Without this the second
+	// `unset` wrote an empty value onto the half the first had
+	// already removed and brought it back.
+	if !r.nameIsSet(other) {
+		return
+	}
+	was := r.mirroring
+	r.mirroring = true
+	if other == t.scalar {
+		r.setVar(other, "")
+	} else {
+		r.setArray(other, nil)
+	}
+	r.mirroring = was
+}
+
 // unsetName removes one whole parameter, whatever kind it is, and reports the
 // status the operand leaves behind.
 //
@@ -3373,8 +3454,6 @@ func biUnset(r *Runner, _ context.Context, args []string) int {
 // the loops above keep their own: the builtin's status is the operands' and
 // not the runner's, and a removal that happened must not overwrite a refusal
 // that came before it.
-//
-//nolint:nestif // complexity outlier: refactor in #7907
 func (r *Runner) unsetName(name string) int {
 	if r.producedTableDiscardsAWholeWrite(name) {
 		// A produced table whose `unset` is taken and does nothing: the
@@ -3525,48 +3604,7 @@ func (r *Runner) unsetName(name string) int {
 		// leaves `${+sca}` at 0 there, and so does `unset PATH` for `path`.
 		// So this is not a change to what `unset` means for a tie; it is
 		// the one join that is not one (#4999).
-		other := t.scalar
-		if name == t.scalar {
-			other = t.array
-		}
-		if t.wordless {
-			// The half that stays is **emptied** rather than left holding
-			// what the pair held, which is the row a set test alone cannot
-			// see: measured, `watch=(a b); unset watch` leaves `$WATCH`
-			// empty at `${+WATCH}` of 1, and `unset WATCH` leaves
-			// `${#watch}` at 0. Written through the mirror guard, because
-			// the half being removed is about to go and a mirror into it
-			// would put the emptied value back on a name nothing should
-			// have.
-			// And only where the other half is still there: a script that
-			// takes both halves away one line at a time ends with neither,
-			// which is what `${+WATCH}` and `${+watch}` both being 0 after
-			// `unset watch; unset WATCH` says. Without this the second
-			// `unset` wrote an empty value onto the half the first had
-			// already removed and brought it back.
-			if r.nameIsSet(other) {
-				was := r.mirroring
-				r.mirroring = true
-				if other == t.scalar {
-					r.setVar(other, "")
-				} else {
-					r.setArray(other, nil)
-				}
-				r.mirroring = was
-			}
-		} else {
-			if !t.special {
-				r.untie(name)
-			}
-			orphans := r.unsetOrphansTheArrayHalf(t)
-			r.unsetOneName(other)
-			if orphans {
-				// A local of the scalar half, which held the array half
-				// only as its mirror: the caller's array half goes too, and
-				// stays gone. See interp/tieorphan.go (#6838).
-				r.orphanTheArrayHalf(t)
-			}
-		}
+		r.unsetTheOtherHalf(name, t)
 	}
 	// A name holding counted slots keeps them, and everything else about it.
 	// See Runner.unsetLeavesTheSlots.
@@ -4586,7 +4624,55 @@ func hasOption(args []string, letter byte) bool {
 	return false
 }
 
-//nolint:nestif // complexity outlier: refactor in #7907
+// shiftOperands reads shift's operands, args, into the count n and the names
+// of arrays to shift, and answers those names, the operand a complaint
+// names, and the status where reading them ends the builtin.
+//
+// The two readings part company in only two places: a first word
+// that names an array, which is a name to zsh and a count to
+// everyone else, and words behind the count, which zsh takes as
+// names and the others ignore. Everywhere else the answer cannot
+// change what happens, so asking there would refuse a program the
+// core can already run.
+func (r *Runner) shiftOperands(args []string, marked bool, n *int) (names []string, operand string, st int, done bool) {
+	if r.shiftNamed(args[0]) {
+		switch {
+		case r.ask(r.sem().ShiftNamesAreArrays, "`shift` taking array names as operands"):
+			// The first word is already a name, so there is no count word to
+			// read and the default of one stands.
+			return args, shiftAbsentOperand, 0, false
+		case r.unspecified:
+			return nil, "", r.status, true
+		}
+	}
+	if countSt, stop := r.shiftCount(args[0], marked, n); stop {
+		return nil, "", countSt, true
+	}
+	// Words behind a count that reads: names to zsh, ignored
+	// everywhere else, and the difference shows even when none of
+	// them is an array — the positional parameters are left alone
+	// whenever any name is given. Asked only once the count itself
+	// stands, because a count that does not read ends the builtin
+	// before the rest of the line can matter.
+	if len(args) > 1 {
+		switch {
+		case r.ask(r.sem().ShiftNamesAreArrays, "`shift` taking array names as operands"):
+			names = args[1:]
+		case r.unspecified:
+			return nil, "", r.status, true
+		}
+	}
+	if len(names) == 0 {
+		// Not names, so it is one operand too many — and the
+		// column that refuses does so ahead of both ends of the
+		// range below.
+		if extraSt, stop := r.extraNumericOperands("shift", args); stop {
+			return nil, "", extraSt, true
+		}
+	}
+	return names, args[0], 0, false
+}
+
 func biShift(r *Runner, _ context.Context, args []string) int {
 	n := 1
 	// What the complaint names differs from what the shift does: one dialect
@@ -4648,52 +4734,10 @@ func biShift(r *Runner, _ context.Context, args []string) int {
 	// other word is a count. See Semantics.ShiftNamesAreArrays.
 	var names []string
 	if len(args) > 0 {
-		// The two readings part company in only two places: a first word
-		// that names an array, which is a name to zsh and a count to
-		// everyone else, and words behind the count, which zsh takes as
-		// names and the others ignore. Everywhere else the answer cannot
-		// change what happens, so asking there would refuse a program the
-		// core can already run.
-		named := false
-		if r.shiftNamed(args[0]) {
-			switch {
-			case r.ask(r.sem().ShiftNamesAreArrays, "`shift` taking array names as operands"):
-				named = true
-			case r.unspecified:
-				return r.status
-			}
-		}
-		if named {
-			// The first word is already a name, so there is no count word to
-			// read and the default of one stands.
-			names = args
-		} else {
-			operand = args[0]
-			if st, done := r.shiftCount(args[0], marked, &n); done {
-				return st
-			}
-			// Words behind a count that reads: names to zsh, ignored
-			// everywhere else, and the difference shows even when none of
-			// them is an array — the positional parameters are left alone
-			// whenever any name is given. Asked only once the count itself
-			// stands, because a count that does not read ends the builtin
-			// before the rest of the line can matter.
-			if len(args) > 1 {
-				switch {
-				case r.ask(r.sem().ShiftNamesAreArrays, "`shift` taking array names as operands"):
-					names = args[1:]
-				case r.unspecified:
-					return r.status
-				}
-			}
-			if len(names) == 0 {
-				// Not names, so it is one operand too many — and the
-				// column that refuses does so ahead of both ends of the
-				// range below.
-				if st, done := r.extraNumericOperands("shift", args); done {
-					return st
-				}
-			}
+		var st int
+		var done bool
+		if names, operand, st, done = r.shiftOperands(args, marked, &n); done {
+			return st
 		}
 	}
 	if n < 0 {
@@ -5506,7 +5550,78 @@ func (r *Runner) cdOptions(args []string) (rest []string, opts cdFlags, code int
 	return done(args, 0)
 }
 
-//nolint:gocognit // complexity outlier: refactor in #7907
+// cdThroughCdpath searches CDPATH for dir, and answers the directory `cd`
+// goes on with, whether the move is announced, and the status where the
+// search ends `cd` there. named is what a miss is reported against.
+//
+// CDPATH, searched for an operand that is not absolute and does not
+// lead with a dot — `cd ./x` names a place, not a search. The entry
+// that wins decides the announcement: a plain `.` moves quietly, and
+// any other winner is printed — in three of the four; zsh moves in
+// silence either way.
+//
+// One column searches a dotted operand too and refuses a miss
+// outright, which is the same axis read in two places: see
+// Semantics.CdpathReplacesTheRelativeLookup.
+func (r *Runner) cdThroughCdpath(dir, named string) (to string, announced bool, code int, stop bool) {
+	found, viaPath, searched := r.searchCdpath(dir)
+	if r.unspecified {
+		return "", false, 2, true
+	}
+	switch {
+	case viaPath != "":
+		if viaPath != "." &&
+			r.ask(r.sem().CdpathAnnouncesTheDirectory, "`cd` printing where CDPATH sent it") {
+			announced = true
+		}
+		if r.unspecified {
+			return "", false, 2, true
+		}
+		dir = found
+	case searched && r.cdpathReplacesTheLookup():
+		// The search ran and missed, in the shell where there is no
+		// ordinary relative lookup left to fall back to. What it says is
+		// the ordinary missing-directory sentence, which is what the
+		// reference writes, so the failure below does the talking.
+		return "", false, r.cdNotThere(named), true
+	}
+	if r.unspecified {
+		return "", false, 2, true
+	}
+	return dir, announced, 0, false
+}
+
+// cdThroughAVariable is the last resort for an operand that named no
+// directory: a variable holding one. It answers the directory `cd` goes on
+// with, and — where the move is announced — the value as written.
+func (r *Runner) cdThroughAVariable(old, dir string) (to, announce string, announced bool) {
+	if r.sem().CdVariableIsANamedDirectory == Yes {
+		// The other reading: the operand is a `~name` without the tilde,
+		// so the name is its first component, the value has to be
+		// absolute, and nothing is announced. See
+		// Semantics.CdVariableIsANamedDirectory.
+		//
+		// Asked of the path as written rather than through
+		// enterableFromHere, which cleans it first: `v/..` is the
+		// directory itself to a lexical reading and no such file to the
+		// `cd` that follows, measured — so the variable is what has to
+		// answer for it.
+		if r.enterable(old+"/"+dir) != nil {
+			name, rest, _ := strings.Cut(dir, "/")
+			if value, ok := r.getVar(name); ok && strings.HasPrefix(value, "/") {
+				dir = filepath.Clean(value + "/" + rest)
+			}
+		}
+		return dir, "", false
+	}
+	if !r.enterableFromHere(old, dir) {
+		if value, ok := r.getVar(dir); ok {
+			return value, value, true
+		}
+	}
+	return dir, "", false
+}
+
 func biCd(r *Runner, ctx context.Context, args []string) int {
 	if r.restricted {
 		// Before the options and before the operand, which is measured: a
@@ -5600,38 +5715,9 @@ func biCd(r *Runner, ctx context.Context, args []string) int {
 	}
 	announced := false
 	if !filepath.IsAbs(dir) && !dash {
-		// CDPATH, searched for an operand that is not absolute and does not
-		// lead with a dot — `cd ./x` names a place, not a search. The entry
-		// that wins decides the announcement: a plain `.` moves quietly, and
-		// any other winner is printed — in three of the four; zsh moves in
-		// silence either way.
-		//
-		// One column searches a dotted operand too and refuses a miss
-		// outright, which is the same axis read in two places: see
-		// Semantics.CdpathReplacesTheRelativeLookup.
-		found, viaPath, searched := r.searchCdpath(dir)
-		if r.unspecified {
-			return 2
-		}
-		switch {
-		case viaPath != "":
-			if viaPath != "." &&
-				r.ask(r.sem().CdpathAnnouncesTheDirectory, "`cd` printing where CDPATH sent it") {
-				announced = true
-			}
-			if r.unspecified {
-				return 2
-			}
-			dir = found
-		case searched && r.cdpathReplacesTheLookup():
-			// The search ran and missed, in the shell where there is no
-			// ordinary relative lookup left to fall back to. What it says is
-			// the ordinary missing-directory sentence, which is what the
-			// reference writes, so the failure below does the talking.
-			return r.cdNotThere(named)
-		}
-		if r.unspecified {
-			return 2
+		var stop bool
+		if dir, announced, code, stop = r.cdThroughCdpath(dir, named); stop {
+			return code
 		}
 	}
 	// The last resort before the failure, for the shell that has it: an
@@ -5658,28 +5744,7 @@ func biCd(r *Runner, ctx context.Context, args []string) int {
 	// what said it was a second statement of a rule the name syntax already
 	// makes true, and those are the branches that rot.
 	if !announced && r.cdOperandCanNameAVariable && !filepath.IsAbs(dir) && !dash {
-		if r.sem().CdVariableIsANamedDirectory == Yes {
-			// The other reading: the operand is a `~name` without the tilde,
-			// so the name is its first component, the value has to be
-			// absolute, and nothing is announced. See
-			// Semantics.CdVariableIsANamedDirectory.
-			//
-			// Asked of the path as written rather than through
-			// enterableFromHere, which cleans it first: `v/..` is the
-			// directory itself to a lexical reading and no such file to the
-			// `cd` that follows, measured — so the variable is what has to
-			// answer for it.
-			if r.enterable(old+"/"+dir) != nil {
-				name, rest, _ := strings.Cut(dir, "/")
-				if value, ok := r.getVar(name); ok && strings.HasPrefix(value, "/") {
-					dir = filepath.Clean(value + "/" + rest)
-				}
-			}
-		} else if !r.enterableFromHere(old, dir) {
-			if value, ok := r.getVar(dir); ok {
-				namedByAVariable, viaAVariable, dir = value, true, value
-			}
-		}
+		dir, namedByAVariable, viaAVariable = r.cdThroughAVariable(old, dir)
 	}
 	// The operand as it stands *before* the join, because the last resort
 	// below resolves it from the directory itself rather than from the name

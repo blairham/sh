@@ -1648,6 +1648,9 @@ func Semantics() interp.Semantics {
 	// 2026-12-27 on ksh93u+, `-c`, `readonly a; select a in c; do :; done
 	// <<< 1; echo "end $?"` writes the refusal and `end 1` (#7913).
 	s.SelectRefusedStoreEndsOnlyTheLoop = interp.Yes
+	// Never asked, since the store above is forgiven and the loop ends at 1
+	// (#7942).
+	s.SelectRefusedStoreKeepsTheStatus = interp.No
 	s.SelectEofPrintsNewline = interp.No
 	// hash is an alias for `alias -t` here, and a name that resolves to
 	// nothing is a silent success.

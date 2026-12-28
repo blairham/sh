@@ -82,7 +82,7 @@ func (r *Runner) selectClause(ctx context.Context, c *syntax.SelectClause) error
 		r.traceForIteration(c.Header, "", "")
 		// A loop, the same way `repeat` is one: zsh names `select` among
 		// the loops a `break` may be in, and the count is what says so.
-		defer r.enteringLoop()()
+		defer r.leavingTheSelectLoop(r.enteringLoop())
 		menu := r.selectMenu(items)
 		show := true
 		for {
@@ -442,4 +442,23 @@ func (r *Runner) selectWidth() int {
 		return math.MaxInt32
 	}
 	return 80
+}
+
+// leavingTheSelectLoop is enteringLoop's leave for a `select` loop: the same,
+// except where the loop's own refused store kept the status it found, which
+// the loop's boundary then leaves alone. A loop around the `select` still sets
+// the fatal status as the error unwinds out of it — measured 2026-12-27 on zsh
+// 5.9.3, `readonly v=x; for i in 1; do (exit 3); select v in a b; do :;
+// done; done` ends at 1 from `-c` and a file, and the same line without the
+// `for` at 3 (#7942). See Semantics.SelectRefusedStoreKeepsTheStatus.
+func (r *Runner) leavingTheSelectLoop(leave func()) {
+	if !r.selectStoreKeptTheStatus {
+		leave()
+		return
+	}
+	r.selectStoreKeptTheStatus = false
+	owed := r.fatalStatusOwed
+	r.fatalStatusOwed = false
+	leave()
+	r.fatalStatusOwed = owed
 }

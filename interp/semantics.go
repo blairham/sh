@@ -24281,6 +24281,41 @@ type Semantics struct {
 	// TestZshSelectIntoAFrozenNameEndsTheShell.
 	SelectRefusedStoreEndsOnlyTheLoop Answer
 
+	// SelectRefusedStoreKeepsTheStatus decides the status a `select` loop's
+	// refused store ends the shell on, where it ends the shell at all
+	// (SelectRefusedStoreEndsOnlyTheLoop is No and the assignment is fatal):
+	// Yes leaves `$?` as the loop found it, so the shell ends on that — a
+	// script file turning a 0 into 1, as Runner.fatalExitTurnsZeroToFailure
+	// says for every status a failure leaves alone — and No sets the fatal
+	// status.
+	//
+	// **The loop decides the status.** Measured 2026-12-27, reply `1` on
+	// standard input, five runs a row, every run identical, as `readonly v=x;
+	// PRE select v in a b; do echo body; break; done; echo "after $?"`:
+	//
+	//	                          zsh 5.9.3          bash 5.3.20 posix
+	//	PRE empty, -c             ends at 0          ends at 127
+	//	PRE empty, a file         ends at 1          ends at 1
+	//	(exit 3); -c and a file   ends at 3          127 and 1
+	//	f(){ return 4; }; f;      ends at 4          127 and 1
+	//	( … ); echo "top $?"      top 0, both routes —
+	//	control: (exit 3); for v in a; do :; done
+	//	                          ends at 1          ends at 127
+	//
+	// The control says it is the `select` loop's refusal and not the freeze
+	// that keeps the status (#7942). ksh93 forgives the store, ending the loop
+	// at 1, so it is never asked there.
+	//
+	// unpinned bash: the corpus runs no `select` over a frozen name; pinned by
+	// TestSelectIntoAFrozenNameEndsOnlyTheLoop.
+	//
+	// unpinned ksh: never asked, since the store is forgiven; pinned by
+	// TestKshSelectIntoAFrozenNameEndsOnlyTheLoop.
+	//
+	// unpinned zsh: the corpus runs no `select` over a frozen name; pinned by
+	// TestZshSelectIntoAFrozenNameKeepsTheStatus.
+	SelectRefusedStoreKeepsTheStatus Answer
+
 	// SelectEofIsSuccess makes the input running out a success. zsh alone
 	// says yes; the other two report 1.
 	SelectEofIsSuccess Answer //nolint:revive // public API; rename to SelectEOF* deferred to #7895

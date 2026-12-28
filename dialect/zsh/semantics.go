@@ -1145,6 +1145,10 @@ func Semantics() interp.Semantics {
 	// do :; done <<< 1; echo "end $?"` writes the refusal and nothing after
 	// it, at 1 (#7913).
 	s.SelectRefusedStoreEndsOnlyTheLoop = interp.No
+	// On the status the loop found: measured 2026-12-27 on 5.9.3, `(exit 3)`
+	// in front ends at 3 from `-c` and a file alike, and nothing in front
+	// ends `-c` at 0 and a file at 1 (#7942).
+	s.SelectRefusedStoreKeepsTheStatus = interp.Yes
 	s.SelectEofPrintsNewline = interp.No
 	// A declaration may shadow a frozen name here: `typeset -r x=1; f() {
 	// local x=2; echo $x; }` prints 2, the function runs on, and the outer

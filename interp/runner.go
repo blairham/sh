@@ -4786,6 +4786,12 @@ type Runner struct {
 	// reply chose. See Runner.storeTheSelectName.
 	storingTheSelectName bool
 
+	// selectStoreKeptTheStatus records that a `select` loop's refused store
+	// ended the shell on the status the loop found, so the loop's own
+	// boundary does not set the fatal one over it. See
+	// Runner.leavingTheSelectLoop.
+	selectStoreKeptTheStatus bool
+
 	// storeGiveUpReader says what the reader of the text being run makes of
 	// such a give-up ending a forked simple command. See
 	// Runner.readerSettlesAStoreGiveUp.
@@ -16174,6 +16180,17 @@ func (r *Runner) refuseAsAFreezeWould(name string, form assignForm, sentence str
 		// The loop's store forgiven where the assignment is not. See
 		// Semantics.SelectRefusedStoreEndsOnlyTheLoop.
 		fatal = No
+	}
+	if r.storingTheSelectName && fatal == Yes && r.ask(r.sem().SelectRefusedStoreKeepsTheStatus,
+		"a select loop's refused store keeping the status") {
+		// The shell ends on the status the loop found, a script file turning
+		// a 0 into 1. See Semantics.SelectRefusedStoreKeepsTheStatus.
+		saved := r.failedExpansionStatus
+		r.failedExpansionStatus = failedExpansionKeepsTheStatus
+		refused := r.refuseWithASentence(name, form, fatal, sentence)
+		r.failedExpansionStatus = saved
+		r.selectStoreKeptTheStatus = true
+		return refused
 	}
 	return r.refuseWithASentence(name, form, fatal, sentence)
 }

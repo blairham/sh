@@ -886,6 +886,10 @@ func Semantics() interp.Semantics {
 	// 2026-12-27 on 5.3.20, `set -o posix; readonly a; select a in c; do :;
 	// done <<< 1` ends a `-c` string at 127 as `a=2` does (#7913).
 	s.SelectRefusedStoreEndsOnlyTheLoop = interp.No
+	// And at the mode's own status, whatever `$?` was: measured 2026-12-27
+	// on 5.3.20, `(exit 3)` in front still ends a `-c` string at 127 and a
+	// script file at 1 (#7942).
+	s.SelectRefusedStoreKeepsTheStatus = interp.No
 	s.SelectEofPrintsNewline = interp.Yes
 	s.AssignmentPrefixPersistsOnSpecialBuiltin = interp.No
 	// And `command` in front of one takes the persistence away where the

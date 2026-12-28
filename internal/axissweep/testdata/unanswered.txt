@@ -315,6 +315,7 @@ ash   SelectEofIsSuccess
 ash   SelectEofPrintsNewline
 ash   SelectPromptNeedsTerminal
 ash   SelectRefusedStoreEndsOnlyTheLoop
+ash   SelectRefusedStoreKeepsTheStatus
 ash   SelectTakesUnterminatedReply
 ash   SetArrayBadNameLeavesZero
 ash   SetArrayEmptyPrependMakesANonArrayAnEmptyArray
@@ -774,6 +775,7 @@ dash  SelectEofIsSuccess
 dash  SelectEofPrintsNewline
 dash  SelectPromptNeedsTerminal
 dash  SelectRefusedStoreEndsOnlyTheLoop
+dash  SelectRefusedStoreKeepsTheStatus
 dash  SelectTakesUnterminatedReply
 dash  SetArrayBadNameLeavesZero
 dash  SetArrayEmptyPrependMakesANonArrayAnEmptyArray

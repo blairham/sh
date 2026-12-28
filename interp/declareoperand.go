@@ -10,10 +10,10 @@ import (
 )
 
 // declarationLine is what every operand of one declaration line shares: the
-// letters, the name a refusal says the builtin is, the line's own status,
-// what the line put back at its end, and the plain line's route.
+// name a refusal says the builtin is, the line's own status, what the line put
+// back at its end, and the plain line's route. The letters are not here: each
+// operand is handed them by value, for the reason declareOperand gives.
 type declarationLine struct {
-	f             declareFlags
 	complaintName string
 	// status is the line's status as the operands leave it: a refused
 	// name's, or the reference letter's.
@@ -31,15 +31,17 @@ type declaredOperand struct {
 	name, value       string
 	hasValue, appends bool
 	literal           *syntax.Assign
-	// operandFlags is the line's letters as this operand reads them, and df
-	// is those letters with what the *name* makes of them.
-	operandFlags, df   declareFlags
-	wasExported        bool
-	fresh, redeclared  bool
-	followedAReference bool
-	valueTarget        string
-	slot               ParameterKind
-	held               declarationHeld
+	// writtenGlobal is whether the letters as this operand reads them carry
+	// the global letter, before the name adds it; noLetters is whether they
+	// carry none, asked only of an operand that reaches its store without a
+	// value.
+	writtenGlobal, noLetters bool
+	wasExported              bool
+	fresh, redeclared        bool
+	followedAReference       bool
+	valueTarget              string
+	slot                     ParameterKind
+	held                     declarationHeld
 }
 
 // declareOperand is one operand of a declaration line, from its head to its
@@ -48,8 +50,11 @@ type declaredOperand struct {
 // operand, and one that ends the builtin hands back the status declareNames
 // returns. Each step answers an operandStep and that status, which is read
 // only beside operandEndsTheBuiltin.
-func (r *Runner) declareOperand(l *declarationLine, a string) (operandStep, int) {
-	f := l.f
+//
+// The line's letters f come by value, so that this operand's copies of them
+// are locals: what the operand makes of them is its own, as it was in the
+// loop this came out of.
+func (r *Runner) declareOperand(l *declarationLine, f declareFlags, a string) (operandStep, int) {
 	var o declaredOperand
 	// This line's numeric letter is what evaluates the value, which is
 	// the question typedValueFatal asks.
@@ -98,47 +103,7 @@ func (r *Runner) declareOperand(l *declarationLine, a string) (operandStep, int)
 	// this line's letter recorded on it and given back at the return. See
 	// Runner.compoundMemberThroughAReference.
 	o.name = r.compoundMemberThroughAReference(o.name)
-	o.operandFlags = r.exportContainerLetterForThisOperand(o.name, f, o.hasValue)
-	if step, code := r.operandRefusedAhead(l, &o); step != operandGoesOn {
-		return step, code
-	}
-	if step, code := r.operandSubscript(&o); step != operandGoesOn {
-		return step, code
-	}
-	if step, code := r.operandShadow(&o); step != operandGoesOn {
-		return step, code
-	}
-	if o.df.namerefOff {
-		if step, code := r.operandReferenceLetterOff(&o); step != operandGoesOn {
-			return step, code
-		}
-	}
-	if step, code := r.operandTarget(l, &o); step != operandGoesOn {
-		return step, code
-	}
-	if step, code := r.operandFrozen(l, &o); step != operandGoesOn {
-		return step, code
-	}
-	if step, code := r.operandAttributes(&o); step != operandGoesOn {
-		return step, code
-	}
-	if step, code := r.operandReference(l, &o); step != operandGoesOn {
-		return step, code
-	}
-	return r.operandStore(&o)
-}
-
-// operandRefusedAhead asks the refusals that come before anything this
-// operand would do: a kind letter on one of the shell's own parameters or on
-// a private slot, a type letter over an array literal, the global letter the
-// export letter asks for, a subscripted literal and a subscripted reference.
-//
-// Each step that hands the letters to more than one question reads them
-// into a local first, as this one does: a struct passed straight out of the
-// operand is copied twice per call, and declareNames' loop, which held the
-// letters in a local of its own, paid for one.
-func (r *Runner) operandRefusedAhead(l *declarationLine, o *declaredOperand) (operandStep, int) {
-	operandFlags := o.operandFlags
+	operandFlags := r.exportContainerLetterForThisOperand(o.name, f, o.hasValue)
 	if r.kindLetterOverAShellParameterRefused(o.name, operandFlags) {
 		// A kind letter aimed at one of the shell's own parameters, which
 		// is refused before anything this operand would do and ends the
@@ -176,7 +141,6 @@ func (r *Runner) operandRefusedAhead(l *declarationLine, o *declaredOperand) (op
 	if !df.global && r.exportLetterDeclaresAGlobal(o.name, df) {
 		df.global = true
 	}
-	o.df = df
 	if r.unspecified {
 		return operandEndsTheBuiltin, r.status
 	}
@@ -196,18 +160,42 @@ func (r *Runner) operandRefusedAhead(l *declarationLine, o *declaredOperand) (op
 		r.assignFailed = true
 		return operandDone, 0
 	}
-	return operandGoesOn, 0
+	o.writtenGlobal = operandFlags.global
+	// The steps below are handed the operand's letters by pointer, and each
+	// that asks more than one question of them reads them into a local
+	// first: a struct passed straight out of a pointer is copied twice per
+	// call, once into a temporary and once into the call, and declareNames'
+	// loop, which held the letters in a local of its own, paid for one.
+	if step, code := r.operandSubscript(&o, &df); step != operandGoesOn {
+		return step, code
+	}
+	if step, code := r.operandScope(l, &o, &df); step != operandGoesOn {
+		return step, code
+	}
+	if step, code := r.operandAttributes(l, &o, &df); step != operandGoesOn {
+		return step, code
+	}
+	if step, code := r.operandReference(l, &o, &df); step != operandGoesOn {
+		return step, code
+	}
+	if !o.hasValue {
+		// Asked of the letters as written, where the store asked it; here
+		// because they are a local of this function and the store's own
+		// question is whether the operand carries a value by then.
+		o.noLetters = declarationCarriesNoLetters(operandFlags)
+	}
+	return r.operandStore(&o, &df)
 }
 
 // operandSubscript answers an operand that names an element: the subscript
 // a parenthesized value under the array letter drops, an element given a
 // value, and a subscripted operand with none.
-func (r *Runner) operandSubscript(o *declaredOperand) (operandStep, int) {
+func (r *Runner) operandSubscript(o *declaredOperand, letters *declareFlags) (operandStep, int) {
 	base, subs, subscripted := r.operandSubscripts(r.inBuiltin, o.name)
 	if !subscripted {
 		return operandGoesOn, 0
 	}
-	df := o.df
+	df := *letters
 	if o.hasValue && r.letterDropsTheSubscript(o.value, df) {
 		// The array letter is on this very line and the value is
 		// parenthesized, and there the subscript decides nothing: not
@@ -252,7 +240,7 @@ func (r *Runner) operandSubscript(o *declaredOperand) (operandStep, int) {
 	// standing is left as it is. It used to declare a variable
 	// literally named `a[3]` — invisible to `${a[3]}` and to
 	// `typeset -p a`, at status 0 (#1380).
-	n, letters, done := r.valuelessSubscriptedOperand(base, subs, df, true)
+	n, lettersHere, done := r.valuelessSubscriptedOperand(base, subs, df, true)
 	if done {
 		if r.unspecified || r.operandGaveUpTheBuiltin() {
 			return operandEndsTheBuiltin, r.status
@@ -262,14 +250,115 @@ func (r *Runner) operandSubscript(o *declaredOperand) (operandStep, int) {
 	if r.unspecified {
 		return operandEndsTheBuiltin, r.status
 	}
-	o.name, o.df = n, letters
+	o.name, *letters = n, lettersHere
 	return operandGoesOn, 0
 }
 
-// operandShadow asks the refusals that stand in front of the shadow, takes
-// the shadow, and then asks whether a kind letter has untied a script's tie.
-func (r *Runner) operandShadow(o *declaredOperand) (operandStep, int) {
-	df := o.df
+// operandReferenceLetterOff answers the `n` letter under a plus, which is
+// about the **reference** and not about what it points at — so it is
+// answered ahead of the redirect in operandScope, which would otherwise
+// carry the rest of the declaration off to the target of a reference this
+// line is removing.
+//
+// And a name that is already a **reference** is not what the rest of this
+// operand is about: the attributes, the value and the freeze all belong to
+// what it points at. **After** the shadow, because a shadow this line has
+// just taken has dropped the reference with every other attribute — so a
+// fresh binding is no longer one to follow, which is what leaves `local -i s`
+// over a caller's reference a declaration of the function's own `s`. See
+// interp/namerefattribute.go.
+func (r *Runner) operandReferenceLetterOff(o *declaredOperand, letters *declareFlags) (operandStep, int) {
+	// **A value on this operand goes through the reference before
+	// the letter comes off.** `declare -n foo=bar; declare +n -i
+	// foo=7+4` leaves `foo` the plain `bar` — the target's name, as
+	// the letter's removal always does — and `bar` holding `11`,
+	// evaluated under this line's `i`. Measured 2026-09-24 against
+	// bash 5.3.20 and bash 5.3.15, which agree; the plain spelling
+	// `declare +n foo=zz` writes `zz` into `bar` the same way.
+	//
+	// This operand's value was dropped on the floor here, because
+	// the letter was taken off first and the branch then gave the
+	// operand up as finished. The comment below is right that the
+	// letter is answered ahead of the redirect — what it missed is
+	// that a value **is** carried off to the target, and only the
+	// rest of the declaration is not.
+	//
+	// The through-write is this line's own store rather than a
+	// second one: the attributes go on the target first, so `-i`
+	// evaluates, which is exactly what the same line without the
+	// plus already does.
+	if o.hasValue {
+		through := *letters
+		through.nameref, through.namerefOff = false, false
+		if target, aimed := r.namerefTarget(o.name); aimed {
+			r.applyAttributes(target, through)
+			r.setVarAs(target, o.value, assignedByDeclaration)
+		} else {
+			// **Unaimed, and the value is still read as a target.**
+			// The plus does not make the operand an ordinary
+			// assignment: `declare -n foo; declare +n foo=tgt`
+			// leaves `declare -- foo="tgt"` — the reference aimed
+			// and then stripped, which is the same two steps the
+			// aimed row takes — and `declare +n -i foo=7+4` is
+			// `` `7+4': not a valid identifier `` at 1 with no `foo`
+			// left at all. Measured the same day, both shells.
+			//
+			// So the store is made on the name and the aiming rules
+			// answer it, exactly as they would without the plus.
+			//
+			// `name` rather than `target` for what it says, not for
+			// what it does: namerefWalk hands back the name itself
+			// where there is nothing to point at, so the two spell
+			// the same store here. A mutation swapping them changed
+			// no row, which is an identity rather than a surviving
+			// mutant — the branch is written out because the two
+			// cases mean different things, not because they compile
+			// differently.
+			// The line's other letters land on the name itself where there
+			// is no target to carry them to, and the value is read through
+			// them: `declare +n -i s=1+2` is `declare -i s="3"` and
+			// `declare +n -x s=Bc` is exported, in bash 5.3.20, where this
+			// stored the text and dropped the letters (#5673).
+			r.applyAttributes(o.name, through)
+			r.setVarAs(o.name, o.value, assignedByDeclaration)
+		}
+		if r.unspecified || r.ctl == controlExit {
+			return operandEndsTheBuiltin, r.status
+		}
+		if !r.isNameref(o.name) {
+			// The aim was refused and took the name with it, so
+			// there is no letter left to remove and nothing for the
+			// rest of this operand to declare. See
+			// namerefAssignmentTarget.
+			return operandDone, 0
+		}
+	}
+	finished, consumed := r.namerefAttributeRemoved(o.name)
+	if finished {
+		return operandDone, 0
+	}
+	if consumed {
+		// The letter has been **spent**: a reference with nothing to
+		// point at is gone, and what is left of this operand is the
+		// ordinary valueless declaration the comment there describes.
+		// Leaving the letter set made `withoutMatching(df)` non-empty
+		// below, which is what tells declareEmpty that the line names
+		// an attribute and so declares nothing — and the name then
+		// had no cell for a listing to print. See
+		// Runner.namerefAttributeRemoved.
+		letters.namerefOff = false
+	}
+	return operandGoesOn, 0
+}
+
+// operandScope asks the refusals that stand in front of the shadow, takes
+// the shadow, asks whether a kind letter has untied a script's tie, answers
+// the `n` letter under a plus, and then decides which cell the rest of the
+// operand is about: a value a reference cannot aim, the cycle a name may stand
+// in, the element a reference's value belongs to, and the target a reference
+// is followed to.
+func (r *Runner) operandScope(l *declarationLine, o *declaredOperand, letters *declareFlags) (operandStep, int) {
+	df := *letters
 	if r.exportRefusesACompound(o.name, df) {
 		// The export letter over a compound, which one shell will not
 		// have at all. Ahead of the shadow and of every attribute
@@ -355,112 +444,14 @@ func (r *Runner) operandShadow(o *declaredOperand) (operandStep, int) {
 		r.assignFailed = true
 		return operandDone, 0
 	}
-	return operandGoesOn, 0
-}
-
-// operandReferenceLetterOff answers the `n` letter under a plus, which is
-// about the **reference** and not about what it points at — so it is
-// answered ahead of the redirect in operandTarget, which would otherwise
-// carry the rest of the declaration off to the target of a reference this
-// line is removing.
-//
-// And a name that is already a **reference** is not what the rest of this
-// operand is about: the attributes, the value and the freeze all belong to
-// what it points at. **After** the shadow, because a shadow this line has
-// just taken has dropped the reference with every other attribute — so a
-// fresh binding is no longer one to follow, which is what leaves `local -i s`
-// over a caller's reference a declaration of the function's own `s`. See
-// interp/namerefattribute.go.
-func (r *Runner) operandReferenceLetterOff(o *declaredOperand) (operandStep, int) {
-	// **A value on this operand goes through the reference before
-	// the letter comes off.** `declare -n foo=bar; declare +n -i
-	// foo=7+4` leaves `foo` the plain `bar` — the target's name, as
-	// the letter's removal always does — and `bar` holding `11`,
-	// evaluated under this line's `i`. Measured 2026-09-24 against
-	// bash 5.3.20 and bash 5.3.15, which agree; the plain spelling
-	// `declare +n foo=zz` writes `zz` into `bar` the same way.
-	//
-	// This operand's value was dropped on the floor here, because
-	// the letter was taken off first and the branch then gave the
-	// operand up as finished. The comment below is right that the
-	// letter is answered ahead of the redirect — what it missed is
-	// that a value **is** carried off to the target, and only the
-	// rest of the declaration is not.
-	//
-	// The through-write is this line's own store rather than a
-	// second one: the attributes go on the target first, so `-i`
-	// evaluates, which is exactly what the same line without the
-	// plus already does.
-	if o.hasValue {
-		through := o.df
-		through.nameref, through.namerefOff = false, false
-		if target, aimed := r.namerefTarget(o.name); aimed {
-			r.applyAttributes(target, through)
-			r.setVarAs(target, o.value, assignedByDeclaration)
-		} else {
-			// **Unaimed, and the value is still read as a target.**
-			// The plus does not make the operand an ordinary
-			// assignment: `declare -n foo; declare +n foo=tgt`
-			// leaves `declare -- foo="tgt"` — the reference aimed
-			// and then stripped, which is the same two steps the
-			// aimed row takes — and `declare +n -i foo=7+4` is
-			// `` `7+4': not a valid identifier `` at 1 with no `foo`
-			// left at all. Measured the same day, both shells.
-			//
-			// So the store is made on the name and the aiming rules
-			// answer it, exactly as they would without the plus.
-			//
-			// `name` rather than `target` for what it says, not for
-			// what it does: namerefWalk hands back the name itself
-			// where there is nothing to point at, so the two spell
-			// the same store here. A mutation swapping them changed
-			// no row, which is an identity rather than a surviving
-			// mutant — the branch is written out because the two
-			// cases mean different things, not because they compile
-			// differently.
-			// The line's other letters land on the name itself where there
-			// is no target to carry them to, and the value is read through
-			// them: `declare +n -i s=1+2` is `declare -i s="3"` and
-			// `declare +n -x s=Bc` is exported, in bash 5.3.20, where this
-			// stored the text and dropped the letters (#5673).
-			r.applyAttributes(o.name, through)
-			r.setVarAs(o.name, o.value, assignedByDeclaration)
+	if df.namerefOff {
+		if step, code := r.operandReferenceLetterOff(o, letters); step != operandGoesOn {
+			return step, code
 		}
-		if r.unspecified || r.ctl == controlExit {
-			return operandEndsTheBuiltin, r.status
-		}
-		if !r.isNameref(o.name) {
-			// The aim was refused and took the name with it, so
-			// there is no letter left to remove and nothing for the
-			// rest of this operand to declare. See
-			// namerefAssignmentTarget.
-			return operandDone, 0
-		}
+		df.namerefOff = letters.namerefOff
 	}
-	finished, consumed := r.namerefAttributeRemoved(o.name)
-	if finished {
-		return operandDone, 0
-	}
-	if consumed {
-		// The letter has been **spent**: a reference with nothing to
-		// point at is gone, and what is left of this operand is the
-		// ordinary valueless declaration the comment there describes.
-		// Leaving the letter set made `withoutMatching(df)` non-empty
-		// below, which is what tells declareEmpty that the line names
-		// an attribute and so declares nothing — and the name then
-		// had no cell for a listing to print. See
-		// Runner.namerefAttributeRemoved.
-		o.df.namerefOff = false
-	}
-	return operandGoesOn, 0
-}
-
-// operandTarget decides which cell the rest of the operand is about: a
-// value a reference cannot aim, the cycle a name may stand in, the element
-// a reference's value belongs to, and the target a reference is followed to.
-func (r *Runner) operandTarget(l *declarationLine, o *declaredOperand) (operandStep, int) {
+	// From here, which cell the rest of the operand is about.
 	r.refusalSpokenAs = l.outerSpokenAs
-	df := o.df
 	if !df.global && r.declarationOverAnOutwardReference(o.name, o.value, df, o.hasValue, o.appends) {
 		// A value that cannot aim the reference, refused before this
 		// line's letters land. See
@@ -542,9 +533,13 @@ func (r *Runner) operandTarget(l *declarationLine, o *declaredOperand) (operandS
 	return operandGoesOn, 0
 }
 
-// operandFrozen asks whether a frozen name may take this operand's letters:
-// the exemption a numeric letter's retype is granted, or the refusal of a
-// value-shaping letter over a freeze.
+// operandAttributes first asks whether a frozen name may take this operand's
+// letters — the exemption a numeric letter's retype is granted, or the refusal
+// of a value-shaping letter over a freeze — and then lands them on the name:
+// the slot a fresh local takes, the resets a value brings, the kind the line
+// names, the letters themselves, the fold over standing elements, the export
+// and hide a scope keeps, and the container mark. What it changes of the
+// letters it writes back through letters, for the steps after it.
 //
 // Attributes after the shadow, and ahead of the value: `-i` changes what the
 // assignment on the same line *means*, so it cannot wait until the end the
@@ -554,8 +549,8 @@ func (r *Runner) operandTarget(l *declarationLine, o *declaredOperand) (operandS
 // it has just taken the outer name's attributes off, so these are the local's
 // own and the caller gets its own back on return. Applied before it, they
 // were saved as the outer name's and outlived the call (#1673).
-func (r *Runner) operandFrozen(l *declarationLine, o *declaredOperand) (operandStep, int) {
-	df := o.df
+func (r *Runner) operandAttributes(l *declarationLine, o *declaredOperand, letters *declareFlags) (operandStep, int) {
+	df := *letters
 	if r.numericTypeLetterRetypesFrozen(o.name, df) {
 		// The whole operand is exempt and not only its assignment: a
 		// valueless `typeset -gi q` over a frozen scalar re-reads the
@@ -564,54 +559,45 @@ func (r *Runner) operandFrozen(l *declarationLine, o *declaredOperand) (operandS
 		// let past one of them met the refusal at the other and printed the
 		// sentence anyway. Put back at the top of the next iteration.
 		r.retypingFrozen = o.name
-		return operandGoesOn, 0
-	}
-	r.retypingFrozen = l.outerRetyping
-	// And where the dialect does *not* exempt it, a value-shaping
-	// letter over a frozen name may be refused before any of the
-	// declaration happens. Here rather than at the store, because
-	// what the panel refuses is the whole operand: the attribute has
-	// to not land either, and a gate inside the store leaves a name
-	// carrying a letter the shell being imitated never gave it
-	// (#2561). See attributeOverFrozenRefused.
-	//
-	// Not for a reference letter that does not append, whose freeze is
-	// declareNameref's to refuse **behind** the bad target. Measured
-	// 2026-12-02 on bash 5.3.20 and ksh93u+, from a script file and
-	// under `-c`: `readonly b=1; typeset -n b` is the held bad target
-	// `1` in both, as are `declare -n b`, `typeset -gn b` and a held
-	// `a b`; `readonly b=1; typeset -n b=1x` and `v=1; declare -rn r=v;
-	// declare -n r=1x` are the written bad target in bash; and
-	// `readonly b=x; typeset -n b`, `readonly b; typeset -n b`,
-	// `typeset -n b=c` and `declare -r A=x; declare -n A` are the
-	// freeze (#7486). An append over a frozen reference is refused
-	// over the freeze before the join is weighed, so it still comes
-	// here.
-	if (!df.nameref || o.appends) && r.attributeOverFrozenRefused(o.name, df, o.hasValue) {
-		if r.unspecified || r.ctl == controlExit {
-			return operandEndsTheBuiltin, r.status
+	} else {
+		r.retypingFrozen = l.outerRetyping
+		// And where the dialect does *not* exempt it, a value-shaping
+		// letter over a frozen name may be refused before any of the
+		// declaration happens. Here rather than at the store, because
+		// what the panel refuses is the whole operand: the attribute has
+		// to not land either, and a gate inside the store leaves a name
+		// carrying a letter the shell being imitated never gave it
+		// (#2561). See attributeOverFrozenRefused.
+		//
+		// Not for a reference letter that does not append, whose freeze is
+		// declareNameref's to refuse **behind** the bad target. Measured
+		// 2026-12-02 on bash 5.3.20 and ksh93u+, from a script file and
+		// under `-c`: `readonly b=1; typeset -n b` is the held bad target
+		// `1` in both, as are `declare -n b`, `typeset -gn b` and a held
+		// `a b`; `readonly b=1; typeset -n b=1x` and `v=1; declare -rn r=v;
+		// declare -n r=1x` are the written bad target in bash; and
+		// `readonly b=x; typeset -n b`, `readonly b; typeset -n b`,
+		// `typeset -n b=c` and `declare -r A=x; declare -n A` are the
+		// freeze (#7486). An append over a frozen reference is refused
+		// over the freeze before the join is weighed, so it still comes
+		// here.
+		if (!df.nameref || o.appends) && r.attributeOverFrozenRefused(o.name, df, o.hasValue) {
+			if r.unspecified || r.ctl == controlExit {
+				return operandEndsTheBuiltin, r.status
+			}
+			// Reported, and the next operand still declared — the shape
+			// every other per-operand refusal in this loop takes.
+			r.assignFailed = true
+			return operandDone, 0
 		}
-		// Reported, and the next operand still declared — the shape
-		// every other per-operand refusal in this loop takes.
-		r.assignFailed = true
-		return operandDone, 0
 	}
-	return operandGoesOn, 0
-}
-
-// operandAttributes lands this operand's letters on the name: the slot a
-// fresh local takes, the resets a value brings, the kind the line names, the
-// letters themselves, the fold over standing elements, the export and hide
-// a scope keeps, and the container mark.
-func (r *Runner) operandAttributes(o *declaredOperand) (operandStep, int) {
-	df := o.df
 	if df.array && o.hasValue && !o.appends && r.operandIsAPlainWord(o.name) &&
 		r.ask(r.sem().ArrayLetterWithAWordDeclaresAScalar,
 			"an array letter declaring a name given a plain word") {
 		// The letter declares nothing the word does not: the name is a
 		// scalar holding the word. See
 		// Semantics.ArrayLetterWithAWordDeclaresAScalar.
-		df.array = false
+		df.array, letters.array = false, false
 	}
 	// What this name carries before the letters land, for the operand
 	// to put back if it is refused: a refusal bash reports leaves the
@@ -636,10 +622,8 @@ func (r *Runner) operandAttributes(o *declaredOperand) (operandStep, int) {
 	}
 	if o.slot == IntegerParameter {
 		df.integer, df.base, df.baseNamed = true, r.localSlotBase(o.name), true
+		letters.integer, letters.base, letters.baseNamed = df.integer, df.base, df.baseNamed
 	}
-	// The letters are settled from here on, and the steps after this one
-	// read them off the operand.
-	o.df = df
 	// What the name carried before the letters land, which only a
 	// reference's refused aim puts back — so held only where the line
 	// writes the letter, which nothing below turns on (#6373).
@@ -759,10 +743,10 @@ func (r *Runner) operandAttributes(o *declaredOperand) (operandStep, int) {
 // operandReference takes the freeze off where the line says so, refuses a
 // value of the wrong kind, and answers the `n` letter, which makes the name a
 // reference and stores nothing.
-func (r *Runner) operandReference(l *declarationLine, o *declaredOperand) (operandStep, int) {
+func (r *Runner) operandReference(l *declarationLine, o *declaredOperand, df *declareFlags) (operandStep, int) {
 	// A `+r` over a name the mode froze is taken and takes nothing away.
 	// See Runner.restrictedFreezeIsNotTheAttribute.
-	if o.df.readonly && o.df.readonlyOff && !r.restrictedFreezeIsNotTheAttribute(o.name) {
+	if df.readonly && df.readonlyOff && !r.restrictedFreezeIsNotTheAttribute(o.name) {
 		if code := r.removeReadonly(o.name, o.hasValue); code != 0 {
 			return operandEndsTheBuiltin, code
 		}
@@ -770,13 +754,13 @@ func (r *Runner) operandReference(l *declarationLine, o *declaredOperand) (opera
 			return operandEndsTheBuiltin, r.status
 		}
 	}
-	if o.hasValue && r.inconsistentTypeRefused(o.name, o.fresh, o.df) {
+	if o.hasValue && r.inconsistentTypeRefused(o.name, o.fresh, *df) {
 		return operandEndsTheBuiltin, r.status
 	}
 	if r.unspecified {
 		return operandEndsTheBuiltin, r.status
 	}
-	if o.df.nameref && r.namerefRefusesACompoundLiteral(l.complaintName, o.name) {
+	if df.nameref && r.namerefRefusesACompoundLiteral(l.complaintName, o.name) {
 		// The `n` letter beside a **parenthesized** value, which is a
 		// container and not a name to point at. The refusal is reported
 		// and the letter goes; the literal still lands, because the
@@ -788,9 +772,9 @@ func (r *Runner) operandReference(l *declarationLine, o *declaredOperand) (opera
 		if r.unspecified || r.ctl == controlExit {
 			return operandEndsTheBuiltin, r.status
 		}
-		o.df.nameref = false
+		df.nameref = false
 	}
-	if !o.df.nameref || r.namerefLetterIsDropped(o.df) {
+	if !df.nameref || r.namerefLetterIsDropped(*df) {
 		return operandGoesOn, 0
 	}
 	// The `n` letter makes the name a **reference**, and what the
@@ -818,7 +802,7 @@ func (r *Runner) operandReference(l *declarationLine, o *declaredOperand) (opera
 	// Carried *into* declareNameref rather than tested here, because
 	// its order against the other two refusals is measured and the
 	// bad target goes first. See there.
-	frozen := r.attrHas(o.name, attrReadonly) && !o.df.readonlyOff
+	frozen := r.attrHas(o.name, attrReadonly) && !df.readonlyOff
 	// **A value an assignment prefix put here is this call's own**,
 	// so a valueless `-n` adopts it — the fresh binding the
 	// declaration just took is not empty, it holds what the prefix
@@ -838,7 +822,7 @@ func (r *Runner) operandReference(l *declarationLine, o *declaredOperand) (opera
 	// prefixEntryIsInThisCell, which is the same record declareEmpty
 	// reads for the value the cell kept (#4178).
 	adopts := !o.fresh || r.prefixEntryIsInThisCell(o.name)
-	if code := r.declareNameref(l.complaintName, o.name, o.value, o.df,
+	if code := r.declareNameref(l.complaintName, o.name, o.value, *df,
 		o.hasValue, o.appends, frozen, adopts, o.held, o.fresh); code != 0 {
 		l.status = code
 		if r.ctl == controlExit {
@@ -862,7 +846,7 @@ func (r *Runner) operandReference(l *declarationLine, o *declaredOperand) (opera
 	// at 0 and `declare -p v` keeps `declare -- v="1"`. Ours wrote no
 	// `r` in the letters, took the re-aim and took the unset — three
 	// silent wrong answers from one missing line.
-	if o.df.readonly && !o.df.readonlyOff {
+	if df.readonly && !df.readonlyOff {
 		r.markReadonly(o.name)
 	}
 	return operandDone, 0
@@ -870,9 +854,9 @@ func (r *Runner) operandReference(l *declarationLine, o *declaredOperand) (opera
 
 // operandStore stores this operand's value, or declares the name where it
 // carries none, and then freezes it where the line says so.
-func (r *Runner) operandStore(o *declaredOperand) (operandStep, int) {
+func (r *Runner) operandStore(o *declaredOperand, df *declareFlags) (operandStep, int) {
 	switch {
-	case o.hasValue && r.arrayLiteralHiddenByQuotingUnder(o.name, o.value, o.appends, o.operandFlags.global):
+	case o.hasValue && r.arrayLiteralHiddenByQuotingUnder(o.name, o.value, o.appends, o.writtenGlobal):
 		// The operand's value came out as `( … )`, and in one column a
 		// declaration reads that text again as a literal rather than
 		// storing it. Ahead of every store below because it is the same
@@ -887,7 +871,7 @@ func (r *Runner) operandStore(o *declaredOperand) (operandStep, int) {
 		if r.unspecified || r.operandGaveUpTheBuiltin() {
 			return operandEndsTheBuiltin, r.status
 		}
-	case o.hasValue && o.df.compoundVar:
+	case o.hasValue && df.compoundVar:
 		// The value on a `-C` operand is the *name of a variable to copy
 		// from* rather than a value to store, and the kind travels with
 		// it: `typeset -C d=c` is a compound, `typeset -C d=x` over a
@@ -904,19 +888,19 @@ func (r *Runner) operandStore(o *declaredOperand) (operandStep, int) {
 		// whatever its attributes make of the join — see
 		// declarationAppend. The axis that says this operand is read at
 		// all was answered in builtinNames.
-		if !r.declarationAppend(r.orName(o.valueTarget, o.name), o.value, o.df.global, o.fresh) {
+		if !r.declarationAppend(r.orName(o.valueTarget, o.name), o.value, df.global, o.fresh) {
 			return operandEndsTheBuiltin, r.status
 		}
 		if r.unspecified || r.ctl == controlExit {
 			return operandEndsTheBuiltin, r.status
 		}
-		if !o.df.global {
-			r.declarationAssignmentResets(o.name, o.fresh, o.df.export, false)
+		if !df.global {
+			r.declarationAssignmentResets(o.name, o.fresh, df.export, false)
 			if r.unspecified {
 				return operandEndsTheBuiltin, r.status
 			}
 		}
-	case o.hasValue && o.df.global:
+	case o.hasValue && df.global:
 		r.setGlobalVar(r.orName(o.valueTarget, o.name), o.value)
 		if r.unspecified || r.ctl == controlExit {
 			return operandEndsTheBuiltin, r.status
@@ -930,11 +914,11 @@ func (r *Runner) operandStore(o *declaredOperand) (operandStep, int) {
 			return operandEndsTheBuiltin, r.status
 		}
 	default:
-		if step, code := r.operandDeclaredEmpty(o); step != operandGoesOn {
+		if step, code := r.operandDeclaredEmpty(o, df); step != operandGoesOn {
 			return step, code
 		}
 	}
-	if o.df.readonly && !o.df.readonlyOff {
+	if df.readonly && !df.readonlyOff {
 		r.markReadonly(o.name)
 	}
 	return operandGoesOn, 0
@@ -942,8 +926,8 @@ func (r *Runner) operandStore(o *declaredOperand) (operandStep, int) {
 
 // operandDeclaredEmpty is an operand carrying no value: a deferred name
 // listed, a standing declaration said back, or the name declared empty.
-func (r *Runner) operandDeclaredEmpty(o *declaredOperand) (operandStep, int) {
-	noLetters := declarationCarriesNoLetters(o.operandFlags)
+func (r *Runner) operandDeclaredEmpty(o *declaredOperand, letters *declareFlags) (operandStep, int) {
+	noLetters := o.noLetters
 	if r.deferredNameListsAsAnOperand(o.name, noLetters, o.redeclared) {
 		// A parameter waiting on its first reference, named as the
 		// operand of a line that carries no letters: the bare name
@@ -984,7 +968,7 @@ func (r *Runner) operandDeclaredEmpty(o *declaredOperand) (operandStep, int) {
 	if r.declarationCarriesAnArrayLiteral(o.name) {
 		return operandGoesOn, 0
 	}
-	df := o.df
+	df := *letters
 	// Whether `set -a` marks the name is asked of a name this
 	// line brings into being, which `-g` through a reference
 	// does not do (see below). See markADeclaredNameForAllexport.

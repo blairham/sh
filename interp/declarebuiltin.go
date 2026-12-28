@@ -1768,7 +1768,6 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 	// name with nothing standing under it without the questions below, as
 	// `local` does — see emptyshadow.go.
 	line := declarationLine{
-		f:             f,
 		complaintName: complaintName,
 		status:        status,
 		outerRetyping: outerRetyping,
@@ -1780,7 +1779,7 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 	for _, a := range args {
 		// Each operand is declared in steps, asked in the order this loop
 		// once asked them inline. See declareOperand.
-		if step, code := r.declareOperand(&line, a); step == operandEndsTheBuiltin {
+		if step, code := r.declareOperand(&line, f, a); step == operandEndsTheBuiltin {
 			return code
 		}
 	}

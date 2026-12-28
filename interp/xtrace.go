@@ -1009,6 +1009,9 @@ func (r *Runner) beginConditionTrace() func() {
 // traces its own commands first, and the line reporting the test sits under
 // them holding what they came to.
 func (r *Runner) traceConditionPrimary(words ...string) {
+	// And kept for the primary's own DEBUG firing, where it has one. See
+	// condFiring.
+	r.keepTheConditionPrimary(words)
 	t := r.condTrace
 	if t == nil {
 		return

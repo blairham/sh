@@ -3197,6 +3197,10 @@ func Semantics() interp.Semantics {
 	// `T[typeset y=1 z=2]` (#8019). See
 	// interp.Semantics.DebugTrapFiresForEachDeclarationAssignment.
 	s.DebugTrapFiresForEachDeclarationAssignment = interp.No
+	// And a compound head fires ahead of its expansion: `for i in a b`
+	// fires with `$i` still empty on the first pass (#8020). See
+	// interp.Semantics.DebugTrapHeadFiresOnItsExpansion.
+	s.DebugTrapHeadFiresOnItsExpansion = interp.No
 	// The shell that keeps the parent's trap listing across every boundary
 	// but a process substitution — `(trap)`, `$(trap)`, `trap | cat` and
 	// `trap &` all print what the parent had, EXIT trap included, though a

@@ -107,6 +107,11 @@ type RunningCommand struct {
 	// `name+=value`, to be written as it is rather than as a field. See
 	// Semantics.DebugTrapFiresForEachPrefixAssignment.
 	Assignment bool
+	// Head is what a compound command's head expanded to, in the dialect
+	// whose head fires once it is expanded and names it: a `for` pass's
+	// value, a `case` subject, an arithmetic command's or part's text. Nil
+	// for every other firing. See Semantics.DebugTrapHeadFiresOnItsExpansion.
+	Head []string
 }
 
 // RunningCommand reports the command the shell is running.

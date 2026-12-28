@@ -35581,6 +35581,40 @@ type Semantics struct {
 	// TestADebugTrapFiresOnceForADeclaration.
 	DebugTrapFiresForEachDeclarationAssignment Answer
 
+	// DebugTrapHeadFiresOnItsExpansion fires a compound command's head once
+	// its own words are expanded, inside the command's redirections, and the
+	// firing names what they came to: a `for` pass once its name is
+	// assigned, a `case` once its subject is expanded, an arithmetic command
+	// and each written part of an arithmetic `for` once its text is. No
+	// fires the head ahead of all of that, from the dispatcher.
+	//
+	// **Whether the head's words are expanded before its firing decides.**
+	// Measured 2026-12-28 on ksh93u+ 2012-08-01, `-c` and a script, five
+	// runs a row, every run identical, with `x=2` and the action printing
+	// `C=[${.sh.command}] i=$i` (#8020):
+	//
+	//	LINE                               ksh93u+ 2012-08-01
+	//	for i in a "b c"; do :; done       [for i in a] i=a, [:], [for i in b c] i=b c, [:]
+	//	case "a b" in x) ;; esac           [case 'a b' in]
+	//	case a in a) :;; esac 2>/dev/null  [2> /dev/null], [case a in], [:]
+	//	(( $x+1 ))                         [((  2+1  ))]
+	//	for ((i=$x;i<3;i++)); do :; done   [(( i=2 ))], [(( i<3 ))], [:], [(( i++ ))], [(( i<3 ))]
+	//	for ((;;)); do break; done         [(( 1 ))], [break]
+	//
+	// bash 5.3.20 fires `for` ahead of each pass's assignment, `T[for i in a
+	// b] i=` and then `i=a` on the second pass; zsh 5.9.3 fires one head for
+	// the whole construct, ahead of everything.
+	//
+	// unpinned ksh: no corpus row sets a DEBUG trap over a compound head.
+	// Pinned by TestADebugTrapHeadNamesItsExpansion.
+	//
+	// unpinned bash: the same reach. Pinned by
+	// TestADebugTrapHeadFiresAheadOfItsExpansion.
+	//
+	// unpinned zsh: the same reach. Pinned by
+	// TestADebugTrapHeadFiresAheadOfItsExpansion.
+	DebugTrapHeadFiresOnItsExpansion Answer
+
 	// DebugTrapSublists is whether an `&&`/`||` list fires the DEBUG trap
 	// once for the whole list or once per operand. The layer outside
 	// DebugTrapPipelines, and the last one a statement has.

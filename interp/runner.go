@@ -893,6 +893,12 @@ type Runner struct {
 	// scriptFile is the file the shell was given, which only the front end
 	// knows. Empty for `-c` and for a Runner nobody told.
 	scriptFile string
+	// scriptAbsFile is scriptFile made absolute when it was set. See
+	// Runner.CurrentFilePath.
+	scriptAbsFile string
+	// callerLine is the line the last call left behind. See
+	// interp/callerline.go.
+	callerLine int
 	// lastErrno is the number the last system call this shell made on a
 	// script's behalf failed with. See interp/errno.go.
 	lastErrno int

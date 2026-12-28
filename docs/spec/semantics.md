@@ -25670,6 +25670,49 @@ subshell starts or ends. Two shapes are not followed yet: parentheses that
 end a process substitution's body (`cat <( (echo ${.sh.subshell}) )` is `0`
 there and `1` here), and the `typeset -s -i` a listing writes for the name.
 
+**`${.sh.file}` is the file the running command was written in, and where
+the command was written decides, not where it runs.** It is the path made
+absolute against the directory the shell was in when the file was opened,
+with `.` and `..` cleaned out and a link named as written; a function's is
+the file that defined it. Measured 2026-12-28 on ksh93u+ 2012-08-01, five
+runs a row, every run identical:
+
+| probe | ksh93u+ |
+| --- | --- |
+| `ksh sub/../p.ksh`, `ksh ./././p.ksh`, `ksh /abs/p.ksh` | `/abs/p.ksh` |
+| `ksh ./link.ksh`, a link to `p.ksh` | `/abs/link.ksh` |
+| after `cd /` in the script, in `eval`, in `$( … )`, in `( … )` | `/abs/p.ksh` |
+| in a sourced `sub/inc.ksh`, and in a function it defined, called later | `/abs/sub/inc.ksh` |
+| under `-c`, on standard input, in a function defined there | unset |
+
+**`${.sh.lineno}` is the line the last call or sourced file left behind, and
+the kind of unit decides what it holds.** Measured the same day, from script
+files and `-c`:
+
+| probe | ksh93u+ |
+| --- | --- |
+| at the top of a script or a `-c` string | `0`, and set |
+| inside `function f`, called from line 6, and after it returns | `6` |
+| inside `g()`, whatever it held before; after `g` returns from line 5 | `0`; `5` |
+| after either returns from line 4, having assigned 50 inside | `4` |
+| `g` run from text `eval ":\n:\ng"`, after it | `3` |
+| on any line of a sourced file | `1` |
+| after the `.` returns, 33 having been there, 50 assigned inside | `33` |
+| `.sh.lineno=2+3`, `.sh.lineno=abc` | `5`, `0` |
+
+A call of either spelling leaves its own line when it returns; a `function`
+call starts from that line and a `name()` call from `0`; a sourced file starts
+from `1` and hands back what it found. A subshell's copy moves and the shell's
+own does not. ksh93 also writes the line from a DEBUG trap, which fires there
+after the command's words are expanded and here before them, so that is not
+followed: `trap 'echo T${.sh.lineno}' DEBUG` then `:` and `echo x${.sh.lineno}`
+on lines 2 and 4 writes `T2 T4 x2` there.
+
+**`${.sh.fun}` is absent where no function runs and none has been named**:
+`${.sh.fun-U}` is `U` at the top level before and after a call, under
+`.sh.level=0` inside one, and after a `.`; `g() { …; }` reads `g` inside, and
+`.sh.fun=` at the top level reads empty and set.
+
 **`${.sh.level}` is not there at all until the first call has been made**,
 which is a third state beside "0" and "empty" and only the two operators
 that separate set from unset can see it. Measured 2026-09-18, a script

@@ -2231,10 +2231,13 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 		// The origin's own file rather than a second lookup of the same
 		// field: the two were `r.funcOrigins[name].file` spelled twice, and
 		// a call that answers its origin for itself needs them to be one.
-		File: origin.file, Name: name, Keyword: fn.Keyword,
+		File: origin.file, absFile: origin.absFile, Name: name, Keyword: fn.Keyword,
 		FuncLine: defLine, FuncAbsLine: defLine + origin.fileOffset, outerParams: saved,
 	})
 	defer r.popFrame()
+	// The line the call leaves behind, read from the caller's position as
+	// the frame's is. See interp/callerline.go.
+	defer r.leaveCallLine(r.enterCallLine(fn.Keyword))
 	// And the arguments, where a debugger has asked for them. After the
 	// frame, because the entry records the depth it was taken at. Only a
 	// call that pushed pops: a call entered while the record was off is not

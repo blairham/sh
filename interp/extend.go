@@ -1236,7 +1236,7 @@ func (r *Runner) defineDecl(name string, decl *syntax.FuncDecl) {
 	// no diagnostic quotes, and saying so would give every such function a
 	// record — see funcOrigin.text.
 	r.recordFunctionOrigin(name, funcOrigin{
-		file: r.currentFile(), wrapperLines: wrapperLines(name),
+		file: r.currentFile(), absFile: r.currentAbsFile(), wrapperLines: wrapperLines(name),
 	})
 	// The same notice the script's own definition route gives — see
 	// AtFunctionDefinition, and functionDefined for why every route has to.
@@ -1285,7 +1285,10 @@ func wrapperLines(name string) int {
 // definition put it — see funcOrigin.
 func (r *Runner) SetFunctionFile(name, file string) {
 	o := r.funcOrigins[name]
-	o.file = file
+	o.file, o.absFile = file, ""
+	if file != "" {
+		o.absFile = r.absoluteFilePath(file)
+	}
 	r.recordFunctionOrigin(name, o)
 }
 

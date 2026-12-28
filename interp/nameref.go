@@ -845,7 +845,8 @@ func (r *Runner) namerefTargetIsAName(target string) bool {
 		// member names and `r=1` is `.sh: is read only` (#6794).
 		return true
 	}
-	if name, dotted := strings.CutPrefix(target, memberSep); dotted && isNameLike(name) && r.diag().NamerefTargetHasNoParent != "" {
+	name, dotted := strings.CutPrefix(target, memberSep)
+	if dotted && isNameLike(name) && r.diag().NamerefTargetHasNoParent != "" {
 		// A dotted name with nothing under it, which is how a namespace is
 		// aimed at. Measured 2026-12-28 on ksh93u+ 2012-08-01 under `-c`,
 		// five runs a row (#7974): `namespace foo { y=1; }; typeset -n

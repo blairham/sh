@@ -826,7 +826,218 @@ const (
 	listingAsInput
 )
 
-//nolint:gocognit,nestif // complexity outlier: refactor in #7907
+// setStep is what one option word tells the `set` parse loop to do next.
+type setStep uint8
+
+const (
+	// setNextWord reads the next word as the loop would.
+	setNextWord setStep = iota
+	// setEndOptions ends the options: what is left is operands.
+	setEndOptions
+	// setReturns ends the builtin with the status beside it.
+	setReturns
+)
+
+// setArrayRequest is what the array letter asked of a `set`. See setarray.go.
+type setArrayRequest struct {
+	name  string
+	front bool
+	have  bool
+}
+
+// setLongOptionWord reads a word beginning with `--` the way the dialect's
+// Semantics.SetLongOptionWord says to, and reports whether that reading took
+// the word at all; one that did not leaves it to the letters.
+func (r *Runner) setLongOptionWord(a string) (st int, step setStep, handled bool) {
+	switch r.sem().SetLongOptionWord {
+	case LongOptionWordIsAnOptionName:
+		// Two of these words are not option names at all, and they
+		// are asked first because one of them — `--s` — is a prefix
+		// no option name would match and the other is a word the
+		// namespace has never heard of. See
+		// Semantics.SetHasTheStateAndDefaultWords.
+		if r.applySetControlWord(a[2:]) {
+			return 0, setNextWord, true
+		}
+		// The same second spelling for the option namespace the
+		// invocation has, read by the same function, so the `no`
+		// fallback and the `=value` cannot drift between the two
+		// routes.
+		if !r.applyLongSetOption(a[2:]) {
+			return r.setOptionFailure(), setReturns, true
+		}
+		return 0, setNextWord, true
+	case LongOptionWordIsDiscarded:
+		// Swallowed whole: no option moves, nothing is said, and the
+		// word does not fall through to become a positional
+		// parameter either. Measured on zsh 5.9.2, `set --zzz q` is
+		// status 0 with an empty standard error and `q` as `$1`.
+		return 0, setNextWord, true
+	}
+	return 0, setNextWord, false
+}
+
+// setOLetter is the `o` in the option word args[*i], with the letters before
+// it and the characters welded after it. It may take the next word as the
+// long name, which moves *i past it.
+func (r *Runner) setOLetter(args []string, i *int, before, after string, on bool) (int, setStep) {
+	if !r.setLetters(before, on) {
+		return r.setOptionFailure(), setReturns
+	}
+	if after != "" {
+		if r.ask(r.sem().SetOLetterAttachesItsName,
+			"`set -oNAME` reading the rest of the word as the long name") {
+			// The namespace the *script* means by a `set -o` name,
+			// exactly as the spaced spelling reads it.
+			if !r.setNamedOption(after, on) {
+				return r.setOptionFailure(), setReturns
+			}
+			return 0, setNextWord
+		}
+		if r.unspecified {
+			return r.status, setReturns
+		}
+	}
+	// The word behind a bare `-o` is not always its name: in bash
+	// and ksh93 a word this loop would itself read as options is
+	// not taken at all, so the `-o` stays a bare one and the word
+	// is read as option letters after the listing.
+	// Semantics.SetODeclinesADashWord, asked only where there is
+	// such a word to decline.
+	declined := false
+	if *i+1 < len(args) && setODeclinedWord(args[*i+1]) {
+		declined = r.ask(r.sem().SetODeclinesADashWord,
+			"`set -o` declining a next word that begins with a dash")
+		if r.unspecified {
+			return r.status, setReturns
+		}
+	}
+	if declined || *i+1 >= len(args) {
+		return r.setOListing(declined, after, on)
+	}
+	*i++
+	// The namespace the *script* means by a `set -o` name, which is
+	// the dialect's own where it has one (#1080).
+	if !r.setNamedOption(args[*i], on) {
+		return r.setOptionFailure(), setReturns
+	}
+	// The welded characters are letters here too, and they are read
+	// *after* the name the next word gave: measured, `set -oe x` in
+	// bash, dash and ash refuses `x` as the name and never turns
+	// errexit on.
+	if after != "" && !r.setWeldedLetters(after, on) {
+		return r.setOptionFailure(), setReturns
+	}
+	return 0, setNextWord
+}
+
+// setOListing is a `-o` or `+o` with no name to set, for setOLetter: declined
+// says it would not take the word behind it.
+func (r *Runner) setOListing(declined bool, after string, on bool) (int, setStep) {
+	// With no name to set, `-o` lists the options and `+o`
+	// writes them back as input — four shapes, each the
+	// dialect's own.
+	//
+	// Or it does not list here at all. One dialect writes one
+	// listing after the whole parse, in the form the last of
+	// these decided, and a `-o` that declined its word asks for
+	// the `+o` form there. See
+	// Semantics.SetListsOptionsOnceAtTheEnd, asked wherever the
+	// listing would have happened so that a shell which never
+	// reaches one is never asked.
+	//
+	// Asked only where the two readings can disagree, which is
+	// where **something still happens after this listing site**:
+	// a word the `-o` declined, which is the only way a second
+	// listing site is ever reached and the only way an option
+	// changes after one, or welded letters read after the
+	// listing. A `set -o` that is the last thing the parse does
+	// writes the same listing either way, and asking there would
+	// refuse the commonest line in the builtin from any shell
+	// whose vector does not answer.
+	//
+	// And once a listing is pending, this `set` is already in
+	// the deferred reading: a second site that listed here
+	// would make two listings out of the one this dialect
+	// writes. That is the `set +o -o` row.
+	deferred := false
+	if declined || after != "" || r.pendingOptionListing != listingNotPending {
+		deferred = r.ask(r.sem().SetListsOptionsOnceAtTheEnd,
+			"the `set -o` listing deferred to the end of the option parse")
+		if r.unspecified {
+			return r.status, setReturns
+		}
+	}
+	st := 0
+	switch {
+	case deferred && (declined || !on):
+		r.pendingOptionListing = listingAsInput
+	case deferred:
+		r.pendingOptionListing = listingAsTable
+	default:
+		st = r.listOptions(!on)
+		// A listing written behind a refused word, which one
+		// dialect ends on rather than on the refusal. See
+		// Semantics.SetListingAfterARefusalLeavesZero.
+		r.setListedAfterARefusal = r.setRefusalOwed
+	}
+	// And in the shells that do not weld, what follows the `o`
+	// is more option letters, read after the listing rather than
+	// instead of it.
+	if after != "" && !r.setWeldedLetters(after, on) {
+		return r.setOptionFailure(), setReturns
+	}
+	if declined {
+		// The word the `-o` would not take is left to the loop,
+		// which reads it as what it looks like.
+		return 0, setNextWord
+	}
+	if after == "" {
+		return st, setReturns
+	}
+	return 0, setNextWord
+}
+
+// setALetter is the array letter in the option word args[*i], with the
+// letters before it and the name welded after it; with nothing welded the
+// name is the next word, which moves *i past it. What it asked for goes in
+// arr.
+func (r *Runner) setALetter(
+	args []string,
+	i *int,
+	letters, welded string,
+	on bool,
+	arr *setArrayRequest,
+) (int, setStep) {
+	if !r.setLetters(letters, on) {
+		return r.setOptionFailure(), setReturns
+	}
+	if welded == "" {
+		if *i+1 >= len(args) {
+			return r.setArrayWithoutAName(on), setReturns
+		}
+		*i++
+		welded = args[*i]
+	}
+	*arr = setArrayRequest{name: welded, front: !on, have: true}
+	cont := r.ask(r.sem().SetArrayOptionsContinuePastTheName,
+		"the words after `set -A name` read as options rather than as values")
+	if r.unspecified {
+		return r.status, setReturns
+	}
+	if cont {
+		// Options carry on past the name, so the values are whatever
+		// the option parse does not claim — which is exactly the
+		// words that would have become the positional parameters,
+		// and a `--` among them still ends the options.
+		return 0, setNextWord
+	}
+	// Or the name ends the options and every word behind it is a
+	// value, `--` and dash words included.
+	*i++
+	return 0, setEndOptions
+}
+
 func (r *Runner) setOptionWordsAndOperands(_ context.Context, args []string) int {
 	if len(args) == 0 {
 		return r.setListing()
@@ -845,8 +1056,7 @@ func (r *Runner) setOptionWordsAndOperands(_ context.Context, args []string) int
 	i := 0
 	// Set by the array letter, which turns the operands from positional
 	// parameters into an array's elements. See setarray.go.
-	arrayName := ""
-	arrayFront, haveArray := false, false
+	var arr setArrayRequest
 	for ; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
@@ -859,29 +1069,10 @@ func (r *Runner) setOptionWordsAndOperands(_ context.Context, args []string) int
 			// nothing. What the builtin makes of one is the dialect's, and
 			// the three readings are measured — see
 			// Semantics.SetLongOptionWord.
-			switch r.sem().SetLongOptionWord {
-			case LongOptionWordIsAnOptionName:
-				// Two of these words are not option names at all, and they
-				// are asked first because one of them — `--s` — is a prefix
-				// no option name would match and the other is a word the
-				// namespace has never heard of. See
-				// Semantics.SetHasTheStateAndDefaultWords.
-				if r.applySetControlWord(a[2:]) {
-					continue
+			if st, step, handled := r.setLongOptionWord(a); handled {
+				if step == setReturns {
+					return st
 				}
-				// The same second spelling for the option namespace the
-				// invocation has, read by the same function, so the `no`
-				// fallback and the `=value` cannot drift between the two
-				// routes.
-				if !r.applyLongSetOption(a[2:]) {
-					return r.setOptionFailure()
-				}
-				continue
-			case LongOptionWordIsDiscarded:
-				// Swallowed whole: no option moves, nothing is said, and the
-				// word does not fall through to become a positional
-				// parameter either. Measured on zsh 5.9.2, `set --zzz q` is
-				// status 0 with an empty standard error and `q` as `$1`.
 				continue
 			}
 			// And otherwise it is letters, which is what the loop below
@@ -935,113 +1126,8 @@ func (r *Runner) setOptionWordsAndOperands(_ context.Context, args []string) int
 		// column gives (#2640). Which reading applies is
 		// Semantics.SetOLetterAttachesItsName.
 		if before, after, ok := strings.Cut(a[1:], "o"); ok {
-			if !r.setLetters(before, on) {
-				return r.setOptionFailure()
-			}
-			if after != "" {
-				if r.ask(r.sem().SetOLetterAttachesItsName,
-					"`set -oNAME` reading the rest of the word as the long name") {
-					// The namespace the *script* means by a `set -o` name,
-					// exactly as the spaced spelling reads it.
-					if !r.setNamedOption(after, on) {
-						return r.setOptionFailure()
-					}
-					continue
-				}
-				if r.unspecified {
-					return r.status
-				}
-			}
-			// The word behind a bare `-o` is not always its name: in bash
-			// and ksh93 a word this loop would itself read as options is
-			// not taken at all, so the `-o` stays a bare one and the word
-			// is read as option letters after the listing.
-			// Semantics.SetODeclinesADashWord, asked only where there is
-			// such a word to decline.
-			declined := false
-			if i+1 < len(args) && setODeclinedWord(args[i+1]) {
-				declined = r.ask(r.sem().SetODeclinesADashWord,
-					"`set -o` declining a next word that begins with a dash")
-				if r.unspecified {
-					return r.status
-				}
-			}
-			if declined || i+1 >= len(args) {
-				// With no name to set, `-o` lists the options and `+o`
-				// writes them back as input — four shapes, each the
-				// dialect's own.
-				//
-				// Or it does not list here at all. One dialect writes one
-				// listing after the whole parse, in the form the last of
-				// these decided, and a `-o` that declined its word asks for
-				// the `+o` form there. See
-				// Semantics.SetListsOptionsOnceAtTheEnd, asked wherever the
-				// listing would have happened so that a shell which never
-				// reaches one is never asked.
-				//
-				// Asked only where the two readings can disagree, which is
-				// where **something still happens after this listing site**:
-				// a word the `-o` declined, which is the only way a second
-				// listing site is ever reached and the only way an option
-				// changes after one, or welded letters read after the
-				// listing. A `set -o` that is the last thing the parse does
-				// writes the same listing either way, and asking there would
-				// refuse the commonest line in the builtin from any shell
-				// whose vector does not answer.
-				//
-				// And once a listing is pending, this `set` is already in
-				// the deferred reading: a second site that listed here
-				// would make two listings out of the one this dialect
-				// writes. That is the `set +o -o` row.
-				deferred := false
-				if declined || after != "" || r.pendingOptionListing != listingNotPending {
-					deferred = r.ask(r.sem().SetListsOptionsOnceAtTheEnd,
-						"the `set -o` listing deferred to the end of the option parse")
-					if r.unspecified {
-						return r.status
-					}
-				}
-				st := 0
-				switch {
-				case deferred && (declined || !on):
-					r.pendingOptionListing = listingAsInput
-				case deferred:
-					r.pendingOptionListing = listingAsTable
-				default:
-					st = r.listOptions(!on)
-					// A listing written behind a refused word, which one
-					// dialect ends on rather than on the refusal. See
-					// Semantics.SetListingAfterARefusalLeavesZero.
-					r.setListedAfterARefusal = r.setRefusalOwed
-				}
-				// And in the shells that do not weld, what follows the `o`
-				// is more option letters, read after the listing rather than
-				// instead of it.
-				if after != "" && !r.setWeldedLetters(after, on) {
-					return r.setOptionFailure()
-				}
-				if declined {
-					// The word the `-o` would not take is left to the loop,
-					// which reads it as what it looks like.
-					continue
-				}
-				if after == "" {
-					return st
-				}
-				continue
-			}
-			i++
-			// The namespace the *script* means by a `set -o` name, which is
-			// the dialect's own where it has one (#1080).
-			if !r.setNamedOption(args[i], on) {
-				return r.setOptionFailure()
-			}
-			// The welded characters are letters here too, and they are read
-			// *after* the name the next word gave: measured, `set -oe x` in
-			// bash, dash and ash refuses `x` as the name and never turns
-			// errexit on.
-			if after != "" && !r.setWeldedLetters(after, on) {
-				return r.setOptionFailure()
+			if st, step := r.setOLetter(args, &i, before, after, on); step == setReturns {
+				return st
 			}
 			continue
 		}
@@ -1062,34 +1148,14 @@ func (r *Runner) setOptionWordsAndOperands(_ context.Context, args []string) int
 		// sent every welded spelling to the letter table, where it was
 		// refused as an unknown option and took the line with it (#3412).
 		if idx := strings.IndexByte(a[1:], 'A'); idx >= 0 && r.setArrayLetter() {
-			letters, welded := a[1:1+idx], a[2+idx:]
-			if !r.setLetters(letters, on) {
-				return r.setOptionFailure()
+			st, step := r.setALetter(args, &i, a[1:1+idx], a[2+idx:], on, &arr)
+			if step == setReturns {
+				return st
 			}
-			if welded == "" {
-				if i+1 >= len(args) {
-					return r.setArrayWithoutAName(on)
-				}
-				i++
-				welded = args[i]
+			if step == setEndOptions {
+				break
 			}
-			arrayName, arrayFront, haveArray = welded, !on, true
-			cont := r.ask(r.sem().SetArrayOptionsContinuePastTheName,
-				"the words after `set -A name` read as options rather than as values")
-			if r.unspecified {
-				return r.status
-			}
-			if cont {
-				// Options carry on past the name, so the values are whatever
-				// the option parse does not claim — which is exactly the
-				// words that would have become the positional parameters,
-				// and a `--` among them still ends the options.
-				continue
-			}
-			// Or the name ends the options and every word behind it is a
-			// value, `--` and dash words included.
-			i++
-			break
+			continue
 		}
 		if !r.setLetters(a[1:], on) {
 			// 2 unless the refusal recorded a status of its own, which a
@@ -1104,7 +1170,7 @@ func (r *Runner) setOptionWordsAndOperands(_ context.Context, args []string) int
 		// word. What is owed is paid by the caller.
 		return r.status
 	}
-	if haveArray {
+	if arr.have {
 		// The positional parameters are left alone: measured, `set -- one two
 		// three; set -A a x y` keeps all three of them in both shells. So
 		// this returns rather than falling into the replacement below.
@@ -1117,7 +1183,7 @@ func (r *Runner) setOptionWordsAndOperands(_ context.Context, args []string) int
 			values = slices.Clone(values)
 			slices.SortFunc(values, shellOrder)
 		}
-		return r.setArrayOperands(arrayName, arrayFront, values)
+		return r.setArrayOperands(arr.name, arr.front, values)
 	}
 	// `set -C` alone sets an option and leaves the parameters alone; only an
 	// explicit `--`, or operands after the options, replaces them.
@@ -1535,343 +1601,329 @@ var setLetterNames = map[rune]string{
 // before it and then read the name that follows — `set -euo pipefail` is
 // errexit and nounset as well as pipefail, and dropping either half of that
 // would be worse than refusing the whole line.
-//
-//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (r *Runner) setLetters(letters string, on bool) bool {
 	r.MarkOptionsMoved()
 	for _, opt := range letters {
-		if strings.ContainsRune(r.refusedOptionLetters, opt) {
-			// A letter this shell has no meaning for *at all*, whatever the
-			// shared reading below would make of it — see
-			// Runner.SetRefusedOptionLetters. Ahead of every table, because
-			// the whole of what it says is that none of them applies.
-			if !r.badSetOptionLetter(opt, on) {
-				return false
-			}
-			continue
-		}
-		if name, ok := r.optionLetterNames[opt]; ok {
-			// A letter this shell spells its own way, which is asked first
-			// because the letters that need a dialect table are exactly the
-			// letters two shells disagree about: `T` carries traps into
-			// functions in one shell and is `cdablevars` in another, and the
-			// shared reading below would refuse it on the axis rather than
-			// answer it. See Runner.SetOptionLetterNames.
-			if name == "" {
-				// Taken, and it moves nothing. The measurement rather than a
-				// gap — see the installing dialect, where the one letter in
-				// this state is named with what was measured about it.
-				continue
-			}
-			if r.immovableName(name) && !r.atInvocation {
-				// A letter abbreviating a name this shell will not move
-				// from a script is refused **as a letter**, which is not
-				// the same sentence the name gets. Measured 2026-09-18 on
-				// ksh93u+ 2012-08-01, where `-E` is the invocation's
-				// spelling of `rc`: `set -E` is `set: -E: unknown option`
-				// and `set -o rc` is `set: rc: bad option(s)`, and the two
-				// wordings are the shell telling a letter it has never
-				// heard of from a name it lists and will not take.
-				return r.badSetOptionLetter(opt, on)
-			}
-			sign := "-"
-			if !on && !r.diag().OptionLetterEchoedWithAMinus {
-				sign = "+"
-			}
-			if !r.setNamedOptionSpelled(name, sign+string(opt), on) {
-				return false
-			}
-			continue
-		}
-		if name, ok := setLetterNames[opt]; ok {
-			o := commonSetOptions[name]
-			if o.try != nil {
-				sign := "-"
-				if !on {
-					sign = "+"
-				}
-				if !o.try(r, on, sign+string(opt)) {
-					return false
-				}
-				continue
-			}
-			o.apply(r, on)
-			continue
-		}
-		switch opt {
-		case 'h':
-			// A letter three shells have and no two mean identically: bash
-			// and ksh93 abbreviate command tracking with it (hashall,
-			// trackall), zsh a history option (histignoredups), and dash
-			// refuses it outright.
-			if !r.ask(r.sem().SetHasTheHLetter, "`set -h` being an option letter at all") {
-				if r.unspecified {
-					return false
-				}
-				if !r.badSetOptionLetter(opt, on) {
-					return false
-				}
-				continue
-			}
-			switch {
-			case r.ask(r.sem().SetHLetterTracksCommands, "which option `set -h` abbreviates"):
-				// The same state the hashall and trackall table entries
-				// write, so the letter and the names cannot disagree.
-				r.setCommandTracking(on)
-			case r.unspecified:
-				return false
-			default:
-				r.histIgnoreDups = on
-			}
-		case 'H':
-			// History expansion, which bash and ksh93 both abbreviate with
-			// this letter and mean the same thing by. zsh has the letter too
-			// and means `rmstarsilent` — a different option entirely — so it
-			// never reaches here: its own table above answers first, which is
-			// exactly what that table is for.
-			//
-			// Asked rather than assumed because dash has neither the letter
-			// nor the feature, and a dash that quietly took `-H` would be
-			// promising an expander it has not got.
-			if !r.ask(r.sem().HistoryExpansion, "`set -H` rewriting `!!` into the previous command") {
-				if r.unspecified {
-					return false
-				}
-				if !r.badSetOptionLetter(opt, on) {
-					return false
-				}
-				continue
-			}
-			// The same state `set -o histexpand` writes, so the letter and
-			// the name cannot answer differently — the rule `-h` and hashall
-			// already follow.
-			r.SetHistoryExpansion(on)
-		case 'k':
-			// POSIX's keyword option: every `name=value` word of a simple
-			// command becomes a prefix assignment. bash and ksh93 have the
-			// letter and mean this by it; zsh has the letter and means
-			// `interactivecomments`, so it never reaches here — its own
-			// table above answers first, which is exactly what that table is
-			// for — and dash and BusyBox ash have neither the letter nor the
-			// option, so it is asked rather than assumed.
-			if !r.ask(r.sem().KeywordAssignments, "`set -k` making every `name=value` word an assignment") {
-				if r.unspecified {
-					return false
-				}
-				if !r.badSetOptionLetter(opt, on) {
-					return false
-				}
-				continue
-			}
-			// The same state `set -o keyword` writes, so the letter and the
-			// name cannot answer differently.
-			r.keywordAssignments = on
-		case 'E', 'T':
-			// The trap-carriage letters. zsh spells different options with
-			// the same letters and dash and ksh93 have neither, so a wrong
-			// guess here would quietly mean something else — and the two are
-			// asked apart because one column has `E` and refuses `T`.
-			has, why := r.sem().SetHasTheErrtraceLetter, "`set -E` carrying the ERR trap into functions"
-			if opt == 'T' {
-				has, why = r.sem().SetHasTheFunctraceLetter, "`set -T` carrying the DEBUG and RETURN traps into functions"
-			}
-			if !r.ask(has, why) {
-				if r.unspecified {
-					return false
-				}
-				if !r.badSetOptionLetter(opt, on) {
-					return false
-				}
-				continue
-			}
-			if opt == 'E' {
-				r.errtrace = on
-			} else {
-				r.functrace = on
-			}
-		case 't':
-			// `set -t`: read and run one more line, then stop. Two of the
-			// panel have the letter and mean this by it, one has it and
-			// refuses to move it, and one has never heard of it — so it is
-			// asked rather than assumed, and a dialect that answers no
-			// reaches its own refusal below.
-			//
-			// The letter and not the name, because the two shells that have
-			// the letter do not both have a long spelling for it: bash lists
-			// `onecmd` and ksh93 lists nothing, so a letter routed through
-			// the name table would be looking up a name one of them has not
-			// got. Both write the same state, which is what keeps `set -t`
-			// and `set -o onecmd` one question with one answer.
-			if !r.ask(r.sem().SetHasTheTLetter, "`set -t` stopping the shell after one command") {
-				if r.unspecified {
-					return false
-				}
-				// A shell that *has* the letter and will not move it still
-				// grants a request for the state it is already in, which is
-				// the rule every long name follows. Measured 2026-09-10 in
-				// the one dialect that refuses it: `set +t` there is silent
-				// at 0 with the option off, and `set -t` is silent at 0 in a
-				// shell started with `-t` — while the move in either
-				// direction is `can't change option`. A shell that has not
-				// got the letter at all refuses both, which is why the grant
-				// hangs on the dialect saying it has the letter rather than
-				// on the state alone.
-				has := strings.ContainsRune(r.diag().ImmovableOptionLetters["set"], opt)
-				if has && r.atInvocation && r.sem().ImmovableOptionsSetAtInvocation == Yes {
-					// And the same shell takes it on the command line that
-					// started it, which is a route split inside one shell:
-					// measured, `zsh -t script` runs one line where `set -t`
-					// in that script stops it dead. The letter's state is
-					// the same `onecmd` the name writes, so `$-` reports `t`
-					// either way round.
-					r.onecmd = on
-					continue
-				}
-				if on == r.onecmd && has {
-					continue
-				}
-				if !r.badSetOptionLetter(opt, on) {
-					return false
-				}
-				continue
-			}
-			r.onecmd = on
-		case 'r':
-			// `set -r`: restricted mode, entered here and never left. One
-			// of the panel has the letter and a mode behind it that this
-			// shell has built; one more has the letter and a different mode
-			// that it has not, and reaches its own `not implemented yet`
-			// through the refusal below. See
-			// Semantics.SetHasTheRestrictedLetter, which is one question
-			// about the letter and the mode together for the reason written
-			// there.
-			if !r.ask(r.sem().SetHasTheRestrictedLetter, "`set -r` entering restricted mode") {
-				if r.unspecified {
-					return false
-				}
-				if !r.badSetOptionLetter(opt, on) {
-					return false
-				}
-				continue
-			}
-			if on {
-				r.enterRestricted()
-				continue
-			}
-			if !r.restricted {
-				// Not in the mode, so the request is for the state this shell
-				// is already in and is granted — silently, at 0, in both
-				// columns that have the letter. The dialect is not asked,
-				// which is what keeps the axis on the one line that reaches
-				// it.
-				continue
-			}
-			if r.ask(r.sem().RestrictedModeIsLeftByTheLetter,
-				"`set +r` handing back what restricted mode withheld") {
-				r.leaveRestricted()
-				continue
-			}
-			if r.unspecified {
-				return false
-			}
-			if !r.restrictedLetterTurnedOff() {
-				return false
-			}
-		case 'p':
-			// The short spelling of `privileged`. bash, ksh93 and zsh have
-			// the letter and all three mean privileged mode by it; dash and
-			// ash refuse it, so it is asked rather than assumed.
-			//
-			// Written through the long name rather than into a field of its
-			// own, which is what keeps `set +p` and `set +o privileged` one
-			// request: all three shells that have the letter also list the
-			// name, measured. This shell has no privileged mode, so the name
-			// is one of the entries whose whole answer is "already off" —
-			// turning it off is granted and turning it on is refused, which
-			// is setoptions.go's bargain and not a special case here.
-			if !r.ask(r.sem().SetHasThePrivilegedLetter, "`set -p` being an option letter at all") {
-				if r.unspecified {
-					return false
-				}
-				if !r.badSetOptionLetter(opt, on) {
-					return false
-				}
-				continue
-			}
-			if !r.setNamedOption("privileged", on) {
-				return false
-			}
-		case 'f':
-			// Not universal: one shell spells this option the long way only
-			// and uses `-f` for something else, which does not touch
-			// globbing. Asked rather than assumed, and only here — `set -o
-			// noglob` needs no dialect.
-			if r.ask(r.sem().SetFTurnsOffGlobbing, "`set -f` turning off pathname expansion") {
-				r.noglob = on
-				continue
-			}
-			// The something else, where the dialect names it. Written
-			// through the long name rather than into a field of its own so
-			// that the letter and the name are one state: measured, `set -f`
-			// and `set -o norcs` leave zsh in the same place and both put
-			// `f` in `$-` (#1542). A dialect that names nothing leaves the
-			// letter accepted and inert, which is what it was before.
-			if name := r.sem().SetFLetterOption; name != "" {
-				if !r.setNamedOption(name, on) {
-					return false
-				}
-			}
-		case 'B':
-			// The short spelling of `braceexpand`, in the two shells that
-			// mean brace expansion by the letter. The third has it and means
-			// the terminal bell, so a dialect that answers no falls through
-			// to its own refusal rather than to a silent no-op — which is
-			// why this reaches badSetOptionLetter and `-f` above does not.
-			// Measured 2026-09-11: `set -B` in that shell writes nothing and
-			// leaves `{a,b}` expanding, and ours has never implemented its
-			// bell.
-			if r.ask(r.sem().SetBTurnsOffBraceExpansion, "`set -B` turning brace expansion off") {
-				r.noBraceExpand = !on
-				continue
-			}
-			if r.unspecified {
-				return false
-			}
-			if !r.badSetOptionLetter(opt, on) {
-				return false
-			}
-		case 's':
-			// ksh93's sort letter: the operands `set` is given — or, with
-			// none, the positional parameters already there — come back in
-			// order. It is not an option: nothing is turned on, `$-` does not
-			// change, and `+s` sorts exactly as `-s` does. zsh has the letter
-			// and means an invocation option by it, so its own table above
-			// answers first; bash refuses it and dash takes it as the
-			// invocation's standard-input letter. See
-			// Semantics.SetSLetterSortsTheOperands.
-			if r.ask(r.sem().SetSLetterSortsTheOperands, "`set -s` sorting the operands") {
-				r.setSortsOperands = true
-				continue
-			}
-			if r.unspecified {
-				return false
-			}
-			if !r.badSetOptionLetter(opt, on) {
-				return false
-			}
-		default:
-			// A letter this shell has not got. What comes back is whether to
-			// carry on rather than whether it worked: one dialect reports it
-			// and reads the letters behind it, and the debt it leaves — the
-			// usage block and the fatality — is on the runner for
-			// finishSetRefusals to pay. The other four stop here, which is
-			// what a false says.
-			if !r.badSetOptionLetter(opt, on) {
-				return false
-			}
+		if ok, stop := r.setOneLetter(opt, on); !ok || stop {
+			return ok
 		}
 	}
 	return true
+}
+
+// setOneLetter applies one letter of setLetters, reporting whether to carry on
+// with the letters behind it — and stop, where setLetters ends on this letter
+// with ok as its answer whatever ok is.
+func (r *Runner) setOneLetter(opt rune, on bool) (ok, stop bool) {
+	if strings.ContainsRune(r.refusedOptionLetters, opt) {
+		// A letter this shell has no meaning for *at all*, whatever the
+		// shared reading below would make of it — see
+		// Runner.SetRefusedOptionLetters. Ahead of every table, because
+		// the whole of what it says is that none of them applies.
+		return r.badSetOptionLetter(opt, on), false
+	}
+	if name, ok := r.optionLetterNames[opt]; ok {
+		return r.setDialectLetter(opt, name, on)
+	}
+	if name, ok := setLetterNames[opt]; ok {
+		o := commonSetOptions[name]
+		if o.try != nil {
+			sign := "-"
+			if !on {
+				sign = "+"
+			}
+			return o.try(r, on, sign+string(opt)), false
+		}
+		o.apply(r, on)
+		return true, false
+	}
+	return r.setTabledLetter(opt, on), false
+}
+
+// setLetterAbsent is a letter the dialect says it has not got, or one whose
+// question it did not answer: whether to carry on.
+func (r *Runner) setLetterAbsent(opt rune, on bool) bool {
+	if r.unspecified {
+		return false
+	}
+	return r.badSetOptionLetter(opt, on)
+}
+
+// setDialectLetter is a letter the dialect spells its own way, as the long
+// name it abbreviates. See setOneLetter for the two answers.
+func (r *Runner) setDialectLetter(opt rune, name string, on bool) (ok, stop bool) {
+	// A letter this shell spells its own way, which is asked first
+	// because the letters that need a dialect table are exactly the
+	// letters two shells disagree about: `T` carries traps into
+	// functions in one shell and is `cdablevars` in another, and the
+	// shared reading below would refuse it on the axis rather than
+	// answer it. See Runner.SetOptionLetterNames.
+	if name == "" {
+		// Taken, and it moves nothing. The measurement rather than a
+		// gap — see the installing dialect, where the one letter in
+		// this state is named with what was measured about it.
+		return true, false
+	}
+	if r.immovableName(name) && !r.atInvocation {
+		// A letter abbreviating a name this shell will not move
+		// from a script is refused **as a letter**, which is not
+		// the same sentence the name gets. Measured 2026-09-18 on
+		// ksh93u+ 2012-08-01, where `-E` is the invocation's
+		// spelling of `rc`: `set -E` is `set: -E: unknown option`
+		// and `set -o rc` is `set: rc: bad option(s)`, and the two
+		// wordings are the shell telling a letter it has never
+		// heard of from a name it lists and will not take.
+		//
+		// And setLetters answers with this refusal there and then,
+		// reading no letter behind it even where the refusal says
+		// to carry on.
+		return r.badSetOptionLetter(opt, on), true
+	}
+	sign := "-"
+	if !on && !r.diag().OptionLetterEchoedWithAMinus {
+		sign = "+"
+	}
+	return r.setNamedOptionSpelled(name, sign+string(opt), on), false
+}
+
+// setTabledLetter is a letter neither the dialect's table nor the common one
+// answers, so it is asked about one letter at a time.
+func (r *Runner) setTabledLetter(opt rune, on bool) bool {
+	// setLetters has moved the count already; the writes below are this
+	// function's, and the guard over option fields reads the function a
+	// write is in. Only equality of two readings is ever asked, so a second
+	// move inside one `set` changes no answer.
+	r.MarkOptionsMoved()
+	switch opt {
+	case 'h':
+		// A letter three shells have and no two mean identically: bash
+		// and ksh93 abbreviate command tracking with it (hashall,
+		// trackall), zsh a history option (histignoredups), and dash
+		// refuses it outright.
+		if !r.ask(r.sem().SetHasTheHLetter, "`set -h` being an option letter at all") {
+			return r.setLetterAbsent(opt, on)
+		}
+		switch {
+		case r.ask(r.sem().SetHLetterTracksCommands, "which option `set -h` abbreviates"):
+			// The same state the hashall and trackall table entries
+			// write, so the letter and the names cannot disagree.
+			r.setCommandTracking(on)
+		case r.unspecified:
+			return false
+		default:
+			r.histIgnoreDups = on
+		}
+	case 'H':
+		// History expansion, which bash and ksh93 both abbreviate with
+		// this letter and mean the same thing by. zsh has the letter too
+		// and means `rmstarsilent` — a different option entirely — so it
+		// never reaches here: its own table above answers first, which is
+		// exactly what that table is for.
+		//
+		// Asked rather than assumed because dash has neither the letter
+		// nor the feature, and a dash that quietly took `-H` would be
+		// promising an expander it has not got.
+		if !r.ask(r.sem().HistoryExpansion, "`set -H` rewriting `!!` into the previous command") {
+			return r.setLetterAbsent(opt, on)
+		}
+		// The same state `set -o histexpand` writes, so the letter and
+		// the name cannot answer differently — the rule `-h` and hashall
+		// already follow.
+		r.SetHistoryExpansion(on)
+	case 'k':
+		// POSIX's keyword option: every `name=value` word of a simple
+		// command becomes a prefix assignment. bash and ksh93 have the
+		// letter and mean this by it; zsh has the letter and means
+		// `interactivecomments`, so it never reaches here — its own
+		// table above answers first, which is exactly what that table is
+		// for — and dash and BusyBox ash have neither the letter nor the
+		// option, so it is asked rather than assumed.
+		if !r.ask(r.sem().KeywordAssignments, "`set -k` making every `name=value` word an assignment") {
+			return r.setLetterAbsent(opt, on)
+		}
+		// The same state `set -o keyword` writes, so the letter and the
+		// name cannot answer differently.
+		r.keywordAssignments = on
+	case 'E', 'T':
+		// The trap-carriage letters. zsh spells different options with
+		// the same letters and dash and ksh93 have neither, so a wrong
+		// guess here would quietly mean something else — and the two are
+		// asked apart because one column has `E` and refuses `T`.
+		has, why := r.sem().SetHasTheErrtraceLetter, "`set -E` carrying the ERR trap into functions"
+		if opt == 'T' {
+			has, why = r.sem().SetHasTheFunctraceLetter, "`set -T` carrying the DEBUG and RETURN traps into functions"
+		}
+		if !r.ask(has, why) {
+			return r.setLetterAbsent(opt, on)
+		}
+		if opt == 'E' {
+			r.errtrace = on
+		} else {
+			r.functrace = on
+		}
+	case 't':
+		// `set -t`: read and run one more line, then stop. Two of the
+		// panel have the letter and mean this by it, one has it and
+		// refuses to move it, and one has never heard of it — so it is
+		// asked rather than assumed, and a dialect that answers no
+		// reaches its own refusal below.
+		//
+		// The letter and not the name, because the two shells that have
+		// the letter do not both have a long spelling for it: bash lists
+		// `onecmd` and ksh93 lists nothing, so a letter routed through
+		// the name table would be looking up a name one of them has not
+		// got. Both write the same state, which is what keeps `set -t`
+		// and `set -o onecmd` one question with one answer.
+		if !r.ask(r.sem().SetHasTheTLetter, "`set -t` stopping the shell after one command") {
+			return r.setTLetterWithheld(opt, on)
+		}
+		r.onecmd = on
+	case 'r':
+		// `set -r`: restricted mode, entered here and never left. One
+		// of the panel has the letter and a mode behind it that this
+		// shell has built; one more has the letter and a different mode
+		// that it has not, and reaches its own `not implemented yet`
+		// through the refusal below. See
+		// Semantics.SetHasTheRestrictedLetter, which is one question
+		// about the letter and the mode together for the reason written
+		// there.
+		if !r.ask(r.sem().SetHasTheRestrictedLetter, "`set -r` entering restricted mode") {
+			return r.setLetterAbsent(opt, on)
+		}
+		return r.setRLetter(on)
+	case 'p':
+		// The short spelling of `privileged`. bash, ksh93 and zsh have
+		// the letter and all three mean privileged mode by it; dash and
+		// ash refuse it, so it is asked rather than assumed.
+		//
+		// Written through the long name rather than into a field of its
+		// own, which is what keeps `set +p` and `set +o privileged` one
+		// request: all three shells that have the letter also list the
+		// name, measured. This shell has no privileged mode, so the name
+		// is one of the entries whose whole answer is "already off" —
+		// turning it off is granted and turning it on is refused, which
+		// is setoptions.go's bargain and not a special case here.
+		if !r.ask(r.sem().SetHasThePrivilegedLetter, "`set -p` being an option letter at all") {
+			return r.setLetterAbsent(opt, on)
+		}
+		return r.setNamedOption("privileged", on)
+	case 'f':
+		// Not universal: one shell spells this option the long way only
+		// and uses `-f` for something else, which does not touch
+		// globbing. Asked rather than assumed, and only here — `set -o
+		// noglob` needs no dialect.
+		if r.ask(r.sem().SetFTurnsOffGlobbing, "`set -f` turning off pathname expansion") {
+			r.noglob = on
+			return true
+		}
+		// The something else, where the dialect names it. Written
+		// through the long name rather than into a field of its own so
+		// that the letter and the name are one state: measured, `set -f`
+		// and `set -o norcs` leave zsh in the same place and both put
+		// `f` in `$-` (#1542). A dialect that names nothing leaves the
+		// letter accepted and inert, which is what it was before.
+		if name := r.sem().SetFLetterOption; name != "" {
+			if !r.setNamedOption(name, on) {
+				return false
+			}
+		}
+	case 'B':
+		// The short spelling of `braceexpand`, in the two shells that
+		// mean brace expansion by the letter. The third has it and means
+		// the terminal bell, so a dialect that answers no falls through
+		// to its own refusal rather than to a silent no-op — which is
+		// why this reaches badSetOptionLetter and `-f` above does not.
+		// Measured 2026-09-11: `set -B` in that shell writes nothing and
+		// leaves `{a,b}` expanding, and ours has never implemented its
+		// bell.
+		if r.ask(r.sem().SetBTurnsOffBraceExpansion, "`set -B` turning brace expansion off") {
+			r.noBraceExpand = !on
+			return true
+		}
+		return r.setLetterAbsent(opt, on)
+	case 's':
+		// ksh93's sort letter: the operands `set` is given — or, with
+		// none, the positional parameters already there — come back in
+		// order. It is not an option: nothing is turned on, `$-` does not
+		// change, and `+s` sorts exactly as `-s` does. zsh has the letter
+		// and means an invocation option by it, so its own table above
+		// answers first; bash refuses it and dash takes it as the
+		// invocation's standard-input letter. See
+		// Semantics.SetSLetterSortsTheOperands.
+		if r.ask(r.sem().SetSLetterSortsTheOperands, "`set -s` sorting the operands") {
+			r.setSortsOperands = true
+			return true
+		}
+		return r.setLetterAbsent(opt, on)
+	default:
+		// A letter this shell has not got. What comes back is whether to
+		// carry on rather than whether it worked: one dialect reports it
+		// and reads the letters behind it, and the debt it leaves — the
+		// usage block and the fatality — is on the runner for
+		// finishSetRefusals to pay. The other four stop here, which is
+		// what a false says.
+		return r.badSetOptionLetter(opt, on)
+	}
+	return true
+}
+
+// setTLetterWithheld is `set -t` or `set +t` in a dialect that does not move
+// the letter: whether to carry on.
+func (r *Runner) setTLetterWithheld(opt rune, on bool) bool {
+	if r.unspecified {
+		return false
+	}
+	// A shell that *has* the letter and will not move it still
+	// grants a request for the state it is already in, which is
+	// the rule every long name follows. Measured 2026-09-10 in
+	// the one dialect that refuses it: `set +t` there is silent
+	// at 0 with the option off, and `set -t` is silent at 0 in a
+	// shell started with `-t` — while the move in either
+	// direction is `can't change option`. A shell that has not
+	// got the letter at all refuses both, which is why the grant
+	// hangs on the dialect saying it has the letter rather than
+	// on the state alone.
+	has := strings.ContainsRune(r.diag().ImmovableOptionLetters["set"], opt)
+	if has && r.atInvocation && r.sem().ImmovableOptionsSetAtInvocation == Yes {
+		// And the same shell takes it on the command line that
+		// started it, which is a route split inside one shell:
+		// measured, `zsh -t script` runs one line where `set -t`
+		// in that script stops it dead. The letter's state is
+		// the same `onecmd` the name writes, so `$-` reports `t`
+		// either way round.
+		r.onecmd = on
+		return true
+	}
+	if on == r.onecmd && has {
+		return true
+	}
+	return r.badSetOptionLetter(opt, on)
+}
+
+// setRLetter is `set -r` or `set +r` in a dialect that has the letter:
+// whether to carry on.
+func (r *Runner) setRLetter(on bool) bool {
+	if on {
+		r.enterRestricted()
+		return true
+	}
+	if !r.restricted {
+		// Not in the mode, so the request is for the state this shell
+		// is already in and is granted — silently, at 0, in both
+		// columns that have the letter. The dialect is not asked,
+		// which is what keeps the axis on the one line that reaches
+		// it.
+		return true
+	}
+	if r.ask(r.sem().RestrictedModeIsLeftByTheLetter,
+		"`set +r` handing back what restricted mode withheld") {
+		r.leaveRestricted()
+		return true
+	}
+	if r.unspecified {
+		return false
+	}
+	return r.restrictedLetterTurnedOff()
 }
 
 // setOption applies `set -o name`, reporting whether the name is one we have.
@@ -2922,7 +2974,6 @@ func (r *Runner) parameterNames() []string {
 	return out
 }
 
-//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func biUnset(r *Runner, _ context.Context, args []string) int {
 	letters := r.sem().UnsetOptions
 	if letters == "" {
@@ -2977,52 +3028,8 @@ func biUnset(r *Runner, _ context.Context, args []string) int {
 		// Ahead of the axis below, which is the question about a name that is
 		// *not* a reference — a real disagreement, and one this branch does
 		// not reach. See interp/nameref.go.
-		rest := args[:0:0]
-		status := 0
-		for _, name := range args {
-			if !r.isNameref(name) {
-				rest = append(rest, name)
-				continue
-			}
-			if r.attrHas(name, attrReadonly) {
-				// A **frozen reference**, which `declare -rn r=v` makes and
-				// which this branch used to take away in silence. The freeze
-				// is the reference's own — measured 2026-09-16 on bash
-				// 5.3.20, `v=1; declare -rn r=v; unset -n r` is `unset: r:
-				// cannot unset: readonly variable` at 1 and leaves `r` still
-				// aimed at `v`, while `unset -n` over an unfrozen reference
-				// is the silent 0 above. Same sentence and same route as the
-				// plain `unset` refusal, so a script cannot use `-n` to take
-				// apart what it may not unset.
-				if code := r.unsetReadonly(name); code != 0 {
-					status = code
-				}
-				if r.unspecified || r.ctl == controlExit {
-					return r.status
-				}
-				continue
-			}
-			r.unsetNameref(name)
-			// And the **variable** goes with the reference, letters and
-			// all. `unset -n` is not "take the `n` letter off" — that is
-			// `typeset +n`, which leaves the target's name behind as an
-			// ordinary value. Measured 2026-09-22 on bash 5.3.20:
-			//
-			//	typeset -nx r=v; unset -n r; typeset -p r   r: not found
-			//	the same, then `r=plain; typeset -p r`      declare -- r="plain"
-			//	the same, then `env`                        no `r` at all
-			//
-			// So the export attribute does not survive it, and neither does
-			// anything else the cell carried. Deleting the reference alone
-			// left `declare -x r` standing over nothing, and a later plain
-			// assignment was then still handed to every child.
-			//
-			// unsetOneName rather than unsetName: the reference is already
-			// gone from the table, so there is nothing left to walk through,
-			// and walking would remove what the reference used to point at.
-			r.unsetOneName(name)
-		}
-		if len(rest) == 0 {
+		rest, status, done := r.unsetReferences(args)
+		if done {
 			return status
 		}
 		args = rest
@@ -3040,6 +3047,63 @@ func biUnset(r *Runner, _ context.Context, args []string) int {
 		// silent at 0 where plain `unset 1x` refuses the identifier.
 		return r.unsetOnlyRefusingReadonly(args)
 	}
+	return r.unsetVariables(args, opts)
+}
+
+// unsetReferences removes the references among args for `unset -n`, and
+// answers the names that are not references, and the status where that is
+// the end of the builtin.
+func (r *Runner) unsetReferences(args []string) (rest []string, status int, done bool) {
+	rest = args[:0:0]
+	for _, name := range args {
+		if !r.isNameref(name) {
+			rest = append(rest, name)
+			continue
+		}
+		if r.attrHas(name, attrReadonly) {
+			// A **frozen reference**, which `declare -rn r=v` makes and
+			// which this branch used to take away in silence. The freeze
+			// is the reference's own — measured 2026-09-16 on bash
+			// 5.3.20, `v=1; declare -rn r=v; unset -n r` is `unset: r:
+			// cannot unset: readonly variable` at 1 and leaves `r` still
+			// aimed at `v`, while `unset -n` over an unfrozen reference
+			// is the silent 0 above. Same sentence and same route as the
+			// plain `unset` refusal, so a script cannot use `-n` to take
+			// apart what it may not unset.
+			if code := r.unsetReadonly(name); code != 0 {
+				status = code
+			}
+			if r.unspecified || r.ctl == controlExit {
+				return nil, r.status, true
+			}
+			continue
+		}
+		r.unsetNameref(name)
+		// And the **variable** goes with the reference, letters and
+		// all. `unset -n` is not "take the `n` letter off" — that is
+		// `typeset +n`, which leaves the target's name behind as an
+		// ordinary value. Measured 2026-09-22 on bash 5.3.20:
+		//
+		//	typeset -nx r=v; unset -n r; typeset -p r   r: not found
+		//	the same, then `r=plain; typeset -p r`      declare -- r="plain"
+		//	the same, then `env`                        no `r` at all
+		//
+		// So the export attribute does not survive it, and neither does
+		// anything else the cell carried. Deleting the reference alone
+		// left `declare -x r` standing over nothing, and a later plain
+		// assignment was then still handed to every child.
+		//
+		// unsetOneName rather than unsetName: the reference is already
+		// gone from the table, so there is nothing left to walk through,
+		// and walking would remove what the reference used to point at.
+		r.unsetOneName(name)
+	}
+	return rest, status, len(rest) == 0
+}
+
+// unsetVariables is `unset` of the variables args name, opts being the
+// letters it was given.
+func (r *Runner) unsetVariables(args []string, opts string) int {
 	// After `-f`, so that a function name keeps its own laxer rule: bash
 	// takes `unset -f 1x` without a word where it refuses `unset 1x`.
 	letterV := strings.ContainsRune(opts, 'v')
@@ -3156,179 +3220,14 @@ func biUnset(r *Runner, _ context.Context, args []string) int {
 			continue
 		}
 		if subscripted {
-			// A parameter this shell has not got refuses by name, ahead of
-			// every reading of the brackets — the subscript of a name that
-			// holds nothing is read as arithmetic, and the complaint that
-			// came back was about the *key's* value rather than about the
-			// table. See refuseAbsentParameterUnset.
-			if reason, absent := r.refuseAbsentParameterUnset(base); absent {
-				r.diagf("%s: %s\n", base, reason)
-				status = 1
-				continue
+			var stop bool
+			el := unsetOperand{
+				base: base, raw: raw, sub: sub, name: name,
+				lexed: lexed, throughAReference: subscriptIsTheReferences,
 			}
-			// A name the shell has never heard of takes its brackets with
-			// it: they are not read, so the arithmetic in them neither
-			// fails nor increments anything. Read rather than asked, for
-			// ArithSubscriptSkippedWhenNameUnset's reason — the readings
-			// agree on every subscript that has no error and no side
-			// effect, so asking here would refuse `unset nope[1]` over a
-			// difference it cannot make.
-			//
-			// It carries no status either, which is the row that separates
-			// this from "the operand succeeded": under
-			// UnsetStatusIsTheLastSubscripts an earlier failure still
-			// stands behind it.
-			if r.sem().UnsetSubscriptSkippedWhenNameUnset == Yes && !r.nameIsSet(base) {
-				continue
+			if status, stop = r.unsetElement(el, status); stop {
+				return status
 			}
-			// **And the round is here, behind the name**, because it is an
-			// expansion and an expansion in a subscript can run a command.
-			// A script passing text it did not write into `unset` — `v='a[$(
-			// … )]'; unset "$v"` — had that command run here where bash
-			// never reaches it, which is the defect and not an edge (#4037).
-			//
-			// Measured 2026-09-21, bash 5.3.20 and 3.2.57 alike, with
-			// `$(echo INJECTION! >&2 ; echo 0)` as the subscript's text:
-			//
-			//	unset "$v", no variable of that name   nothing runs, status 0
-			//	unset "$v", `a` readonly               refused, nothing runs
-			//	unset "$v", `a=(x y z)`                it runs, element gone
-			//	read "$v" / printf -v "$v" / declare "$v=hi" / test -v "$v"
-			//	                                       it runs, in both shells
-			//
-			// So it is the **route** that decides and not the text, and this
-			// route's answer is "only once the name is there". The two
-			// refusals above — an absent parameter and a frozen one — are
-			// measured ahead of it in the same sweep and were already
-			// written ahead of it here; what stood in the wrong place was
-			// this round alone, which ran before either of them could
-			// answer. Semantics.UnsetExpandsAFlatSubscript is whether this
-			// shell rounds and Runner.ExpandsAnOperandsSubscriptAgain
-			// whether the session still permits it — one of the four
-			// surfaces `shopt -s assoc_expand_once` names (#3298).
-			//
-			// The whole-array reading is about the **token the operand
-			// carried**, so it is read here, in front of the round. `@` and
-			// `*` name every element when they are what the subscript says;
-			// an `@` a round *produces* is an operand the arithmetic reader
-			// has no value for, and the array is left standing. Measured
-			// 2026-09-21 from a directory holding three files, bash 5.3.20
-			// and 3.2.57 alike, over `a=(x y)`:
-			//
-			//	unset "a[@]"                       the array is emptied
-			//	w='a[$(echo @)]'; unset "$w"       `@: operand expected`, 1
-			//	k=@; w='a[$k]'; unset "$w"         the same sentence
-			//	unset "a[*]" / the arrived `*`     the same pair of answers
-			//
-			// Both columns agree, so this is not a version's quirk; and the
-			// two spellings of the arrival agree with each other, so it is
-			// the *provenance* and not the substitution. Read off the text
-			// rather than off a flag because that is what the round moves:
-			// `sub` after it is the key, and this is the question about what
-			// was written (#4070).
-			everyElement := sub == "@" || sub == "*"
-			if !lexed {
-				// A subscript the parser read is not read again: it reached
-				// `unset` as a word and was expanded once, which is the
-				// measurement in subscriptOperandRead — `unset m[$b]` with
-				// `b='x$y'` and a table holding both `x$y` and `xZZZ` takes
-				// the literal key away in bash 5.3.20, where `unset "m[$b]"`
-				// takes the expanded one. The axis is about the *text* shape
-				// and the switch beside it is a script turning that round
-				// off; a lexed subscript never reaches either.
-				sub = r.operandSubscriptText(base, raw, sub, r.sem().UnsetExpandsAFlatSubscript,
-					"`unset` expanding a subscript that reached it as text")
-				if r.unspecified {
-					return r.status
-				}
-			}
-			// `unset a[1]` is about one element and not about the array.
-			// The subscript was read as part of the name, so the whole thing
-			// was deleted from a table it was never in and nothing happened
-			// at all.
-			if r.assocDeclared(base) {
-				// The compatibility level reaches a keyed array too, and it
-				// is the one place the span spelling is not the key's:
-				// measured 2026-09-22 on bash 5.3.20, `declare -A a=([k]=1);
-				// BASH_COMPAT=51; unset a[@]` removes the variable at status
-				// 0, where the modern reading takes the element called `@`
-				// and leaves the table standing. Asked before the key
-				// reading rather than inside it, because the older answer is
-				// not about a key at all.
-				if everyElement && r.compatAtMost(51) {
-					status = r.carryUnsetStatus(status, r.unsetName(base))
-					continue
-				}
-				// `[@]` is a key like any other where the attribute is on:
-				// no shell measured clears a keyed array through it, so the
-				// whole-array reading below is the indexed array's alone.
-				r.unsetAssocElem(base, sub)
-				continue
-			}
-			if everyElement {
-				// Every element rather than one, in two of the three shells
-				// with arrays. The third reads the brackets as an expression
-				// here as everywhere else, and falls through to it.
-				if handled, code := r.unsetWholeArray(base); handled {
-					status = r.carryUnsetStatus(status, code)
-					continue
-				}
-			}
-			if handled, code := r.unsetSubscriptRange(base, sub); handled {
-				// A subscript written as a pair, where the dialect reads the
-				// comma as a range rather than as the arithmetic operator
-				// whose value is its right operand. Ahead of the single
-				// reading rather than inside it, because a range names a
-				// span and a span is not a subscript.
-				status = r.carryUnsetStatus(status, code)
-				if r.ctl == controlExit {
-					return status
-				}
-				continue
-			}
-			if r.unspecified {
-				return r.status
-			}
-			if handled, code := r.unsetFlaggedSubscript(base, name, sub); handled {
-				// A subscript flag group — `unset 'a[(r)y]'` — which names
-				// its element by searching rather than by counting. Ahead of
-				// the arithmetic below, which is what the whole operand went
-				// to before and what made it `bad math expression`.
-				status = r.carryUnsetStatus(status, code)
-				if r.ctl == controlExit {
-					return status
-				}
-				continue
-			}
-			if handled, code := r.unsetEmptySubscript(base, sub); handled {
-				// A subscript written with nothing in it, which is what
-				// `unset "a[$i]"` is once a blank `$i` has gone in. Ahead of
-				// the arithmetic below, which read it as the expression that
-				// is zero in every dialect and so removed the array's
-				// *first* element at status 0. See unsetEmptySubscript.
-				status = r.carryUnsetStatus(status, code)
-				if r.ctl == controlExit {
-					return status
-				}
-				continue
-			}
-			idx, err := r.subscriptValueOfReference(sub)
-			if err != nil {
-				// Reported by every shell in the panel, and silent here: the
-				// error came back and nothing read it, so `unset a[b c]` was
-				// a no-op at status 0. What follows differs — bash gives up
-				// on the script and the other two leave a failed builtin
-				// behind — but nobody says nothing.
-				status = r.badSubscriptToUnset(sub, err)
-				if r.operandGaveUpTheBuiltin() {
-					return status
-				}
-				continue
-			}
-			outerRef := r.unsetElementThroughAReference
-			r.unsetElementThroughAReference = subscriptIsTheReferences
-			status = r.carryUnsetStatus(status, r.unsetArrayElem(base, idx, sub))
-			r.unsetElementThroughAReference = outerRef
 			continue
 		}
 		if handled, code := r.unsetTheFunctionInstead(name, letterV); handled {
@@ -3361,6 +3260,240 @@ func biUnset(r *Runner, _ context.Context, args []string) int {
 	return status
 }
 
+// unsetOperand is one subscripted operand of `unset`, taken apart: the name
+// the removal lands on, the subscript as written and as it stands, and the
+// operand itself.
+type unsetOperand struct {
+	base, raw, sub, name string
+	// lexed says the brackets were the parser's. See
+	// Runner.operandBracketsWereLexed.
+	lexed bool
+	// throughAReference says the subscript is a reference's rather than
+	// the script's. See refuseSubscriptOnAScalar.
+	throughAReference bool
+}
+
+// unsetElement removes the element a subscripted operand names, and answers
+// the builtin's status after it and whether the builtin ends there. status is
+// the status before it.
+func (r *Runner) unsetElement(el unsetOperand, status int) (int, bool) {
+	base, sub := el.base, el.sub
+	// A parameter this shell has not got refuses by name, ahead of
+	// every reading of the brackets — the subscript of a name that
+	// holds nothing is read as arithmetic, and the complaint that
+	// came back was about the *key's* value rather than about the
+	// table. See refuseAbsentParameterUnset.
+	if reason, absent := r.refuseAbsentParameterUnset(base); absent {
+		r.diagf("%s: %s\n", base, reason)
+		return 1, false
+	}
+	// A name the shell has never heard of takes its brackets with
+	// it: they are not read, so the arithmetic in them neither
+	// fails nor increments anything. Read rather than asked, for
+	// ArithSubscriptSkippedWhenNameUnset's reason — the readings
+	// agree on every subscript that has no error and no side
+	// effect, so asking here would refuse `unset nope[1]` over a
+	// difference it cannot make.
+	//
+	// It carries no status either, which is the row that separates
+	// this from "the operand succeeded": under
+	// UnsetStatusIsTheLastSubscripts an earlier failure still
+	// stands behind it.
+	if r.sem().UnsetSubscriptSkippedWhenNameUnset == Yes && !r.nameIsSet(base) {
+		return status, false
+	}
+	// **And the round is here, behind the name**, because it is an
+	// expansion and an expansion in a subscript can run a command.
+	// A script passing text it did not write into `unset` — `v='a[$(
+	// … )]'; unset "$v"` — had that command run here where bash
+	// never reaches it, which is the defect and not an edge (#4037).
+	//
+	// Measured 2026-09-21, bash 5.3.20 and 3.2.57 alike, with
+	// `$(echo INJECTION! >&2 ; echo 0)` as the subscript's text:
+	//
+	//	unset "$v", no variable of that name   nothing runs, status 0
+	//	unset "$v", `a` readonly               refused, nothing runs
+	//	unset "$v", `a=(x y z)`                it runs, element gone
+	//	read "$v" / printf -v "$v" / declare "$v=hi" / test -v "$v"
+	//	                                       it runs, in both shells
+	//
+	// So it is the **route** that decides and not the text, and this
+	// route's answer is "only once the name is there". The two
+	// refusals above — an absent parameter and a frozen one — are
+	// measured ahead of it in the same sweep and were already
+	// written ahead of it here; what stood in the wrong place was
+	// this round alone, which ran before either of them could
+	// answer. Semantics.UnsetExpandsAFlatSubscript is whether this
+	// shell rounds and Runner.ExpandsAnOperandsSubscriptAgain
+	// whether the session still permits it — one of the four
+	// surfaces `shopt -s assoc_expand_once` names (#3298).
+	//
+	// The whole-array reading is about the **token the operand
+	// carried**, so it is read here, in front of the round. `@` and
+	// `*` name every element when they are what the subscript says;
+	// an `@` a round *produces* is an operand the arithmetic reader
+	// has no value for, and the array is left standing. Measured
+	// 2026-09-21 from a directory holding three files, bash 5.3.20
+	// and 3.2.57 alike, over `a=(x y)`:
+	//
+	//	unset "a[@]"                       the array is emptied
+	//	w='a[$(echo @)]'; unset "$w"       `@: operand expected`, 1
+	//	k=@; w='a[$k]'; unset "$w"         the same sentence
+	//	unset "a[*]" / the arrived `*`     the same pair of answers
+	//
+	// Both columns agree, so this is not a version's quirk; and the
+	// two spellings of the arrival agree with each other, so it is
+	// the *provenance* and not the substitution. Read off the text
+	// rather than off a flag because that is what the round moves:
+	// `sub` after it is the key, and this is the question about what
+	// was written (#4070).
+	everyElement := sub == "@" || sub == "*"
+	if !el.lexed {
+		// A subscript the parser read is not read again: it reached
+		// `unset` as a word and was expanded once, which is the
+		// measurement in subscriptOperandRead — `unset m[$b]` with
+		// `b='x$y'` and a table holding both `x$y` and `xZZZ` takes
+		// the literal key away in bash 5.3.20, where `unset "m[$b]"`
+		// takes the expanded one. The axis is about the *text* shape
+		// and the switch beside it is a script turning that round
+		// off; a lexed subscript never reaches either.
+		sub = r.operandSubscriptText(base, el.raw, sub, r.sem().UnsetExpandsAFlatSubscript,
+			"`unset` expanding a subscript that reached it as text")
+		if r.unspecified {
+			return r.status, true
+		}
+	}
+	// `unset a[1]` is about one element and not about the array.
+	// The subscript was read as part of the name, so the whole thing
+	// was deleted from a table it was never in and nothing happened
+	// at all.
+	if r.assocDeclared(base) {
+		// The compatibility level reaches a keyed array too, and it
+		// is the one place the span spelling is not the key's:
+		// measured 2026-09-22 on bash 5.3.20, `declare -A a=([k]=1);
+		// BASH_COMPAT=51; unset a[@]` removes the variable at status
+		// 0, where the modern reading takes the element called `@`
+		// and leaves the table standing. Asked before the key
+		// reading rather than inside it, because the older answer is
+		// not about a key at all.
+		if everyElement && r.compatAtMost(51) {
+			return r.carryUnsetStatus(status, r.unsetName(base)), false
+		}
+		// `[@]` is a key like any other where the attribute is on:
+		// no shell measured clears a keyed array through it, so the
+		// whole-array reading below is the indexed array's alone.
+		r.unsetAssocElem(base, sub)
+		return status, false
+	}
+	if everyElement {
+		// Every element rather than one, in two of the three shells
+		// with arrays. The third reads the brackets as an expression
+		// here as everywhere else, and falls through to it.
+		if handled, code := r.unsetWholeArray(base); handled {
+			return r.carryUnsetStatus(status, code), false
+		}
+	}
+	return r.unsetOneElement(el, sub, status)
+}
+
+// unsetOneElement removes the one element, or span of them, that sub names
+// in the indexed array el.base, for unsetElement.
+func (r *Runner) unsetOneElement(el unsetOperand, sub string, status int) (int, bool) {
+	base := el.base
+	if handled, code := r.unsetSubscriptRange(base, sub); handled {
+		// A subscript written as a pair, where the dialect reads the
+		// comma as a range rather than as the arithmetic operator
+		// whose value is its right operand. Ahead of the single
+		// reading rather than inside it, because a range names a
+		// span and a span is not a subscript.
+		status = r.carryUnsetStatus(status, code)
+		return status, r.ctl == controlExit
+	}
+	if r.unspecified {
+		return r.status, true
+	}
+	if handled, code := r.unsetFlaggedSubscript(base, el.name, sub); handled {
+		// A subscript flag group — `unset 'a[(r)y]'` — which names
+		// its element by searching rather than by counting. Ahead of
+		// the arithmetic below, which is what the whole operand went
+		// to before and what made it `bad math expression`.
+		status = r.carryUnsetStatus(status, code)
+		return status, r.ctl == controlExit
+	}
+	if handled, code := r.unsetEmptySubscript(base, sub); handled {
+		// A subscript written with nothing in it, which is what
+		// `unset "a[$i]"` is once a blank `$i` has gone in. Ahead of
+		// the arithmetic below, which read it as the expression that
+		// is zero in every dialect and so removed the array's
+		// *first* element at status 0. See unsetEmptySubscript.
+		status = r.carryUnsetStatus(status, code)
+		return status, r.ctl == controlExit
+	}
+	idx, err := r.subscriptValueOfReference(sub)
+	if err != nil {
+		// Reported by every shell in the panel, and silent here: the
+		// error came back and nothing read it, so `unset a[b c]` was
+		// a no-op at status 0. What follows differs — bash gives up
+		// on the script and the other two leave a failed builtin
+		// behind — but nobody says nothing.
+		status = r.badSubscriptToUnset(sub, err)
+		return status, r.operandGaveUpTheBuiltin()
+	}
+	outerRef := r.unsetElementThroughAReference
+	r.unsetElementThroughAReference = el.throughAReference
+	status = r.carryUnsetStatus(status, r.unsetArrayElem(base, idx, sub))
+	r.unsetElementThroughAReference = outerRef
+	return status, false
+}
+
+// unsetTheOtherHalf is what an `unset` of name does to the other half of the
+// tie t it is one half of. See unsetName for the measurements.
+func (r *Runner) unsetTheOtherHalf(name string, t tie) {
+	other := t.scalar
+	if name == t.scalar {
+		other = t.array
+	}
+	if !t.wordless {
+		if !t.special {
+			r.untie(name)
+		}
+		orphans := r.unsetOrphansTheArrayHalf(t)
+		r.unsetOneName(other)
+		if orphans {
+			// A local of the scalar half, which held the array half
+			// only as its mirror: the caller's array half goes too, and
+			// stays gone. See interp/tieorphan.go (#6838).
+			r.orphanTheArrayHalf(t)
+		}
+		return
+	}
+	// The half that stays is **emptied** rather than left holding
+	// what the pair held, which is the row a set test alone cannot
+	// see: measured, `watch=(a b); unset watch` leaves `$WATCH`
+	// empty at `${+WATCH}` of 1, and `unset WATCH` leaves
+	// `${#watch}` at 0. Written through the mirror guard, because
+	// the half being removed is about to go and a mirror into it
+	// would put the emptied value back on a name nothing should
+	// have.
+	// And only where the other half is still there: a script that
+	// takes both halves away one line at a time ends with neither,
+	// which is what `${+WATCH}` and `${+watch}` both being 0 after
+	// `unset watch; unset WATCH` says. Without this the second
+	// `unset` wrote an empty value onto the half the first had
+	// already removed and brought it back.
+	if !r.nameIsSet(other) {
+		return
+	}
+	was := r.mirroring
+	r.mirroring = true
+	if other == t.scalar {
+		r.setVar(other, "")
+	} else {
+		r.setArray(other, nil)
+	}
+	r.mirroring = was
+}
+
 // unsetName removes one whole parameter, whatever kind it is, and reports the
 // status the operand leaves behind.
 //
@@ -3373,8 +3506,6 @@ func biUnset(r *Runner, _ context.Context, args []string) int {
 // the loops above keep their own: the builtin's status is the operands' and
 // not the runner's, and a removal that happened must not overwrite a refusal
 // that came before it.
-//
-//nolint:nestif // complexity outlier: refactor in #7907
 func (r *Runner) unsetName(name string) int {
 	if r.producedTableDiscardsAWholeWrite(name) {
 		// A produced table whose `unset` is taken and does nothing: the
@@ -3525,48 +3656,7 @@ func (r *Runner) unsetName(name string) int {
 		// leaves `${+sca}` at 0 there, and so does `unset PATH` for `path`.
 		// So this is not a change to what `unset` means for a tie; it is
 		// the one join that is not one (#4999).
-		other := t.scalar
-		if name == t.scalar {
-			other = t.array
-		}
-		if t.wordless {
-			// The half that stays is **emptied** rather than left holding
-			// what the pair held, which is the row a set test alone cannot
-			// see: measured, `watch=(a b); unset watch` leaves `$WATCH`
-			// empty at `${+WATCH}` of 1, and `unset WATCH` leaves
-			// `${#watch}` at 0. Written through the mirror guard, because
-			// the half being removed is about to go and a mirror into it
-			// would put the emptied value back on a name nothing should
-			// have.
-			// And only where the other half is still there: a script that
-			// takes both halves away one line at a time ends with neither,
-			// which is what `${+WATCH}` and `${+watch}` both being 0 after
-			// `unset watch; unset WATCH` says. Without this the second
-			// `unset` wrote an empty value onto the half the first had
-			// already removed and brought it back.
-			if r.nameIsSet(other) {
-				was := r.mirroring
-				r.mirroring = true
-				if other == t.scalar {
-					r.setVar(other, "")
-				} else {
-					r.setArray(other, nil)
-				}
-				r.mirroring = was
-			}
-		} else {
-			if !t.special {
-				r.untie(name)
-			}
-			orphans := r.unsetOrphansTheArrayHalf(t)
-			r.unsetOneName(other)
-			if orphans {
-				// A local of the scalar half, which held the array half
-				// only as its mirror: the caller's array half goes too, and
-				// stays gone. See interp/tieorphan.go (#6838).
-				r.orphanTheArrayHalf(t)
-			}
-		}
+		r.unsetTheOtherHalf(name, t)
 	}
 	// A name holding counted slots keeps them, and everything else about it.
 	// See Runner.unsetLeavesTheSlots.
@@ -4586,7 +4676,55 @@ func hasOption(args []string, letter byte) bool {
 	return false
 }
 
-//nolint:nestif // complexity outlier: refactor in #7907
+// shiftOperands reads shift's operands, args, into the count n and the names
+// of arrays to shift, and answers those names, the operand a complaint
+// names, and the status where reading them ends the builtin.
+//
+// The two readings part company in only two places: a first word
+// that names an array, which is a name to zsh and a count to
+// everyone else, and words behind the count, which zsh takes as
+// names and the others ignore. Everywhere else the answer cannot
+// change what happens, so asking there would refuse a program the
+// core can already run.
+func (r *Runner) shiftOperands(args []string, marked bool, n *int) (names []string, operand string, st int, done bool) {
+	if r.shiftNamed(args[0]) {
+		switch {
+		case r.ask(r.sem().ShiftNamesAreArrays, "`shift` taking array names as operands"):
+			// The first word is already a name, so there is no count word to
+			// read and the default of one stands.
+			return args, shiftAbsentOperand, 0, false
+		case r.unspecified:
+			return nil, "", r.status, true
+		}
+	}
+	if countSt, stop := r.shiftCount(args[0], marked, n); stop {
+		return nil, "", countSt, true
+	}
+	// Words behind a count that reads: names to zsh, ignored
+	// everywhere else, and the difference shows even when none of
+	// them is an array — the positional parameters are left alone
+	// whenever any name is given. Asked only once the count itself
+	// stands, because a count that does not read ends the builtin
+	// before the rest of the line can matter.
+	if len(args) > 1 {
+		switch {
+		case r.ask(r.sem().ShiftNamesAreArrays, "`shift` taking array names as operands"):
+			names = args[1:]
+		case r.unspecified:
+			return nil, "", r.status, true
+		}
+	}
+	if len(names) == 0 {
+		// Not names, so it is one operand too many — and the
+		// column that refuses does so ahead of both ends of the
+		// range below.
+		if extraSt, stop := r.extraNumericOperands("shift", args); stop {
+			return nil, "", extraSt, true
+		}
+	}
+	return names, args[0], 0, false
+}
+
 func biShift(r *Runner, _ context.Context, args []string) int {
 	n := 1
 	// What the complaint names differs from what the shift does: one dialect
@@ -4648,52 +4786,10 @@ func biShift(r *Runner, _ context.Context, args []string) int {
 	// other word is a count. See Semantics.ShiftNamesAreArrays.
 	var names []string
 	if len(args) > 0 {
-		// The two readings part company in only two places: a first word
-		// that names an array, which is a name to zsh and a count to
-		// everyone else, and words behind the count, which zsh takes as
-		// names and the others ignore. Everywhere else the answer cannot
-		// change what happens, so asking there would refuse a program the
-		// core can already run.
-		named := false
-		if r.shiftNamed(args[0]) {
-			switch {
-			case r.ask(r.sem().ShiftNamesAreArrays, "`shift` taking array names as operands"):
-				named = true
-			case r.unspecified:
-				return r.status
-			}
-		}
-		if named {
-			// The first word is already a name, so there is no count word to
-			// read and the default of one stands.
-			names = args
-		} else {
-			operand = args[0]
-			if st, done := r.shiftCount(args[0], marked, &n); done {
-				return st
-			}
-			// Words behind a count that reads: names to zsh, ignored
-			// everywhere else, and the difference shows even when none of
-			// them is an array — the positional parameters are left alone
-			// whenever any name is given. Asked only once the count itself
-			// stands, because a count that does not read ends the builtin
-			// before the rest of the line can matter.
-			if len(args) > 1 {
-				switch {
-				case r.ask(r.sem().ShiftNamesAreArrays, "`shift` taking array names as operands"):
-					names = args[1:]
-				case r.unspecified:
-					return r.status
-				}
-			}
-			if len(names) == 0 {
-				// Not names, so it is one operand too many — and the
-				// column that refuses does so ahead of both ends of the
-				// range below.
-				if st, done := r.extraNumericOperands("shift", args); done {
-					return st
-				}
-			}
+		var st int
+		var done bool
+		if names, operand, st, done = r.shiftOperands(args, marked, &n); done {
+			return st
 		}
 	}
 	if n < 0 {
@@ -5506,7 +5602,78 @@ func (r *Runner) cdOptions(args []string) (rest []string, opts cdFlags, code int
 	return done(args, 0)
 }
 
-//nolint:gocognit // complexity outlier: refactor in #7907
+// cdThroughCdpath searches CDPATH for dir, and answers the directory `cd`
+// goes on with, whether the move is announced, and the status where the
+// search ends `cd` there. named is what a miss is reported against.
+//
+// CDPATH, searched for an operand that is not absolute and does not
+// lead with a dot — `cd ./x` names a place, not a search. The entry
+// that wins decides the announcement: a plain `.` moves quietly, and
+// any other winner is printed — in three of the four; zsh moves in
+// silence either way.
+//
+// One column searches a dotted operand too and refuses a miss
+// outright, which is the same axis read in two places: see
+// Semantics.CdpathReplacesTheRelativeLookup.
+func (r *Runner) cdThroughCdpath(dir, named string) (to string, announced bool, code int, stop bool) {
+	found, viaPath, searched := r.searchCdpath(dir)
+	if r.unspecified {
+		return "", false, 2, true
+	}
+	switch {
+	case viaPath != "":
+		if viaPath != "." &&
+			r.ask(r.sem().CdpathAnnouncesTheDirectory, "`cd` printing where CDPATH sent it") {
+			announced = true
+		}
+		if r.unspecified {
+			return "", false, 2, true
+		}
+		dir = found
+	case searched && r.cdpathReplacesTheLookup():
+		// The search ran and missed, in the shell where there is no
+		// ordinary relative lookup left to fall back to. What it says is
+		// the ordinary missing-directory sentence, which is what the
+		// reference writes, so the failure below does the talking.
+		return "", false, r.cdNotThere(named), true
+	}
+	if r.unspecified {
+		return "", false, 2, true
+	}
+	return dir, announced, 0, false
+}
+
+// cdThroughAVariable is the last resort for an operand that named no
+// directory: a variable holding one. It answers the directory `cd` goes on
+// with, and — where the move is announced — the value as written.
+func (r *Runner) cdThroughAVariable(old, dir string) (to, announce string, announced bool) {
+	if r.sem().CdVariableIsANamedDirectory == Yes {
+		// The other reading: the operand is a `~name` without the tilde,
+		// so the name is its first component, the value has to be
+		// absolute, and nothing is announced. See
+		// Semantics.CdVariableIsANamedDirectory.
+		//
+		// Asked of the path as written rather than through
+		// enterableFromHere, which cleans it first: `v/..` is the
+		// directory itself to a lexical reading and no such file to the
+		// `cd` that follows, measured — so the variable is what has to
+		// answer for it.
+		if r.enterable(old+"/"+dir) != nil {
+			name, rest, _ := strings.Cut(dir, "/")
+			if value, ok := r.getVar(name); ok && strings.HasPrefix(value, "/") {
+				dir = filepath.Clean(value + "/" + rest)
+			}
+		}
+		return dir, "", false
+	}
+	if !r.enterableFromHere(old, dir) {
+		if value, ok := r.getVar(dir); ok {
+			return value, value, true
+		}
+	}
+	return dir, "", false
+}
+
 func biCd(r *Runner, ctx context.Context, args []string) int {
 	if r.restricted {
 		// Before the options and before the operand, which is measured: a
@@ -5600,38 +5767,9 @@ func biCd(r *Runner, ctx context.Context, args []string) int {
 	}
 	announced := false
 	if !filepath.IsAbs(dir) && !dash {
-		// CDPATH, searched for an operand that is not absolute and does not
-		// lead with a dot — `cd ./x` names a place, not a search. The entry
-		// that wins decides the announcement: a plain `.` moves quietly, and
-		// any other winner is printed — in three of the four; zsh moves in
-		// silence either way.
-		//
-		// One column searches a dotted operand too and refuses a miss
-		// outright, which is the same axis read in two places: see
-		// Semantics.CdpathReplacesTheRelativeLookup.
-		found, viaPath, searched := r.searchCdpath(dir)
-		if r.unspecified {
-			return 2
-		}
-		switch {
-		case viaPath != "":
-			if viaPath != "." &&
-				r.ask(r.sem().CdpathAnnouncesTheDirectory, "`cd` printing where CDPATH sent it") {
-				announced = true
-			}
-			if r.unspecified {
-				return 2
-			}
-			dir = found
-		case searched && r.cdpathReplacesTheLookup():
-			// The search ran and missed, in the shell where there is no
-			// ordinary relative lookup left to fall back to. What it says is
-			// the ordinary missing-directory sentence, which is what the
-			// reference writes, so the failure below does the talking.
-			return r.cdNotThere(named)
-		}
-		if r.unspecified {
-			return 2
+		var stop bool
+		if dir, announced, code, stop = r.cdThroughCdpath(dir, named); stop {
+			return code
 		}
 	}
 	// The last resort before the failure, for the shell that has it: an
@@ -5658,28 +5796,7 @@ func biCd(r *Runner, ctx context.Context, args []string) int {
 	// what said it was a second statement of a rule the name syntax already
 	// makes true, and those are the branches that rot.
 	if !announced && r.cdOperandCanNameAVariable && !filepath.IsAbs(dir) && !dash {
-		if r.sem().CdVariableIsANamedDirectory == Yes {
-			// The other reading: the operand is a `~name` without the tilde,
-			// so the name is its first component, the value has to be
-			// absolute, and nothing is announced. See
-			// Semantics.CdVariableIsANamedDirectory.
-			//
-			// Asked of the path as written rather than through
-			// enterableFromHere, which cleans it first: `v/..` is the
-			// directory itself to a lexical reading and no such file to the
-			// `cd` that follows, measured — so the variable is what has to
-			// answer for it.
-			if r.enterable(old+"/"+dir) != nil {
-				name, rest, _ := strings.Cut(dir, "/")
-				if value, ok := r.getVar(name); ok && strings.HasPrefix(value, "/") {
-					dir = filepath.Clean(value + "/" + rest)
-				}
-			}
-		} else if !r.enterableFromHere(old, dir) {
-			if value, ok := r.getVar(dir); ok {
-				namedByAVariable, viaAVariable, dir = value, true, value
-			}
-		}
+		dir, namedByAVariable, viaAVariable = r.cdThroughAVariable(old, dir)
 	}
 	// The operand as it stands *before* the join, because the last resort
 	// below resolves it from the directory itself rather than from the name

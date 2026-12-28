@@ -18,9 +18,8 @@ import (
 // the one chosen, so it can carry on before the runtime has had the signal at
 // all — and then the flush settleInterrupts makes, which reaches only what the
 // runtime has had, finds nothing, and the interrupt is answered after the hold
-// it arrived during. On Linux the waiting thread takes any signal still
-// pending for the process on its way back from the wait, so it cannot get
-// ahead of one.
+// it arrived during. Linux's kernel lets it get ahead too, and has nothing
+// that can be asked: see #7935.
 //
 // A kqueue knows sooner. EVFILT_SIGNAL is noted as the signal is sent, in the
 // sender's kill, so a program that sent one before exiting has had it noted

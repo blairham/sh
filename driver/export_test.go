@@ -106,12 +106,18 @@ func HoldTheWatchForTest(d time.Duration) {
 // HearDeathsLateForTest has the fatal-signal watch sit on every SIGTERM it
 // receives until a wait a death could give up is settling, or until release
 // is called, whichever is first — how late it hears of one on a loaded
-// machine, made certain rather than likely (#7767).
-func HearDeathsLateForTest() (release func()) {
+// machine, made certain rather than likely (#7767). heard, if not nil, is
+// called as the watch receives each one, before it sits on it.
+func HearDeathsLateForTest(heard func()) (release func()) {
 	ch := make(chan struct{})
 	var once sync.Once
 	release = func() { once.Do(func() { close(ch) }) }
-	beforeTheWatchAnswersADeath = func() { <-ch }
+	beforeTheWatchAnswersADeath = func() {
+		if heard != nil {
+			heard()
+		}
+		<-ch
+	}
 	asTheWaitSettles = release
 	return release
 }

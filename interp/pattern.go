@@ -3732,6 +3732,39 @@ func (r *Runner) patternClassesIn(t patternText) patternClasses {
 	return c
 }
 
+// rereadClassParameters reads `$IFS` and `$WORDCHARS` into o's classes again,
+// for a pattern whose classes read them, and reports whether either moved.
+//
+// A class reads the parameter as it stands when a character is tested, not
+// as it stood when the options were built (#7991). Measured on zsh 5.9.3:
+// `s="1 2:3"; ${s//[[:IFS:]]/${IFS::=:}}` is `1 2:3`, the replacement having
+// run before the first character was tested, and
+// `${s//(#b)([[:IFS:]])/<${IFS::=:}>}` over `1 2:3 4` is `1<:>2<:>3 4`, each
+// match tested under the `IFS` the replacement before it left. The options
+// are built before either replacement runs, so a caller that has just run
+// one asks this.
+//
+// Nothing is read for a pattern that opens no class — its roster is empty —
+// so only a replacement that expands something, over a pattern that names a
+// class, pays a lookup.
+func (r *Runner) rereadClassParameters(o *patternOpts) bool {
+	c := &o.classes
+	moved := false
+	if classDeclared(c.names, "IFS") || classDeclared(c.names, "IFSSPACE") {
+		if ifs, _ := r.ifs(); ifs != c.ifs {
+			c.ifs, c.space = ifs, r.ifsSpace(ifs)
+			moved = true
+		}
+	}
+	if classDeclared(c.names, "WORD") {
+		if word, _ := r.getVar("WORDCHARS"); word != c.word {
+			c.word = word
+			moved = true
+		}
+	}
+	return moved
+}
+
 // unknownClassPolicyIn resolves Semantics.UnknownCharacterClass, and asks the
 // axis only where the pattern actually holds a class name this shell has not
 // got — the shape caretNegatesIn uses, and for the same reason: a shell with

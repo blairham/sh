@@ -19,9 +19,9 @@ import "testing"
 //   - A replacement that runs something: it may move what the options read,
 //     so they are built again for each element. `${IFS::=:}` makes `:` a
 //     member of `[[:IFS:]]` for every element after the first, and options
-//     kept from the first would not match it. (The first element itself is
-//     not asserted: zsh reads the class after the replacement there and this
-//     shell before, which is older than this change.)
+//     kept from the first would not match it. The first element is asserted
+//     too: its own `:` is tested after the replacement before it ran, which
+//     is #7991's rule.
 func TestAListsReplacementKeepsOnlyWhatCannotChange(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ src, want string }{
@@ -37,8 +37,8 @@ func TestAListsReplacementKeepsOnlyWhatCannotChange(t *testing.T) {
 		{`setopt extendedglob; d=(aXb cXd); print -r -- "${d[@]//(#m)X/[$MATCH]}"`, "a[X]b c[X]d\n"},
 		{`e=(aa ba ca); print -r -- "${e[@]/#a/Q}"`, "Qa ba ca\n"},
 		{
-			`setopt extendedglob; a=(1y:2 3y:4 5y:6); r=("${a[@]//(#b)(y|[[:IFS:]])/<${IFS::=:}>}"); print -r -- $r[2] $r[3]`,
-			"3<:><:>4 5<:><:>6\n",
+			`setopt extendedglob; a=(1y:2 3y:4 5y:6); r=("${a[@]//(#b)(y|[[:IFS:]])/<${IFS::=:}>}"); print -r -- $r`,
+			"1<:><:>2 3<:><:>4 5<:><:>6\n",
 		},
 	} {
 		out, status := runZshUTF8Locale(t, "en_US.UTF-8", tc.src)

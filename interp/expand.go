@@ -6609,6 +6609,9 @@ func (r *Runner) replaceWithReading(value, pattern string, e *syntax.ParamExpr, 
 		}
 		if *cached == nil {
 			*cached = r.replacementFor(repl)
+			// Read once and before the walk, so the walk tests every
+			// character under whatever the reading assigned (#7991).
+			r.rereadClassParameters(&o)
 		}
 		with := *cached
 		// The **first** match writes the record, measured: `v=hello;
@@ -6635,14 +6638,22 @@ func (r *Runner) replaceWithReading(value, pattern string, e *syntax.ParamExpr, 
 		inert := replacementIsInert(repl)
 		var last matchReport
 		held := false
-		out = replace(value, pattern, e, o, r.armOrder(), r.emptyMatchDeclined, func(m matchReport, matched string) string {
+		// A replacement read per match can move what a class reads, and the
+		// next match is tested under what it left (#7991). An inert one
+		// cannot, so the walk is handed nothing to ask.
+		var reread func(*patternOpts) bool
+		if !inert {
+			reread = r.rereadClassParameters
+		}
+		with := func(m matchReport, matched string) string {
 			if inert {
 				last, held = m, true
 			} else {
 				r.publishMatch(m)
 			}
 			return r.replacementFor(repl)(matched)
-		})
+		}
+		out = replaceRereading(value, pattern, e, o, r.armOrder(), r.emptyMatchDeclined, with, reread)
 		if held {
 			r.publishMatch(last)
 		}
@@ -7228,10 +7239,20 @@ func spanByLength(value, pattern string, op syntax.ParamOp, o patternOpts,
 //
 // See armEnd, which is the whole of the rule, and interp/trimarm.go for the
 // search behind it.
-//
-//nolint:gocognit // complexity outlier: refactor in #7907
 func replace(value, pattern string, e *syntax.ParamExpr, o patternOpts, arm armOrder,
 	declined func() EmptyMatchDeclinedPolicy, with func(matchReport, string) string,
+) string {
+	return replaceRereading(value, pattern, e, o, arm, declined, with, nil)
+}
+
+// replaceRereading is replace, with reread asked after each replacement where
+// it is not nil: it may move what o's classes read, and reports whether it
+// did, so that the rest of the walk is tested under the new value (#7991).
+//
+//nolint:gocognit // complexity outlier: refactor in #7907
+func replaceRereading(value, pattern string, e *syntax.ParamExpr, o patternOpts, arm armOrder,
+	declined func() EmptyMatchDeclinedPolicy, with func(matchReport, string) string,
+	reread func(*patternOpts) bool,
 ) string {
 	o.holdWhere()
 	// Every position a match may start or end at, in order, and there is one
@@ -7437,6 +7458,20 @@ func replace(value, pattern string, e *syntax.ParamExpr, o patternOpts, arm armO
 		}
 		b.WriteString(with(rep, value[i:end]))
 		lastEnd = end
+		if reread != nil && reread(&o) {
+			// The replacement moved what a class reads, and the rest of
+			// the walk is tested under the new value (#7991). What was
+			// worked out from the old one goes: the matcher's memo of
+			// dead ends, the end analysis, and the arm search, each of
+			// which read the class's members. The bounds and the head do
+			// not — a bracket is one unit whatever it holds, and never a
+			// literal head.
+			o.where.ready = false
+			reach = nil
+			if takesTheArm {
+				arms, takesTheArm = newArmSearch(pattern, o)
+			}
+		}
 		if !e.All {
 			b.WriteString(value[end:])
 			return b.String()

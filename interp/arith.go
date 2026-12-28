@@ -4358,7 +4358,7 @@ func (r *Runner) expandArithText(text string, origin arithTextOrigin) string {
 			return part
 		}
 		return markArithValue(part)
-	}, r.stoppedArithSpans(text, spans))
+	}, r.stoppedArithSpans(text, spans), true)
 	if scan.Depth == 0 && balanced && !scan.Unclosed() {
 		// A key that ends at the run which performed an expansion in it,
 		// where the dialect says so. Over the subscripts a script wrote and

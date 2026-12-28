@@ -4,6 +4,7 @@
 package interp_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -11,94 +12,106 @@ import (
 	"github.com/blairham/sh/syntax"
 )
 
-// plainArithScript reads arithmetic expansions through every place a word is
-// read whole — an assignment's value, quoted and not, a case subject — over
-// the operators, the numbers each reading writes, a name read again as an
-// expression, an unset name, and the failures. A division by zero runs in a
-// subshell, so a refusal is part of the output both runs must agree on.
-const plainArithScript = `p() { printf '<%s>' "$@"; echo; }
-i=5; n=-3
-x=$((i + 1)); p "$x"; x="$((i * n))"; p "$x"; x=$((i > 2 ? i : n)); p "$x"
-x=$((i / 2)); p "$x"; x=$((-i)); p "$x"; x=$((~i)); p "$x"; x=$((!i)); p "$x"
-x=$((i << 3 | 1)); p "$x"; x=$((i == 5 && n < 0)); p "$x"; x=$(( (i + n) * 2 )); p "$x"
-x=$((9223372036854775807 + 1)); p "$x"; x=$((0x1F + 010)); p "$x"; x=$((z9 = 4, i)); p "$x"
-x=$((nosuch + 1)); p "$x"; s='i + 1'; x=$((s * 2)); p "$x"; t=s; x=$((t)); p "$x"
-case $((i % 3)) in 2) p two ;; *) p other ;; esac
-(x=$((i / 0)); p "$x"); p "$?"
-p end
+// plainArithScript puts each expansion the plain read takes inside arithmetic
+// — `${+m[key]}`, `${m[key]}`, `${m[key]-text}`, `${#name}` and a bare name —
+// in `(( ))`, `$(( ))`, a C-style `for` and an array subscript, beside the
+// neighbors it declines: an absent key, an empty key, an element whose value
+// is an expression or holds a bracket, a quote or a backslash, an indexed
+// array, a scalar, a produced table, a reference, an unset name under `set
+// -u`, an operator, and a subscript of its own inside a subscript the script
+// wrote.
+//
+// Shapes a vector refuses are run through `command eval`, so a refusal is
+// part of the output both runs must agree on and the script carries on.
+const plainArithScript = `p() { printf '[%s]' "$@"; echo; }
+typeset -A m; m[a]=1; m[b]=2; m[e]=; m[x]='1+2'; m[y]='a[1]'; m[q]="'3'"; m[s]='4\5'
+k=a; n=5; s=abc; w='2*3'
+(( ${+m[a]} )); p $? $(( ${+m[a]} + ${+m[zz]} )) $(( ${+m[$k]} * 10 ))
+p $(( ${m[a]} + ${m[b]} )) $(( ${m[$k]} )) $(( ${m[zz]-7} )) $(( ${m[e]-9} + 0 ))
+p $(( ${#s} )) $(( ${#s} > 2 )) $(( $n + 1 )) $(( ${n} * $n ))
+p $(( ${m[x]} * 2 )) $(( $w + 1 )); (p $(( ${m[y]} ))); echo "<$?>"
+(p $(( ${m[q]} ))); echo "<$?>"; (p $(( ${m[s]} ))); echo "<$?>"
+m[b1]='\'; m[b2]='\\'; m[b3]='1\*2'; m[b4]='1\'; b5='\\\'
+for k in b1 b2 b3 b4; do (p $(( ${m[$k]} ))); echo "<$?>"; done; (p $(( $b5 ))); echo "<$?>"
+(p $(( ${+m[]} ))); echo "<$?>"; (p $(( ${m[zz]} + 1 ))); echo "<$?>"
+a=(5 6 7); p $(( ${a[1]} + ${+a[1]} )) $(( ${#a} )); p $(( ${+s} )) $(( ${+nosuch} ))
+p $(( ${+TABLE[0]} )) $(( ${TABLE[0]-0} ))
+command eval 'typeset -n ref=m'; command eval 'p $(( ${+ref[a]} ))'; echo "<$?>"
+p $(( ${m[a]:-3} )) $(( ${#m[a]} )) $(( ${m[a]:+4} ))
+typeset -A c; c[1]=one; i=1; p $(( ${+c[$i]} )) $(( a[${+m[a]}] ))
+t=0; for (( j = 0; j < ${#s}; j++ )); do (( t += ${+m[a]} + ${m[b]} )); done; p $t
+(set -u; p $(( $nosuch + 1 ))); echo "<$?>"; (set -u; p $(( ${#nosuch} ))); echo "<$?>"
+echo arith-end
 `
 
-// plainArithFailureKept is the one place a failed expansion's text is seen
-// afterwards: where the shell gives up the line and carries on at the next,
-// the name the failed assignment named is read there, and it still holds
-// what it held before (#6544).
-const plainArithFailureKept = `dz=4
-dz=$((1 / 0))
-printf '<%s>\n' "$dz"
-`
-
-// plainArithVectors are the readings the script runs under: the substrate's,
-// a leading zero read as decimal, floats, and a failed expansion that gives
-// up only its line.
-func plainArithVectors() map[string]struct {
-	script string
-	rows   []string
-	enable func(*syntax.Dialect)
-	setup  func(*Runner)
-} {
-	with := func(set func(*Semantics)) func(*Runner) {
-		return func(r *Runner) {
-			sem := *r.Semantics
-			set(&sem)
-			r.Semantics = &sem
-		}
-	}
-	common := []string{
-		"<6>\n<-15>\n<5>\n<2>\n<-5>\n<-6>\n<0>\n<41>\n<1>\n<4>\n",
-		"<5>\n<1>\n<12>\n<6>\n<two>\n",
-		"<end>\n",
-	}
-	return map[string]struct {
-		script string
-		rows   []string
-		enable func(*syntax.Dialect)
-		setup  func(*Runner)
-	}{
-		"standard": {plainArithScript, append([]string{"<39>\n"}, common...), nil, nil},
-		"leading zero decimal": {
-			plainArithScript, append([]string{"<41>\n"}, common...), nil,
-			with(func(s *Semantics) { s.ArithLeadingZeroIsOctal = No }),
-		},
-		"floats": {
-			plainArithScript + "f=1.5; x=$((f * 2)); p \"$x\"; x=$((1.0 / 4)); p \"$x\"\n", common,
-			func(d *syntax.Dialect) { d.ArithFloat = true }, nil,
-		},
-		"the line given up": {
-			plainArithFailureKept,
-			[]string{"division by zero\n<4>\n"},
-			nil,
-			with(func(s *Semantics) { s.FailedExpansionAbandonsTheLine = Yes }),
-		},
+// plainArithVectors are the answers the script is run under: the base vector,
+// and one where an expansion's result is taken as a pattern, which the read
+// leaves to the full road.
+func plainArithVectors() map[string]Semantics {
+	base := testSemantics()
+	base.DeclareOptions = "aAilnprux"
+	base.GlobExpansionResults = No
+	globbed := base
+	globbed.GlobExpansionResults = Yes
+	return map[string]Semantics{
+		"base":    base,
+		"globbed": globbed,
 	}
 }
 
-// TestAPlainArithmeticValueAnswersAsTheWordRoadDoes runs each of
-// plainArithVectors with plainArithValue on and off, and requires the same
-// output and status (#6496).
-func TestAPlainArithmeticValueAnswersAsTheWordRoadDoes(t *testing.T) {
-	for name, v := range plainArithVectors() {
+// plainArithRun runs plainArithScript under sem with the plain read held on
+// or off, and returns what it printed, its status and how many expansions came
+// by the plain read.
+func plainArithRun(t *testing.T, sem Semantics, on bool) (string, int, int) {
+	t.Helper()
+	d := syntax.Core()
+	d.ParamSetTestFlag = true
+	f, err := syntax.Parse(plainArithScript, d)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	was := SetPlainArithSpanShortcutForTest(on)
+	defer SetPlainArithSpanShortcutForTest(was)
+	var out strings.Builder
+	r := plainParamRunner(t, sem, &out)
+	r.Dialect = &d
+	st, rerr := r.Run(context.Background(), f)
+	if rerr != nil {
+		return out.String() + "unsupported: " + rerr.Error(), -1, PlainArithReadsForTest(r)
+	}
+	return out.String(), st, PlainArithReadsForTest(r)
+}
+
+// TestAPlainArithmeticExpansionAnswersAsTheFullRoadDoes runs plainArithScript
+// with the plain read of an expansion inside arithmetic on and off, under each
+// vector, and requires byte-identical output and status (#6423). It also
+// requires the read to be taken with it on, unless the vector leaves every
+// expansion to the full road, and never with it off, and the script to have
+// reached the rows the comparison leans on.
+//
+// The switch is a package variable and these rows hold it, so they run one
+// after another rather than side by side.
+func TestAPlainArithmeticExpansionAnswersAsTheFullRoadDoes(t *testing.T) {
+	for name, sem := range plainArithVectors() {
 		t.Run(name, func(t *testing.T) {
-			run := func(on bool) (string, int) {
-				was := SetPlainArithShortcutForTest(on)
-				defer SetPlainArithShortcutForTest(was)
-				return runGrammar(t, v.script, v.enable, v.setup)
-			}
-			full, fullStatus := run(false)
-			short, shortStatus := run(true)
+			full, fullStatus, fullReads := plainArithRun(t, sem, false)
+			short, shortStatus, reads := plainArithRun(t, sem, true)
 			if short != full || shortStatus != fullStatus {
-				t.Errorf("with the shortcut:\n%s(status %d)\nwithout it:\n%s(status %d)", short, shortStatus, full, fullStatus)
+				t.Errorf("with the plain read:\n%s(status %d)\nwithout it:\n%s(status %d)",
+					short, shortStatus, full, fullStatus)
 			}
-			for _, row := range v.rows {
+			if fullReads != 0 {
+				t.Errorf("the plain read was taken %d times with it off; want none", fullReads)
+			}
+			// Measured: 26 of the script's expansions are the plain read's.
+			want := 26
+			if name == "globbed" {
+				want = 0
+			}
+			if reads < want || (want == 0 && reads != 0) {
+				t.Errorf("the plain read was taken %d times; want at least %d\n%s", reads, want, full)
+			}
+			for _, row := range []string{"[0][1][10]\n", "[3][1][7][0]\n", "[3][1][6][25]\n", "arith-end\n"} {
 				if !strings.Contains(full, row) {
 					t.Errorf("the script did not reach %q:\n%s", row, full)
 				}

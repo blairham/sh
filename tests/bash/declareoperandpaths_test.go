@@ -84,6 +84,17 @@ func TestEveryDeclarationOperandPathDeclares(t *testing.T) {
 			"",
 		},
 		{"-ir", `declare -ir n=5; n=6 2>&1; echo "[$n]"`, "", "bash: line 1: n: readonly variable"},
+		{
+			"-p beside a letter filters the listing",
+			`declare -i n=1; m=2; s=$(declare -pi); [[ $s == *m=* ]] && echo has-m || echo no-m; [[ $s == *n=\"1\"* ]] && echo has-n`,
+			"no-m\nhas-n", "",
+		},
+		{
+			"-g with a literal under a local",
+			`y=(9 9); f(){ local y=(5); declare -ga y=(1 2); echo "[${y[@]}]"; }; f; echo "[${y[@]}]"`,
+			"[5]\n[1 2]", "",
+		},
+		{"-g under a call prefix", `f() { declare -g e=3; }; e=1 f; declare -p e`, `declare -- e="3"`, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

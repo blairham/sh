@@ -54,6 +54,10 @@ func TestEveryDeclarationOperandPathDeclares(t *testing.T) {
 			"zsh:typeset:1: use unset to remove tied variables", "",
 		},
 		{"-pT", `typeset -T FOO foo; foo=(a b); typeset -pT FOO`, `typeset -T FOO foo=( a b )`, ""},
+		{
+			"+pT is refused as +T is", `typeset -T FOO foo; typeset +pT FOO 2>&1; echo "st=$?"`,
+			"zsh:typeset:1: use unset to remove tied variables", "",
+		},
 		{"-H", `typeset -H h=secret; typeset h`, `h=secret`, ""},
 		{"-h", `typeset -h hh=1; typeset -p hh`, `typeset hh=1`, ""},
 		{"-g from a function", `f() { typeset -g gl=1; }; f; echo "[$gl]"`, `[1]`, ""},

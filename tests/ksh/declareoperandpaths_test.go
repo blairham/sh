@@ -62,6 +62,9 @@ func TestEveryDeclarationOperandPathDeclares(t *testing.T) {
 		{"a plus word over a new name", `typeset -i +x s; s=1+2; echo "[$s]"`, `[1+2]`, ""},
 		{"a valueless new name", `typeset z; typeset -p z; echo "st=$?"`, `st=0`, ""},
 		{"-R", `typeset -R4 w=ab; echo "[$w]"`, `[  ab]`, ""},
+		{"-T names a type", `typeset -T P 2>&1; echo "st=$?"`, `st=0`, ""},
+		{"-iE is refused", `typeset -iE n=1 2>&1; echo "st=$?"`, kshUsageBlock, ""},
+		{"-iL is refused", `typeset -iL4 n=1 2>&1; echo "st=$?"`, kshUsageBlock, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

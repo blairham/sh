@@ -183,6 +183,7 @@ ash   ForNameWhenTheLoopRuns
 ash   FunctionNamesUnderPlus
 ash   GetoptsStoreRefusalLeavesZero
 ash   GetoptsTypedValueFailureIsAFreeze
+ash   GlobalNamedReferenceAimsOnlyOutward
 ash   GlobalReplacementAnchors
 ash   HangupAtExitNeedsALoginShell
 ash   HangupAtExitPrecedesTheExitTrap
@@ -632,6 +633,7 @@ dash  FunctionNameWhenTheDefinitionRuns
 dash  FunctionNamesUnderPlus
 dash  GetoptsStoreRefusalLeavesZero
 dash  GetoptsTypedValueFailureIsAFreeze
+dash  GlobalNamedReferenceAimsOnlyOutward
 dash  GlobalReplacementAnchors
 dash  HangupAtExitNeedsALoginShell
 dash  HangupAtExitPrecedesTheExitTrap
@@ -936,6 +938,7 @@ zsh   ForNameWhenTheLoopRuns
 zsh   FunctionNameWhenTheDefinitionRuns
 zsh   GetoptsRefusedNameStillScans
 zsh   GetoptsTypedValueFailureIsAFreeze
+zsh   GlobalNamedReferenceAimsOnlyOutward
 zsh   IgnoredNamesFollowTheParameter
 zsh   IgnoredNamesMatchTheLastComponent
 zsh   IgnoredNamesValueIsOnePattern

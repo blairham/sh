@@ -2435,6 +2435,12 @@ func Semantics() interp.Semantics {
 	// lists `typeset -n m=y` and traces `+ m=y` (#7114). See
 	// interp.Semantics.ValueThroughAReferenceAimsTheUnaimedEnd.
 	s.ValueThroughAReferenceAimsTheUnaimedEnd = interp.Yes
+	// And a `function` body's own unaimed reference, named like a global,
+	// takes no aim at anything of the call's own: measured 2026-12-27, `x=5;
+	// function f { typeset -n x; x=nosuch; }; f` is `x: global reference
+	// cannot refer to local variable` and the call ends at 1 (#7951). See
+	// interp.Semantics.GlobalNamedReferenceAimsOnlyOutward.
+	s.GlobalNamedReferenceAimsOnlyOutward = interp.Yes
 	// And a bare `typeset -n m` over an aimed `m` declares what `m` reaches:
 	// measured 2026-11-02, `x=0; typeset -n m=x; typeset -n m` is `typeset: 0:
 	// invalid variable name` and the shell ends (#7115). See
@@ -6524,6 +6530,11 @@ func Diagnostics() interp.Diagnostics {
 		// empty string. Measured 2026-09-20; the rows and the states that
 		// stay silent are in Diagnostics.NamerefUnaimedUse.
 		NamerefUnaimedUse: "%[1]s: no reference name",
+		// A value that would aim a `function` body's own reference, named
+		// like a global, at something of the call's own: measured 2026-12-27,
+		// `x=5; function f { typeset -n x; x=x; }; f` (#7951). See
+		// interp.Semantics.GlobalNamedReferenceAimsOnlyOutward.
+		NamerefGlobalReachesALocal: "%[1]s: global reference cannot refer to local variable",
 		// The one nameref sentence this shell and bash write identically,
 		// measured on both: `r: reference variable cannot be an array`.
 		NamerefCannotBeAnArray: "%[1]s: reference variable cannot be an array",

@@ -4236,7 +4236,13 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 		if base, subs, subscripted := r.operandSubscripts("export", name); subscripted {
 			var step operandStep
 			name, bracketed, step = r.exportSubscriptedOperand(
-				base, subs, value, hasValue, appends, strings.ContainsRune(opts, 'n'))
+				base,
+				subs,
+				value,
+				hasValue,
+				appends,
+				strings.ContainsRune(opts, 'n'),
+			)
 			switch step {
 			case operandEndsTheBuiltin:
 				return r.status

@@ -8849,7 +8849,12 @@ func (r *Runner) localOperand(
 
 // localOperandRefused is the refusals ahead of everything a `local` operand
 // declares: each is one the shell makes before the name is touched.
-func (r *Runner) localOperandRefused(word, name string, hasValue bool, lineFlags declareFlags, status *int) operandStep {
+func (r *Runner) localOperandRefused(
+	word, name string,
+	hasValue bool,
+	lineFlags declareFlags,
+	status *int,
+) operandStep {
 	// The hide-in-scope letter asks for an ordinary local over the
 	// shell's own name, which is the one way past the second reason
 	// alone. Measured — see Runner.refusePrivateDeclaration. The bare
@@ -9239,7 +9244,12 @@ func (r *Runner) localStoresTheValue(
 
 // localValueless is what a `local` operand with no value leaves: a listing
 // row where the dialect writes one, and the declared empty.
-func (r *Runner) localValueless(name string, fresh, redeclared bool, asked lettersAsked, lineFlags declareFlags) operandStep {
+func (r *Runner) localValueless(
+	name string,
+	fresh, redeclared bool,
+	asked lettersAsked,
+	lineFlags declareFlags,
+) operandStep {
 	if r.deferredNameListsAsAnOperand(name, asked.none, redeclared) {
 		// And the deferred name's bare row under this word too,
 		// which is not a copy of the branch in biDeclare but the

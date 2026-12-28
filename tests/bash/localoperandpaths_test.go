@@ -27,12 +27,24 @@ func TestEveryLocalOperandPathDeclares(t *testing.T) {
 		{"a quoted literal", "f() { local -a q=\"(1 2)\"; declare -p q; }; f\n", "declare -a q=([0]=\"1\" [1]=\"2\")\n", ""},
 		{"an element", "f() { local a[1]=v; declare -p a; }; f\n", "declare -a a=([1]=\"v\")\n", ""},
 		{"a valueless element", "f() { local 'b[1]'; declare -p b; }; f\n", "declare -a b\n", ""},
-		{"the dash operand", "f() { local -; set -f; }; f; case $- in *f*) echo f;; *) echo nof;; esac\n", "nof\n", ""},
-		{"the global letter", "f() { local -g G=1; }; f; declare -p G\n", "declare -- G=\"1\"\n", ""},
+		{
+			"the dash operand", "f() { local -; set -f; }; f; case $- in *f*) echo f;; *) echo nof;; esac\n",
+			"nof\n", "",
+		},
+		{
+			"the global letter", "f() { local -g G=1; }; f; declare -p G\n",
+			"declare -- G=\"1\"\n", "",
+		},
 		{"the bare listing", "f() { local a=1 b=2; local; }; f\n", "declare -- a=\"1\"\ndeclare -- b=\"2\"\n", ""},
 		{"the export letter", "f() { local -x e=1; declare -p e; }; f\n", "declare -x e=\"1\"\n", ""},
-		{"a letter over two names", "f() { local -u s=ab s2; s2+=x; declare -p s s2; }; f\n", "declare -u s=\"AB\"\ndeclare -u s2=\"X\"\n", ""},
-		{"outside a function", "local x=1; echo \"st=$?\"\n", "st=1\n", "bash: line 1: local: can only be used in a function\n"},
+		{
+			"a letter over two names", "f() { local -u s=ab s2; s2+=x; declare -p s s2; }; f\n",
+			"declare -u s=\"AB\"\ndeclare -u s2=\"X\"\n", "",
+		},
+		{
+			"outside a function", "local x=1; echo \"st=$?\"\n",
+			"st=1\n", "bash: line 1: local: can only be used in a function\n",
+		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			out, errs := runBashSplit(t, c.src)

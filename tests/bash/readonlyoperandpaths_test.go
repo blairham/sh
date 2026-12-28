@@ -22,7 +22,10 @@ func TestEveryReadonlyOperandPathFreezes(t *testing.T) {
 	for _, c := range []struct{ name, src, out, errs string }{
 		{"a value", "readonly b=5; declare -p b\n", "declare -r b=\"5\"\n", ""},
 		{"an append to a scalar", "a=1; readonly a+=2; declare -p a\n", "declare -r a=\"12\"\n", ""},
-		{"an append to an array", "h=(1 2); readonly h+=(3); declare -p h\n", "declare -ar h=([0]=\"1\" [1]=\"2\" [2]=\"3\")\n", ""},
+		{
+			"an append to an array", "h=(1 2); readonly h+=(3); declare -p h\n",
+			"declare -ar h=([0]=\"1\" [1]=\"2\" [2]=\"3\")\n", "",
+		},
 		{"an array letter and a literal", "readonly -a c=(1 2); declare -p c\n", "declare -ar c=([0]=\"1\" [1]=\"2\")\n", ""},
 		{"an assoc letter and a literal", "readonly -A m=([k]=v); declare -p m\n", "declare -Ar m=([k]=\"v\" )\n", ""},
 		{"a quoted literal", "readonly -a q=\"(1 2)\"; declare -p q\n", "declare -ar q=([0]=\"1\" [1]=\"2\")\n", ""},

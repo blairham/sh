@@ -12,7 +12,7 @@ import (
 // declarationLine is what every operand of one declaration line shares: the
 // name a refusal says the builtin is, the line's own status, what the line put
 // back at its end, and the plain line's route. The letters are not here: each
-// operand is handed them by value, for the reason declareOperand gives.
+// operand makes copies of its own, for the reason declareOperand gives.
 type declarationLine struct {
 	complaintName string
 	// status is the line's status as the operands leave it: a refused
@@ -50,10 +50,9 @@ type declaredOperand struct {
 // returns. Each step answers an operandStep and that status, which is read
 // only beside operandEndsTheBuiltin.
 //
-// The line's letters f come by value, so that this operand's copies of them
-// are locals: what the operand makes of them is its own, as it was in the
-// loop this came out of.
-func (r *Runner) declareOperand(l *declarationLine, f declareFlags, a string) (operandStep, int) {
+// The line's letters f are read and never written: what the operand makes of
+// them is made in copies of its own, as it was in the loop this came out of.
+func (r *Runner) declareOperand(l *declarationLine, f *declareFlags, a string) (operandStep, int) {
 	var o declaredOperand
 	// This line's numeric letter is what evaluates the value, which is
 	// the question typedValueFatal asks.
@@ -102,8 +101,9 @@ func (r *Runner) declareOperand(l *declarationLine, f declareFlags, a string) (o
 	// this line's letter recorded on it and given back at the return. See
 	// Runner.compoundMemberThroughAReference.
 	o.name = r.compoundMemberThroughAReference(o.name)
-	operandFlags := r.exportContainerLetterForThisOperand(o.name, f, o.hasValue)
-	if r.kindLetterOverAShellParameterRefused(o.name, operandFlags) {
+	operandFlags := *f
+	r.exportContainerLetterForThisOperand(o.name, &operandFlags, o.hasValue)
+	if r.kindLetterOverAShellParameterRefused(o.name, &operandFlags) {
 		// A kind letter aimed at one of the shell's own parameters, which
 		// is refused before anything this operand would do and ends the
 		// script. Ahead of the array-literal refusal below because the
@@ -114,14 +114,14 @@ func (r *Runner) declareOperand(l *declarationLine, f declareFlags, a string) (o
 		// interp/parameterkindfixed.go.
 		return operandEndsTheBuiltin, r.status
 	}
-	if r.fixedSlotRefusesThisOperand(o.name, operandFlags) {
+	if r.fixedSlotRefusesThisOperand(o.name, &operandFlags) {
 		// The same rule over a name a call declared **private**, whose
 		// slot takes the one kind its declaration gave it — see
 		// interp/privatekindfixed.go, where the grid and the ordering
 		// against this line's value are.
 		return operandEndsTheBuiltin, r.status
 	}
-	if r.typeLetterOverAnArrayLiteralRefused(o.name, operandFlags) {
+	if r.typeLetterOverAnArrayLiteralRefused(o.name, &operandFlags) {
 		// Ahead of everything else this operand would do, because the
 		// shell that refuses declares nothing: the name is not brought
 		// into being, no attribute is recorded, and the script stops.
@@ -137,13 +137,13 @@ func (r *Runner) declareOperand(l *declarationLine, f declareFlags, a string) (o
 	// answer differs between two names on one line — `typeset -x a b`
 	// where the function has already made `a` local.
 	df := operandFlags
-	if !df.global && r.exportLetterDeclaresAGlobal(o.name, df) {
+	if !df.global && r.exportLetterDeclaresAGlobal(o.name, &df) {
 		df.global = true
 	}
 	if r.unspecified {
 		return operandEndsTheBuiltin, r.status
 	}
-	if o.literal != nil && r.subscriptedLiteralOperandRefused(o.name, df) {
+	if o.literal != nil && r.subscriptedLiteralOperandRefused(o.name, &df) {
 		// See Runner.subscriptedLiteralOperandRefused (#6828).
 		return operandEndsTheBuiltin, r.status
 	}
@@ -160,11 +160,8 @@ func (r *Runner) declareOperand(l *declarationLine, f declareFlags, a string) (o
 		return operandDone, 0
 	}
 	o.writtenGlobal = operandFlags.global
-	// The steps below are handed the operand's letters by pointer, and each
-	// that asks more than one question of them reads them into a local
-	// first: a struct passed straight out of a pointer is copied twice per
-	// call, once into a temporary and once into the call, and declareNames'
-	// loop, which held the letters in a local of its own, paid for one.
+	// The steps below are handed the operand's letters by pointer, and a
+	// letter one of them takes off is off for the steps after it.
 	if base, subs, subscripted := r.operandSubscripts(r.inBuiltin, o.name); subscripted {
 		if step, code := r.operandSubscript(&o, &df, base, subs); step != operandGoesOn {
 			return step, code
@@ -180,7 +177,7 @@ func (r *Runner) declareOperand(l *declarationLine, f declareFlags, a string) (o
 		// Asked of the letters as written, where the store asked it; here
 		// because they are a local of this function and the store's own
 		// question is whether the operand carries a value by then.
-		o.noLetters = declarationCarriesNoLetters(operandFlags)
+		o.noLetters = declarationCarriesNoLetters(&operandFlags)
 	}
 	return r.operandStore(&o, &df)
 }
@@ -194,7 +191,7 @@ func (r *Runner) operandSubscript(
 	base string,
 	subs []string,
 ) (operandStep, int) {
-	df := *letters
+	df := letters
 	if o.hasValue && r.letterDropsTheSubscript(o.value, df) {
 		// The array letter is on this very line and the value is
 		// parenthesized, and there the subscript decides nothing: not
@@ -290,7 +287,7 @@ func (r *Runner) operandReferenceLetterOff(o *declaredOperand, letters *declareF
 		through := *letters
 		through.nameref, through.namerefOff = false, false
 		if target, aimed := r.namerefTarget(o.name); aimed {
-			r.applyAttributes(target, through)
+			r.applyAttributes(target, &through)
 			r.setVarAs(target, o.value, assignedByDeclaration)
 		} else {
 			// **Unaimed, and the value is still read as a target.**
@@ -318,7 +315,7 @@ func (r *Runner) operandReferenceLetterOff(o *declaredOperand, letters *declareF
 			// them: `declare +n -i s=1+2` is `declare -i s="3"` and
 			// `declare +n -x s=Bc` is exported, in bash 5.3.20, where this
 			// stored the text and dropped the letters (#5673).
-			r.applyAttributes(o.name, through)
+			r.applyAttributes(o.name, &through)
 			r.setVarAs(o.name, o.value, assignedByDeclaration)
 		}
 		if r.unspecified || r.ctl == controlExit {
@@ -357,7 +354,7 @@ func (r *Runner) operandReferenceLetterOff(o *declaredOperand, letters *declareF
 // in, the element a reference's value belongs to, and the target a reference
 // is followed to.
 func (r *Runner) operandScope(l *declarationLine, o *declaredOperand, letters *declareFlags) (operandStep, int) {
-	df := *letters
+	df := letters
 	if r.exportRefusesACompound(o.name, df) {
 		// The export letter over a compound, which one shell will not
 		// have at all. Ahead of the shadow and of every attribute
@@ -447,7 +444,6 @@ func (r *Runner) operandScope(l *declarationLine, o *declaredOperand, letters *d
 		if step, code := r.operandReferenceLetterOff(o, letters); step != operandGoesOn {
 			return step, code
 		}
-		df.namerefOff = letters.namerefOff
 	}
 	// From here, which cell the rest of the operand is about.
 	r.refusalSpokenAs = l.outerSpokenAs
@@ -549,7 +545,7 @@ func (r *Runner) operandScope(l *declarationLine, o *declaredOperand, letters *d
 // own and the caller gets its own back on return. Applied before it, they
 // were saved as the outer name's and outlived the call (#1673).
 func (r *Runner) operandAttributes(l *declarationLine, o *declaredOperand, letters *declareFlags) (operandStep, int) {
-	df := *letters
+	df := letters
 	if r.numericTypeLetterRetypesFrozen(o.name, df) {
 		// The whole operand is exempt and not only its assignment: a
 		// valueless `typeset -gi q` over a frozen scalar re-reads the
@@ -596,7 +592,7 @@ func (r *Runner) operandAttributes(l *declarationLine, o *declaredOperand, lette
 		// The letter declares nothing the word does not: the name is a
 		// scalar holding the word. See
 		// Semantics.ArrayLetterWithAWordDeclaresAScalar.
-		df.array, letters.array = false, false
+		df.array = false
 	}
 	// What this name carries before the letters land, for the operand
 	// to put back if it is refused: a refusal bash reports leaves the
@@ -621,7 +617,6 @@ func (r *Runner) operandAttributes(l *declarationLine, o *declaredOperand, lette
 	}
 	if o.slot == IntegerParameter {
 		df.integer, df.base, df.baseNamed = true, r.localSlotBase(o.name), true
-		letters.integer, letters.base, letters.baseNamed = df.integer, df.base, df.baseNamed
 	}
 	// What the name carried before the letters land, which only a
 	// reference's refused aim puts back — so held only where the line
@@ -769,7 +764,7 @@ func (r *Runner) operandAttributes(l *declarationLine, o *declaredOperand, lette
 		if r.unspecified || r.ctl == controlExit {
 			return operandEndsTheBuiltin, r.status
 		}
-		df.nameref, letters.nameref = false, false
+		df.nameref = false
 	}
 	if !df.nameref || r.namerefLetterIsDropped(df) {
 		return operandGoesOn, 0
@@ -965,7 +960,7 @@ func (r *Runner) operandDeclaredEmpty(o *declaredOperand, letters *declareFlags)
 	if r.declarationCarriesAnArrayLiteral(o.name) {
 		return operandGoesOn, 0
 	}
-	df := *letters
+	df := letters
 	// Whether `set -a` marks the name is asked of a name this
 	// line brings into being, which `-g` through a reference
 	// does not do (see below). See markADeclaredNameForAllexport.

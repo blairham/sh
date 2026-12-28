@@ -1773,13 +1773,13 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 		outerRetyping: outerRetyping,
 		outerSpokenAs: outerSpokenAs,
 	}
-	if r.plainTypesetLine(f) {
-		line.plainScope, line.plainAsked = r.scopes[len(r.scopes)-1], askLetters(f)
+	if r.plainTypesetLine(&f) {
+		line.plainScope, line.plainAsked = r.scopes[len(r.scopes)-1], askLetters(&f)
 	}
 	for _, a := range args {
 		// Each operand is declared in steps, asked in the order this loop
 		// once asked them inline. See declareOperand.
-		if step, code := r.declareOperand(&line, f, a); step == operandEndsTheBuiltin {
+		if step, code := r.declareOperand(&line, &f, a); step == operandEndsTheBuiltin {
 			return code
 		}
 	}

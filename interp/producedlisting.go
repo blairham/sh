@@ -695,6 +695,20 @@ func (r *Runner) listedNames() ([]string, map[string]bool, ProducedListing) {
 	return sortedNames(seen), produced, listing
 }
 
+// inTheShellsOwnNamespace reports whether a name is stored under the shell's
+// own namespace, which no whole-shell listing shows: declarableNames leaves
+// it out of every walk.
+//
+// Measured 2026-12-28 on ksh93u+ 2012-08-01, five runs, every run identical:
+// after `.sh.foo=1` and `.bar=2`, `set` lists `.bar=2` and not `.sh.foo`, and
+// neither does `typeset -p` or, after `readonly .sh.foo`, `readonly -p`. The
+// shell's own `.sh.version` is stored and unlisted the same way. A name asked
+// for by name is still answered: `typeset -p .sh.foo` is `.sh.foo=1`.
+func (r *Runner) inTheShellsOwnNamespace(name string) bool {
+	const own = ".sh"
+	return strings.HasPrefix(name, own+memberSep) && r.isTheShellsOwnNamespace(own)
+}
+
 // producedFloatRetyped is whether a script has given the integer attribute to
 // a parameter its dialect produces as a float.
 func (r *Runner) producedFloatRetyped(name string, pd ProducedDeclaration) bool {

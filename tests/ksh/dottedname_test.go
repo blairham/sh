@@ -23,13 +23,10 @@ func TestADottedNameReads(t *testing.T) {
 		status    int
 	}{
 		// The namespace, which is the row the issue is named for. The value
-		// is `$KSH_VERSION` under the name this shell's own namespace gives
-		// it — measured on ksh93u+, the two are the same sentence there —
-		// and the shape is asserted rather than the text so that the version
-		// is written down in one place. The prelude that sets `KSH_VERSION`
-		// is not read by this harness, which is why the two are not simply
-		// compared.
-		{`case "${.sh.version}" in Version\ *) echo version;; esac`, "version\n", 0},
+		// is stored by the prelude, which this harness does not read, so the
+		// row stores one of its own; the prelude's is
+		// TestTheVersionIsStoredAndKSHVersionRefersToIt's.
+		{`.sh.version='Version x'; case "${.sh.version}" in Version\ *) echo version;; esac`, "version\n", 0},
 		// An unset dotted name is the empty string at status 0, exactly as
 		// an unset plain one is. `${.sh.pid}` and its nine siblings are all
 		// this row on the measured build.
@@ -52,7 +49,7 @@ func TestADottedNameReads(t *testing.T) {
 		{`.foo=1; export .foo`, "ksh: export: .foo: is not an identifier\n", 1},
 		// An operator still reads off the end of a dotted name, so the name
 		// scan stops where a name stops rather than swallowing the rest.
-		{`case "${.sh.version#Version }" in Version*) echo kept;; ?*) echo trimmed;; esac`, "trimmed\n", 0},
+		{`.sh.version='Version x'; case "${.sh.version#Version }" in Version*) echo kept;; ?*) echo trimmed;; esac`, "trimmed\n", 0},
 		{`.foo=abc; echo "${#.foo}"`, "3\n", 0},
 		{`.foo=abc; echo "${.foo:-x}"`, "abc\n", 0},
 		// A `$` in front of a bare dotted name is *not* an expansion, which

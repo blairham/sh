@@ -25713,6 +25713,27 @@ on lines 2 and 4 writes `T2 T4 x2` there.
 `.sh.level=0` inside one, and after a `.`; `g() { …; }` reads `g` inside, and
 `.sh.fun=` at the top level reads empty and set.
 
+**`${.sh.version}` is a stored variable and `KSH_VERSION` a reference to it**,
+so which of the two names a store goes through does not matter. Measured
+2026-12-28 on ksh93u+ 2012-08-01 under `-c`, five runs a row, every run
+identical:
+
+| probe | ksh93u+ |
+| --- | --- |
+| `typeset -p KSH_VERSION`; `${!KSH_VERSION}` | `typeset -n KSH_VERSION=.sh.version`; `.sh.version` |
+| `KSH_VERSION=bar`, then `${.sh.version}` | `bar` |
+| `.sh.version=foo`, then `$KSH_VERSION` | `foo` |
+| `.sh.version+=X`; `readonly .sh.version; .sh.version=z` | appended; `is read only` |
+| `unset KSH_VERSION`, then `${KSH_VERSION-U}` and `${.sh.version}` | `U` and empty |
+| `typeset -p .sh.version` | `.sh.version='Version AJM 93u+ 2012-08-01'` |
+| `.sh.foo=1; .bar=2; set` | lists `.bar=2` and `KSH_VERSION=.sh.version`, not `.sh.foo` |
+| `typeset -p`, `readonly -p` after `readonly .sh.foo=1` | no `.sh.` name |
+
+No whole-shell listing shows a name stored under the shell's own namespace;
+asked for by name, one is answered. A `typeset` of a dotted name inside a
+function stores it globally there (`function f { typeset .foo=loc; }; f`
+leaves `.foo` at `loc`), and this shell makes it local: not followed yet.
+
 **`${.sh.level}` is not there at all until the first call has been made**,
 which is a third state beside "0" and "empty" and only the two operators
 that separate set from unset can see it. Measured 2026-09-18, a script

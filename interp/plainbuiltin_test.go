@@ -83,6 +83,36 @@ p end
 // plainBuiltinExitValueScript is the builtins failing at the top level of a
 // shell reading its commands from standard input with the exit value
 // reported, which the dialect with the option writes for a builtin's failure.
+// plainBuiltinControlScript is the three control builtins the route takes,
+// `return`, `break` and `continue`: with and without an operand, an operand
+// the builtin refuses, a count past the loops there are, from inside a
+// function, under a DEBUG and an ERR trap and under errexit in a subshell,
+// and with nothing to return from or break out of.
+const plainBuiltinControlScript = `p() { printf '<%s>' "$@"; echo; }
+f() { return; }; f; p "$?"
+g() { false; return; }; g; p "$?"
+h() { return 3; p never; }; h; p "$?"
+k() { return 300; }; k; p "$?"
+(m() { return x; p after-x; }; m; p "$?"); p "x $?"
+(n() { return 1 2; p after-two; }; n; p "$?"); p "two $?"
+for i in 1 2 3; do [ $i = 2 ] && continue; p "c$i"; done
+for i in 1 2 3; do [ $i = 2 ] && break; p "b$i"; done
+for i in 1 2; do for j in a b; do [ $j = b ] && continue 2; p "$i$j"; done; p never; done
+for i in 1 2; do for j in a b; do break 2; done; p never; done; p "broke $?"
+for i in 1; do break 5; done; p "past $?"
+(for i in 1; do continue 0; p "zero $?"; done; p "after zero $?"); p "zero sub $?"
+(for i in 1; do break x; p "bx $?"; done; p "after bx $?"); p "bx sub $?"
+w() { local n=0; while :; do n=$((n + 1)); [ $n -lt 3 ] && continue; break; done; p "w$n"; return 4; }; w; p "$?"
+trap 'p dbg' DEBUG; r() { return 2; }; r; trap - DEBUG; p "$?"
+trap 'p err' ERR; e() { return 5; }; e; trap - ERR; p "$?"
+(set -e; q() { return 1; }; q; p never); p "sub $?"
+(set -e; q() { return 0; }; q; p "set-e ok")
+(break; p "loose break $?"); p "lb $?"
+(continue; p "loose continue $?"); p "lc $?"
+(return 6; p "loose return $?"); p "return in a subshell $?"
+p end
+`
+
 const plainBuiltinExitValueScript = `p() { printf '<%s>' "$@"; echo; }
 false
 [ 1 -lt 0 ]
@@ -195,6 +225,31 @@ func plainBuiltinVectors() map[string]plainBuiltinVector {
 			},
 			rows: []string{"sh: exit 1\nsh: exit 1\nsh: [: 1: unary operator expected\nsh: exit 2\n<end>\n"},
 			min:  5,
+		},
+		"control": {
+			script: plainBuiltinControlScript,
+			setup: with(func(s *Semantics) {
+				s.ReturnOutsideAFunctionIsRefused = Yes
+				s.LoopControlOutsideALoopIsFatal = No
+				s.FailingReturnIsJudgedInItsFrame = Yes
+				s.ExtraNumericOperand = ExtraNumericOperandRefused
+			}),
+			rows: []string{
+				"<0>\n<1>\n<3>\n", "<c1>\n<c3>\n<b1>\n<1a>\n<2a>\n<broke 0>\n",
+				"<w3>\n<4>\n<dbg>\n", "<sub 1>\n<set-e ok>\n<loose break 0>\n", "<end>\n",
+			},
+			min: 20,
+		},
+		"control, a loose return ends": {
+			script: plainBuiltinControlScript,
+			setup: with(func(s *Semantics) {
+				s.ReturnOutsideAFunctionIsRefused = No
+				s.LoopControlOutsideALoopIsFatal = Yes
+				s.FailingReturnIsJudgedInItsFrame = No
+				s.ExtraNumericOperand = ExtraNumericOperandIgnored
+			}),
+			rows: []string{"<0>\n<1>\n<3>\n", "<c1>\n<c3>\n<b1>\n<1a>\n<2a>\n"},
+			min:  20,
 		},
 		"modifiers": {
 			script: plainBuiltinModifierScript,

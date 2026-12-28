@@ -90,7 +90,11 @@ type patternText struct {
 func scanText(p string) patternText { return patternText{p: p} }
 
 // policyText is the pattern matchPatternChecked's setup asks about, with its
-// facts read from the pattern's family where the route is on.
+// facts read from the pattern's family where the route is on. patternOpts,
+// which sets up pathname expansion and an expansion's pattern operand, asks
+// the same questions of the text and reads them from here too: the
+// highlighter's trims and replacements put the same few patterns at every
+// call, as its matches do (#6423).
 func (r *Runner) policyText(p string) patternText {
 	if !patternPolicyRoute {
 		return scanText(p)

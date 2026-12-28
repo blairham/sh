@@ -6316,6 +6316,10 @@ type Runner struct {
 	// a single read, so a test can show that route is reached. See
 	// interp/plainkey.go.
 	plainKeyReads int
+	// plainQuotedPatterns counts the condition pattern operands compared as
+	// the literal they are, so a test can show that route is reached. See
+	// interp/plainquotedpattern.go.
+	plainQuotedPatterns int
 	// envNotAdopted names the parameters whose entry in the environment this
 	// shell **did not take over**: the value is the shell's own, the entry
 	// goes to a child as it arrived, and the export the environment brought

@@ -10365,6 +10365,10 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	// Whether that walk gave the command up: a frozen entry it refused, or an
 	// axis nobody answered. Either has said what it costs.
 	prefixStopped := false
+	// A declaration's plain words, expanded ahead of its first assignment
+	// operand in the dialect that does. See
+	// interp/declarationplainwordsahead.go.
+	var plainAhead plainWordsAhead
 	// How much of argv had been built when each of the command's words was
 	// reached, which is what puts an array-literal operand back at the index
 	// it was written at. See interp/operandwrittenorder.go.
@@ -10562,7 +10566,12 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 				// (#8066). See interp/prefixoperandfailure.go.
 				//
 				// And behind the redirections, where the dialect opens them
-				// here. See interp/declarationredirsahead.go.
+				// here. See interp/declarationredirsahead.go. The plain words
+				// behind it before all of that, where the dialect expands
+				// them first. See interp/declarationplainwordsahead.go.
+				if !r.expandThePlainWordsAhead(c, argv, i, &plainAhead) {
+					break
+				}
 				if r.openTheRedirectionsAtTheOperand(ctx, c, argv) ||
 					!r.prefixAheadOfTheOperandCarriesOn(c.Assigns, argv, &prefixHeld, statusBefore) {
 					prefixStopped = true
@@ -10635,6 +10644,9 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 			}
 			// The appending spelling of the same operand, so the same
 			// ordering question with the same answer.
+			if !r.expandThePlainWordsAhead(c, argv, i, &plainAhead) {
+				break
+			}
 			if r.openTheRedirectionsAtTheOperand(ctx, c, argv) ||
 				!r.prefixAheadOfTheOperandCarriesOn(c.Assigns, argv, &prefixHeld, statusBefore) {
 				prefixStopped = true
@@ -10678,7 +10690,11 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		// halves rather than before the word is read.
 		fields, kept := r.builtinDeclarationOperand(c, argv, i, w)
 		if !kept {
-			if lit, plain := r.plainLiteralWord(w); plain {
+			if held, ahead := plainAhead.take(i); ahead {
+				// Expanded already, ahead of the operands. See
+				// interp/declarationplainwordsahead.go.
+				fields = held
+			} else if lit, plain := r.plainLiteralWord(w); plain {
 				// expandWordEscaped's own answer for a plain word, held in
 				// the runner's one-field scratch rather than in a slice of
 				// its own. Safe because nothing between here and the end of

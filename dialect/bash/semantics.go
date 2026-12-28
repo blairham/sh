@@ -959,6 +959,10 @@ func Semantics() interp.Semantics {
 	// operand too: measured 2026-12-28 on bash 5.3.20, `typeset
 	// c=$((1/0)) 2>/dev/null` writes the complaint (#8089).
 	s.RedirectionsOpenAtADeclarationsFirstAssignment = interp.No
+	// A declaration's words expand in the order they are written: measured
+	// 2026-12-28 on bash 5.3.20, `typeset c=$(echo A >&2) $(echo W >&2)w`
+	// writes A then W (#8100).
+	s.DeclarationPlainWordsExpandFirst = interp.No
 	// Whether a command's trace line waits for its redirections. See
 	// interp.Semantics.TraceLineFollowsTheRedirections (#5547).
 	s.TraceLineFollowsTheRedirections = interp.No

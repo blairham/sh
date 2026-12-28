@@ -308,6 +308,10 @@ func Semantics() interp.Semantics {
 	// 2026-12-28 on dash 0.5.12, `export c=$(echo A >&2) 2>/dev/null` writes
 	// `A` and `export e=$((1/0)) 2>/dev/null` the complaint (#8089).
 	s.RedirectionsOpenAtADeclarationsFirstAssignment = interp.No
+	// And `export`'s words in the order they are written: measured
+	// 2026-12-28 on dash 0.5.12, `export c=$(echo A >&2) $(echo W >&2)w`
+	// writes A then W, and `readonly` the same (#8100).
+	s.DeclarationPlainWordsExpandFirst = interp.No
 	// Whether a command's trace line waits for its redirections. See
 	// interp.Semantics.TraceLineFollowsTheRedirections (#5547).
 	s.TraceLineFollowsTheRedirections = interp.Yes

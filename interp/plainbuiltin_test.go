@@ -413,6 +413,11 @@ var theRoadToAPlainBuiltin = []string{
 	// back find nothing and the take hands nothing.
 	"holdTheRedirectionsOpenedAhead", "openTheRedirectionsAtTheOperand",
 	"putBackTheRedirectionsOpenedAhead", "redirsOpenedAhead", "takeTheRedirectionsOpenedAhead",
+	// A declaration's plain words expanded ahead of its first assignment
+	// operand (#8100): plainDeclarationOperands takes only words that are
+	// one literal each, or `name=$param`, so every word behind the operand
+	// is an operand or a literal, and there is nothing to expand ahead.
+	"expandThePlainWordsAhead",
 }
 
 // TestThePlainBuiltinRoadIsTheOneItWasCheckedAgainst fails when what

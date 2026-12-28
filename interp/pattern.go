@@ -3108,7 +3108,7 @@ func (r *Runner) bracketAfterSubIsABadPatternIn(t patternText) bool {
 
 // readsCollatingElements is whether `[.x.]` and `[=x=]` are one element here,
 // read without asking — the scan above needs the answer for a pattern that
-// may hold neither, and Runner.collatingElements reports an unanswered
+// may hold neither, and Runner.collatingElementsIn reports an unanswered
 // dialect, which is the matcher's to do once.
 func (r *Runner) readsCollatingElements() bool {
 	p := r.sem().CollatingElements
@@ -3677,15 +3677,9 @@ func hasCollatingDelimiter(p string, emptyCompiles bool) bool {
 	return false
 }
 
-// bracketEscapeIsOnlyAMember resolves [Semantics.BracketEscape] for the
+// bracketEscapeIsOnlyAMemberIn resolves [Semantics.BracketEscape] for the
 // matcher, and only for a pattern that really holds a backslash inside a
 // bracket expression.
-func (r *Runner) bracketEscapeIsOnlyAMember(pattern string) bool {
-	return r.bracketEscapeIsOnlyAMemberIn(scanText(pattern))
-}
-
-// bracketEscapeIsOnlyAMemberIn is bracketEscapeIsOnlyAMember asked of a
-// pattern's text facts.
 func (r *Runner) bracketEscapeIsOnlyAMemberIn(t patternText) bool {
 	if !t.escapesInBracket(r.emptyBracketCompiles()) {
 		return false
@@ -3704,18 +3698,13 @@ func (r *Runner) readsQuantifiedGroups(condition bool) bool {
 	return r.lang().ExtendedPattern || (condition && r.lang().ExtendedPatternInCondition)
 }
 
-// patternClasses resolves the dialect's extra character-class roster, and the
-// shell state two of the names read, for one pattern.
+// patternClassesIn resolves the dialect's extra character-class roster, and
+// the shell state two of the names read, for one pattern.
 //
 // Nothing is looked up unless the pattern actually opens a class. Asking for
 // `$IFS` on every glob would be a variable lookup per directory listing for a
 // question almost no pattern asks, and the guard is exact: `[:` is how a class
 // begins and there is no other spelling.
-func (r *Runner) patternClasses(pattern string) patternClasses {
-	return r.patternClassesIn(scanText(pattern))
-}
-
-// patternClassesIn is patternClasses asked of a pattern's text facts.
 func (r *Runner) patternClassesIn(t patternText) patternClasses {
 	names := r.sem().PatternClasses
 	if !t.opensClass() {
@@ -3743,19 +3732,15 @@ func (r *Runner) patternClassesIn(t patternText) patternClasses {
 	return c
 }
 
-// unknownClassPolicy resolves Semantics.UnknownCharacterClass, and asks the
+// unknownClassPolicyIn resolves Semantics.UnknownCharacterClass, and asks the
 // axis only where the pattern actually holds a class name this shell has not
-// got — the shape caretNegates uses, and for the same reason: a shell with no
-// answer must not be refused over a question the pattern never poses.
+// got — the shape caretNegatesIn uses, and for the same reason: a shell with
+// no answer must not be refused over a question the pattern never poses.
 //
 // The roster is the dialect's, so the same name can be known in one shell and
 // unknown in another. That is what makes this a question about the *pair* and
 // not about a fixed list of names.
-func (r *Runner) unknownClassPolicy(pattern string) UnknownClassPolicy {
-	return r.unknownClassPolicyIn(scanText(pattern))
-}
-
-// unknownClassPolicyIn is unknownClassPolicy asked of a pattern's text facts.
+//
 // A pattern with no `[:` holds no class name at all, known or not, so the
 // roster is not read for it.
 func (r *Runner) unknownClassPolicyIn(t patternText) UnknownClassPolicy {
@@ -3765,16 +3750,11 @@ func (r *Runner) unknownClassPolicyIn(t patternText) UnknownClassPolicy {
 	return r.unknownCharacterClass()
 }
 
-// unterminatedClassPolicy resolves Semantics.UnterminatedCharacterClass, and
-// asks the axis only where the pattern actually holds a `[:` nothing closes —
-// the shape unknownClassPolicy uses, and for the same reason: a shell with no
-// answer must not be refused over a question the pattern never poses.
-func (r *Runner) unterminatedClassPolicy(pattern string) UnterminatedClassPolicy {
-	return r.unterminatedClassPolicyIn(scanText(pattern))
-}
-
-// unterminatedClassPolicyIn is unterminatedClassPolicy asked of a pattern's
-// text facts.
+// unterminatedClassPolicyIn resolves Semantics.UnterminatedCharacterClass,
+// and asks the axis only where the pattern actually holds a `[:` nothing
+// closes — the shape unknownClassPolicyIn uses, and for the same reason: a
+// shell with no answer must not be refused over a question the pattern never
+// poses.
 func (r *Runner) unterminatedClassPolicyIn(t patternText) UnterminatedClassPolicy {
 	if !t.leavesClassOpen() {
 		return r.sem().UnterminatedCharacterClass

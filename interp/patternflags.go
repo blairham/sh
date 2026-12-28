@@ -764,8 +764,19 @@ func planCapturesFor(pattern string, o patternOpts) capturePlan {
 	return planCaptures(pattern, o)
 }
 
-// extendedPatternOpts fills in the extended-operator answers for one pattern,
-// and refuses one holding a construct this matcher does not implement.
+// whereIn is a matchWhere holding plan, built in buf where the caller lent
+// one and allocated where it did not.
+func whereIn(buf *matchWhere, plan capturePlan) *matchWhere {
+	if buf == nil {
+		return &matchWhere{plan: plan}
+	}
+	*buf = matchWhere{plan: plan}
+	return buf
+}
+
+// extendedPatternOptsIn fills in the extended-operator answers for one
+// pattern, and refuses one holding a construct this matcher does not
+// implement.
 //
 // badStatus is what the shell exits with where the *shell* rejects the
 // pattern, which is a per-surface answer rather than one number: measured on
@@ -778,23 +789,10 @@ func planCapturesFor(pattern string, o patternOpts) capturePlan {
 // whole point of this function: a `(#b)` that was quietly dropped would leave
 // `$match[1]` empty, which reads as "the group matched nothing" rather than
 // as "this shell does not do backreferences".
-func (r *Runner) extendedPatternOpts(o patternOpts, pattern string, badStatus int) patternOpts {
-	return r.extendedPatternOptsIn(o, scanText(pattern), badStatus, nil)
-}
-
-// whereIn is a matchWhere holding plan, built in buf where the caller lent
-// one and allocated where it did not.
-func whereIn(buf *matchWhere, plan capturePlan) *matchWhere {
-	if buf == nil {
-		return &matchWhere{plan: plan}
-	}
-	*buf = matchWhere{plan: plan}
-	return buf
-}
-
-// extendedPatternOptsIn is extendedPatternOpts for a pattern whose family the
-// caller may already hold, which is then not looked up again. buf, where it
-// is not nil, is where the matchWhere is built rather than allocated.
+//
+// The pattern's family may already be held by the caller, and is then not
+// looked up again. buf, where it is not nil, is where the matchWhere is built
+// rather than allocated.
 func (r *Runner) extendedPatternOptsIn(o patternOpts, t patternText, badStatus int, buf *matchWhere) patternOpts {
 	pattern := t.p
 	if !r.MatchOption(ExtendedPatternOperators) {

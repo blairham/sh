@@ -64,7 +64,7 @@ package interp
 //
 // **Status 1**, which is this surface's own number rather than a shared one:
 // measured, `[[ x == (#Z)a ]]` exits 2 and the same refusal reached through
-// `${x#…}` exits 1 — see extendedPatternOpts, which already carried that
+// `${x#…}` exits 1 — see extendedPatternOptsIn, which already carried that
 // split for the pattern flags and reaches the same fatalPattern.
 //
 // Fatal to the script and not to the expansion. Measured 2026-09-26 from

@@ -854,7 +854,7 @@ func matchTilde(m tildeModifier, pattern, piece, subject string, base int, o pat
 // tildeModifierOpts turns the reading on for a dialect that has the construct,
 // and refuses a letter that shell has and this one does not.
 //
-// The refusal is the shape extendedPatternOpts already uses for a `(#…)` flag
+// The refusal is the shape extendedPatternOptsIn already uses for a `(#…)` flag
 // this matcher cannot answer: report it by name, and stop rather than return
 // an answer that would be a guess.
 func (r *Runner) tildeModifierOpts(o patternOpts, pattern string) patternOpts {

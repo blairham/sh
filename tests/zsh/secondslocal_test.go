@@ -38,6 +38,11 @@ func TestALocalSecondsStartsItsOwnClockInTheSlotsLetters(t *testing.T) {
 		},
 		{"typeset -F 3 SECONDS; f() { local SECONDS; print ${SECONDS%.*} ${#${SECONDS#*.}}; }; f\n", "0 3\n"},
 		{"typeset -F 3 SECONDS; f() { local SECONDS=2; print $SECONDS; }; f\n", "2.000\n"},
+		// The runner's clock is stopped, so work between the assignment and
+		// the read moves nothing. This row read 2.0xx on every run while
+		// SECONDS read the wall clock past the Clock hook, which is what the
+		// row above did once on a loaded runner (#8067).
+		{"typeset -F 3 SECONDS; f() { local SECONDS=2; repeat 20000 :; print $SECONDS; }; f\n", "2.000\n"},
 		{"typeset -F 3 SECONDS; f() { local SECONDS; SECONDS=7; print $SECONDS; }; f\n", "7.000\n"},
 		// A letter on the line still wins over the slot's.
 		{"typeset -F 3 SECONDS; f() { local -F 1 SECONDS; print $SECONDS; }; f\n", "0.0\n"},

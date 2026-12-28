@@ -4,6 +4,7 @@
 package bash_test
 
 import (
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -13,10 +14,11 @@ import (
 // reads 4, where this read the uptime both times (#7779). A valueless
 // `local SECONDS` is still an ordinary empty variable here, unlike zsh's.
 //
-// The runner starts a hundred seconds in the past, so a clock that does not
-// restart reads 100 and no row waits on a timer.
+// The runner starts a hundred seconds in the past and its clock then stands
+// still, so a clock that does not restart reads exactly 100, and no row
+// waits on a timer or on the machine (#8067).
 func TestAnAssignmentToSecondsIsArithmetic(t *testing.T) {
-	start := time.Now().Add(-100 * time.Second)
+	start := time.Date(2026, time.December, 28, 12, 0, 0, 0, time.UTC)
 	for _, c := range []struct{ src, want string }{
 		{"SECONDS=; echo $SECONDS\n", "0\n"},
 		{"x=3; SECONDS=x+1; echo $SECONDS\n", "4\n"},
@@ -25,7 +27,14 @@ func TestAnAssignmentToSecondsIsArithmetic(t *testing.T) {
 		{"echo $SECONDS\n", "100\n"},
 		{"f() { local SECONDS; echo \"[$SECONDS]\"; }; f\n", "[]\n"},
 	} {
-		if got, _ := runBashClock(t, func() time.Time { return start }, c.src); got != c.want {
+		var read atomic.Bool
+		clock := func() time.Time {
+			if read.CompareAndSwap(false, true) {
+				return start
+			}
+			return start.Add(100 * time.Second)
+		}
+		if got, _ := runBashClock(t, clock, c.src); got != c.want {
 			t.Errorf("%q: wrote %q, want %q", c.src, got, c.want)
 		}
 	}

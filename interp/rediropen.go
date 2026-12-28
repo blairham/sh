@@ -258,7 +258,9 @@ func (l *redirList) fdVarMayOpen(o *redirOpen) (stop bool) {
 // openOne opens one name of an open redirection's target and puts the file
 // where the redirection says. A name that names the command's own standard
 // input opens nothing and is not a stop.
-func (l *redirList) openOne(ctx context.Context, rd *syntax.Redirect, op syntax.Kind, o *redirOpen, name string) (stop bool) {
+func (l *redirList) openOne(
+	ctx context.Context, rd *syntax.Redirect, op syntax.Kind, o *redirOpen, name string,
+) (stop bool) {
 	r := l.r
 	if o.fdVar != "" {
 		l.pickTheNamesNumber(o, name)

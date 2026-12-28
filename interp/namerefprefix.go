@@ -103,6 +103,13 @@ func (r *Runner) prefixEntryName(name string, route heldExportRoute) (landsOn st
 	if route.set && r.isNameref(name) && r.prefixCellIsTheCommandsOwn(route) {
 		return name, true
 	}
+	if end, ok := r.selfReferenceTheReadReaches(name); ok && r.referenceIsThisCallsOwn(end) {
+		// A chain that reaches the call's self reference lands where a
+		// prefix on the self reference lands: measured 2026-12-28 on bash
+		// 5.3.20, `x=5; f() { local -n x=x; local -n z=x; z=1 env; }; f`
+		// hands the child x=1 and no z (#8008).
+		return r.assignmentLandsOn(end), false
+	}
 	return r.assignmentLandsOn(name), false
 }
 

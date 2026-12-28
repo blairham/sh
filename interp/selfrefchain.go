@@ -88,6 +88,77 @@ func (r *Runner) chainReachesASelfReference(name string) bool {
 	return ok
 }
 
+// Writes through a chain to a self reference, route by route.
+//
+// **The route decides what a write through the chain says, and where it
+// lands.** Measured 2026-12-28 on bash 5.3.20, script files, five runs a
+// row, every run identical, each LINE run as `x=5; f() { local -n x=x; local
+// -n z=x; LINE; }; f`, leaving out the pair the declaration of x says
+// (#8008):
+//
+//	z=7, z+=1, read z      `z: maximum nameref depth (8) exceeded`, 0
+//	((z=3)), let z=3       `z: circular`, then the depth warning, 0
+//	((z+=3)), ((z++))      `z: circular` twice, then the depth warning
+//	for z in q; do …       the depth warning, and the body runs with
+//	                       `$z` reading 5: z is not re-aimed at q
+//	z=1 true               `z: circular`, 0
+//	export z=1             the depth warning, then `z: circular`, 0, and
+//	readonly z=1           z takes no letter
+//	export z               `z: circular`, 0, no letter
+//	declare z=1            `z: circular`, `x: circular`, then
+//	local z=1              ``declare: `1': invalid variable name for
+//	typeset z=1            name reference``, 1, x still aimed at x
+//	declare z=y            the two warnings, 0, and x now aimed at y
+//
+// and the same with a third reference between z and x. The shell's own x is
+// 5 after every row. So the declaration that makes locals reaches the self
+// reference and aims it, and every other route writes through z and lands
+// nowhere, the assignment's depth warning beside whatever the route's own
+// look at z says.
+
+// declarationReachesASelfReference answers the self reference a declaration
+// of name, a reference in a cycle, aims instead, where `declare`, `typeset`
+// or `local` writes name with a value and its chain reaches a self
+// reference. See the table above.
+func (r *Runner) declarationReachesASelfReference(name string, form assignForm) (string, bool) {
+	switch {
+	case form == assignedByDeclaration && (r.inBuiltin == "declare" || r.inBuiltin == "typeset"):
+	case form == assignedAnyhow && r.inBuiltin == "local":
+	default:
+		return "", false
+	}
+	end, ok := r.selfReferenceTheReadReaches(name)
+	if !ok || !r.referenceIsThisCallsOwn(end) {
+		// A self reference the call did not make is left as it was: `f() {
+		// declare -gn q=q; local -n w=q; declare w=1; }` names w twice in
+		// bash 5.3.20, where this table names the self reference.
+		return "", false
+	}
+	return end, true
+}
+
+// exportOverAChainToASelfReference is an `export` or `readonly` operand
+// whose chain reaches a self reference, and reports whether it was one: the
+// value is written through the chain, which says the depth warning and lands
+// nowhere, and then the letter looks at the name, says the circular warning
+// and goes nowhere either. See the table above.
+func (r *Runner) exportOverAChainToASelfReference(name, value string, hasValue bool) bool {
+	if !isPlainName(name) {
+		return false
+	}
+	end, ok := r.selfReferenceTheReadReaches(name)
+	if !ok || !r.referenceIsThisCallsOwn(end) {
+		// The shell's own self reference at the end says more than this
+		// in bash 5.3.20, and is left as it was.
+		return false
+	}
+	if hasValue {
+		r.setVarAs(name, value, assignedByDeclaration)
+	}
+	r.warnAboutACycle(name)
+	return true
+}
+
 // elementWriteThroughAChainToASelfReference is an element written through a
 // reference aimed at a call's self reference: the write is the self
 // reference's own, so it is handed on as one. Measured 2026-12-27 on ksh93u+,

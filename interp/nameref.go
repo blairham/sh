@@ -528,8 +528,24 @@ func (r *Runner) namerefAssignmentTarget(name, value string, form assignForm) (t
 		//
 		// The same reading Runner.selfNameref already applies one shape over,
 		// for a reference aimed straight at its own name (#4178).
-		r.cycleWriteRefused(name, form)
-		return "", false
+		end, aims := r.declarationReachesASelfReference(name, form)
+		if !aims {
+			r.cycleWriteRefused(name, form)
+			return "", false
+		}
+		// Except a declaration whose chain reaches a self reference, which
+		// says the name's warning and the self reference's, and then aims
+		// the self reference by the rules below (#8008). See
+		// interp/selfrefchain.go.
+		r.warnAboutACycle(name)
+		r.warnAboutACycle(end)
+		// `local` writes its operand as an assignment; aiming the self
+		// reference is the declaration's, refusal and all.
+		name, form = end, assignedByDeclaration
+		if !r.namerefTargetIsAName(value) {
+			// The refusal below is said, and the builtin fails at 1.
+			r.assignFailed = true
+		}
 	}
 	// **Aiming is a write to the reference itself**, so a frozen one refuses
 	// it — where a frozen reference that is already aimed passes the value
@@ -1708,7 +1724,11 @@ func (r *Runner) cycleWriteRefused(name string, form assignForm) {
 			// nowhere: measured 2026-12-28 on bash 5.3.20, `x=5; f(){
 			// local -n x=x; local -n z=x; z=7; }; f` leaves x at 5, the
 			// same sentence for `z+=1`, `read z`, `printf -v z` and `for z
-			// in q` (#7987).
+			// in q` (#7987). An arithmetic store looks at the name first
+			// and says the circular warning ahead of it (#8008).
+			if r.arithStoring != arithNotStoring {
+				r.warnAboutACycle(name)
+			}
 			r.warnAboutNamerefDepth(name)
 			return
 		}

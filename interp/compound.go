@@ -829,6 +829,13 @@ func (r *Runner) forNameAssigned(name, it string) bool {
 		// still aimed at `b`. See Runner.outputParameterIsACycle.
 		return r.setLoopNameOrStop(name, it)
 	}
+	if r.chainReachesASelfReference(name) {
+		// A reference whose chain reaches a self reference is written
+		// through and not re-aimed: the depth warning, and the body runs
+		// with the reference still aimed where it was (#8008). See
+		// interp/selfrefchain.go.
+		return r.setLoopNameOrStop(name, it)
+	}
 	if r.isNameref(name) {
 		// A loop whose variable is a **name reference**
 		// re-points the reference rather than writing through

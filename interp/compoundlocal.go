@@ -178,6 +178,36 @@ func (r *Runner) localizeMemberWrite(name string) {
 	if len(r.scopes) == 0 {
 		return
 	}
+	if r.memberWriteLocalizedInTheOwningScope(name) {
+		return
+	}
+	r.sealMemberAWriteMakes(name)
+}
+
+// memberWriteLocalizedInTheOwningScope makes name local to the scope whose
+// declaration owns one of its parents, and reports whether there was one.
+//
+// The scope is the one a declaration in the running body would take, which
+// is the nearest keyword call's where the running call has no scope of its
+// own (Runner.declareInTheKeywordCallersScope). **Whose scope the body runs
+// in decides**: measured 2026-12-28 on ksh93u+ 2012-08-01, `-c` and script
+// files, five runs a row, every run identical (#8029):
+//
+//	a=0; g() { a.b=2; }; function f { typeset a=1; g;
+//	  echo "f [${a.b}]"; }; f; echo "[${a.b}]"           f [2], then []
+//	a=0; function g { a.b=2; }; function f { typeset a=1; g;
+//	  echo "f [${a.b}]"; }; f; echo "[${a.b}]"           f [], then [2]
+//	a=0; g() { a.b=2; }; function f { g; echo "f [${a.b}]"; }; f
+//	  echo "[${a.b}]"                                    f [2], then [2]
+//
+// The POSIX-form g runs in f's scope, so its write is f's own member, as
+// the same line written in f's body is, and it goes when f returns; through
+// two POSIX-form calls the same, and a keyword caller of f sees nothing
+// either. The keyword g has a scope of its own and writes past f's local to
+// the shell's a (Runner.sealMemberAWriteMakes). With no local a in f the
+// member is the shell's.
+func (r *Runner) memberWriteLocalizedInTheOwningScope(name string) bool {
+	defer r.declareInTheKeywordCallersScope()()
 	sc := r.scopes[len(r.scopes)-1]
 	for i := 1; i < len(name); i++ {
 		if name[i] != memberSep[0] {
@@ -190,9 +220,9 @@ func (r *Runner) localizeMemberWrite(name string) {
 		r.ownNameInNamespace(sc, name)
 		r.shadow(name)
 		sc.rememberCompoundMark(name, r.compoundVariable[name])
-		return
+		return true
 	}
-	r.sealMemberAWriteMakes(name)
+	return false
 }
 
 // sealMemberAWriteMakes puts a member a sealed call is about to create

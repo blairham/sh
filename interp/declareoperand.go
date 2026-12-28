@@ -41,7 +41,6 @@ type declaredOperand struct {
 	followedAReference       bool
 	valueTarget              string
 	slot                     ParameterKind
-	held                     declarationHeld
 }
 
 // declareOperand is one operand of a declaration line, from its head to its
@@ -166,16 +165,15 @@ func (r *Runner) declareOperand(l *declarationLine, f declareFlags, a string) (o
 	// first: a struct passed straight out of a pointer is copied twice per
 	// call, once into a temporary and once into the call, and declareNames'
 	// loop, which held the letters in a local of its own, paid for one.
-	if step, code := r.operandSubscript(&o, &df); step != operandGoesOn {
-		return step, code
+	if base, subs, subscripted := r.operandSubscripts(r.inBuiltin, o.name); subscripted {
+		if step, code := r.operandSubscript(&o, &df, base, subs); step != operandGoesOn {
+			return step, code
+		}
 	}
 	if step, code := r.operandScope(l, &o, &df); step != operandGoesOn {
 		return step, code
 	}
 	if step, code := r.operandAttributes(l, &o, &df); step != operandGoesOn {
-		return step, code
-	}
-	if step, code := r.operandReference(l, &o, &df); step != operandGoesOn {
 		return step, code
 	}
 	if !o.hasValue {
@@ -187,14 +185,10 @@ func (r *Runner) declareOperand(l *declarationLine, f declareFlags, a string) (o
 	return r.operandStore(&o, &df)
 }
 
-// operandSubscript answers an operand that names an element: the subscript
-// a parenthesized value under the array letter drops, an element given a
-// value, and a subscripted operand with none.
-func (r *Runner) operandSubscript(o *declaredOperand, letters *declareFlags) (operandStep, int) {
-	base, subs, subscripted := r.operandSubscripts(r.inBuiltin, o.name)
-	if !subscripted {
-		return operandGoesOn, 0
-	}
+// operandSubscript answers an operand that names an element, base with the
+// subscripts subs: the subscript a parenthesized value under the array letter
+// drops, an element given a value, and a subscripted operand with none.
+func (r *Runner) operandSubscript(o *declaredOperand, letters *declareFlags, base string, subs []string) (operandStep, int) {
 	df := *letters
 	if o.hasValue && r.letterDropsTheSubscript(o.value, df) {
 		// The array letter is on this very line and the value is
@@ -627,8 +621,9 @@ func (r *Runner) operandAttributes(l *declarationLine, o *declaredOperand, lette
 	// What the name carried before the letters land, which only a
 	// reference's refused aim puts back — so held only where the line
 	// writes the letter, which nothing below turns on (#6373).
+	var held declarationHeld
 	if df.nameref {
-		o.held = r.holdTheDeclaration(o.name)
+		held = r.holdTheDeclaration(o.name)
 	}
 	if o.hasValue && !o.appends && !df.global && !df.compoundVar {
 		// Before this line's letters land and before the value is
@@ -737,13 +732,10 @@ func (r *Runner) operandAttributes(l *declarationLine, o *declaredOperand, lette
 		r.assignFailed = true
 		return operandDone, 0
 	}
-	return operandGoesOn, 0
-}
-
-// operandReference takes the freeze off where the line says so, refuses a
-// value of the wrong kind, and answers the `n` letter, which makes the name a
-// reference and stores nothing.
-func (r *Runner) operandReference(l *declarationLine, o *declaredOperand, df *declareFlags) (operandStep, int) {
+	// Then the freeze comes off where the line says so, a value of the wrong
+	// kind is refused, and the `n` letter is answered, which makes the name a
+	// reference and stores nothing.
+	//
 	// A `+r` over a name the mode froze is taken and takes nothing away.
 	// See Runner.restrictedFreezeIsNotTheAttribute.
 	if df.readonly && df.readonlyOff && !r.restrictedFreezeIsNotTheAttribute(o.name) {
@@ -754,7 +746,7 @@ func (r *Runner) operandReference(l *declarationLine, o *declaredOperand, df *de
 			return operandEndsTheBuiltin, r.status
 		}
 	}
-	if o.hasValue && r.inconsistentTypeRefused(o.name, o.fresh, *df) {
+	if o.hasValue && r.inconsistentTypeRefused(o.name, o.fresh, df) {
 		return operandEndsTheBuiltin, r.status
 	}
 	if r.unspecified {
@@ -772,9 +764,9 @@ func (r *Runner) operandReference(l *declarationLine, o *declaredOperand, df *de
 		if r.unspecified || r.ctl == controlExit {
 			return operandEndsTheBuiltin, r.status
 		}
-		df.nameref = false
+		df.nameref, letters.nameref = false, false
 	}
-	if !df.nameref || r.namerefLetterIsDropped(*df) {
+	if !df.nameref || r.namerefLetterIsDropped(df) {
 		return operandGoesOn, 0
 	}
 	// The `n` letter makes the name a **reference**, and what the
@@ -822,8 +814,8 @@ func (r *Runner) operandReference(l *declarationLine, o *declaredOperand, df *de
 	// prefixEntryIsInThisCell, which is the same record declareEmpty
 	// reads for the value the cell kept (#4178).
 	adopts := !o.fresh || r.prefixEntryIsInThisCell(o.name)
-	if code := r.declareNameref(l.complaintName, o.name, o.value, *df,
-		o.hasValue, o.appends, frozen, adopts, o.held, o.fresh); code != 0 {
+	if code := r.declareNameref(l.complaintName, o.name, o.value, df,
+		o.hasValue, o.appends, frozen, adopts, held, o.fresh); code != 0 {
 		l.status = code
 		if r.ctl == controlExit {
 			return operandEndsTheBuiltin, r.status

@@ -340,7 +340,7 @@ var theRoadToAPlainBuiltin = []string{
 	"applyArrayOperandsPastAFailedOpen",
 	"applyDeferredFreeze", "applyRedirs", "applyTheBuiltinPrefix", "armProgramGlob",
 	"arrayOperandName", "arrayOperands", "ask", "assignFailed", "assignOperands", "assignmentGaveUp",
-	"assignmentWordsOf", "beginGlobUnit", "beginPrefixWalk", "builtinDeclarationOperand",
+	"assignmentWordsOf", "becomeAProcess", "beginGlobUnit", "beginPrefixWalk", "builtinDeclarationOperand",
 	"builtinNameWordAhead", "callBuiltin", "commandRanAWord", "commandRunsInThisShell",
 	"commandWordWasWritten", "commandsProgramTakesTheChildsRoute", "compoundOperandUnset", "compoundOperands",
 	"compoundOperandsHoldingNothing", "containerByThisLinesLetter", "containerLetterOverALiteral",

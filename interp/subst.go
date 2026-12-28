@@ -163,6 +163,9 @@ func (r *Runner) runCommandSubst(ctx context.Context, span syntax.Span) string {
 	before := r.status
 	var out substOutput
 	sub := r.clone()
+	// A subshell run in place, which ending puts the shell's own count back.
+	// See subshellcount.go.
+	defer r.leaveASubshellRunInPlace()
 	// The shell waits on this body, and in one dialect runs its handlers
 	// while it does. See Runner.runTheShellsHandlersInABody.
 	if !r.inSubshell {
@@ -425,6 +428,15 @@ func (r *Runner) currentShellSubst(ctx context.Context, f *syntax.File, base int
 	// spelling. See Runner.hasSomethingToReturnFrom.
 	r.currentShellSubstDepth++
 	defer func() { r.currentShellSubstDepth-- }()
+	// And a subshell run in place as far as the count of them goes, though
+	// it is not a copy. See subshellcount.go.
+	inPlace := r.subshellsInPlace
+	r.subshellsInPlace++
+	r.subshellCountShown = r.subshellsInPlace
+	defer func() {
+		r.subshellsInPlace = inPlace
+		r.leaveASubshellRunInPlace()
+	}()
 	// **Whether the body's shell holds `set -e`**, which is the same
 	// question the subshell spelling asks and the same answer per column —
 	// see Semantics.ErrExitEntersACommandSubstitution, whose doc carries the

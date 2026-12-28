@@ -542,6 +542,14 @@ func (r *Runner) runPipeline(ctx context.Context, p *syntax.Pipeline, timing *pi
 	}
 	for i := 0; i < last; i++ {
 		sub := r.clone()
+		// A stage is a process of its own, except the last where the shell
+		// runs that itself. Read, not asked, as the stage is a copy either
+		// way. See subshellcount.go.
+		if i == n-1 && r.sem().LastPipelineElementInCurrentShell == Yes {
+			sub.countAsTheSameShell(r)
+		} else {
+			sub.countAsAFork(r)
+		}
 		if reads != nil {
 			sub.enterAsAnElement(heldBefore, reads, i, p.Cmds[i])
 		} else if r.savesRedirectedStreams() {

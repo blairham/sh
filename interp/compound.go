@@ -151,6 +151,12 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 	return r.withRedirsOwnedBy(ctx, c.Redirs, redirOwnerASubshell, func() error {
 		sub := r.clone()
 		sub.storeGiveUpReader = storeGiveUpReaderSettles
+		// And whether they are a subshell run in place or the process they
+		// are the last command of. See subshellcount.go.
+		runInPlace := !r.parenthesesAreTheProcess(c)
+		if !runInPlace {
+			sub.countAsTheSameShell(r)
+		}
 		// And what the dialect that does not fork them holds while they run.
 		r.enterParentheses(sub, c)
 		// Given back once the body, its EXIT trap and everything below have
@@ -313,6 +319,9 @@ func (r *Runner) subshell(ctx context.Context, c *syntax.Subshell) error {
 			sub.settleAnExpansionStoreGiveUp(true)
 		}
 		sub.endSubshell(ctx)
+		if runInPlace {
+			r.leaveASubshellRunInPlace()
+		}
 		// The status and what produced it travel together: a subshell whose
 		// last command a signal killed is a signal death out here too, and
 		// a pipeline substituting the status has to know that.

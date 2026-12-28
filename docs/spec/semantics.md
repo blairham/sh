@@ -25641,6 +25641,35 @@ hook is entered with and exist only while one is running; `${.sh.fun}` and
 disciplines at all. They are dialect names rather than an axis — see
 dialect/ksh.
 
+**`${.sh.subshell}` counts the subshells run without a fork, and whether a
+subshell is a process decides it.** Measured 2026-12-28 on ksh93u+
+2012-08-01 under `-c`, five runs a row, every run identical:
+
+| probe | ksh93u+ |
+| --- | --- |
+| `(echo ${.sh.subshell}); :`, `echo $(echo ${.sh.subshell})`, `${ …; }` | `1` |
+| `(echo ${.sh.subshell})`, the same as the last command of the string | `0` |
+| `{ echo ${.sh.subshell}; } & wait`, `… \| cat`, `cat <(…)` | `0` |
+| `{ (echo ${.sh.subshell}); :; } & wait` | `1` |
+| `echo $( { (echo ${.sh.subshell}); :; } \| cat )` | `1`, not `2` |
+| `( : & echo ${.sh.subshell} ); :` | `0` |
+| `( exec >/dev/null; … ); :`, `( ulimit -c 0; … ); :`, `$(echo x >/dev/null; …)` | `0` |
+| `( exec 3>/dev/null; … ); :`, `( ulimit -c; … ); :` | `1` |
+| `.sh.subshell=5; echo ${.sh.subshell}`, and in a fork of that shell | `5` |
+| `.sh.subshell=5; echo $(:); echo ${.sh.subshell}` | `0` |
+
+Parentheses, command substitutions and `${ …; }` add one. A background job,
+a coprocess, a pipeline element that is not the last and a process
+substitution are processes and count from none. A subshell becomes a process
+when it starts a job, sets a resource limit, or moves standard output — for
+good with `exec`, or at all in a command substitution's body before it has
+started a child. Parentheses that are the last thing a process runs are that
+process, through the same tail `TailExec` follows: a script file has no last
+command, so the first row's parentheses read `1` there. A write lasts until a
+subshell starts or ends. Two shapes are not followed yet: parentheses that
+end a process substitution's body (`cat <( (echo ${.sh.subshell}) )` is `0`
+there and `1` here), and the `typeset -s -i` a listing writes for the name.
+
 **`${.sh.level}` is not there at all until the first call has been made**,
 which is a third state beside "0" and "empty" and only the two operators
 that separate set from unset can see it. Measured 2026-09-18, a script

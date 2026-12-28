@@ -5617,6 +5617,11 @@ type Runner struct {
 	// a flag. A dialect has a parameter for it — see [Runner.SubshellDepth],
 	// where the difference between the two is measured rather than argued.
 	subshellDepth int
+	// subshellsInPlace and subshellCountShown are the other count of the
+	// same boundaries: the subshells run without a fork since the nearest
+	// process, and what a read of that count answers. See subshellcount.go.
+	subshellsInPlace   int
+	subshellCountShown int
 
 	// dotFailureFile is the file `.` could not open, for the dialect that
 	// writes it where the script's own name goes. Set around the one message
@@ -6865,6 +6870,10 @@ func (r *Runner) clone() *Runner {
 	// subshell, and a dialect that names the count needs to tell those two
 	// apart. See Runner.SubshellDepth.
 	c.subshellDepth = r.subshellDepth + 1
+	// And one more subshell run in place, until the construct that forks
+	// says otherwise. See subshellcount.go.
+	c.subshellsInPlace = r.subshellsInPlace + 1
+	c.subshellCountShown = c.subshellsInPlace
 	// And the texts the parent was reading are the parent's. See
 	// Runner.insideBorrowedText.
 	c.indirectionAtTheCopy = r.indirection
@@ -11376,6 +11385,11 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 			// one dialect needs to know: the descriptors it opened this way
 			// are the ones it keeps to itself when it runs anything.
 			r.markExecOpened(wroteFds)
+			// And moving standard output for good makes a subshell run in
+			// place a process of its own. See subshellcount.go.
+			if slices.ContainsFunc(c.Redirs, redirectsTheOutput) {
+				r.becomeAProcess()
+			}
 			// A redirection that outlives its command has replaced the
 			// shell's **own** standard input rather than wrapped a region
 			// in one, so the thing a background job's substitution is about

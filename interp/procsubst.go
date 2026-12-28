@@ -301,6 +301,8 @@ func (r *Runner) substRunner(span syntax.Span) (*Runner, func()) {
 	// bodyOutput.
 	r.needsBodyOutput()
 	sub := r.clone()
+	// And a process, so its subshells count from none. See subshellcount.go.
+	sub.countAsAFork(r)
 	// The body is parsed on its own and counts from one, and the script it
 	// was written in did not start there: `cat <(echo $LINENO)` on line 3 is
 	// 3 in bash 5.3.20, zsh 5.9.2 and ksh93u+, and was 1 here in every

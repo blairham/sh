@@ -444,6 +444,9 @@ func biUlimit(r *Runner, _ context.Context, args []string) int {
 			newHard = curHard
 		}
 	}
+	// Setting a limit makes a subshell run in place a process of its own,
+	// whose limit it is. See subshellcount.go.
+	r.becomeAProcess()
 	if err := r.SetRlimit(res, newSoft, newHard); err != nil {
 		d := r.diag()
 		r.diagf("%s\n", Wording(d.UlimitCannotChange,

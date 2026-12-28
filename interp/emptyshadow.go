@@ -55,11 +55,11 @@ var emptyShadowShortcut = true
 // no letters, a scope to declare into, and nothing the line or the runner is
 // in the middle of that makes a binding anything but ordinary. Asked once a
 // line; shadowsNothing asks the rest of each operand.
-func (r *Runner) plainLocalLine(f declareFlags) bool {
+func (r *Runner) plainLocalLine(f *declareFlags) bool {
 	// The private word marks every binding it makes (privateShadowTaken), and
 	// a dialect whose locals start as the outer binding answers the store
 	// from what stands outside — see localinherit.go.
-	return emptyShadowShortcut && (f == (declareFlags{}) || onlyTheIntegerLetter(f)) && len(r.scopes) > 0 &&
+	return emptyShadowShortcut && (*f == (declareFlags{}) || onlyTheIntegerLetter(f)) && len(r.scopes) > 0 &&
 		!r.declaringPrivate && !r.LocalInheritsTheOuterValue()
 }
 
@@ -78,11 +78,11 @@ func (r *Runner) plainLocalLine(f declareFlags) bool {
 // TestAnEmptyIntegerShadowAnswersAsTheFullRoadDoes runs both roads over
 // valued operands that are sums, self-references, bases, substitutions and
 // refusals, under errexit too.
-func onlyTheIntegerLetter(f declareFlags) bool {
+func onlyTheIntegerLetter(f *declareFlags) bool {
 	if !f.integer || f.letters != "i" || f.letterSigns != "-" {
 		return false
 	}
-	g := f
+	g := *f
 	g.integer, g.letters, g.letterSigns, g.wordSigns, g.added = false, "", "", "", false
 	return g == (declareFlags{})
 }
@@ -95,8 +95,8 @@ func onlyTheIntegerLetter(f declareFlags) bool {
 // markDeclaredCompound exactly as biLocal's full road lands it (see
 // declareOverNothing). A highlighter declares a dozen of them a call, and on
 // the full road a two-name `local -a` cost about five plain names (#6423).
-func onlyTheContainerLetter(f declareFlags) bool {
-	g := f
+func onlyTheContainerLetter(f *declareFlags) bool {
+	g := *f
 	switch {
 	case f.array && !f.assoc && f.letters == "a":
 		g.array = false
@@ -117,8 +117,8 @@ func onlyTheContainerLetter(f declareFlags) bool {
 // biLocal's full road alone: declareNames lands a container through steps of
 // its own (the export letter's container, an unaimed reference), which the
 // route does not take, so a `typeset -a` line stays on that road.
-func (r *Runner) plainContainerLocalLine(f declareFlags) bool {
-	return onlyTheContainerLetter(f) && r.plainLocalLine(declareFlags{})
+func (r *Runner) plainContainerLocalLine(f *declareFlags) bool {
+	return onlyTheContainerLetter(f) && r.plainLocalLine(&declareFlags{})
 }
 
 // plainTypesetLine is plainLocalLine for a line declareNames runs — `typeset`,
@@ -131,7 +131,7 @@ func (r *Runner) plainContainerLocalLine(f declareFlags) bool {
 // The full road asks it per operand, at the shadow; asked here for a dialect
 // that left it open, the report would come out ahead of the line's own
 // refusals and then a second time beside the full road's.
-func (r *Runner) plainTypesetLine(f declareFlags) bool {
+func (r *Runner) plainTypesetLine(f *declareFlags) bool {
 	return r.plainLocalLine(f) && r.sem().TypesetLocalNeedsKeywordFunction != Unspecified &&
 		r.typesetDeclaresALocalHere()
 }
@@ -254,7 +254,7 @@ var plainScalarShadowShortcut = true
 // A highlighter's nested functions declare the names their caller declared —
 // `__start`, `__style`, `REPLY` — and each of those, and every operand after
 // it on the line, went to the full road (#6423).
-func (r *Runner) declareOverAPlainScalar(name, value string, hasValue bool, f declareFlags, asked lettersAsked,
+func (r *Runner) declareOverAPlainScalar(name, value string, hasValue bool, f *declareFlags, asked lettersAsked,
 	form assignForm,
 ) {
 	r.plainScalarShadows++
@@ -288,7 +288,7 @@ func (sc *scope) takeAnEmptyShadow(name string) {
 // question has answered no. The store is the road's own call in both cases,
 // and form is the one that road's store passes: biLocal's is setVar's,
 // declareNames' is assignedByDeclaration.
-func (r *Runner) declareOverNothing(sc *scope, name, value string, hasValue bool, f declareFlags, asked lettersAsked,
+func (r *Runner) declareOverNothing(sc *scope, name, value string, hasValue bool, f *declareFlags, asked lettersAsked,
 	form assignForm,
 ) {
 	r.emptyShadows++

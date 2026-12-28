@@ -105,7 +105,7 @@ func (r *Runner) MarkParameterKindFixed(name string, kinds ...ParameterKind) {
 // spellings are one kind: `-F` and `-E` differ in how a value is *formatted*
 // and not in what the name is, and the shell being modeled takes both of them
 // over `SECONDS` and refuses both over `path`.
-func (f declareFlags) kindLetterWritten() (kind ParameterKind, plus, written bool) {
+func (f *declareFlags) kindLetterWritten() (kind ParameterKind, plus, written bool) {
 	for i, c := range f.letters {
 		var k ParameterKind
 		switch c {
@@ -143,7 +143,7 @@ func (f declareFlags) kindLetterWritten() (kind ParameterKind, plus, written boo
 // rather than chosen: `f(){ private -A path }` is the *type* sentence and is
 // fatal, where `f(){ private -i RANDOM }` — a letter that slot takes — is the
 // scope sentence at 1 with the script carrying on.
-func (r *Runner) kindLetterOverAShellParameterRefused(name string, f declareFlags) bool {
+func (r *Runner) kindLetterOverAShellParameterRefused(name string, f *declareFlags) bool {
 	allowed, fixed := r.kindFixed[name]
 	if !fixed {
 		return false
@@ -189,7 +189,7 @@ func (r *Runner) kindLetterOverAShellParameterRefused(name string, f declareFlag
 // declarationTakesAShadow is whether this declaration makes a local in the
 // running call rather than landing on the cell standing there: inside a
 // function, and without `-g` — which `export` writes for itself.
-func (r *Runner) declarationTakesAShadow(f declareFlags) bool {
+func (r *Runner) declarationTakesAShadow(f *declareFlags) bool {
 	return len(r.scopes) > 0 && !f.global
 }
 
@@ -211,7 +211,7 @@ func (r *Runner) declarationTakesAShadow(f declareFlags) bool {
 // So a numeric letter words it as a typed name refusing a literal, an array
 // letter or none as the slot refusing one; and on a line that makes a local,
 // a letter the slot takes meets the literal as any fresh local would.
-func (r *Runner) refuseALiteralOverAFixedScalar(name string, f declareFlags) {
+func (r *Runner) refuseALiteralOverAFixedScalar(name string, f *declareFlags) {
 	kind, plus, written := f.kindLetterWritten()
 	if written && !plus && (kind == IntegerParameter || kind == FloatParameter) {
 		if r.declarationTakesAShadow(f) {
@@ -254,7 +254,7 @@ func (r *Runner) refuseALiteralOverAFixedScalar(name string, f declareFlags) {
 // way — it is produced, and `f(){ local SECONDS=1.5 }` is `typeset -i10
 // SECONDS=1` in the reference and here — so nothing yet separates the two
 // readings, and the narrower one is kept.
-func (r *Runner) localSlotKind(name string, f declareFlags) ParameterKind {
+func (r *Runner) localSlotKind(name string, f *declareFlags) ParameterKind {
 	allowed, fixed := r.kindFixed[name]
 	if !fixed || (f.hideNamed && f.hide) {
 		return ScalarParameter
@@ -318,7 +318,7 @@ func (r *Runner) setDeclaredSlotArray(name, value string) {
 // `-F 3`. The letters go back only where the kind-fixed table names the
 // name. Only one dialect fills that table, so the other dialects never get
 // here.
-func (r *Runner) slotLettersSurviveTheShadow(name string, f declareFlags) {
+func (r *Runner) slotLettersSurviveTheShadow(name string, f *declareFlags) {
 	if _, fixed := r.kindFixed[name]; !fixed || len(r.scopes) == 0 {
 		return
 	}
@@ -369,7 +369,7 @@ func (r *Runner) slotLettersSurviveTheShadow(name string, f declareFlags) {
 // what lets the produced listing's stated base through. Only for those two
 // kinds of name, so an ordinary `local -i n` adds nothing to the base table a
 // highlighter's forty integer declarations ask about (#6423).
-func (r *Runner) localIntegerLetterOwnsTheBase(name string, f declareFlags) {
+func (r *Runner) localIntegerLetterOwnsTheBase(name string, f *declareFlags) {
 	if !f.integer || f.baseNamed || f.integerComesOff() {
 		return
 	}

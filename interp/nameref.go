@@ -955,7 +955,7 @@ func (r *Runner) namerefAppendedTarget(name, value string, adopts bool) string {
 // declare -n outer; }` leave `declare -n outer` unaimed, where `f(){ declare
 // -gn outer; }` — no new cell — aims at `good`, and `f(){ local x=good;
 // local -n x; }` aims at it too.
-func (r *Runner) declareNameref(builtin, name, target string, df declareFlags,
+func (r *Runner) declareNameref(builtin, name, target string, df *declareFlags,
 	hasValue, appends, frozen, adopts bool, held declarationHeld, fresh bool,
 ) int {
 	// A refusal this declaration **reports** leaves the name the way the
@@ -1373,7 +1373,7 @@ func (r *Runner) declareNameref(builtin, name, target string, df declareFlags,
 // the two answer different questions: an attribute the name was already
 // carrying is discarded by this very declaration and shapes nothing. See
 // namerefEmptiesTheCell.
-func (r *Runner) namerefAim(target string, df declareFlags) (string, bool) {
+func (r *Runner) namerefAim(target string, df *declareFlags) (string, bool) {
 	if df.integer && !df.integerOff {
 		return "", false
 	}
@@ -1514,7 +1514,7 @@ func (r *Runner) namerefTargetSettledHere(target string) (string, bool) {
 // `typeset -n r=NOT_A_NAME` or by a refused self reference reports 1 and
 // leaves `r` holding OUTER in both shells — so every caller is on a path that
 // has already decided the reference is going to be made.
-func (r *Runner) namerefEmptiesTheCell(name string, df declareFlags) {
+func (r *Runner) namerefEmptiesTheCell(name string, df *declareFlags) {
 	r.arraysDel(name)
 	r.dropAssocTable(name)
 	r.namerefKeepsOnlyThisLinesFolding(name, df)
@@ -1536,7 +1536,7 @@ func (r *Runner) namerefEmptiesTheCell(name string, df declareFlags) {
 // gone, the name it had already folded left standing. So the discard belongs
 // to the `n` letter rather than to the emptying of the cell, and the two
 // paths through the declaration share it.
-func (r *Runner) namerefKeepsOnlyThisLinesFolding(name string, df declareFlags) {
+func (r *Runner) namerefKeepsOnlyThisLinesFolding(name string, df *declareFlags) {
 	if !df.integer {
 		r.attrClear(name, attrInteger)
 	}
@@ -1839,7 +1839,7 @@ func (r *Runner) arrayWriteOverACycle(name string) bool {
 // same with `-ar` (#7891). With a container letter the operand says one; see
 // biReadonly.
 func (r *Runner) literalOperandOverACycle(name string) {
-	if !r.literalOperands[name] || !r.declarationNamesACycle(name, declareFlags{}) {
+	if !r.literalOperands[name] || !r.declarationNamesACycle(name, &declareFlags{}) {
 		return
 	}
 	r.warnAboutACycle(name)
@@ -2226,7 +2226,7 @@ func (r *Runner) arrayFillResolvesOutward(name string) func() {
 // is not there — `declare -a x; x=1` is an invalid-name refusal quoting
 // bytes that are not in the script — which is not something to copy, so
 // the reference keeps its text here.
-func (r *Runner) declarationOverAnOutwardReference(name, value string, df declareFlags, hasValue, appends bool) bool {
+func (r *Runner) declarationOverAnOutwardReference(name, value string, df *declareFlags, hasValue, appends bool) bool {
 	if df.namerefOff || !r.referenceResolvesOutward(name) && !r.chainReachesASelfReferenceWithNoCell(name) {
 		// A chain to a self reference with no cell of the shell's behind
 		// it is declared as this is. See interp/selfrefchain.go (#8018).
@@ -2823,7 +2823,7 @@ func (r *Runner) namerefBadTargetWording(target string, ordinary bool) string {
 // to the target and keeps being a reference, which attributeFollowsTheReference
 // resolved one step earlier, and `-n` written on this very line is the
 // declaration making a reference rather than one landing on it.
-func (r *Runner) arrayLetterTakesAnUnaimedReference(name string, df declareFlags) {
+func (r *Runner) arrayLetterTakesAnUnaimedReference(name string, df *declareFlags) {
 	if df.nameref || (!df.array && !df.assoc) {
 		return
 	}

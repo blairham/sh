@@ -358,8 +358,8 @@ func (r *Runner) valuelessDeclarationLists(name string, noLetters, redeclared bo
 // One function for the two callers rather than the test written twice, which
 // is the shape a second helper omitting what the first carries takes in this
 // tree: a letter added to declareFlags has to reach both listings or neither.
-func declarationCarriesNoLetters(f declareFlags) bool {
-	letters := f
+func declarationCarriesNoLetters(f *declareFlags) bool {
+	letters := *f
 	letters.remove, letters.plusAlone, letters.minusAlone = false, false, false
 	return letters == (declareFlags{}) || f.onlyAConflictedWidth()
 }
@@ -373,7 +373,7 @@ type lettersAsked struct {
 	none, any bool
 }
 
-func askLetters(f declareFlags) lettersAsked {
+func askLetters(f *declareFlags) lettersAsked {
 	return lettersAsked{none: declarationCarriesNoLetters(f), any: withoutMatching(f) != (declareFlags{})}
 }
 
@@ -679,11 +679,11 @@ func (r *Runner) localListingSkipsAName(name string) bool {
 // assignment, where `typeset -L5 q; typeset -R5 q` — a pair that does not
 // conflict, one letter to a line — writes nothing and leaves `typeset -R5 q`
 // standing.
-func (f declareFlags) onlyAConflictedWidth() bool {
+func (f *declareFlags) onlyAConflictedWidth() bool {
 	if !f.widthConflicted {
 		return false
 	}
-	rest := f
+	rest := *f
 	rest.widthConflicted, rest.width, rest.widthNamed = false, 0, false
 	rest.justificationWidth, rest.justificationNamed = 0, false
 	rest.letters, rest.letterSigns, rest.wordSigns = "", "", ""

@@ -68,7 +68,7 @@ func (r *Runner) readonlyLandsACallValue(name, value string, hasValue, appends, 
 	if hasValue {
 		switch {
 		case subscripted:
-			r.declareElement(base, subs[:len(subs)-1], subs[len(subs)-1], value, appends, declareFlags{}, false)
+			r.declareElement(base, subs[:len(subs)-1], subs[len(subs)-1], value, appends, &declareFlags{}, false)
 		case appends:
 			r.declarationAppend(base, value, false, false)
 		default:
@@ -97,12 +97,12 @@ func (r *Runner) readonlyLandsACallValue(name, value string, hasValue, appends, 
 		// x`, a table's key included — `m[k]` reads `k` as arithmetic on the
 		// fresh local and lists `typeset -r m` — and `x[a b]` is the
 		// arithmetic refusal (#6490).
-		_, letters, done := r.valuelessSubscriptedOperand(base, subs, declareFlags{}, false)
+		_, letters, done := r.valuelessSubscriptedOperand(base, subs, &declareFlags{}, false)
 		if done || r.unspecified {
 			return true
 		}
 		if letters.array && !r.markDeclaredCompound(base, false,
-			declareFlags{array: true, emptiedArray: letters.emptiedArray}, false) {
+			&declareFlags{array: true, emptiedArray: letters.emptiedArray}, false) {
 			return true
 		}
 	}

@@ -132,7 +132,7 @@ func (r *Runner) declareMatchingKept(name string, patterns []string, f declareFl
 		// the shell being modeled uses such a letter to *filter* the full
 		// listing, and that filter is not built. See declareNames.
 		return r.declarePrintMatches(r.matchedNames(patterns))
-	case withoutMatching(f) == declareFlags{} && !anyAssignment(patterns):
+	case withoutMatching(&f) == declareFlags{} && !anyAssignment(patterns):
 		// Nothing but the letter itself and nothing to assign, so this is
 		// the listing it names. An assignment takes it out of this branch
 		// however the letter was signed: `typeset -m 'p*'=9` sets every
@@ -225,7 +225,8 @@ func patternHalves(operands []string) []string {
 // the signs it carries taken out, so that "nothing else was written" can be
 // asked as one comparison rather than as a list of fields that a new
 // attribute would silently fall off the end of.
-func withoutMatching(f declareFlags) declareFlags {
+func withoutMatching(of *declareFlags) declareFlags {
+	f := *of
 	f.matching, f.matchNames, f.remove, f.added = false, false, false, false
 	// And the record of a sign written *alone*, which is the same fact as
 	// `remove` read one way further: it says what the word was, not what a
@@ -314,7 +315,7 @@ func (f DeclarationFilterForm) String() string {
 // attributeLetterWritten reports whether any letter this filter reads was
 // written at all. Purely a question about the line, so it is the one a switch
 // arm can ask before the dialect is consulted — see declareMatching.
-func (f declareFlags) attributeLetterWritten() bool {
+func (f *declareFlags) attributeLetterWritten() bool {
 	return f.integer || f.float || f.readonly || f.export || f.array ||
 		f.assoc || f.lower || f.upper || f.unique || f.hidden ||
 		f.traced || f.nameref || f.tie

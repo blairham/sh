@@ -75,7 +75,7 @@ func (r *Runner) shadowOptindAsTheCursor() (fresh, redeclared bool) {
 //	typeset -i16 OPTIND=20; typeset +i OPTIND     OPTIND=20 — the same
 //
 // (#6633).
-func (r *Runner) optindDeclaredAsTheCursor(df declareFlags, hasValue bool) {
+func (r *Runner) optindDeclaredAsTheCursor(df *declareFlags, hasValue bool) {
 	r.optindCursorMadeHere = false
 	if hasValue || len(r.scopes) == 0 {
 		return
@@ -134,6 +134,6 @@ func (r *Runner) optindKeptThroughThis(name string) bool {
 
 // namesANumericLetter reports whether the line writes a letter that gives a
 // value a numeric shape: the integer, a float, or a field width.
-func (f declareFlags) namesANumericLetter() bool {
+func (f *declareFlags) namesANumericLetter() bool {
 	return f.integer || f.float || f.widthLetter != 0
 }

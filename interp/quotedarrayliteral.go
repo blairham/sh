@@ -216,7 +216,7 @@ func (r *Runner) literalTextHasMoreThanTheAssignment(file *syntax.File, src stri
 //
 // So two of the five words re-read on the strength of what the name already
 // is and two want the letter written, which is what this argument carries.
-func (r *Runner) operandHidesALiteral(name, value string, f declareFlags, letterOnly bool) bool {
+func (r *Runner) operandHidesALiteral(name, value string, f *declareFlags, letterOnly bool) bool {
 	if len(value) < 2 || value[0] != '(' || value[len(value)-1] != ')' {
 		return false
 	}

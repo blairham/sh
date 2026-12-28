@@ -308,7 +308,7 @@ func (r *Runner) tieDeclaration(word string, args []string, f declareFlags,
 	// the same day.
 	if !f.global && !wordTakesAScope && len(args) > 0 {
 		scalar, _, _ := strings.Cut(args[0], "=")
-		if r.exportLetterDeclaresAGlobal(scalar, f) {
+		if r.exportLetterDeclaresAGlobal(scalar, &f) {
 			f.global = true
 		}
 	}
@@ -545,7 +545,7 @@ func (r *Runner) declareTie(builtin string, args []string, f declareFlags) int {
 				continue
 			}
 			r.declareEmpty(half.name, half.fresh, f.export || f.readonly,
-				withoutMatching(f) != (declareFlags{}),
+				withoutMatching(&f) != (declareFlags{}),
 				f.leavesAnAttribute(),
 				f.inherit || r.LocalInheritsTheOuterValue(), false)
 		}
@@ -669,10 +669,10 @@ func (r *Runner) declareTie(builtin string, args []string, f declareFlags) int {
 	// the scalar alone**, because the scalar is what a child can be told:
 	// `typeset -TUx A1 a1` lists the array back as `typeset -aUT` with no
 	// `x` in it.
-	r.applyAttributes(scalar, f)
+	r.applyAttributes(scalar, &f)
 	arrayFlags := f
 	arrayFlags.export = false
-	r.applyAttributes(array, arrayFlags)
+	r.applyAttributes(array, &arrayFlags)
 	// And the hide-in-scope letter, which is a step of its own everywhere it
 	// is applied — see Runner.setHideInScope for why it cannot ride in
 	// applyAttributes. It reaches **both** halves, which is measured and is
@@ -684,8 +684,8 @@ func (r *Runner) declareTie(builtin string, args []string, f declareFlags) int {
 	//
 	// Behind the shadow above and ahead of the value below, which is where
 	// every other caller puts it and for the same two reasons.
-	r.setHideInScope(scalar, f)
-	r.setHideInScope(array, f)
+	r.setHideInScope(scalar, &f)
+	r.setHideInScope(array, &f)
 	// The depth a *script* tie was made at, which is what tells a nested
 	// function's `local` of one half from the declaration's own shadow above.
 	// A `-g` tie is the global one whatever it was written inside.
@@ -1064,7 +1064,7 @@ func (r *Runner) pairHalfKeepsItsMark(name string) bool {
 // first, `PATH: can't change type of a special parameter`, in both shells.
 // And the partner goes as an `unset` does, refusal included: with `typeset -r
 // foo` standing, `typeset -i FOO` is `read-only variable: foo` there.
-func (r *Runner) kindLetterUntiesAScriptTie(name string, f declareFlags) bool {
+func (r *Runner) kindLetterUntiesAScriptTie(name string, f *declareFlags) bool {
 	t, ok := r.tieOf(name)
 	if !ok || t.special || t.wordless || !r.tieDescribesTheBinding(name) {
 		return false

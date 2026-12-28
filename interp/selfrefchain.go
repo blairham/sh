@@ -442,7 +442,7 @@ func (r *Runner) exportLandsOnTheShellsOwnCell(name, value string, hasValue bool
 // Here the letter went to z and the valueless rows said nothing; the caller's
 // rows said the depth warning and made nothing (#8036). The reference letter
 // is left as it was, on both chains.
-func (r *Runner) declarationLandsOnASelfReference(name string, df declareFlags) (string, bool) {
+func (r *Runner) declarationLandsOnASelfReference(name string, df *declareFlags) (string, bool) {
 	if df.global || df.nameref || df.namerefOff || df.array || df.assoc || df.compoundVar ||
 		!isPlainName(name) || !r.isNameref(name) {
 		return "", false

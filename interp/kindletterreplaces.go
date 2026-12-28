@@ -26,7 +26,7 @@ package interp
 // so does a bare `typeset q`. A **plus** letter is not this either — that is
 // a removal with a rule of its own, and the container half of it is
 // declareFlags.containerLetterRemoved.
-func (r *Runner) kindLetterReplacesWhatTheNameWas(name string, f declareFlags) {
+func (r *Runner) kindLetterReplacesWhatTheNameWas(name string, f *declareFlags) {
 	kind, plus, written := f.kindLetterWritten()
 	if !written || plus {
 		return

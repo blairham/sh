@@ -95,7 +95,7 @@ func (r *Runner) compoundWasAssigned(name string) {
 // freezeBeforeTheElementWrite — and it is the path where the two answers
 // differ, so a rule stated only beside the ordinary store would be stated
 // where it cannot be seen.
-func (r *Runner) markCompoundForAnElementDeclaration(name string, fresh bool, f declareFlags) {
+func (r *Runner) markCompoundForAnElementDeclaration(name string, fresh bool, f *declareFlags) {
 	had := r.arrayDeclared(name) || r.assocDeclared(name)
 	r.markDeclaredCompound(name, fresh, f, true)
 	if !had {

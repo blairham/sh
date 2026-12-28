@@ -4041,7 +4041,7 @@ func (r *Runner) exportSubscriptedOperand(
 		// measured, ksh93u+ and zsh 5.9.2 both write the element, and
 		// neither puts the array in the environment. See
 		// declareelement.go.
-		r.declareElement(base, subs[:len(subs)-1], subs[len(subs)-1], value, appends, declareFlags{}, false)
+		r.declareElement(base, subs[:len(subs)-1], subs[len(subs)-1], value, appends, &declareFlags{}, false)
 		return "", declareFlags{}, r.exportFinishesAnElement(base, unexport)
 	}
 	// And with no value the brackets are still the dialect's to
@@ -4054,7 +4054,7 @@ func (r *Runner) exportSubscriptedOperand(
 	// letter lands on the *array* or nowhere, and which of those it
 	// is comes from the one call below, so a dialect cannot record
 	// it by two routes and answer them differently (#3510).
-	n, letters, done := r.valuelessSubscriptedOperand(base, subs, declareFlags{}, false)
+	n, letters, done := r.valuelessSubscriptedOperand(base, subs, &declareFlags{}, false)
 	if done {
 		return "", declareFlags{}, r.exportFinishesAnElement(base, unexport)
 	}
@@ -4090,7 +4090,7 @@ func (r *Runner) exportAssignmentEnds(name, valueTarget, value string, appends, 
 	// refusal `typeset`'s does where the name is really holding an
 	// array. No scope is ever taken here, so the cell is never a
 	// fresh one. See Runner.inconsistentTypeRefused.
-	if r.inconsistentTypeRefused(name, false, declareFlags{}) {
+	if r.inconsistentTypeRefused(name, false, &declareFlags{}) {
 		return true
 	}
 	if r.unspecified {
@@ -4139,7 +4139,7 @@ func (r *Runner) exportValueless(name string, bracketed declareFlags, unexport b
 	// altogether — see declareFlags.onlyTakesAttributesAway, which
 	// is the same reading for the `+x` spelling one builtin along
 	// (#4163).
-	if bracketed.array && !r.markDeclaredCompound(name, false, bracketed, false) {
+	if bracketed.array && !r.markDeclaredCompound(name, false, &bracketed, false) {
 		if r.unspecified || r.ctl == controlExit {
 			return operandEndsTheBuiltin
 		}
@@ -4243,7 +4243,7 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 		name, value, hasValue, appends := r.declarationOperand(a)
 		// See the same variable in biReadonly.
 		var bracketed declareFlags
-		if r.exportRefusesACompound(name, declareFlags{
+		if r.exportRefusesACompound(name, &declareFlags{
 			export: true,
 			remove: strings.ContainsRune(opts, 'n'),
 		}) {
@@ -4254,7 +4254,7 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 			// which values are exportable.
 			return r.status
 		}
-		if r.kindLetterUntiesAScriptTie(name, declareFlags{export: true}) {
+		if r.kindLetterUntiesAScriptTie(name, &declareFlags{export: true}) {
 			// An array literal over a script tie's scalar half takes the pair
 			// apart here as under `typeset` — see
 			// Runner.kindLetterUntiesAScriptTie. Refused only where the
@@ -4265,7 +4265,7 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 			status = 1
 			continue
 		}
-		if r.fixedSlotRefusesThisOperand(name, declareFlags{export: true}) {
+		if r.fixedSlotRefusesThisOperand(name, &declareFlags{export: true}) {
 			// An array literal over a name this call declared **private**
 			// whose slot is not a container. This loop is where `export`
 			// declares when no letter sent it through declareNames, which is
@@ -4291,7 +4291,7 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 				continue
 			}
 		}
-		if r.restrictedDeclarationRefused(name, declareFlags{export: true, global: true}, hasValue, false) {
+		if r.restrictedDeclarationRefused(name, &declareFlags{export: true, global: true}, hasValue, false) {
 			// A name restricted mode froze, which one dialect will not have
 			// exported even with no value. This loop is where `export`
 			// declares when no letter sent it through declareNames, so the
@@ -4322,7 +4322,7 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 		}
 		outward.add(r.operandResolvesOutward(name, hasValue))
 		r.literalOperandOverACycle(name)
-		if r.declarationOverACycle(name, declareFlags{}, !strings.ContainsRune(opts, 'n')) {
+		if r.declarationOverACycle(name, &declareFlags{}, !strings.ContainsRune(opts, 'n')) {
 			// Nothing to export, and a value is a failed write. See
 			// Runner.declarationOverACycle.
 			if hasValue {
@@ -4342,7 +4342,7 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 		if r.unspecified {
 			return r.status
 		}
-		if target, follows := r.attributeFollowsTheReference(name, declareFlags{}); follows {
+		if target, follows := r.attributeFollowsTheReference(name, &declareFlags{}); follows {
 			name = target
 		}
 		if hasValue && r.exportAssignmentEnds(name, valueTarget, value, appends, letters) {
@@ -7585,8 +7585,8 @@ func (r *Runner) readLine(raw bool) (line string, atEOF bool) {
 func biLocal(r *Runner, ctx context.Context, args []string) int {
 	// A line of plain names over nothing needs none of the setup below: see
 	// plainline.go. What it does not take is the rest of the line.
-	if plainLineWords(args) && r.plainLineRunner() && r.plainLocalLine(declareFlags{}) {
-		rest, status, done := r.localPlainLine(args, declareFlags{})
+	if plainLineWords(args) && r.plainLineRunner() && r.plainLocalLine(&declareFlags{}) {
+		rest, status, done := r.localPlainLine(args, &declareFlags{})
 		if done {
 			return status
 		}
@@ -7594,7 +7594,7 @@ func biLocal(r *Runner, ctx context.Context, args []string) int {
 	} else if f, ok := r.containerLetterLine(args); ok {
 		// And a line of one container letter over plain names, whose rest
 		// goes to the full road with the letter in front of it again.
-		rest, status, done := r.localPlainLine(args[1:], f)
+		rest, status, done := r.localPlainLine(args[1:], &f)
 		if done {
 			return status
 		}
@@ -7857,15 +7857,15 @@ func (r *Runner) localLineDeclares(word string, args []string, f declareFlags, n
 	defer func(was bool) { r.declarationEvaluatesItsValue = was }(r.declarationEvaluatesItsValue)
 	// What a valueless operand asks of the letters, answered once for the
 	// line: see lettersAsked. An operand that changes its copy asks again.
-	lineAsked := askLetters(f)
+	lineAsked := askLetters(&f)
 	// A line with no letters may take an operand over a name with nothing
 	// standing under it without the questions below — see emptyshadow.go.
 	var plainScope *scope
-	if r.plainLocalLine(f) || r.plainContainerLocalLine(f) {
+	if r.plainLocalLine(&f) || r.plainContainerLocalLine(&f) {
 		plainScope = r.scopes[len(r.scopes)-1]
 	}
 	for _, a := range args {
-		if r.localOperand(word, a, f, lineAsked, plainScope, &status) == operandEndsTheBuiltin {
+		if r.localOperand(word, a, &f, lineAsked, plainScope, &status) == operandEndsTheBuiltin {
 			return r.status
 		}
 	}
@@ -7910,18 +7910,19 @@ func (r *Runner) localDeclaresNothing(args []string, status int, ended bool) int
 // behind for the line is written through status.
 func (r *Runner) localOperand(
 	word, a string,
-	f declareFlags,
+	f *declareFlags,
 	lineAsked lettersAsked,
 	plainScope *scope,
 	status *int,
 ) operandStep {
-	// The line's letters, copied per operand: what one operand adds to
-	// them is its own. A fresh local of one of the shell's own integer
-	// slots takes the integer letter below, and written onto the line's
-	// flags it reached every name after it — `local OPTIND o` made `o`
-	// an integer, so `getopts ab o` stored 0 for every letter, where zsh
-	// 5.9.2 leaves `o` a plain scalar (getopts/a-function-with-its-own-
-	// optind). A subscripted operand's array letter is the same shape.
+	// The line's letters, never written through: what one operand adds to
+	// them is its own, and is added to a copy. A fresh local of one of the
+	// shell's own integer slots takes the integer letter below, and written
+	// onto the line's flags it reached every name after it — `local OPTIND
+	// o` made `o` an integer, so `getopts ab o` stored 0 for every letter,
+	// where zsh 5.9.2 leaves `o` a plain scalar (getopts/a-function-with-
+	// its-own-optind). A subscripted operand's array letter is the same
+	// shape.
 	lineFlags, asked := f, lineAsked
 	name, value, hasValue, appends := r.declarationOperand(a)
 	// See declareNames: this line's numeric letter evaluates the value.
@@ -7943,10 +7944,12 @@ func (r *Runner) localOperand(
 	}
 	if base, subs, subscripted := r.operandSubscripts(word, name); subscripted {
 		var step operandStep
-		name, lineFlags, step = r.localSubscriptedOperand(base, subs, value, hasValue, appends, lineFlags)
+		var letters declareFlags
+		name, letters, step = r.localSubscriptedOperand(base, subs, value, hasValue, appends, lineFlags)
 		if step != operandGoesOn {
 			return step
 		}
+		lineFlags = &letters
 		asked = askLetters(lineFlags)
 	}
 	return r.localDeclaresTheName(word, name, value, hasValue, appends, lineFlags, asked, status)
@@ -7957,7 +7960,7 @@ func (r *Runner) localOperand(
 func (r *Runner) localOperandRefused(
 	word, name string,
 	hasValue bool,
-	lineFlags declareFlags,
+	lineFlags *declareFlags,
 	status *int,
 ) operandStep {
 	// The hide-in-scope letter asks for an ordinary local over the
@@ -8040,18 +8043,18 @@ func (r *Runner) localSubscriptedOperand(
 	subs []string,
 	value string,
 	hasValue, appends bool,
-	lineFlags declareFlags,
+	lineFlags *declareFlags,
 ) (string, declareFlags, operandStep) {
 	if hasValue {
 		if len(r.scopes) > 0 && r.producedLocalRefused(base) {
 			// `local FUNCNAME[0]=x` is refused as the whole name
 			// is. See ProducedDeclaration.LocalIsRefused.
-			return "", lineFlags, operandDone
+			return "", declareFlags{}, operandDone
 		}
 		// `local a[1]=v` is `typeset a[1]=v` under the other word, and
 		// the scope is the whole of what it adds — see declareelement.go.
 		r.declareElement(base, subs[:len(subs)-1], subs[len(subs)-1], value, appends, lineFlags, true)
-		return "", lineFlags, r.elementOperandFinished()
+		return "", declareFlags{}, r.elementOperandFinished()
 	}
 	// And with no value the brackets are still read where the
 	// dialect reads them, and the name declared is the *base* with
@@ -8060,10 +8063,10 @@ func (r *Runner) localSubscriptedOperand(
 	// declared a local literally named `a[1]` (#3501, #1380).
 	n, letters, done := r.valuelessSubscriptedOperand(base, subs, lineFlags, true)
 	if done {
-		return "", lineFlags, r.elementOperandFinished()
+		return "", declareFlags{}, r.elementOperandFinished()
 	}
 	if r.unspecified {
-		return "", lineFlags, operandEndsTheBuiltin
+		return "", declareFlags{}, operandEndsTheBuiltin
 	}
 	return n, letters, operandGoesOn
 }
@@ -8073,7 +8076,7 @@ func (r *Runner) localSubscriptedOperand(
 func (r *Runner) localDeclaresTheName(
 	word, name, value string,
 	hasValue, appends bool,
-	lineFlags declareFlags,
+	lineFlags *declareFlags,
 	asked lettersAsked,
 	status *int,
 ) operandStep {
@@ -8138,7 +8141,11 @@ func (r *Runner) localDeclaresTheName(
 		slot = r.localFreshSlot(name, lineFlags)
 	}
 	if slot == IntegerParameter {
-		lineFlags.integer, lineFlags.base, lineFlags.baseNamed = true, r.localSlotBase(name), true
+		// This operand's own copy: the line's letters are the next
+		// operand's too. See localOperand.
+		own := *lineFlags
+		own.integer, own.base, own.baseNamed = true, r.localSlotBase(name), true
+		lineFlags = &own
 		asked = askLetters(lineFlags)
 	}
 	// What the name carried before the letters land, which only a
@@ -8253,7 +8260,7 @@ func (r *Runner) localDeclaresTheName(
 func (r *Runner) localNameref(
 	word, name, value string,
 	hasValue, appends, fresh bool,
-	lineFlags declareFlags,
+	lineFlags *declareFlags,
 	held declarationHeld,
 	status *int,
 ) operandStep {
@@ -8298,7 +8305,7 @@ func (r *Runner) localStoresTheValue(
 	hasValue, appends, fresh, redeclared bool,
 	slot ParameterKind,
 	asked lettersAsked,
-	lineFlags declareFlags,
+	lineFlags *declareFlags,
 	status *int,
 ) operandStep {
 	switch {
@@ -8364,7 +8371,7 @@ func (r *Runner) localValueless(
 	name string,
 	fresh, redeclared bool,
 	asked lettersAsked,
-	lineFlags declareFlags,
+	lineFlags *declareFlags,
 ) operandStep {
 	if r.deferredNameListsAsAnOperand(name, asked.none, redeclared) {
 		// And the deferred name's bare row under this word too,
@@ -8410,7 +8417,7 @@ func (r *Runner) localValueless(
 
 // localFreshSlot is what a fresh local of one of the shell's own slots takes
 // from the slot, and the slot's kind.
-func (r *Runner) localFreshSlot(name string, lineFlags declareFlags) ParameterKind {
+func (r *Runner) localFreshSlot(name string, lineFlags *declareFlags) ParameterKind {
 	slot := r.localSlotKind(name, lineFlags)
 	r.slotLettersSurviveTheShadow(name, lineFlags)
 	if r.localKeepsTheOuterValue(name) {
@@ -8426,7 +8433,7 @@ func (r *Runner) localFreshSlot(name string, lineFlags declareFlags) ParameterKi
 
 // localShadowRefused is the refusals a `local` operand meets ahead of the
 // shadow, each of which leaves the name as it stands.
-func (r *Runner) localShadowRefused(name string, hasValue bool, lineFlags declareFlags) operandStep {
+func (r *Runner) localShadowRefused(name string, hasValue bool, lineFlags *declareFlags) operandStep {
 	if r.restrictedDeclarationRefused(name, lineFlags, hasValue, true) {
 		// A name restricted mode froze, which this local may not shadow.
 		// See Runner.restrictedDeclarationRefused.
@@ -8679,7 +8686,7 @@ func (r *Runner) readonlyOperand(a string, f declareFlags, freezes bool, outward
 	// this line's letter recorded on it and given back at the return. See
 	// Runner.compoundMemberThroughAReference.
 	name = r.compoundMemberThroughAReference(name)
-	if r.restrictedDeclarationRefused(name, f, hasValue, false) {
+	if r.restrictedDeclarationRefused(name, &f, hasValue, false) {
 		// The freeze `readonly` would add over a name restricted mode
 		// froze, which the dialect that words the two apart refuses in
 		// the mode's words. This loop is where `readonly` declares when
@@ -8737,17 +8744,17 @@ func (r *Runner) readonlySubscriptedOperand(
 	// `readonly a[1]=v`. Nothing else changes for the valueless
 	// form, which falls through to the path it always took.
 	if hasValue {
-		r.declareElement(base, subs[:len(subs)-1], sub, value, appends, declareFlags{readonly: true}, false)
+		r.declareElement(base, subs[:len(subs)-1], sub, value, appends, &declareFlags{readonly: true}, false)
 		return "", declareFlags{}, r.elementOperandFinished()
 	}
-	n, letters, done := r.valuelessSubscriptedOperand(base, subs, declareFlags{readonly: true}, false)
+	n, letters, done := r.valuelessSubscriptedOperand(base, subs, &declareFlags{readonly: true}, false)
 	if done {
 		return "", declareFlags{}, r.elementOperandFinished()
 	}
 	if r.unspecified {
 		return "", declareFlags{}, operandEndsTheBuiltin
 	}
-	if r.elementDeclarationRefused(base, sub, declareFlags{readonly: true}, false) {
+	if r.elementDeclarationRefused(base, sub, &declareFlags{readonly: true}, false) {
 		return "", declareFlags{}, operandEndsTheBuiltin
 	}
 	// And the name this freezes is the *base*: `readonly 'a[1]'`
@@ -8783,7 +8790,7 @@ func (r *Runner) readonlyDeclaresTheName(
 	freezes bool,
 	outward *outwardOperands,
 ) operandStep {
-	if r.fixedSlotRefusesThisOperand(name, f) {
+	if r.fixedSlotRefusesThisOperand(name, &f) {
 		// An array literal over a name this call declared **private**
 		// whose slot is not a container, which this word refuses in its
 		// own sentence exactly as the other three declaration words do.
@@ -8841,7 +8848,7 @@ func (r *Runner) readonlyDeclaresTheName(
 		r.arrayWriteOverACycle(name)
 	}
 	r.literalOperandOverACycle(name)
-	if r.declarationOverACycle(name, declareFlags{nameref: f.nameref, namerefOff: f.namerefOff}, freezes) {
+	if r.declarationOverACycle(name, &declareFlags{nameref: f.nameref, namerefOff: f.namerefOff}, freezes) {
 		// Nothing to freeze, and a value is a failed write. See
 		// Runner.declarationOverACycle.
 		if hasValue {
@@ -8856,7 +8863,7 @@ func (r *Runner) readonlyDeclaresTheName(
 	if r.unspecified {
 		return operandEndsTheBuiltin
 	}
-	if target, follows := r.attributeFollowsTheReference(name, f); follows {
+	if target, follows := r.attributeFollowsTheReference(name, &f); follows {
 		name = target
 	}
 	// A value whose parentheses the quoting hid is the builtin's own to
@@ -8865,7 +8872,7 @@ func (r *Runner) readonlyDeclaresTheName(
 	// rather than deferred, because this loop leaves an operand by half
 	// a dozen `continue`s and the next one is a question of its own. See
 	// Runner.operandHidesALiteral.
-	r.rereadingAQuotedLiteral = hasValue && r.operandHidesALiteral(name, value, f, true)
+	r.rereadingAQuotedLiteral = hasValue && r.operandHidesALiteral(name, value, &f, true)
 	// And the refusal in front of the whole operand, because everything
 	// below it writes: the kind mark converts a standing scalar and the
 	// store lays the elements down, and each of them reports on its own
@@ -8914,14 +8921,14 @@ func (r *Runner) readonlyMarksTheKind(name string, fresh, hasValue bool, f, brac
 	if bracketed.array {
 		// Not the letter ReadonlyRecordsTheCompoundAttribute is about:
 		// nothing was written, the brackets said it.
-		if !r.markDeclaredCompound(name, fresh, bracketed, hasValue) {
+		if !r.markDeclaredCompound(name, fresh, &bracketed, hasValue) {
 			return r.readonlyKindRefused()
 		}
 	} else if (f.array || f.assoc) && (hasValue || r.literalOperands[name] || r.readonlyRecordsTheCompound()) {
 		// Ahead of the assignment, the order every other declaration
 		// loop keeps: the letters say what the name is and the value
 		// then lands in it.
-		if !r.markDeclaredCompound(name, fresh, f, hasValue) {
+		if !r.markDeclaredCompound(name, fresh, &f, hasValue) {
 			return r.readonlyKindRefused()
 		}
 	}
@@ -8950,7 +8957,7 @@ func (r *Runner) readonlyStoresTheValue(
 ) operandStep {
 	// See biExport: a declaration's plain word over a name really
 	// holding an array is the same refusal under this word.
-	if r.inconsistentTypeRefused(name, false, declareFlags{}) {
+	if r.inconsistentTypeRefused(name, false, &declareFlags{}) {
 		return operandEndsTheBuiltin
 	}
 	if r.unspecified {

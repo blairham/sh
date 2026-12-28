@@ -1226,10 +1226,14 @@ func (r *Runner) declareNameref(builtin, name, target string, df declareFlags,
 		// than before or after it.
 		r.warnAboutASelfReferenceOnTheBuiltin(selfSpeaker, name)
 		if refusedLate {
+			r.sayOwedPairOverACycle(name)
 			return refuse(Wording(d.NamerefCannotBeAnArray,
 				"%[1]s: reference variable cannot be an array", name))
 		}
 		r.warnAboutACycle(name)
+		// Over the shell's own cycle, the pair a local made there says,
+		// after this one. See Runner.localOverACycle (#7940).
+		r.sayOwedPairOverACycle(name)
 		// The cell is emptied here too, and it is not the one the reference
 		// reads: `local -n r=r` refers *out*, to the copy the oldest scope
 		// that shadowed the name is holding, which is untouched by this

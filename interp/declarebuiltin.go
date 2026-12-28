@@ -2283,7 +2283,7 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 		// `typeset -g` — is writing over whatever is standing there.
 		fresh, redeclared := false, true
 		if !df.global {
-			r.localOverACycle(name)
+			r.localOverACycle(name, df, hasValue, value)
 			fresh, redeclared = r.shadowTypeset(name)
 		}
 		if r.kindLetterUntiesAScriptTie(name, df) {

@@ -2827,6 +2827,10 @@ type Runner struct {
 	// cycleWarns counts the name-reference cycle warnings one expansion has
 	// said. See cyclewarnings.go.
 	cycleWarns cycleWarnHold
+	// pairOverACycleOwed is the pair a local reference made over the shell's
+	// own cycle owes once its own self reference pair is said. See
+	// Runner.localOverACycle.
+	pairOverACycleOwed bool
 	// arithOutward is the arithmetic element accesses through a reference
 	// that resolves outward that are under way. See arithoutward.go.
 	arithOutward arithOutwardState

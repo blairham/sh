@@ -101,15 +101,60 @@ func (r *Runner) declarationOverACycle(name string, df declareFlags, applies boo
 // a=2` in the same call, or one in a callee whose caller already made a local
 // `a`, meets that local and says nothing (#7891).
 //
+// **The reference letter's value decides the rest.** Measured 2026-12-27 on
+// bash 5.3.20, `-c`, five runs a row, every run identical, over `x=G; g(){
+// declare -gn x=x; LINE; }; g` and over `declare -n x=y y=x; g(){ LINE; }; g`:
+//
+//	declare -n x, local -n x, typeset -n x, declare -nx x
+//	                 three warnings, where every other valueless letter says
+//	                 two (#7940)
+//	local -n x=c     two, as above
+//	local -n x=x     the self reference's own pair first, then these two:
+//	                 `local: warning: …` and three of the shell's
+//	local -n x=1     none: the value that is no name is refused first
+//	local -na x      two, then the array refusal
+//	local -na x=x    the builtin's half of the self reference pair, these
+//	                 two, then the array refusal
+//	declare -gn x    one, and not here: `-g` makes no local
+//
+// so the pair is said here, made three, held back until the self
+// reference's pair (Runner.sayOwedPairOverACycle), or not said at all.
+//
 // Asked ahead of the shadow, since after it the name is the call's own.
-func (r *Runner) localOverACycle(name string) {
+func (r *Runner) localOverACycle(name string, df declareFlags, hasValue bool, value string) {
+	r.pairOverACycleOwed = false
 	if len(r.scopes) == 0 || !r.isNameref(name) || r.cycleIsAFunctions(name) {
 		return
 	}
-	if _, cycle, _ := r.namerefWalk(name); cycle {
-		r.warnAboutACycle(name)
+	if _, cycle, _ := r.namerefWalk(name); !cycle {
+		return
+	}
+	if df.nameref && hasValue {
+		if value == name {
+			r.pairOverACycleOwed = true
+			return
+		}
+		if !r.namerefTargetIsAName(value) {
+			return
+		}
+	}
+	r.warnAboutACycle(name)
+	r.warnAboutACycle(name)
+	if df.nameref && !hasValue && !df.array && !df.assoc {
 		r.warnAboutACycle(name)
 	}
+}
+
+// sayOwedPairOverACycle says the pair localOverACycle held back for a self
+// reference made over the shell's own cycle, once the builtin's half of the
+// self reference's own pair has been said.
+func (r *Runner) sayOwedPairOverACycle(name string) {
+	if !r.pairOverACycleOwed {
+		return
+	}
+	r.pairOverACycleOwed = false
+	r.warnAboutACycle(name)
+	r.warnAboutACycle(name)
 }
 
 // declarationNamesACycle is declarationOverACycle's question without its

@@ -103,6 +103,10 @@ type RunningCommand struct {
 	// each one fires again, with Words holding its one expanded target. Nil
 	// for every other firing. See Semantics.DebugTrapFiresForEachRedirection.
 	Redirect *syntax.Redirect
+	// Assignment says Words is one assignment, `name=value` or
+	// `name+=value`, to be written as it is rather than as a field. See
+	// Semantics.DebugTrapFiresForEachPrefixAssignment.
+	Assignment bool
 }
 
 // RunningCommand reports the command the shell is running.

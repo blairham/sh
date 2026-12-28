@@ -3952,6 +3952,10 @@ func Semantics() interp.Semantics {
 	// `[echo b]`, `[2> /dev/null]` and `[1>& 2]` (#8019). See
 	// interp.Semantics.DebugTrapFiresForEachRedirection.
 	s.DebugTrapFiresForEachRedirection = interp.Yes
+	// And for each stored assignment: `x=1 y=2 true` fires `[true]`, `[x=1]`
+	// and `[y=2]`, and `x=1 :` fires `[x=1]` ahead of `[:]` (#8019). See
+	// interp.Semantics.DebugTrapFiresForEachPrefixAssignment.
+	s.DebugTrapFiresForEachPrefixAssignment = interp.Yes
 	// `(trap)` and `$(trap)` still list the parent's traps, EXIT included —
 	// measured, and the working state is still reset: `trap 'echo x' USR1;
 	// (trap)` prints the trap it will not fire. A pipeline element or a

@@ -113,6 +113,7 @@ ash   CoprocEndsInAnArray
 ash   CountedReadEndsItsValueAtANul
 ash   DebugTrapFiresOnceTheWordsAreExpanded
 ash   DebugTrapFiresForEachRedirection
+ash   DebugTrapFiresForEachPrefixAssignment
 ash   DebugTrapRefiresOnEnteringAFunction
 ash   DebugTrapRunsBeforeTheCommand
 ash   DebugTrapRunsInSubshells
@@ -543,6 +544,7 @@ dash  CountedReadEndsItsValueAtANul
 dash  CountedReadStopTurnsTheNextNewlineIntoANul
 dash  DebugTrapFiresOnceTheWordsAreExpanded
 dash  DebugTrapFiresForEachRedirection
+dash  DebugTrapFiresForEachPrefixAssignment
 dash  DebugTrapRefiresOnEnteringAFunction
 dash  DebugTrapRunsBeforeTheCommand
 dash  DebugTrapRunsInSubshells

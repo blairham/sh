@@ -38,7 +38,12 @@ func registerDebugCommand(r *interp.Runner) {
 			// target written back as one field, `1> 's p'` (#8019).
 			return interp.RedirectionText(rd, debugCommandField(running.Words[0]))
 		}
+		if running.Assignment {
+			// One assignment's own firing, as it is: `x=a b` (#8019).
+			return running.Words[0]
+		}
 		if words := running.Words; words != nil {
+			words = withoutCommandWord(words)
 			quoted := make([]string, len(words))
 			for i, w := range words {
 				quoted[i] = debugCommandField(w)
@@ -55,6 +60,32 @@ func registerDebugCommand(r *interp.Runner) {
 		_, ok := rr.Assigned(".sh.command")
 		return ok
 	})
+}
+
+// withoutCommandWord takes a leading `command`, or `command -p`, off the
+// words where a command name follows it: the firing names the command it
+// runs. Measured 2026-12-28 on ksh93u+ 2012-08-01, `-c`, five runs a row,
+// every run identical (#8019):
+//
+//	x=1 command true      C=[true], then C=[x=1]
+//	command -p true       C=[true]
+//	command -- true       C=[true]
+//	command -v true       C=[command -v true]
+func withoutCommandWord(words []string) []string {
+	if len(words) < 2 || words[0] != "command" {
+		return words
+	}
+	rest := words[1:]
+	if rest[0] == "-p" {
+		rest = rest[1:]
+	}
+	if len(rest) > 0 && rest[0] == "--" {
+		rest = rest[1:]
+	}
+	if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
+		return words
+	}
+	return rest
 }
 
 // debugCommandField writes one field of `${.sh.command}`: as it is where

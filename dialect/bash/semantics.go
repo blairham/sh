@@ -3189,6 +3189,10 @@ func Semantics() interp.Semantics {
 	// 3>/dev/null` is the one line `T[echo a 2> /dev/null 3> /dev/null]`
 	// (#8019). See interp.Semantics.DebugTrapFiresForEachRedirection.
 	s.DebugTrapFiresForEachRedirection = interp.No
+	// And whatever the prefix: `x=1 y=2 true 2>/dev/null` is the one line
+	// `T[x=1 y=2 true 2> /dev/null]` (#8019). See
+	// interp.Semantics.DebugTrapFiresForEachPrefixAssignment.
+	s.DebugTrapFiresForEachPrefixAssignment = interp.No
 	// The shell that keeps the parent's trap listing across every boundary
 	// but a process substitution — `(trap)`, `$(trap)`, `trap | cat` and
 	// `trap &` all print what the parent had, EXIT trap included, though a

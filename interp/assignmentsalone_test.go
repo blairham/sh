@@ -153,6 +153,11 @@ var theRoadToNoWords = []string{
 	// assignmentsAloneCommand makes too, once the values are stored: a
 	// command of assignments alone has nothing else to wait for.
 	"debugTrapWaitsForTheWords", "fireDebugTrapOverTheWords", "running",
+	// Whether that firing waits as well for a prefix stored ahead of the
+	// redirections (#8019): a command with no words has no command for a
+	// prefix to stand in front of, and assignmentsAloneCommand fires each
+	// assignment itself. See Runner.fireDebugTrapOverTheAssignments.
+	"debugFiresBehindThePrefix",
 	// The hold for a refusal in the command's words (#6524, #6677), which a
 	// command with no words never fills: no word reaches the pathname stage,
 	// so nothing is held, raiseHeldRefusal raises nothing and nothing is

@@ -286,7 +286,11 @@ func (r *Runner) startBeside(
 	// A command beside the shell forks a subshell the shell was running in
 	// its own process, as `&` does. See unforkeddeath.go.
 	r.startsAJob()
+	// And makes it a process of its own, the command being a fork of that.
+	// See subshellcount.go.
+	r.becomeAProcess()
 	sub := r.clone()
+	sub.countAsAFork(r)
 	sub.inheritJobs(jobBoundaryBackground)
 	sub.retagTrapBoundary(trapContextBackground)
 	sub.bg = job

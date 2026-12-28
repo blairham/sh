@@ -7271,9 +7271,9 @@ func Apply(r *interp.Runner) {
 	// `.sh.command`, `.sh.edchar` and `.sh.sig` expand to the empty string
 	// at status 0 — which is what an unset dotted name already does here, so
 	// naming them would add a claim without adding an answer. `.sh.lineno`
-	// and `.sh.subshell` answer `0` there and are genuinely dynamic; they
-	// are left unset rather than pinned to a number that would be wrong as
-	// soon as a script had two lines.
+	// answers `0` there and is genuinely dynamic; it is left unset rather
+	// than pinned to a number that would be wrong as soon as a script had
+	// two lines. `.sh.subshell` is the other one, and is produced below.
 	//
 	// `.sh.name`, `.sh.subscript` and `.sh.value` are not absent either. They
 	// are the parameters a *discipline* is entered with, they exist only
@@ -7299,6 +7299,17 @@ func Apply(r *interp.Runner) {
 	// at `.sh` reads the same list. Produced, for the reason the rest of the
 	// namespace is, and a store to it is still refused (#6794).
 	r.SetDynamic(".sh", func(*interp.Runner) string { return kshNamespaceMembers })
+	// And `.sh.subshell`, the depth of the subshells this shell runs without
+	// forking, which a fork starts again from none: `(echo ${.sh.subshell})`
+	// is 1 and `{ echo ${.sh.subshell}; } | cat` is 0, measured 2026-12-28.
+	// An assignment is read back until a subshell starts or ends. The rules
+	// are interp.Runner.SubshellCount's.
+	r.SetDynamic(".sh.subshell", func(rr *interp.Runner) string {
+		return strconv.Itoa(rr.SubshellCount())
+	})
+	r.SetDynamicWriter(".sh.subshell", func(rr *interp.Runner, value string) {
+		rr.WriteSubshellCount(value)
+	})
 	//
 	// And the pair is **writable**, which is the half #3090 measured: an
 	// assignment to `.sh.level` selects a frame and `${.sh.fun}` then answers

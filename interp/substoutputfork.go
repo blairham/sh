@@ -79,6 +79,9 @@ func (r *Runner) notesARedirectedOutput(rs []*syntax.Redirect) {
 	for _, rd := range rs {
 		if redirectsTheOutput(rd) {
 			r.redirectedItsOutput = true
+			// The fork that makes is a process, as far as the count of
+			// subshells goes too. See subshellcount.go.
+			r.becomeAProcess()
 			return
 		}
 	}

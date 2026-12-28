@@ -931,7 +931,11 @@ func (r *Runner) background(ctx context.Context, st *syntax.Stmt) error {
 	// the copy that runs it is made, so it is held there too. See
 	// Runner.forkInABody.
 	r.forkInABody(nil)
+	// A job makes the subshell that starts it a process, and the job is a
+	// fork of that. See subshellcount.go.
+	r.becomeAProcess()
 	sub := r.clone()
+	sub.countAsAFork(r)
 	if fired || r.sublistOperand {
 		// The firing has been made for the job's statement, so the copy that
 		// runs it makes none of its own even where it carries the trap. The

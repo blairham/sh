@@ -2334,8 +2334,6 @@ func (r *Runner) expandAt(s syntax.Span, sp splitPolicy, head bool) ([]string, l
 // expandAtList answers the expansions that yield a list of fields on their
 // own. See expandAt, which is the entry point and applies `${=spec}` to
 // whatever this returns.
-//
-//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func (r *Runner) expandAtList(s syntax.Span, sp splitPolicy, head bool) ([]string, bool) {
 	if s.Kind != syntax.ParamExp || s.Param == nil {
 		return nil, false
@@ -2603,309 +2601,345 @@ func (r *Runner) expandAtList(s syntax.Span, sp splitPolicy, head bool) ([]strin
 		return nil, true
 	}
 	if listed {
-		// A whole list has a value to work on where it has any element. See
-		// Runner.payOutwardValueOperator.
-		r.payOutwardValueOperator(e, "", len(elems) > 0)
-		// `set -u` refuses a subscript that named no element, and this is
-		// the path a plain `${a[9]}` takes — the scalar path's own check
-		// never sees one. See checkNounsetElement (#2911), and
-		// checkNounsetWholeArray for the list-shaped subscript it skips
-		// (#2980).
-		r.checkNounsetElement(e, elems)
-		r.checkNounsetWholeArray(e)
-		if len(elems) == 0 && e.Op == syntax.ParamNone && !e.Length && !e.Indirect &&
-			r.rcExpandOn(s) && r.subscriptNamesOneValue(e) {
-			// A lookup that names one value and found none is the empty
-			// string rather than an empty list, so a distributing word keeps
-			// the text around it — and like any empty unquoted value it is
-			// no field on its own. Measured 2026-10-02 on zsh 5.9.2 with
-			// `setopt rcexpandparam`, `a=(p q)` and `typeset -A h; h=(X x)`:
-			//
-			//	n=$a[5]  v=$a[(r)Y]  k=$h[(i)y]  m=$h[zz]   n= v= k= m=
-			//	z=$a[(R)Y]  w=$h[(I)y]                      no word: a list
-			//	print -l S $a[5] E                          S, E
-			//
-			// (#5151, a chunk of D04parameter.ztst).
-			r.listNulls = []bool{true}
-			return []string{""}, true
+		return r.listedElementFields(s, sp, head, e, elems)
+	}
+	return r.positionalAtFields(s, sp, head, e)
+}
+
+// listedElementFields is Runner.expandAtList's answer for an expansion
+// listBase took as a list: elems are its elements, and every operator on a
+// list — the slice, the zip, the filters, the per-element operators, the
+// join — is applied to them here.
+func (r *Runner) listedElementFields(
+	s syntax.Span,
+	sp splitPolicy,
+	head bool,
+	e *syntax.ParamExpr,
+	elems []string,
+) ([]string, bool) {
+	// A whole list has a value to work on where it has any element. See
+	// Runner.payOutwardValueOperator.
+	r.payOutwardValueOperator(e, "", len(elems) > 0)
+	// `set -u` refuses a subscript that named no element, and this is
+	// the path a plain `${a[9]}` takes — the scalar path's own check
+	// never sees one. See checkNounsetElement (#2911), and
+	// checkNounsetWholeArray for the list-shaped subscript it skips
+	// (#2980).
+	r.checkNounsetElement(e, elems)
+	r.checkNounsetWholeArray(e)
+	if len(elems) == 0 && e.Op == syntax.ParamNone && !e.Length && !e.Indirect &&
+		r.rcExpandOn(s) && r.subscriptNamesOneValue(e) {
+		// A lookup that names one value and found none is the empty
+		// string rather than an empty list, so a distributing word keeps
+		// the text around it — and like any empty unquoted value it is
+		// no field on its own. Measured 2026-10-02 on zsh 5.9.2 with
+		// `setopt rcexpandparam`, `a=(p q)` and `typeset -A h; h=(X x)`:
+		//
+		//	n=$a[5]  v=$a[(r)Y]  k=$h[(i)y]  m=$h[zz]   n= v= k= m=
+		//	z=$a[(R)Y]  w=$h[(I)y]                      no word: a list
+		//	print -l S $a[5] E                          S, E
+		//
+		// (#5151, a chunk of D04parameter.ztst).
+		r.listNulls = []bool{true}
+		return []string{""}, true
+	}
+	if e.Indirect && !dotRanged(e) {
+		// A range has already answered with the subscripts it named.
+		//
+		// `${!a[@]}` is the array's *subscripts*, not its elements —
+		// and the indirection was being ignored, so it answered with
+		// the elements and a script iterating `for i in "${!a[@]}"`
+		// silently looped over the wrong thing.
+		//
+		// The subscripts assigned, which is not `0..n-1`: an array
+		// with a gap in it has subscripts the count never reaches.
+		// Through a name reference like every other reading of the
+		// name: `typeset -n r=v; v=(1 2)` answers `${!r[@]}` with the
+		// subscripts of `v`. See interp/nameref.go.
+		//
+		// A chain that reaches into a nested element lists *that*
+		// array's subscripts, not the name's. See
+		// Runner.nestedChainSubscripts (#7366).
+		if len(e.Leading) > 0 && r.sem().ChainedSubscriptReadsANestedValue == Yes {
+			elems = r.nestedChainSubscripts(e)
+		} else {
+			elems = r.subscriptsOf(r.throughNamerefName(e.Name), len(elems))
 		}
-		if e.Indirect && !dotRanged(e) {
-			// A range has already answered with the subscripts it named.
-			//
-			// `${!a[@]}` is the array's *subscripts*, not its elements —
-			// and the indirection was being ignored, so it answered with
-			// the elements and a script iterating `for i in "${!a[@]}"`
-			// silently looped over the wrong thing.
-			//
-			// The subscripts assigned, which is not `0..n-1`: an array
-			// with a gap in it has subscripts the count never reaches.
-			// Through a name reference like every other reading of the
-			// name: `typeset -n r=v; v=(1 2)` answers `${!r[@]}` with the
-			// subscripts of `v`. See interp/nameref.go.
-			//
-			// A chain that reaches into a nested element lists *that*
-			// array's subscripts, not the name's. See
-			// Runner.nestedChainSubscripts (#7366).
-			if len(e.Leading) > 0 && r.sem().ChainedSubscriptReadsANestedValue == Yes {
-				elems = r.nestedChainSubscripts(e)
-			} else {
-				elems = r.subscriptsOf(r.throughNamerefName(e.Name), len(elems))
-			}
+	}
+	if e.Op == syntax.ParamSubstring && !dotRanged(e) {
+		// A range has sliced itself: its offset is not counted from the
+		// range's first element. See dotRangeSubscript.
+		var stop bool
+		if elems, stop = r.sliceListedElems(s, e, elems); stop {
+			return nil, true
 		}
-		if e.Op == syntax.ParamSubstring && !dotRanged(e) {
-			// A range has sliced itself: its offset is not counted from the
-			// range's first element. See dotRangeSubscript.
-			if (e.Name == "@" || e.Name == "*") &&
-				!r.ask(r.sem().SubstringOfPositionalsSlicesTheList, "`${@:offset}` being a slice of the positional list") {
-				if r.unspecified {
-					return nil, true
-				}
-				elems = r.substringOfTheJoinedList(e, elems, s.Quoting != syntax.Unquoted)
-			} else if sliced, refused, handled := r.quotedJoinDropsModifiers(
-				elems, e, s.Quoting != syntax.Unquoted,
-			); handled {
-				// The quotes join what the slice leaves, and the modifiers
-				// after it change nothing. See
-				// Runner.joinedSliceDropsModifiers (#7889).
-				elems = sliced
-				if refused {
-					elems = nil
-				}
-			} else if out, isMods := r.modifiedElements(
-				modifierSubjects(elems, e, s.Quoting != syntax.Unquoted, r), e,
-			); isMods {
-				// A range whose segment is a modifier list applies to each
-				// element rather than slicing the list — see
-				// Runner.modifiedElements for the measurement.
-				elems = out
-			} else if r.emptyArraySliceReadsNothing(e, elems) {
-				// Nothing to slice and nothing read to slice it with. See
-				// Runner.emptyArraySliceReadsNothing.
-				elems = nil
-			} else {
-				elems = r.positionalSliceElems(e, elems)
-				// The offset counts the subscripts of the cell the elements
-				// came from, which for a reference resolving outward is the
-				// shell's own (#7955).
-				putBack := r.liftWhereOutward(e.Name)
-				off := r.tableSliceOffset(e, r.numOf(e.Arg, e, e.Arg2), len(elems))
-				elems = sliceElems(elems, r.sparseSliceOffset(e, elems, off), e, r)
-				putBack()
-			}
-		}
-		if zipsElements(e.Op) {
-			// Its own branch beside the four below rather than one of them:
-			// those choose which elements survive and this produces a list
-			// longer than either input, so reshapeScalar's string answer has
-			// nowhere to put the second field. Quoted, the left operand is
-			// one word before the zip sees it — which is why `"${a:^b}"` on
-			// `(1 2 3)` and `(x y z)` is the two fields `1 2 3` and `x`, and
-			// why that falls out of the rule rather than needing one.
-			if s.Quoting != syntax.Unquoted {
-				elems = []string{strings.Join(elems, r.ifsFirst(r.ifs()))}
-				elems = r.zipElements(e, elems)
-				if len(elems) == 0 {
-					// The same guarantee the element filter below
-					// records, and the only probe that can see it is a
-					// field *count*: `a=(1 2 3); b=(); "${a:^b}"` is one
-					// empty field where the unquoted spelling is none.
-					// `printf '[%s]'` prints `[]` for no arguments at
-					// all, so it answers both the same and reported this
-					// as already correct.
-					elems = []string{""}
-				}
-			} else {
-				elems = r.zipElements(e, elems)
-			}
-		}
-		if reshapesElements(e.Op) {
-			// Which elements there are, rather than what each one
-			// becomes — so this is here beside the slice and not with
-			// the elementOp mapping further down, whose whole shape is
-			// one output per input.
-			//
-			// Quoting decides what the operator is even looking at, and
-			// this distributed regardless. The rule, measured: quotes
-			// join first and `[*]` joins last. A quoted `"${a[*]:#p}"`
-			// hands the operator the *joined string* and tests that one
-			// value, so on `(foo bar baz)` with `ba*` nothing is dropped
-			// and the whole array comes back — where filtering leaves
-			// `foo`. That was the silent direction: a filter that ran
-			// where the shell would have left the array alone, with no
-			// diagnostic and status 0.
-			//
-			// A dropped value is one *empty* field rather than no field,
-			// which is what quoting guarantees and what selectScalar
-			// returning "" gives: `"${a[*]:*nope}"` is `n=1` in the shell
-			// that has the operator, against `n=0` for the unquoted
-			// spelling and for `[@]`.
-			if s.Quoting != syntax.Unquoted && r.subscriptJoinsElements(e) {
-				elems = []string{r.reshapeScalar(e, strings.Join(elems, r.ifsFirst(r.ifs())))}
-			} else {
-				elems = r.reshapeElements(e, elems)
-			}
-		}
-		if e.Op == syntax.ParamTransform {
-			// `"${a[@]@Q}"` is one transformed word per element — the
-			// transformation distributes, measured, and the `[*]` join
-			// below then applies to what came out rather than to what
-			// went in.
-			elems = r.transformElems(e, elems)
-		}
-		ifs, set := r.ifs()
-		if elementOp(e.Op) {
-			apply := r.elementOpApplier(e)
-			mapped := make([]string, len(elems))
-			for i, el := range elems {
-				mapped[i] = apply(el)
-			}
-			if r.subscriptJoinsElements(e) && s.Quoting != syntax.Unquoted {
-				// `"${a[*]#p}"` splits the panel: two shells trim each
-				// element and join what is left, the third joins first
-				// and trims the joined string once. Asked only when the
-				// two readings actually differ — `${a[*]%b}` on `(aa ab)`
-				// is `aa a` either way, and needs no answer.
-				//
-				// And asked only when it is *quoted*, which is the other
-				// half of the same rule. The axis is a question about the
-				// quoted form; the unquoted one has an answer nobody has
-				// to be asked for — `a=(oxo yo); printf "[%s]" ${a[*]%o}`
-				// is `[ox][y]` in bash, bash 3.2, ksh93 and zsh alike, so
-				// the operator distributes and the elements go on to the
-				// join below. Asking here gave the unquoted spelling the
-				// quoted reading, and in the one dialect that answers no
-				// it came back as a single field holding `oxo y`: the trim
-				// silently applied to a boundary instead of to an element.
-				//
-				// *Which* subscripts join in quotes is
-				// subscriptJoinsElements' question, and the branch above
-				// already asks it that way. This spelled out `[*]` and a
-				// search instead, which is that predicate with its range
-				// clause struck off, so a quoted range trimmed each element
-				// where the shell trims the joined string once: measured on
-				// `a=(xa xb xc)`, `"${a[1,3]#x}"` and `"${a[1,3]/x/Y}"` are
-				// `a xb xc` and `Ya xb xc` there, exactly what `[*]` gives,
-				// against `a b c` and `Ya Yb Yc` from the reading that
-				// distributed. The axis is only ever reached in the one
-				// grammar that reads a comma as a range, which is the same
-				// grammar `[*]` already asks it in.
-				sep := r.ifsFirst(ifs, set)
-				perElement := strings.Join(mapped, sep)
-				joinedFirst := apply(strings.Join(elems, sep))
-				if perElement == joinedFirst ||
-					r.ask(r.sem().OperatorDistributesOverStarSubscript,
-						"an operator on `${a[*]}` applying to each element") {
-					elems = []string{perElement}
-				} else {
-					elems = []string{joinedFirst}
-				}
-			} else if joined, ok := r.joinsTheListBeforeAnOperator(e, elems, mapped, apply); ok {
-				elems = joined
-			} else {
-				elems = mapped
-			}
-		}
-		if r.subscriptJoinsElements(e) {
-			// `[*]` is *one* field with the elements joined, where `[@]`
-			// is one field each — the same difference `"$*"` has from
-			// `"$@"`, and the reason both spellings exist. Taking the
-			// `[@]` path for it produced no field at all inside a larger
-			// word, so `echo "[${a[*]}]"` printed `[]`.
-			//
-			// A range joins on the same side of that line as the *name*
-			// it was written on: measured, `"${a[1,2]}"` is one field
-			// holding `x-y` under `IFS=-` exactly as `"$a"` is, and
-			// `"${*[1,2]}"` is one field too — while `"${@[1,2]}"` is
-			// one field per parameter, because `@` keeps its fields
-			// however it is subscripted.
-			if s.Quoting != syntax.Unquoted {
-				return []string{r.globEscape(strings.Join(elems, r.ifsFirst(ifs, set)))}, true
-			}
-			// Unquoted, the join is a dialect's answer rather than the
-			// spelling's, and it is the same answer `[@]` asks — measured,
-			// an unquoted `[*]` and an unquoted `[@]` are the same fields
-			// in every shell in the panel. So this hands the elements to
-			// the list path instead of joining them here: bash and zsh
-			// join them there and ksh93 and dash do not.
-			//
-			// The join here was unconditional, which is bash's answer
-			// given to all four. `a=("x y" z); printf "[%s]" ${a[*]}` is
-			// `[x y][z]` in zsh, which no arrangement of the *join* alone
-			// reaches — but that row is measured with `shwordsplit` off,
-			// where nothing is split at all, and with the option on the
-			// same line is `[x][y][z]`. So it says the splitting answer
-			// stands in front of the join, which is what elementFields
-			// does, and nothing about the join itself (#4586).
-			//
-			// It also picks up the two stages `[@]` already asks about:
-			// this path never glob-escaped, so `a=("zz*" other)` matched
-			// the directory in the zsh dialect, where the shell leaves the
-			// star alone.
-			return r.tildeFlagElements(s, head, r.listElementFields(e, s, sp, elems)), true
-		}
+	}
+	if zipsElements(e.Op) {
+		// Its own branch beside the four below rather than one of them:
+		// those choose which elements survive and this produces a list
+		// longer than either input, so reshapeScalar's string answer has
+		// nowhere to put the second field. Quoted, the left operand is
+		// one word before the zip sees it — which is why `"${a:^b}"` on
+		// `(1 2 3)` and `(x y z)` is the two fields `1 2 3` and `x`, and
+		// why that falls out of the rule rather than needing one.
 		if s.Quoting != syntax.Unquoted {
-			if len(elems) == 0 && e.Op == syntax.ParamNone {
-				if r.subscriptBeforeTheFirst && !r.subscriptIsARange(e) && r.flagKeepsFields(e) {
-					// The one element named is the one before the first,
-					// which in a quoted expansion that keeps its fields is no
-					// field at all. Measured on zsh 5.9.2 under -f with one
-					// parameter: `"${@[0]}"` and `"${@[(R)zz]}"` are no word,
-					// where `"${@[5]}"`, past the other end, is one empty one
-					// (#5992).
-					return nil, true
-				}
-				if !r.wholeArrayIndex(e) && !dotRanged(e) && !r.subscriptIsARange(e) {
-					// A subscript naming *one* element is one field
-					// whatever the element turned out to be, exactly as
-					// `"$unset"` is one empty field. Quoting is the whole
-					// guarantee, and it does not depend on the element
-					// being there.
-					//
-					// This asked the empty-array axis instead, so a gap
-					// produced no field at all and every argument after
-					// it moved up one — `set -- "${a[0]}" "${a[1]}"
-					// "${a[5]}"` on a sparse array gave `$#` of 2, and a
-					// script reading `$3` afterwards read what it thought
-					// was `$4`. Two different questions: how many fields
-					// an *empty list* makes, and how many a quoted
-					// expansion of *one* element makes. Only the first is
-					// a dialect's.
-					//
-					// A range is a list, and an empty one is no field —
-					// which is what reaches here from `@`, the one name
-					// whose range keeps its fields in quotes. Measured on
-					// zsh 5.9.2 with one parameter, `"${@[2,-1]}"` is no
-					// word, exactly as `"${(@)argv[2,-1]}"` is; the cells
-					// where a range *does* make one empty word, `[2,3]`
-					// there, arrive with that word already in elems
-					// (#5955).
-					return []string{""}, true
-				}
-				if r.subscriptNameIsAbsent(e) &&
-					r.ask(r.sem().UnsetNameAtIsOneEmptyField,
-						`a quoted "${a[@]}" on a name that holds nothing`) {
-					// One dialect reads a name that is not a declared
-					// array as a scalar, so a quoted whole-array
-					// subscript on one nothing ever gave a value to is
-					// the empty field `"$a"` would give.
-					//
-					// Guarded by the name being absent, which is the
-					// only half that splits the panel. An array that
-					// *exists* and has no elements is no field in every
-					// column measured, so it falls through to the empty
-					// slice below and asks nobody. The axis was asked
-					// without that guard, which gave a declared empty
-					// array the unset answer — and, in the dialect that
-					// said yes, gave a spurious empty argument to every
-					// `f "${a[@]}"` and `set -- "${a[@]}"` written
-					// before anything filled the array, at status 0.
-					return []string{""}, true
-				}
+			elems = []string{strings.Join(elems, r.ifsFirst(r.ifs()))}
+			elems = r.zipElements(e, elems)
+			if len(elems) == 0 {
+				// The same guarantee the element filter below
+				// records, and the only probe that can see it is a
+				// field *count*: `a=(1 2 3); b=(); "${a:^b}"` is one
+				// empty field where the unquoted spelling is none.
+				// `printf '[%s]'` prints `[]` for no arguments at
+				// all, so it answers both the same and reported this
+				// as already correct.
+				elems = []string{""}
 			}
-			return r.escapeAll(elems), true
+		} else {
+			elems = r.zipElements(e, elems)
 		}
+	}
+	if reshapesElements(e.Op) {
+		// Which elements there are, rather than what each one
+		// becomes — so this is here beside the slice and not with
+		// the elementOp mapping further down, whose whole shape is
+		// one output per input.
+		//
+		// Quoting decides what the operator is even looking at, and
+		// this distributed regardless. The rule, measured: quotes
+		// join first and `[*]` joins last. A quoted `"${a[*]:#p}"`
+		// hands the operator the *joined string* and tests that one
+		// value, so on `(foo bar baz)` with `ba*` nothing is dropped
+		// and the whole array comes back — where filtering leaves
+		// `foo`. That was the silent direction: a filter that ran
+		// where the shell would have left the array alone, with no
+		// diagnostic and status 0.
+		//
+		// A dropped value is one *empty* field rather than no field,
+		// which is what quoting guarantees and what selectScalar
+		// returning "" gives: `"${a[*]:*nope}"` is `n=1` in the shell
+		// that has the operator, against `n=0` for the unquoted
+		// spelling and for `[@]`.
+		if s.Quoting != syntax.Unquoted && r.subscriptJoinsElements(e) {
+			elems = []string{r.reshapeScalar(e, strings.Join(elems, r.ifsFirst(r.ifs())))}
+		} else {
+			elems = r.reshapeElements(e, elems)
+		}
+	}
+	if e.Op == syntax.ParamTransform {
+		// `"${a[@]@Q}"` is one transformed word per element — the
+		// transformation distributes, measured, and the `[*]` join
+		// below then applies to what came out rather than to what
+		// went in.
+		elems = r.transformElems(e, elems)
+	}
+	ifs, set := r.ifs()
+	if elementOp(e.Op) {
+		apply := r.elementOpApplier(e)
+		mapped := make([]string, len(elems))
+		for i, el := range elems {
+			mapped[i] = apply(el)
+		}
+		if r.subscriptJoinsElements(e) && s.Quoting != syntax.Unquoted {
+			// `"${a[*]#p}"` splits the panel: two shells trim each
+			// element and join what is left, the third joins first
+			// and trims the joined string once. Asked only when the
+			// two readings actually differ — `${a[*]%b}` on `(aa ab)`
+			// is `aa a` either way, and needs no answer.
+			//
+			// And asked only when it is *quoted*, which is the other
+			// half of the same rule. The axis is a question about the
+			// quoted form; the unquoted one has an answer nobody has
+			// to be asked for — `a=(oxo yo); printf "[%s]" ${a[*]%o}`
+			// is `[ox][y]` in bash, bash 3.2, ksh93 and zsh alike, so
+			// the operator distributes and the elements go on to the
+			// join below. Asking here gave the unquoted spelling the
+			// quoted reading, and in the one dialect that answers no
+			// it came back as a single field holding `oxo y`: the trim
+			// silently applied to a boundary instead of to an element.
+			//
+			// *Which* subscripts join in quotes is
+			// subscriptJoinsElements' question, and the branch above
+			// already asks it that way. This spelled out `[*]` and a
+			// search instead, which is that predicate with its range
+			// clause struck off, so a quoted range trimmed each element
+			// where the shell trims the joined string once: measured on
+			// `a=(xa xb xc)`, `"${a[1,3]#x}"` and `"${a[1,3]/x/Y}"` are
+			// `a xb xc` and `Ya xb xc` there, exactly what `[*]` gives,
+			// against `a b c` and `Ya Yb Yc` from the reading that
+			// distributed. The axis is only ever reached in the one
+			// grammar that reads a comma as a range, which is the same
+			// grammar `[*]` already asks it in.
+			sep := r.ifsFirst(ifs, set)
+			perElement := strings.Join(mapped, sep)
+			joinedFirst := apply(strings.Join(elems, sep))
+			if perElement == joinedFirst ||
+				r.ask(r.sem().OperatorDistributesOverStarSubscript,
+					"an operator on `${a[*]}` applying to each element") {
+				elems = []string{perElement}
+			} else {
+				elems = []string{joinedFirst}
+			}
+		} else if joined, ok := r.joinsTheListBeforeAnOperator(e, elems, mapped, apply); ok {
+			elems = joined
+		} else {
+			elems = mapped
+		}
+	}
+	if r.subscriptJoinsElements(e) {
+		// `[*]` is *one* field with the elements joined, where `[@]`
+		// is one field each — the same difference `"$*"` has from
+		// `"$@"`, and the reason both spellings exist. Taking the
+		// `[@]` path for it produced no field at all inside a larger
+		// word, so `echo "[${a[*]}]"` printed `[]`.
+		//
+		// A range joins on the same side of that line as the *name*
+		// it was written on: measured, `"${a[1,2]}"` is one field
+		// holding `x-y` under `IFS=-` exactly as `"$a"` is, and
+		// `"${*[1,2]}"` is one field too — while `"${@[1,2]}"` is
+		// one field per parameter, because `@` keeps its fields
+		// however it is subscripted.
+		if s.Quoting != syntax.Unquoted {
+			return []string{r.globEscape(strings.Join(elems, r.ifsFirst(ifs, set)))}, true
+		}
+		// Unquoted, the join is a dialect's answer rather than the
+		// spelling's, and it is the same answer `[@]` asks — measured,
+		// an unquoted `[*]` and an unquoted `[@]` are the same fields
+		// in every shell in the panel. So this hands the elements to
+		// the list path instead of joining them here: bash and zsh
+		// join them there and ksh93 and dash do not.
+		//
+		// The join here was unconditional, which is bash's answer
+		// given to all four. `a=("x y" z); printf "[%s]" ${a[*]}` is
+		// `[x y][z]` in zsh, which no arrangement of the *join* alone
+		// reaches — but that row is measured with `shwordsplit` off,
+		// where nothing is split at all, and with the option on the
+		// same line is `[x][y][z]`. So it says the splitting answer
+		// stands in front of the join, which is what elementFields
+		// does, and nothing about the join itself (#4586).
+		//
+		// It also picks up the two stages `[@]` already asks about:
+		// this path never glob-escaped, so `a=("zz*" other)` matched
+		// the directory in the zsh dialect, where the shell leaves the
+		// star alone.
 		return r.tildeFlagElements(s, head, r.listElementFields(e, s, sp, elems)), true
 	}
+	if s.Quoting != syntax.Unquoted {
+		if len(elems) == 0 && e.Op == syntax.ParamNone {
+			if r.subscriptBeforeTheFirst && !r.subscriptIsARange(e) && r.flagKeepsFields(e) {
+				// The one element named is the one before the first,
+				// which in a quoted expansion that keeps its fields is no
+				// field at all. Measured on zsh 5.9.2 under -f with one
+				// parameter: `"${@[0]}"` and `"${@[(R)zz]}"` are no word,
+				// where `"${@[5]}"`, past the other end, is one empty one
+				// (#5992).
+				return nil, true
+			}
+			if !r.wholeArrayIndex(e) && !dotRanged(e) && !r.subscriptIsARange(e) {
+				// A subscript naming *one* element is one field
+				// whatever the element turned out to be, exactly as
+				// `"$unset"` is one empty field. Quoting is the whole
+				// guarantee, and it does not depend on the element
+				// being there.
+				//
+				// This asked the empty-array axis instead, so a gap
+				// produced no field at all and every argument after
+				// it moved up one — `set -- "${a[0]}" "${a[1]}"
+				// "${a[5]}"` on a sparse array gave `$#` of 2, and a
+				// script reading `$3` afterwards read what it thought
+				// was `$4`. Two different questions: how many fields
+				// an *empty list* makes, and how many a quoted
+				// expansion of *one* element makes. Only the first is
+				// a dialect's.
+				//
+				// A range is a list, and an empty one is no field —
+				// which is what reaches here from `@`, the one name
+				// whose range keeps its fields in quotes. Measured on
+				// zsh 5.9.2 with one parameter, `"${@[2,-1]}"` is no
+				// word, exactly as `"${(@)argv[2,-1]}"` is; the cells
+				// where a range *does* make one empty word, `[2,3]`
+				// there, arrive with that word already in elems
+				// (#5955).
+				return []string{""}, true
+			}
+			if r.subscriptNameIsAbsent(e) &&
+				r.ask(r.sem().UnsetNameAtIsOneEmptyField,
+					`a quoted "${a[@]}" on a name that holds nothing`) {
+				// One dialect reads a name that is not a declared
+				// array as a scalar, so a quoted whole-array
+				// subscript on one nothing ever gave a value to is
+				// the empty field `"$a"` would give.
+				//
+				// Guarded by the name being absent, which is the
+				// only half that splits the panel. An array that
+				// *exists* and has no elements is no field in every
+				// column measured, so it falls through to the empty
+				// slice below and asks nobody. The axis was asked
+				// without that guard, which gave a declared empty
+				// array the unset answer — and, in the dialect that
+				// said yes, gave a spurious empty argument to every
+				// `f "${a[@]}"` and `set -- "${a[@]}"` written
+				// before anything filled the array, at status 0.
+				return []string{""}, true
+			}
+		}
+		return r.escapeAll(elems), true
+	}
+	return r.tildeFlagElements(s, head, r.listElementFields(e, s, sp, elems)), true
+}
+
+// sliceListedElems is the `${a[@]:offset:length}` of
+// Runner.listedElementFields: elems sliced, or each one modified where the
+// segment is a modifier list. stop reports that the expansion ends here with
+// no fields.
+func (r *Runner) sliceListedElems(s syntax.Span, e *syntax.ParamExpr, elems []string) (sliced []string, stop bool) {
+	if (e.Name == "@" || e.Name == "*") &&
+		!r.ask(r.sem().SubstringOfPositionalsSlicesTheList, "`${@:offset}` being a slice of the positional list") {
+		if r.unspecified {
+			return nil, true
+		}
+		return r.substringOfTheJoinedList(e, elems, s.Quoting != syntax.Unquoted), false
+	}
+	if kept, refused, handled := r.quotedJoinDropsModifiers(
+		elems, e, s.Quoting != syntax.Unquoted,
+	); handled {
+		// The quotes join what the slice leaves, and the modifiers
+		// after it change nothing. See
+		// Runner.joinedSliceDropsModifiers (#7889).
+		if refused {
+			return nil, false
+		}
+		return kept, false
+	}
+	if out, isMods := r.modifiedElements(
+		modifierSubjects(elems, e, s.Quoting != syntax.Unquoted, r), e,
+	); isMods {
+		// A range whose segment is a modifier list applies to each
+		// element rather than slicing the list — see
+		// Runner.modifiedElements for the measurement.
+		return out, false
+	}
+	if r.emptyArraySliceReadsNothing(e, elems) {
+		// Nothing to slice and nothing read to slice it with. See
+		// Runner.emptyArraySliceReadsNothing.
+		return nil, false
+	}
+	elems = r.positionalSliceElems(e, elems)
+	// The offset counts the subscripts of the cell the elements
+	// came from, which for a reference resolving outward is the
+	// shell's own (#7955).
+	putBack := r.liftWhereOutward(e.Name)
+	off := r.tableSliceOffset(e, r.numOf(e.Arg, e, e.Arg2), len(elems))
+	elems = sliceElems(elems, r.sparseSliceOffset(e, elems, off), e, r)
+	putBack()
+	return elems, false
+}
+
+// positionalAtFields is Runner.expandAtList's answer for what listBase did
+// not take as a list: the positional parameters, `$@` and `$*`, bare or
+// under a transformation. ok is false for every other expansion, which the
+// scalar path answers.
+func (r *Runner) positionalAtFields(s syntax.Span, sp splitPolicy, head bool, e *syntax.ParamExpr) ([]string, bool) {
 	// `${@@Q}` and `${*@Q}`: a transformation distributes over the positional
 	// parameters exactly as it does over a whole array — one word per
 	// parameter for `@`, joined for `*`. Measured with zero parameters too:

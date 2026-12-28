@@ -136,7 +136,10 @@ func lookupFlags(flags string) string {
 // hold anything, so `a b` and `#` reach here as readily as a name does.
 func (r *Runner) reference(text string) (*syntax.ParamExpr, bool) {
 	base, _, ok := r.subscriptOperand(text)
-	if !ok || !isNameLike(base) {
+	// A head past ASCII is a name where the dialect and the locale say so
+	// (#7996): `typeset -a é=(1 2); x='é[2]'; ${(P)x}` is `2` in zsh 5.9.3
+	// under `LC_ALL=en_US.UTF-8`.
+	if !ok || !r.isNameHere(base) {
 		return nil, false
 	}
 	// A text read before, in this grammar, is the expansion it was read as
@@ -428,15 +431,27 @@ const indirectSpecialNames = "@*#?-$!"
 // A base holding several words is *joined* before it gets here, which is what
 // makes the array and the scalar one rule rather than two — the first element
 // is what the front of the join comes from either way.
-func indirectName(text string) string {
+//
+// A letter past ASCII is a name character where the dialect and the locale
+// say so (#7996): measured on zsh 5.9.3 under `LC_ALL=en_US.UTF-8`, `x=é;
+// é=v; ${(P)x}` is `v`, where this read no name at all and substituted empty.
+func (r *Runner) indirectName(text string) string {
 	if text == "" {
 		return ""
 	}
 	switch c := text[0]; {
-	case c == '_' || isLetter(c):
-		i := 1
-		for i < len(text) && (text[i] == '_' || isLetter(text[i]) || isDigit(text[i])) {
-			i++
+	case c == '_' || isLetter(c) || r.wideNameAt(text) > 0:
+		i := 0
+		for i < len(text) {
+			if text[i] == '_' || isLetter(text[i]) || isDigit(text[i]) {
+				i++
+				continue
+			}
+			n := r.wideNameAt(text[i:])
+			if n == 0 {
+				break
+			}
+			i += n
 		}
 		if i < len(text) && text[i] == '[' {
 			n := subscriptSpan(text[i:])

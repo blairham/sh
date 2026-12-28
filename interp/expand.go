@@ -5019,7 +5019,7 @@ func (r *Runner) assignableTarget(op syntax.ParamOp, name string) bool {
 }
 
 func (r *Runner) assignableParamName(name string) bool {
-	if isNameLike(name) || isPositional(name) {
+	if r.isNameHere(name) || isPositional(name) {
 		return true
 	}
 	return r.refuseAssignableName(name)

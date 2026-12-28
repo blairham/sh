@@ -470,7 +470,10 @@ func (r *Runner) isSetNameKind(name string) bool {
 	// spelling. Not an axis — the other four dialects never read a `.` as a
 	// name character, so the question cannot arise there. See
 	// Runner.dottedName.
-	return isNameLike(name) || r.dottedName(name)
+	// And a letter past ASCII is a name character where the dialect and the
+	// locale say so (#7996): `é=v; [[ -v é ]]` is true in zsh 5.9.3 and
+	// ksh93u+ under `LC_ALL=en_US.UTF-8`.
+	return r.isNameHere(name) || r.dottedName(name)
 }
 
 // isPositionalName reports whether a name is a positional parameter or `$0`,

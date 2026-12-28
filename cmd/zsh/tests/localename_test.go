@@ -50,6 +50,32 @@ func TestANameHoldsTheLocalesLetters(t *testing.T) {
 	}
 }
 
+// A name that opens with a letter past ASCII is a name at every route that
+// reads one, not only at `$name`, `${name}` and an assignment (#7996). Each
+// row is real zsh 5.9.3's, measured 2026-12-28 under `env -i
+// PATH=/usr/bin:/bin LC_ALL=en_US.UTF-8 zsh -fc`, five runs per row, all
+// identical; standard output only. The ASCII row is the control: the same
+// routes over `e`.
+func TestANameOpeningPastASCIIIsANameAtEveryRoute(t *testing.T) {
+	for _, c := range []struct{ name, src, want string }{
+		{"a bare subscript", "typeset -a é=(2 3); typeset -A ö; ö[k]=v; print $é[1] $ö[k]", "2 v\n"},
+		{"the set test, braced and bare", "é=1; print ${+é} ${+ü} $+é $+ü", "1 0 1 0\n"},
+		{"a bare length", "typeset -a ü=(1 2 3); print $#ü", "3\n"},
+		{"(P), plain and subscripted", "typeset -a é=(1 2); é2=v; x=é2; y='é[2]'; print ${(P)x} ${(P)y}", "v 2\n"},
+		{"(t) on an unset name and a set one", "print \"[${(t)ü}]\"; é=v; print ${(t)é}", "[]\nscalar\n"},
+		{"an assigning default", "é=v; print ${ü-d} ${ü:=n} $ü", "d n n\n"},
+		{"the -v test", "é=v; [[ -v é ]] && print set; [[ -v ü ]] || print unset", "set\nunset\n"},
+		{"unset of an element", "typeset -a é=(2 3); unset 'é[1]'; print $é", "3\n"},
+		{"the same routes over an ASCII name", "typeset -a e=(2 3); print $e[1]; e2=v; x=e2; print ${(P)x} ${+e}", "2\nv 1\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := runZshInLocale(t, "en_US.UTF-8", c.src); got != c.want {
+				t.Errorf("%s\n got %q\nwant %q", c.src, got, c.want)
+			}
+		})
+	}
+}
+
 // Under the C locale the bytes of `ä` are no letter, so the word is a
 // command and `$hä` is `$h` followed by text: measured, `hähä=3; print
 // $hähä` writes `ähä` there.

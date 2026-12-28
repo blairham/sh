@@ -113,7 +113,25 @@ func (r *Runner) valuedDeclarationsMayBePlain() bool {
 // declined there.
 //
 // valued is whether any of them is a `name=$param`.
+//
+// A line may also open on one container letter written as a word of its own,
+// `-a` or `-A`, when every operand after it is a plain name with no value:
+// `local -a match mbegin mend`, `local -A map`. The letter word is a literal
+// with no `=` in it, so it is no assignment operand either, and everything
+// simpleCommand does for a declaration line beyond what the route does reads
+// the line's array literals and compound operands, of which such a line has
+// none. biLocal's own line route takes the letter from there (see
+// Runner.containerLetterLine). Each such line went to simpleCommand, which a
+// highlighter's helpers open with (#6423).
 func (r *Runner) plainDeclarationOperands(words []*syntax.Word) (ok, valued bool) {
+	if len(words) > 1 && containerLetterWord(words[0]) {
+		for _, w := range words[1:] {
+			if !plainNameWord(w) {
+				return false, false
+			}
+		}
+		return true, false
+	}
 	if len(words) == 0 {
 		return false, false
 	}
@@ -133,6 +151,26 @@ func (r *Runner) plainDeclarationOperands(words []*syntax.Word) (ok, valued bool
 		return false, false
 	}
 	return true, valued
+}
+
+// containerLetterWord reports whether a word is `-a` or `-A`, written as one
+// unquoted literal.
+func containerLetterWord(w *syntax.Word) bool {
+	if len(w.Spans) != 1 {
+		return false
+	}
+	s := &w.Spans[0]
+	return s.Kind == syntax.Literal && s.Quoting == syntax.Unquoted && (s.Value == "-a" || s.Value == "-A")
+}
+
+// plainNameWord reports whether a word is a plain name written as one
+// unquoted literal.
+func plainNameWord(w *syntax.Word) bool {
+	if len(w.Spans) != 1 {
+		return false
+	}
+	s := &w.Spans[0]
+	return s.Kind == syntax.Literal && s.Quoting == syntax.Unquoted && isPlainName(s.Value)
 }
 
 // valuedOperand reports whether a declaration's operand is written as one of

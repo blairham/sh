@@ -145,6 +145,13 @@ func TestAContainerLineAnswersAsTheFullRoadDoes(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/%s/line", letter, vname), func(t *testing.T) {
 				plainLineCompare(t, prog, sem, inherits, atLeast, rows)
 			})
+			// And the command's own route, which takes such a line ahead
+			// of simpleCommand, with the utility's line route on and off.
+			for _, line := range []bool{true, false} {
+				t.Run(fmt.Sprintf("%s/%s/command/%v", letter, vname, line), func(t *testing.T) {
+					declarationCommandCompare(t, prog, sem, inherits, line, routeBar{atLeast, -1}, rows)
+				})
+			}
 		}
 	}
 }

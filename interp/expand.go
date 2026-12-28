@@ -4296,6 +4296,9 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 	// Whether the parameter is read at all, which a reference that comes
 	// back to itself answers No — see the block below.
 	circular := false
+	// Whether the value is the name an aimed reference yields to an operator,
+	// which is not read either — see the block below.
+	yieldedName := false
 	// What an aimed reference points at, kept for the two readings below
 	// that need it once a **subscript** is written: the name the dialect
 	// yielding a name answers with, and the name whose declaration the
@@ -4351,7 +4354,24 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 				// `:+` give the word. See interp/indirectalternate.go.
 				return r.joinWord(e.Arg)
 			}
-			return target
+			if e.Op == syntax.ParamNone {
+				return target
+			}
+			// Any other operator acts on that name as the value, and a
+			// transformation that describes a name describes the target.
+			// Measured 2026-12-28, `-c`, five runs a row, every run
+			// identical, as `y=v; declare -n x=y` (`typeset -n` on ksh93):
+			//
+			//	${!x#y}  empty      ${!x/y/Q}  Q      ${!x:0:1}  y
+			//	${!x-d}  y          ${!x^^}    Y      (bash 5.3.20)
+			//	${!x@Q}  'y'        ${!x@a}    x, after `export y`
+			//	${!x@A}  declare -x y='y'
+			//
+			// on bash 5.3.20, and the first row of four the same on
+			// ksh93u+ 2012-08-01, where this answered `y` to every one of
+			// them (#7989).
+			yieldedName = true
+			value, set = target, true
 		}
 		// A reference with **nothing to point at** is the one state neither
 		// refusal below can reach, and both shells that spell a reference
@@ -4420,7 +4440,7 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 			return ""
 		}
 	}
-	if !circular {
+	if !circular && !yieldedName {
 		restore := r.lengthCountsTheArray(e)
 		value, set, subscript = r.paramSource(e)
 		restore()
@@ -4438,7 +4458,11 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 	// measured, so the transformations that read attributes need the name
 	// the value came from rather than the one written.
 	name := e.Name
-	if e.Indirect {
+	if yieldedName {
+		// The target, whose name is the value: `${!x@a}` describes it.
+		name = indirectBase
+	}
+	if e.Indirect && !yieldedName {
 		// The two answers a **reference** gives are above, in front of the
 		// read, because neither of them reads the value. What is left here
 		// is the indirection proper, which does.

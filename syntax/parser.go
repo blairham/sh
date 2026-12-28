@@ -3479,7 +3479,7 @@ func (p *Parser) newWord(spans []Span, start, stop Pos) *Word {
 			e := out[i].Param
 			if out[i].Kind != ParamExp || e == nil || !out[i].Bare ||
 				e.Index != nil || e.BareIndexText != nil ||
-				!takesBareSubscript(out[i].Value) {
+				!p.dialect.takesBareSubscript(out[i].Value) {
 				continue
 			}
 			from := stop

@@ -5445,7 +5445,7 @@ func (l *Lexer) dollarFormAt(i int) DollarForms {
 		}
 	}
 	if isBareParam(l.byteAt(i)) ||
-		(l.dialect.BareParamFlags && bareFlagApplies(l.byteAt(i), l.byteAt(i+1))) {
+		(l.dialect.BareParamFlags && l.dialect.bareFlagApplies(l.byteAt(i), l.restAt(i+1))) {
 		return DollarBareParameter
 	}
 	return NoDollarForm
@@ -8569,14 +8569,14 @@ func (l *Lexer) scanBareParam(q Quoting) []Span {
 	l.advance() // $
 	l.takeContinuationAfterADollar(q)
 	begin := l.off
-	if l.dialect.BareSubscript && l.peek() == '#' && isBareLengthTarget(l.peekAt(1)) {
+	if l.dialect.BareSubscript && l.peek() == '#' && l.dialect.isBareLengthTarget(l.restAt(l.off+1)) {
 		// `$#name` is that parameter's length, so the `#` is an operator here
 		// and the parameter is what follows it. Without the flag — and with
 		// it, where nothing a length can be taken of follows — the `#` is
 		// itself the parameter, and the rest of the word is literal text.
 		l.advance()
 	}
-	if l.dialect.BareParamFlags && bareFlagApplies(l.peek(), l.peekAt(1)) {
+	if l.dialect.BareParamFlags && l.dialect.bareFlagApplies(l.peek(), l.restAt(l.off+1)) {
 		// A flag character between the `$` and the name, which is the same
 		// flag the braced spelling writes inside the group: `$=v` is `${=v}`
 		// and `$+v` is `${+v}`. The sigil is consumed here so that the
@@ -8805,7 +8805,7 @@ func (l *Lexer) startsBareParamAt(n int) bool {
 	if l.off+n < len(l.src) && l.dialect.wideNameAt(l.src[l.off+n:]) > 0 {
 		return true
 	}
-	return l.dialect.BareParamFlags && bareFlagApplies(l.peekAt(n), l.peekAt(n+1))
+	return l.dialect.BareParamFlags && l.dialect.bareFlagApplies(l.peekAt(n), l.restAt(l.off+n+1))
 }
 
 // bareFlagApplies reports whether a `$` is followed by one of zsh's unbraced
@@ -8829,12 +8829,20 @@ func (l *Lexer) startsBareParamAt(n int) bool {
 // bare `$=` to *nothing* rather than printing it, which is the empty name
 // being flagged. `$+` alone prints `$+`, and that is the difference the
 // second half of this function is for.
-func bareFlagApplies(flag, next byte) bool {
+//
+// rest is the text after the sigil. A letter past ASCII starts a name where
+// the dialect lets a name hold one (#7996): measured on zsh 5.9.3 under
+// `LC_ALL=en_US.UTF-8`, `é=v; print $+é $+ö` is `1 0`.
+func (d *Dialect) bareFlagApplies(flag byte, rest string) bool {
 	switch flag {
 	case '=', '~', '^':
 		return true
 	case '+':
-		return isNameStart(next) || (next >= '0' && next <= '9')
+		if rest == "" {
+			return false
+		}
+		next := rest[0]
+		return isNameStart(next) || (next >= '0' && next <= '9') || d.wideNameAt(rest) > 0
 	}
 	return false
 }
@@ -8847,8 +8855,24 @@ func bareFlagApplies(flag, next byte) bool {
 // count and then a `#`, and `$#!` the count and then a `!`, so the two
 // specials that would make the inner text ambiguous are also the two the
 // shell itself leaves out.
-func isBareLengthTarget(c byte) bool {
-	return c == '@' || c == '*' || (c >= '0' && c <= '9') || isNameStart(c)
+//
+// rest is the text after the `#`, and a letter past ASCII starts a name where
+// the dialect lets one (#7996): measured on zsh 5.9.3 under
+// `LC_ALL=en_US.UTF-8`, `typeset -a ü=(1 2 3); print $#ü` is `3`.
+func (d *Dialect) isBareLengthTarget(rest string) bool {
+	if rest == "" {
+		return false
+	}
+	c := rest[0]
+	return c == '@' || c == '*' || (c >= '0' && c <= '9') || isNameStart(c) || d.wideNameAt(rest) > 0
+}
+
+// restAt is the source from byte i on, and empty past its end.
+func (l *Lexer) restAt(i int) string {
+	if i < 0 || i >= len(l.src) {
+		return ""
+	}
+	return l.src[i:]
 }
 
 // takesBareSubscript reports whether the parameter a bare `$` just named may
@@ -8863,7 +8887,11 @@ func isBareLengthTarget(c byte) bool {
 // specials because the span could not record the result: `#` and `!` already
 // mean an operator at the front of a `${ … }`, and the rest are single-valued
 // parameters no script subscripts.
-func takesBareSubscript(name string) bool {
+//
+// A name that opens with a letter past ASCII is a name where the dialect lets
+// one hold it (#7996): measured on zsh 5.9.3 under `LC_ALL=en_US.UTF-8`,
+// `typeset -a é=(2 3); print $é[1]` is `2`, the element `${é[1]}` reads.
+func (d *Dialect) takesBareSubscript(name string) bool {
 	// The sigil the span may open with is not part of the name. `#` is the
 	// length and the other four are zsh's unbraced flags, and every one of
 	// them leaves the parameter underneath free to carry a subscript:
@@ -8878,10 +8906,7 @@ func takesBareSubscript(name string) bool {
 	if name == "@" || name == "*" {
 		return true
 	}
-	if name == "" || !isNameStart(name[0]) {
-		return false
-	}
-	return true
+	return name != "" && (isNameStart(name[0]) || d.wideNameAt(name) > 0)
 }
 
 // bareSubscript reads the `[ … ]` a bare parameter carries where the dialect
@@ -8903,7 +8928,7 @@ func takesBareSubscript(name string) bool {
 // half and was — nothing caught it until the line was mutated away and the
 // shell was asked.
 func (l *Lexer) bareSubscript(name string, q Quoting) (Span, bool) {
-	if !l.dialect.BareSubscript || l.peek() != '[' || !takesBareSubscript(name) {
+	if !l.dialect.BareSubscript || l.peek() != '[' || !l.dialect.takesBareSubscript(name) {
 		return Span{}, false
 	}
 	depth := 0

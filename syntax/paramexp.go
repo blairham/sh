@@ -1086,7 +1086,7 @@ scan:
 	if p.dialect.ParamSetTestFlag && strings.HasPrefix(s, "+") {
 		e.SetTest = true
 		s = s[1:]
-		if !setTestNameStarts(s) {
+		if !p.setTestNameStarts(s) {
 			e.Bad, e.Src = true, src
 			return e
 		}
@@ -1099,7 +1099,7 @@ scan:
 			p.dialect.ParamLengthBareOperatorIsTheParameter):
 		e.Length = true
 		s = s[1:]
-	case strings.HasPrefix(s, "!") && len(s) > 1 && p.bangNameCarriesOn(s[1]):
+	case strings.HasPrefix(s, "!") && len(s) > 1 && p.bangNameCarriesOn(s[1:]):
 		// Only a `!` that could begin a name is indirection: with an
 		// operator right after it, the `!` is the parameter — `${!:+set}`
 		// is `$!` with `:+` applied, in every column of the panel.
@@ -1314,7 +1314,11 @@ scan:
 // special parameter here, and the bracket was left for the word to refuse as
 // a syntax error (#2916). A name a dot *follows* — `${c.a[0]}` — already read.
 func (p *Parser) subscriptableName(name string) bool {
-	if isParamName(name) || (p.dialect.DottedName && strings.HasPrefix(name, ".")) {
+	// And a name opening with a letter past ASCII, where the dialect lets a
+	// name hold one (#7996): measured on ksh93u+ under `LC_ALL=en_US.UTF-8`,
+	// `typeset -a é=(2 3); echo ${é[1]}` is `3` where this was a syntax error.
+	if isParamName(name) || (p.dialect.DottedName && strings.HasPrefix(name, ".")) ||
+		p.dialect.wideNameAt(name) > 0 {
 		return true
 	}
 	return p.dialect.SpecialParamSubscript
@@ -1728,13 +1732,24 @@ func hashIsTheParameter(s string, nameless, lengthFinal, bareOperator bool) bool
 //
 // A name character is one in every column that has the construct, and the
 // dialect supplies the rest. See [Dialect.ParamBangNameContinues].
-func (p *Parser) bangNameCarriesOn(c byte) bool {
+//
+// rest is what follows the `!`. A letter past ASCII carries a name on where
+// the dialect lets a name hold one (#7996): measured on ksh93u+ under
+// `LC_ALL=en_US.UTF-8`, `é=v; echo ${!é*}` is the list of names and not a
+// syntax error.
+func (p *Parser) bangNameCarriesOn(rest string) bool {
+	c := rest[0]
 	return nameByte(c, 0, p.dialect.DottedName) ||
-		strings.IndexByte(p.dialect.ParamBangNameContinues, c) >= 0
+		strings.IndexByte(p.dialect.ParamBangNameContinues, c) >= 0 ||
+		p.dialect.wideNameAt(rest) > 0
 }
 
-func setTestNameStarts(s string) bool {
-	return s != "" && (isNameStart(s[0]) || (s[0] >= '0' && s[0] <= '9'))
+// setTestNameStarts reports whether s begins a name or a positional
+// parameter's digits, the only things `${+` may be followed by. A letter past
+// ASCII starts a name where the dialect lets one (#7996): measured on zsh 5.9.3 under `LC_ALL=en_US.UTF-8`, `é=1; print
+// ${+é} ${+ü}` is `1 0`.
+func (p *Parser) setTestNameStarts(s string) bool {
+	return s != "" && (isNameStart(s[0]) || (s[0] >= '0' && s[0] <= '9') || p.dialect.wideNameAt(s) > 0)
 }
 
 func scanParamName(s string, d *Dialect) (name, rest string) {

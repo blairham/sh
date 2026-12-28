@@ -838,7 +838,10 @@ func (r *Runner) namerefSelfReference(name, target string) bool {
 // **member path** whose base name is there. Both shells refuse anything else
 // at the declaration. See interp/namerefmember.go for the third shape's rows.
 func (r *Runner) namerefTargetIsAName(target string) bool {
-	if isNameLike(target) {
+	// A letter past ASCII is a name character where the dialect and the
+	// locale say so (#7996): `é=v; typeset -n r=é; echo $r` is `v` in ksh93u+
+	// under `LC_ALL=en_US.UTF-8`.
+	if r.isNameHere(target) {
 		return true
 	}
 	if r.namerefTargetIsAMember(target) {
@@ -860,7 +863,7 @@ func (r *Runner) namerefTargetIsAName(target string) bool {
 		return true
 	}
 	base, _, bracketed := strings.Cut(target, "[")
-	return bracketed && isNameLike(base) && strings.HasSuffix(target, "]")
+	return bracketed && r.isNameHere(base) && strings.HasSuffix(target, "]")
 }
 
 // namerefAppendedTarget is the word an **appending** declaration aims at.

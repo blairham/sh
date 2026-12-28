@@ -643,6 +643,21 @@ func (r *Runner) NameTakesALetterPastASCII(c rune) bool {
 	return isLocaleNameLetter(c)
 }
 
+// wideNameAt is how many bytes the name character at the front of s takes
+// where it is a character past ASCII a name may hold here and now, and 0
+// otherwise, ASCII included. The grammar's Dialect.wideNameAt, read at the
+// run for a name that arrived as a value — `(P)`'s, for one (#7996).
+func (r *Runner) wideNameAt(s string) int {
+	if s == "" || s[0] < utf8.RuneSelf {
+		return 0
+	}
+	c, n := utf8.DecodeRuneInString(s)
+	if (c == utf8.RuneError && n <= 1) || !r.NameTakesALetterPastASCII(c) {
+		return 0
+	}
+	return n
+}
+
 // isLocaleNameLetter is the character rule itself: the locale's letters and
 // digits, at any position.
 func isLocaleNameLetter(c rune) bool {

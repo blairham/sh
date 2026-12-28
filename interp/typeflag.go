@@ -62,7 +62,7 @@ func (r *Runner) typeFlagBase(e *syntax.ParamExpr, indirect *indirectTarget,
 	if indirect != nil {
 		// `(P)` moved the expansion to a different parameter, and that is the
 		// one being described.
-		name = indirectName(indirect.text)
+		name = r.indirectName(indirect.text)
 	}
 	// A name the shell does not have is the empty word, and *unset* with it:
 	// measured, `${(t)u}` is empty and `${(t)u-D}` is `D`, so the colon-less
@@ -72,7 +72,7 @@ func (r *Runner) typeFlagBase(e *syntax.ParamExpr, indirect *indirectTarget,
 	var word string
 	if a, has := r.ParameterAttributes(name); has {
 		word = r.parameterTypeWord(a)
-	} else if !isNameLike(name) && name != "" {
+	} else if !r.isNameHere(name) && name != "" {
 		// A *special* parameter — `$@`, `$0`, `$#`, a positional. The shell
 		// has these and describes them, and this one does not keep the facts
 		// they would be described from: they are not in the table

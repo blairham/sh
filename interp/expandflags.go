@@ -372,7 +372,7 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 		// `${(P)x::=new}` is `not an identifier: tgt junk`. So the two are
 		// not the same string, and indirectTarget keeps the one the write
 		// wants. See indirectName.
-		words, set, isList = r.indirectBase(indirectName(text), e.Flags)
+		words, set, isList = r.indirectBase(r.indirectName(text), e.Flags)
 	}
 
 	// Rule 4b: `(t)` puts the *type* of the name in place of its value, and
@@ -432,7 +432,7 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 	// A `(P)` whose resolved text is an `[@]` subscript keeps its fields
 	// here for the same reason `"${a[@]}"` does — the `@` is written, and
 	// the reference is that expansion. See referenceKeepsFields.
-	refFields := indirect != nil && r.referenceKeepsFields(indirectName(indirect.text))
+	refFields := indirect != nil && r.referenceKeepsFields(r.indirectName(indirect.text))
 	// A context with room for exactly one word — an assignment's value, a
 	// `case` subject, a `[[ ]]` operand, a here-string — joins too, and
 	// **not here**: the join it does is rule 10's, below the operator. See

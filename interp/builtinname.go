@@ -69,6 +69,33 @@ func (r *Runner) isBuiltinName(builtin, name string, takes NameOperands) bool {
 // for the same text, read at the builtin. See
 // Runner.NameTakesALetterPastASCII.
 func (r *Runner) isLocaleName(s string) bool {
+	if isASCII(s) {
+		return false
+	}
+	return r.isNameUnderTheDialect(s)
+}
+
+// isOperandBaseName reports whether the text in front of a subscripted
+// operand's `[` is a name, which is what makes the brackets a subscript. Both
+// passes over a builtin's operands ask it, so they cannot come to disagree.
+// A base past ASCII is a name where the dialect and the locale say so
+// (#7996): `typeset -a é=(2 3); unset "é[1]"` leaves `3` in zsh 5.9.3 under
+// `LC_ALL=en_US.UTF-8`.
+func (r *Runner) isOperandBaseName(base string) bool {
+	return isPlainName(base) || r.isLocaleName(base)
+}
+
+// isNameHere is isNameLike widened to the dialect's rule: a name may hold the
+// locale's letters past ASCII where the dialect and the locale let it, at
+// every route that reads one and not only at the scanners (#7996). Measured
+// on zsh 5.9.3 under `LC_ALL=en_US.UTF-8`: `${ü:=n}`, `[[ -v é ]]` and
+// `${(t)ü}` all read `é` and `ü` as names.
+func (r *Runner) isNameHere(s string) bool {
+	return isNameLike(s) || r.isLocaleName(s)
+}
+
+// isNameUnderTheDialect is the grammar's rule for s, read at the run.
+func (r *Runner) isNameUnderTheDialect(s string) bool {
 	d := syntax.Dialect{NameTakesALetterPastASCII: r.NameTakesALetterPastASCII}
 	return syntax.IsNameIn(s, &d)
 }
@@ -386,7 +413,7 @@ func (r *Runner) builtinNames(
 		// column that has the word, and bash quotes the *whole* operand back
 		// there where it quotes only `a[1]` for a well-formed base. So the
 		// brackets are read as a subscript only once the base is a name.
-		if base, _, subscripted := r.operandSubscripts(builtin, name); subscripted && isPlainName(base) {
+		if base, _, subscripted := r.operandSubscripts(builtin, name); subscripted && r.isOperandBaseName(base) {
 			if r.takesASubscript(builtin) {
 				rest = keepOperand(rest, args, i)
 				continue
@@ -603,7 +630,7 @@ func (r *Runner) namesAfterARefusal(builtin string, kept, remaining []string, ta
 				continue
 			}
 		}
-		if base, _, subscripted := r.operandSubscripts(builtin, name); subscripted && isPlainName(base) {
+		if base, _, subscripted := r.operandSubscripts(builtin, name); subscripted && r.isOperandBaseName(base) {
 			if r.takesASubscript(builtin) {
 				kept = append(kept, a)
 			}

@@ -129,7 +129,7 @@ func (r *Runner) storeTheDeclarationAheadOfTheRedirections(
 	if len(r.arrayOperands) == 0 && len(r.declarationOperands) == 0 {
 		return declarationAhead{}, false
 	}
-	if len(c.Redirs) == 0 && !exportsOnThisLine(argv) {
+	if len(c.Redirs) == 0 && (!exportsOnThisLine(argv) || !r.namesACompound(argv)) {
 		return declarationAhead{}, false
 	}
 	pre, post, preAt, split, ok := r.declarationSplitForTheRedirections(argv)
@@ -289,7 +289,7 @@ func (r *Runner) declarationSplitForTheRedirections(
 			split.exports = true
 		}
 	}
-	split.exports = (split.exports || split.export) && r.namesACompound(argv[i:], valued[i:])
+	split.exports = (split.exports || split.export) && r.namesACompound(argv[i:])
 	post = slices.Clone(argv)
 	for ; i < len(argv); i++ {
 		if !valued[i] {
@@ -304,17 +304,21 @@ func (r *Runner) declarationSplitForTheRedirections(
 	return pre, post, preAt, split, true
 }
 
-// namesACompound reports whether one of a declaration's operand words is a
-// compound an export letter refuses: a compound literal, or a bare name
-// already holding one. valued is parallel to words.
-func (r *Runner) namesACompound(words []string, valued []bool) bool {
+// namesACompound reports whether a declaration's words name a compound an
+// export letter refuses: a compound literal operand, or a bare word naming
+// one that stands. Cheap enough to ask before anything is split: an option
+// or an assignment word is never a compound's name.
+func (r *Runner) namesACompound(words []string) bool {
 	for _, op := range r.arrayOperands {
 		if op.assign.Members != nil {
 			return true
 		}
 	}
-	for i, w := range words {
-		if !valued[i] && r.isCompoundVariable(w) {
+	if len(r.compoundVariable) == 0 {
+		return false
+	}
+	for _, w := range words {
+		if w != "" && w[0] != '-' && strings.IndexByte(w, '=') < 0 && r.isCompoundVariable(w) {
 			return true
 		}
 	}

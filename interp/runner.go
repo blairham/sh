@@ -11235,12 +11235,6 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		}
 	}()
 	asItGoes := tracesPrefix && !prefixFollows && r.tracesPrefixAsItGoes()
-	// Whether the prefix traced after the redirections failed to expand,
-	// written by the late trace line below. A pointer made only on the route
-	// that sets it: a local the closure captured lived on the heap, which
-	// cost every command an allocation for a route almost none of them take
-	// (#6353).
-	var failedLate *bool
 	tracedHere := false
 	// What this command knew before any prefix value was expanded, so that a
 	// failure the walk *causes* can be told from one that was already on the
@@ -11286,75 +11280,23 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 			return nil
 		}
 	}
-	switch {
-	case tracedHere:
-		// The prefix's lines are written; the command's is all that is left,
-		// unless an entry with no parent stopped them. See
-		// Runner.walkThePrefixBeforeTheRedirections.
-		if !r.prefixTraceStoppedForNoParent {
-			r.traceCommand(argv)
-		}
-		r.prefixTraceStoppedForNoParent = false
-	case tracesPrefix && !prefixFollows && traceLater && !early:
-		// After the redirections, with the prefix expanded there too. See
-		// Semantics.TraceLineFollowsTheRedirections.
-		failed := new(bool)
-		failedLate = failed
-		// The walk as it stands, which is what the line is written against:
-		// it runs before anything below takes the walk again, and capturing
-		// the variable itself kept it on the heap for every command.
-		lateWalk := walk
-		lateTrace = append(lateTrace, func() {
-			if asItGoes {
-				r.tracePrefixAsItGoes(c, argv, lateWalk)
-			} else {
-				r.expandPrefixTraceValues(c.Assigns, argv)
-				if !r.assignmentGaveUp() {
-					r.tracePrefixAndCommand(c, argv)
-				}
-			}
-			// Read for both shapes of the line. The trace's expansion takes
-			// the failure onto the record before the route below takes its
-			// own walk, so that walk sees it as already there and runs the
-			// command; this is what gives it up instead. Read for the
-			// as-it-goes shape alone, `set -x` made dash and BusyBox ash run
-			// `x=$((1/0)) eval …` with `x` empty where both end the script
-			// without it (#6544).
-			*failed = r.prefixWalkFailed(lateWalk)
-		})
-	case asItGoes:
-		// A word at a time, and a value that would not expand gives the
-		// command up here. The trace's own expansions take the failure off
-		// the record before the route that would have read it, so without
-		// this `set -x` made `a=$((1/0)) /bin/echo hi` run the program.
-		r.tracePrefixAsItGoes(c, argv, walk)
-		if r.givesUpForAFailedPrefix(walk, r.prefixCommandOf(argv)) {
-			return nil
-		}
-	case tracesPrefix && !prefixFollows:
-		// Ahead of the redirections, which is measured and not incidental:
-		// `z=1 cmd >/nope/f` writes `+ z=1` and `+ cmd` and *then* the
-		// complaint about the file in bash — where dash, BusyBox ash and zsh
-		// write no line at all, which is the branch above (#5547). After the
-		// frozen-name check, so the column that refuses a prefix before it
-		// evaluates anything still evaluates nothing.
-		r.expandPrefixTraceValues(c.Assigns, argv)
-		if !r.assignmentGaveUp() {
-			// A value that would not expand gives the command up, and the
-			// one line dash and BusyBox ash write for a prefixed command is
-			// never reached: `set -x; a=1 b=${x?boom} true` writes the
-			// complaint and nothing else there (#5509).
-			r.tracePrefixAndCommand(c, argv)
-		}
-		// And the command is given up here, as on the as-it-goes road
-		// above: the trace's expansion has put the failure on the record
-		// before the route below takes its own walk, which then reads it as
-		// already there and runs the command. Without this `set -x` made
-		// dash and BusyBox ash run `x=$((1/0)) eval …`, where both end the
-		// script (#6544).
-		if r.givesUpForAFailedPrefix(walk, r.prefixCommandOf(argv)) {
-			return nil
-		}
+	// Whether the prefix traced after the redirections failed to expand,
+	// written by the late trace line. A pointer made only on the route that
+	// sets it: a local the closure captured lived on the heap, which cost
+	// every command an allocation for a route almost none of them take
+	// (#6353).
+	failedLate, lateTrace, stop := r.traceThePrefixAheadOfTheRedirections(
+		c,
+		argv,
+		walk,
+		lateTrace,
+		tracedHere,
+		tracesPrefix && !prefixFollows,
+		traceLater && !early,
+		asItGoes,
+	)
+	if stop {
+		return nil
 	}
 
 	// **The command's own line is written; the last body may run.** This is
@@ -11393,54 +11335,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	// own — `eval`, `.` — applies redirections of its own on the way, and this
 	// command's are the ones that were just applied.
 	wroteFds := r.redirFds
-	defer func() {
-		if r.keepRedirs {
-			// `exec > log` is the one command whose redirections outlive it.
-			// Not closing them is the whole of that: the first closer is what
-			// puts the saved streams back, and the rest hold files the script
-			// still needs open.
-			r.keepRedirs = false
-			// Except the numbers a save would have held, which belong to a
-			// command that is never put back: `exec` saves nothing, and a
-			// list that reached it some other way — `command exec` — must
-			// not keep a number for good. See redirHolds.
-			for _, c := range closers {
-				switch c := c.(type) {
-				case *redirHolds:
-					_ = c.Close()
-				case standingRedirList:
-					// Nothing will put these back, so they are no
-					// longer standing over anything. See
-					// Runner.redirListsStanding.
-					_ = c.Close()
-				}
-			}
-			// And outliving the command is what makes them `exec`'s, which
-			// one dialect needs to know: the descriptors it opened this way
-			// are the ones it keeps to itself when it runs anything.
-			r.markExecOpened(wroteFds)
-			// And moving standard output for good makes a subshell run in
-			// place a process of its own. See subshellcount.go.
-			if slices.ContainsFunc(c.Redirs, redirectsTheOutput) {
-				r.becomeAProcess()
-			}
-			// A redirection that outlives its command has replaced the
-			// shell's **own** standard input rather than wrapped a region
-			// in one, so the thing a background job's substitution is about
-			// has moved. See Runner.ownStdin and Runner.backgroundStdin.
-			r.noteExecReplacedStdin()
-			return
-		}
-		if len(c.Redirs) > 0 {
-			// What a copy in an `eval` string or a `.` file left waiting, in
-			// the dialect answering it inside this command's redirections.
-			// See answerACopyBeforeItsRedirectionsGo.
-			r.answerACopyBeforeItsRedirectionsGo(ctx, false, false)
-		}
-		for _, c := range closers {
-			_ = c.Close()
-		}
-	}()
+	defer r.putACommandsRedirectionsBack(ctx, c.Redirs, closers, wroteFds)
 	if err != nil {
 		return err
 	}
@@ -11468,51 +11363,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		// rather than reaching the next command. Asked only there: on
 		// anything else no shell in the panel stops, so there is nothing to
 		// ask about `true 3>/nope/x`.
-		if r.IsSpecialBuiltinHere(argv[0]) &&
-			r.ask(r.sem().RedirectErrorOnSpecialBuiltinFatal, "a failed redirection on a special builtin ending the script") {
-			stopped := r.ctl == controlExit
-			// Taken before the stop is put back, because putting it back is
-			// what writes over it. See Runner.redirFailureStatusOfItsOwn.
-			ownStatus := r.redirFailureStatusOfItsOwn
-			// The POSIX door: this fatality is POSIX's rule about a special
-			// builtin, which the continue-on-error switch does not rescue.
-			// See Runner.fatalPosixSpecialQuiet.
-			r.fatalPosixSpecialUsageQuiet()
-			if ownStatus != 0 {
-				// The failure arrived with a number of its own — a
-				// substitution body that would not parse — and keeps it:
-				// ksh93 ends the shell at 3 here, which is neither its
-				// fatal status nor a failed redirection's.
-				r.status = ownStatus
-				return nil
-			}
-			// The shell that stops exits with the *redirection's* status,
-			// not the generic fatal one. The two are the same number in
-			// every column but one, which is why this read as
-			// FatalErrorStatusIsOne's for so long: dash is 2 and 2, bash,
-			// ksh93 and zsh are 1 and 1. BusyBox ash is the column that
-			// tells them apart — its fatal errors exit 2 (`shift` past the
-			// end, `${v?}`, arithmetic, a `<&word` naming no descriptor) and
-			// this one exits 1, for `exec`, `:`, `eval`, `.`, `export`,
-			// under `set -C` and inside a function alike. Measured
-			// 2026-09-16, BusyBox v1.37.0 in the pinned alpine image.
-			//
-			// Only where the dialect recorded a status of its own; the
-			// substrate's zero keeps the fatal answer, so a preset that
-			// never measured this does not move. And not where the failed
-			// redirection had already stopped the shell on its own — a word
-			// after `<&` that named no descriptor is the fatal status in ash
-			// too (DuplicationTargetErrorForm).
-			if st := r.diag().RedirectFailureStatus; st != 0 && !stopped {
-				r.status = st
-			}
-			return nil
-		}
-		// One dialect ends the shell over a `<&word` that named something
-		// other than a descriptor, and the boundary is the *command*: the
-		// same word on an external command complains and carries on there.
-		r.endsTheShellOverABadTarget(owner == redirOwnerThisShell)
-		r.applyArrayOperandsPastAFailedOpen(ctx, c)
+		r.giveUpOverAFailedRedirection(ctx, c, argv, owner)
 		return nil
 	}
 
@@ -11577,573 +11428,23 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	// Runner.reservedWordOutranksAFunction.
 	if fn, ok := r.funcs[r.namespaceFuncLookup(argv[0])]; ok && !r.presentedButSwitchedOff(argv[0]) &&
 		!r.specialBuiltinOutranksAFunction(argv[0]) && !r.reservedWordOutranksAFunction(argv[0]) {
-		r.noteANegatedCall(written)
-		// A name the dialect's prelude presents is a builtin to every
-		// question asked about it, so switching it off has to stop the word
-		// finding it — and the implementation is a function in the one table
-		// this shell has, so nothing else would. Measured 2026-09-20:
-		// `disable pushd; pushd /tmp` on zsh 5.9.2 and `enable -n pushd;
-		// pushd /tmp` on bash 5.3.20 are both `command not found` at 127.
-		// See Runner.presentedButSwitchedOff (#1117).
-		//
-		// A name the shell is still waiting to read a body for is read now,
-		// and the definition the file leaves is what runs. Here rather than
-		// inside the call, because the call is handed the declaration it
-		// found and the load replaces it. See Runner.SetUndefinedFunctionLoader.
-		if r.loadUndefinedFunction(ctx, argv[0]) {
-			reloaded, still := r.funcs[argv[0]]
-			if !still {
-				// The loader took the name away — a file that did not
-				// define it, which the dialect has already complained
-				// about. There is nothing left to call.
-				return nil
-			}
-			fn = reloaded
-		}
-		// A prefix to a frozen name is refused here, because the call below
-		// is where this command ends: only the builtin path assigns through
-		// setVarAs, so only that path ever met the refusal, and a prefix to
-		// a function was taken in silence. `readonly x=1; x=2 f` reported 0
-		// with nothing on stderr where all six panel columns complain.
-		// The value is expanded before the refusal is reported, which is what
-		// the external route has always done: three of the panel name the
-		// expansion's failure and never mention the frozen name, and bash
-		// checks the prefix first and never evaluates the value at all.
-		// Ours is on the expand-first side, and this is the line that stops
-		// the two routes answering it differently — a prefix to a function is
-		// otherwise discarded, so its value was never expanded and bash's
-		// answer fell out of a gap rather than a choice (#1219).
-		// Taken again here: the redirections have been opened since the one
-		// above, and what they may have left on the record is not this
-		// prefix's. In front of the frozen-name expansion below rather than
-		// behind it, because that loop expands a prefix's value and so is
-		// part of this walk — a marker taken after it would read a value
-		// that would not expand as something that had already failed.
-		walk = r.beginPrefixWalk(c.Assigns)
-		// Put back once the refusal is made, which is what lets a refusal
-		// that ends the shell leave the entries in front of it. See
-		// interp/prefixentriesstay.go.
-		// A prefix scoped to a `function`-form call makes a cell of its own,
-		// so a readonly name outside it does not freeze it. See
-		// prefixEntryIsFrozen.
-		savedFresh := r.prefixMakesAFreshCell
-		r.prefixMakesAFreshCell = fn != nil && fn.Keyword && r.sem().PrefixToAKeywordFunctionIsScopedToTheCall == Yes
-		frozenHeld := heldPrefix{route: heldExportRoute{set: true, kind: prefixCommand{kind: prefixBeforeFunction}}}
-		if !r.prefixCheckedFirst && r.expandThePrefixUpToTheFrozenName(c.Assigns, nil, false, &frozenHeld,
-			prefixCommand{kind: prefixBeforeFunction}) {
-			// A frozen name's own value is what failed, in one of the four
-			// columns that evaluate it first: the expansion's sentence is
-			// the whole of what the script is told, the refusal is never
-			// written, and the command is over. See
-			// interp/frozenprefixvalue.go.
-			r.givesUpForAFailedPrefix(walk, prefixCommand{kind: prefixBeforeFunction})
-			frozenHeld.release(r)
-			return nil
-		}
-		refused, stop := r.refusePrefixes(c.Assigns, prefixCommand{kind: prefixBeforeFunction}, !r.expandErr)
-		r.prefixMakesAFreshCell = savedFresh
-		frozenHeld.release(r)
-		if stop {
-			return nil
-		}
-		// A numbered prefix is applied to the shell here, which is measured
-		// and is why the acting spelling is called rather than the asking
-		// one: `set -- a b; 1=X f` shows the function `X` in `$1`.
-		//
-		// And a named one is applied too, which is what the whole panel does
-		// and what this shell did not: the prefix used to be dropped on the
-		// floor here, so `f(){ echo "[$v]"; }; v=1; v=9 f` printed `[1]`
-		// where all seven columns print `[9]` (#2407). What happens to it
-		// *after* the call, and whether a command the function starts is
-		// told about it, are the two axes taken back below.
-		// The caller's getopts cursor, before a prefix moves it. See the
-		// take-back below.
-		callerWord, callerChar, callerAssigned := r.optWord, r.optChar, r.optindAssigned
-		// Whether the cell the prefix writes belongs to the **call** rather
-		// than to the shell. Asked once for the command and not once per
-		// name, because it is a fact about the function being called — see
-		// Runner.prefixScopedToTheCall, where the panel is.
-		scoped := r.prefixScopedToTheCall(fn, c.Assigns)
-		if r.unspecified {
-			return nil
-		}
-		// A traced call's prefix is stored as the shell's own first, and
-		// then worked through again as the call's. See
-		// interp/tracedcallprefix.go (#7092).
-		var persisted []savedVar
-		if scoped && r.tracedCallWorksItsPrefixTwice(fn, argv[0]) {
-			var over bool
-			if persisted, over = r.persistThePrefixAheadOfATracedCall(ctx, c, argv, walk, refused); over {
-				return nil
-			}
-		} else if r.unspecified {
-			return nil
-		}
-		undo, callHeld := r.applyTheFunctionPrefix(ctx, c.Assigns, walk, refused, scoped)
-		// The names this call's prefix is holding, for a valueless
-		// declaration inside the body that would otherwise hide them — see
-		// Runner.prefixEntryShadowed. Put back rather than cleared, because
-		// a function calls functions: an inner call written without a prefix
-		// of its own is holding nothing, and the outer call's names come back
-		// when it returns.
-		// A `{name}` this command stored, seen through the prefix that names
-		// it in the dialects that store after the prefix. See
-		// interp/fdvarprefix.go.
-		r.fdVarStoresThroughThePrefix(c.Assigns, fdStores)
-		outerCallHeld := r.functionPrefixNames
-		r.functionPrefixNames = callHeld
-		// And the same names as a **frame**, so that an `unset` written
-		// inside a function this one calls can find them: the field above is
-		// reset for every call and answers about the innermost one alone.
-		// See interp/unsetenclosinglocal.go.
-		//
-		// Pushed only where there is a prefix, and taken off by *truncating*
-		// rather than by putting a saved slice back. Both matter and the
-		// second is what an early version got wrong: a call written without a
-		// prefix of its own pushed an empty frame and then restored the slice
-		// it had captured on the way in, which threw away the entry an
-		// `unset` inside it had just taken out of an **outer** call's frame —
-		// so `q=P c` with `c(){ d; }` and `d(){ unset q; q=NEW; }` gave the
-		// name back its old value on the way out.
-		frame := len(r.callPrefixes)
-		if len(callHeld) > 0 {
-			r.callPrefixes = append(r.callPrefixes,
-				callPrefixFrame{
-					names: callHeld, undo: undo, scoped: scoped,
-					// Taken here, before the call's own scope is pushed, so
-					// a `local` inside the body counts as inside this frame
-					// and one the *caller* already had counts as outside it.
-					// See Runner.shellsOwnCellUnderACallPrefix.
-					scopeDepth: len(r.scopes),
-				})
-		}
-		defer func() {
-			r.functionPrefixNames = outerCallHeld
-			r.callPrefixes = r.callPrefixes[:frame]
-		}()
-		// The line the *call* was written on, because the take-back below
-		// runs once the body has moved the record to wherever its last
-		// command was. A refusal of the axis there is about this command and
-		// has to say so.
-		callLine := r.line
-		// Whether a failed value is ending the shell where the entries the
-		// walk did apply stay as they are. See interp/prefixentriesstay.go.
-		stays := false
-		defer func() {
-			bodyLine := r.line
-			r.line = callLine
-			// From the frame and not from `undo`, because an `unset` inside
-			// the body may have taken an entry out: putting that one back
-			// would resurrect a binding the script has just removed.
-			left := undo
-			if frame < len(r.callPrefixes) {
-				left = r.callPrefixes[frame].undo
-			}
-			if !stays {
-				r.takeBackFunctionPrefix(left, scoped)
-				r.takeBackFunctionPrefix(persisted, false)
-			}
-			if scoped && slices.Contains(callHeld, "OPTIND") {
-				// A prefixed OPTIND was the call's own cursor (see
-				// localizeGetoptsCursor), so the caller gets back the
-				// cursor it had, place inside a word and all — the cell's
-				// take-back is not an assignment that moves it. Measured
-				// 2026-10-15 on ksh93u+, `set -- -ab; getopts ab o;
-				// function f { :; }; OPTIND=2 f; getopts ab o` reads `b`
-				// at 2 (#6538).
-				r.optWord, r.optChar, r.optindAssigned = callerWord, callerChar, callerAssigned
-			}
-			r.line = bodyLine
-		}()
-		// A value that would not expand gives the call up. Behind the
-		// take-back above for the reason the builtin route's is: the entries
-		// the walk did apply before it failed are still the command's and
-		// still transient, unless the failure ends the shell where the
-		// dialect leaves them. See interp/prefixentriesstay.go.
-		if r.prefixWalkFailed(walk) {
-			stays = r.prefixEntriesStay(prefixCommand{kind: prefixBeforeFunction})
-		}
-		if r.givesUpForAFailedPrefix(walk, prefixCommand{kind: prefixBeforeFunction}) {
-			return nil
-		}
-		// `$_` belongs to the *call* and not to the body: whatever the last
-		// command inside it was handed, the caller reads what the call was.
-		// Unanimous across bash, ksh93 and zsh, and #3134's first defect.
-		defer r.underscoreAcrossAFunctionCall(beforeLastArg, beforeLastArgSet).undo()
-		if nothingBack {
-			defer r.standNothingBack()()
-		}
-		err := r.callFunc(ctx, fn, argv[1:])
-		// Not for the call a trap makes to its `TRAP…` function: measured,
-		// `TRAPUSR1(){ false }` reports nothing when the signal arrives,
-		// where `trap false USR1` reports the line.
-		if _, _, trapCall := r.trapFunctionCondition(argv[0]); err == nil && (!trapCall || !r.inTrapBody) {
-			r.reportExitValue(r.status)
-		}
-		// A call's list is one the dialect leaves up when the call is the
-		// last command, where a builtin's or a program's is put back.
-		if err == nil && nothingBack {
-			r.runExitTrapUnderTheLastCommandsRedirections(ctx)
-		}
-		return err
+		return r.callTheFunctionTheWordNames(
+			ctx,
+			c,
+			written,
+			argv,
+			fn,
+			fdStores,
+			nothingBack,
+			beforeLastArg,
+			beforeLastArgSet,
+		)
 	}
 
 	// A builtin runs in this shell, which is the whole reason it is one:
 	// `set` and `shift` change state a child process could not.
 	if fn, ok := r.lookupBuiltin(argv[0]); ok {
-		if argv[0] == "eval" {
-			r.noteANegatedCall(written)
-		}
-		// `$_` belongs to this call where the builtin's job is to run the
-		// script's own commands — `eval` and `.` — exactly as it belongs to
-		// a function call. See Runner.underscoreAcrossABuiltinsOwnCommands,
-		// which reuses that bracket and is inert for every other builtin.
-		defer r.underscoreAcrossABuiltinsOwnCommands(argv, beforeLastArg, beforeLastArgSet).undo()
-		// An assignment prefixed to a builtin is visible to the builtin
-		// while it runs — `IFS=: read x y` splits on the colon — and is
-		// taken back afterward. The exception is a *special* builtin,
-		// where POSIX has the assignment persist; dash and ksh93 follow
-		// that and bash and zsh do not, so the dialect answers it.
-		// A frozen name is decided before anything is assigned, and decided
-		// once for the whole prefix: whether it is refused at all, whether
-		// the builtin still runs, and whether the script ends here. Ahead of
-		// the loop below because a refusal that costs the command must not
-		// have applied the names in front of it first.
-		// Asked only where there is a prefix: every use below is of an
-		// assignment in it, or of a prefix walk, which with nothing written
-		// cannot have failed. Asked for every builtin it was three or four
-		// map lookups a command (#6496).
-		var kind prefixCommand
-		if len(c.Assigns) > 0 {
-			kind = r.prefixCommandOf(argv)
-		}
-		// Taken here rather than below the refusal, because the frozen
-		// names' values are expanded between the two and a marker behind
-		// them would read a value that would not expand as something already
-		// on the record. The redirections have been opened since the marker
-		// runSimple took, and what they may have left is not this prefix's.
-		walk = r.beginPrefixWalk(c.Assigns)
-		// Put back once the refusal is made, which is what lets a refusal
-		// that ends the shell leave the entries in front of it. See
-		// interp/prefixentriesstay.go.
-		frozenHeld := heldPrefix{route: heldExportRoute{set: true, kind: kind}}
-		if !r.prefixCheckedFirst && r.expandThePrefixUpToTheFrozenName(c.Assigns, nil, false, &frozenHeld, kind) {
-			// What the frozen name was being given is what failed, in one of
-			// the four columns that evaluate it ahead of the refusal: its
-			// sentence is the whole of what the script is told, and the
-			// command is over. See interp/frozenprefixvalue.go.
-			r.givesUpForAFailedPrefix(walk, kind)
-			frozenHeld.release(r)
-			return nil
-		}
-		refused, stop := r.refusePrefixes(c.Assigns, kind, true)
-		frozenHeld.release(r)
-		if stop {
-			return nil
-		}
-		if kind.throughCommand && r.aPrefixSuppliesThePath(c.Assigns) {
-			// `command` is a precommand word, so a PATH in front of it is a
-			// PATH in front of whatever it runs — and the command hash
-			// answers that the same way it answers a bare external command.
-			// Before the loop below, because the loop is where the
-			// assignment empties the table. See
-			// holdCommandHashAcrossAPrefixedPath.
-			defer r.holdCommandHashAcrossAPrefixedPath()()
-		}
-		// The declaration this prefix becomes a local under, where it is one,
-		// so the store below lands in the running function's own cell. See
-		// interp/prefixdeclarationlocal.go.
-		local, answered := r.prefixLocalDeclaration(c.Assigns, argv)
-		if !answered {
-			return nil
-		}
-		// The marker was taken above the frozen names' values rather than
-		// here, so a value of theirs that would not expand is this walk's
-		// failure and gives the command up.
-		undo, held := r.applyTheBuiltinPrefix(ctx, c, argv, kind, walk, refused, local)
-		// A `{name}` this command stored, seen through the prefix — the same
-		// as the function route above. See interp/fdvarprefix.go.
-		r.fdVarStoresThroughThePrefix(c.Assigns, fdStores)
-		// The names this command's prefix is holding, for the declaration
-		// that may keep one of them — and the outer pair put back first,
-		// because a builtin can run another one. See Runner.prefixHeldNames.
-		outerHeld, outerKept, outerShadowed := r.prefixHeldNames, r.prefixKeptNames, r.prefixShadowed
-		outerUndo, outerAssigns := r.prefixHeldUndo, r.prefixHeldAssigns
-		r.prefixHeldNames, r.prefixKeptNames, r.prefixShadowed = held, nil, nil
-		r.prefixHeldUndo, r.prefixHeldAssigns = undo, c.Assigns
-		// Whether a failed value is ending the shell where the entries the
-		// walk did apply stay as they are. See interp/prefixentriesstay.go.
-		stays := false
-		defer func() {
-			kept, shadowed := r.prefixKeptNames, r.prefixShadowed
-			r.prefixHeldNames, r.prefixKeptNames, r.prefixShadowed = outerHeld, outerKept, outerShadowed
-			r.prefixHeldUndo, r.prefixHeldAssigns = outerUndo, outerAssigns
-			if !stays {
-				r.restoreVarsExcept(undo, kept, shadowed)
-			}
-		}()
-		// A value that would not expand gives the builtin up. Behind the
-		// take-back above rather than in front of it, so that the entries
-		// the walk did apply before it failed are still put back — a prefix
-		// is transient whether or not the command it stood in front of ever
-		// ran — unless the failure ends the shell where the dialect leaves
-		// them. See interp/prefixexpansionfailed.go.
-		if r.prefixWalkFailed(walk) {
-			stays = r.prefixEntriesStay(kind)
-		}
-		if r.givesUpForAFailedPrefix(walk, kind) {
-			return nil
-		}
-		// The builtin is on the record for the duration, so a dialect that
-		// names it in a diagnostic's location can. Saved and put back rather
-		// than cleared: a builtin can run another one.
-		outer := r.inBuiltin
-		r.inBuiltin = argv[0]
-		// `readonly a=(x)` has to set the array *before* the name is locked,
-		// because locking it first refuses the very assignment the command
-		// was given. Every other declaration utility wants the opposite
-		// order: `local a=(x)` must make the name local first, or the array
-		// lands in the caller's scope.
-		//
-		// Which is also what puts `readonly` on the other side of it in the
-		// dialect that reads the word as its own `typeset -r`: there a
-		// `readonly -a A=(x y)` inside a function is declaring a local, so
-		// assigning first lands the array in the *caller's* scope and the
-		// local comes into being empty. Where that is the reading it takes
-		// the second order and the deferred freeze with it, which is the
-		// same answer `declare -ar A=(x y)` has always needed — see
-		// Semantics.ReadonlyDeclaresALocal.
-		//
-		// And a **container letter over an array literal** takes the second
-		// order too, for the mirror of the first reason: the letter has to
-		// be recorded before the literal is stored, or the value lands as
-		// whatever kind it looks like and the letter then meets a name of
-		// the other kind. See Runner.containerLetterOverALiteral.
-		// And where the word *is* the declaration builtin under a second
-		// name, it takes the declaration's order under every scope rather
-		// than only inside a function — there is one word there, so there is
-		// one ordering, and the scope test above reaches only half of it.
-		// Measured: with the first order, `readonly -T TT tt=(a b)` at the
-		// top level stored the array and then tied the name, which empties
-		// it, where `typeset -rT TT tt=(a b)` — the same command under the
-		// other spelling — kept both elements. See
-		// Semantics.ReadonlyWord.
-		locks := argv[0] == "readonly" &&
-			r.sem().ReadonlyWord != ReadonlyWordIsTheDeclaration &&
-			!r.readonlyScopesItsOperands() &&
-			!r.containerLetterOverALiteral(argv, c)
-		outerFreezing := r.freezing
-		// Recorded whichever order the two halves run in, because the
-		// refusal it feeds belongs to the *declaration* and `readonly -i
-		// z=(1 2)` is refused in the same words as `typeset -i z=(1 2)`.
-		outerLiterals := r.literalOperands
-		r.literalOperands = arrayLiteralOperands(c)
-		outerAssignments := r.assignmentWordsOf
-		r.assignmentWordsOf = r.declarationWithAssignmentWords(c, argv)
-		outerLetterContainers := r.containerByThisLinesLetter
-		r.containerByThisLinesLetter = nil
-		outerFloatLetters := r.floatLetterByThisLine
-		r.floatLetterByThisLine = nil
-		outerOverANonArray := r.operandsOverANonArray
-		r.operandsOverANonArray = r.literalOperandsOverANonArray(argv)
-		defer func() { r.operandsOverANonArray = outerOverANonArray }()
-		// How long the command's word list is, so that a builtin reading its
-		// operands **by position** can find them in it: the operands are its
-		// tail, and `args` has neither the utility's own word nor its
-		// letters. See Runner.tieOperandIsAnArrayLiteral, which is the one
-		// reader — and which needs the position rather than the name.
-		outerArgvLen := r.declarationArgvLen
-		r.declarationArgvLen = len(argv)
-		outerCompounds := r.compoundOperands
-		r.compoundOperands = compoundLiteralOperands(c)
-		outerCompoundUnset := r.compoundOperandUnset
-		r.compoundOperandUnset = r.compoundOperandsHoldingNothing()
-		// Recorded by the builtin as it reads its letters, and read by the
-		// operand assignments that run after it — so it is cleared here
-		// rather than seeded, and restored beside literalOperands for the
-		// same reason: a builtin can run another one.
-		outerIndexed := r.indexedLetterHere
-		r.indexedLetterHere = nil
-		outerTable := r.tableLetterHere
-		r.tableLetterHere = nil
-		outerGlobal := r.globalLetterHere
-		r.globalLetterHere = nil
-		// And the held listing, for the reason every field above it is saved:
-		// a builtin can run another one, and the inner `-p` must not write the
-		// outer one's rows.
-		outerHeldListing := r.heldListing
-		r.heldListing = heldListing{}
-		if locks {
-			r.literalOperandsOverACycle(c)
-			r.assignOperands(ctx, c, false)
-		} else {
-			// `declare -ar A=(x y)` has the same problem `readonly` solves by
-			// assigning first, and cannot solve it the same way — the array
-			// has to land after the shadow. So the *freeze* waits instead:
-			// the operand is part of the declaration that is applying `-r`,
-			// so `-r` cannot be what refuses it. Without this the refusal
-			// added below turned `declare -ar A=(x y)` into a refusal of its
-			// own value, and `declare -Ar M=([k]=v)` with it.
-			r.freezing = operandNames(c)
-		}
-		// Whether the word that reached this builtin was written or came
-		// out of an expansion, which one dialect's `command` is the only
-		// reader of. Saved and put back for the reason r.inBuiltin is: a
-		// builtin runs builtins.
-		outerWritten := r.commandWordWasWritten
-		r.commandWordWasWritten = commandWordWasWritten(c)
-		// Whether this word makes **private** bindings, which the operand
-		// store below has to know and cannot ask the builtin, since the
-		// builtin has returned by then. Cleared first so that what comes
-		// back is this line's answer and not an enclosing one's — see
-		// Runner.privateDeclarationRan.
-		outerPrivateRan := r.privateDeclarationRan
-		r.privateDeclarationRan = false
-		// And whether this word wrote the `-h` letter, on exactly the same
-		// terms and for the same reason: `typeset -h v=(a b)` retypes the
-		// name from the operand store below, which runs after the builtin has
-		// returned and cannot ask it what letters it read. See
-		// Runner.watchDeclarationKinds, where a line writing the letter is what
-		// exempts it from the rule that a kind change forgets the attribute.
-		outerHideRan := r.hideLetterWritten
-		r.hideLetterWritten = false
-		outerRanAWord := r.commandRanAWord
-		r.commandRanAWord = false
-		outerKeptLiterals := r.refusedLineKeptItsLiterals
-		r.refusedLineKeptItsLiterals = false
-		st := r.callBuiltin(ctx, argv[0], fn, argv[1:])
-		keptLiterals := r.refusedLineKeptItsLiterals
-		r.refusedLineKeptItsLiterals = outerKeptLiterals
-		if !r.commandRanAWord {
-			r.reportExitValue(st)
-		}
-		r.commandRanAWord = outerRanAWord
-		privateRan := r.privateDeclarationRan
-		r.privateDeclarationRan = outerPrivateRan
-		hideRan := r.hideLetterWritten
-		r.hideLetterWritten = outerHideRan
-		r.commandWordWasWritten = outerWritten
-		r.inBuiltin = outer
-		fatal := false
-		// A refused letter stops the builtin and not, in every dialect, the
-		// array literals written behind it: see interp/refusedlineliterals.go.
-		// Nor does any other refusal stop the literals the operand walk placed
-		// ahead of the utility: see Runner.literalsPlacedOutliveTheUtility.
-		placedStay := st != 0 && !keptLiterals && r.literalsPlacedOutliveTheUtility()
-		if (st == 0 || keptLiterals || placedStay) && !locks {
-			// A `-g` declaration's array literal lands on the shell's own
-			// cell, under whatever local or call prefix is standing on the
-			// name. Around the operand assignment rather than inside the
-			// builtin, because that is where this value is written — see
-			// interp/globaloperand.go.
-			putShadowsBack := r.globalOperandsRunOnTheShellsOwnCell()
-			// Nothing is speaking here — the builtin has returned and
-			// r.inBuiltin is back to whatever was outside it — so a refusal
-			// this store raises carries no name. The dialect that answers
-			// with the enclosing call's puts it in the same place, which is
-			// what the letter's own ordering left empty. See
-			// Runner.operandLocatedUnderTheCall.
-			outerCall := r.inBuiltin
-			if call, under := r.operandLocatedUnderTheCall(); under &&
-				r.containerLetterOverALiteral(argv, c) {
-				r.inBuiltin, r.locatedUnderACall = call, true
-			}
-			r.privateDeclarationRan = privateRan
-			r.hideLetterWritten = hideRan
-			r.assignOperands(ctx, c, placedStay)
-			r.hideLetterWritten = outerHideRan
-			r.privateDeclarationRan = outerPrivateRan
-			r.inBuiltin, r.locatedUnderACall = outerCall, false
-			putShadowsBack()
-			switch {
-			case r.ctl == controlExit:
-				// Something here was fatal, and a fatal error has already set
-				// the status its dialect gives one. The builtin's own 0 must
-				// not be written over it below: two of the four end the
-				// script on a refused declaration operand and both reported 0
-				// for having done so.
-				//
-				// Reached only where the builtin itself reported 0, which is
-				// what keeps this away from the option refusals — those are
-				// fatal in one dialect too, and the status they report is the
-				// one the corpus pins.
-				fatal = true
-			case keptLiterals, placedStay:
-				// The refusal's own status stands over whatever the
-				// literals did: the line has already failed.
-			case r.assignFailed, r.lettersRefusedTheOperand:
-				// A refused operand is the declaration's own failure, and
-				// biDeclare cannot see it: the operand assignments land after
-				// the builtin has returned, so the 0 it reported for the
-				// attributes it did apply stood over the value it did not.
-				// `readonly A; declare -a A=(p q)` said `A: readonly
-				// variable` and reported 0. Every other spelling of the same
-				// refusal already reports 1 — see biDeclare's own check.
-				st = 1
-			}
-		}
-		// The command's own trace line, now that the compound operand written
-		// in front of it has been performed — and thrown away rather than
-		// written where that operand was refused, which is the column's own
-		// answer: `typeset -r c=(z=9); typeset c=(a=2)` is the refusal alone
-		// there, with neither the member's line nor the command's. Already
-		// gone where the utility itself wrote something, since anything it
-		// writes releases the line first. See
-		// interp/compoundoperandorder.go.
-		//
-		// Asked of the local rather than of r.heldTrace, because a line that
-		// is waiting is not necessarily *this* command's: a builtin run from
-		// inside one — `echo` in a member's `$( … )` — reaches here too, and
-		// releasing the held line there wrote it in front of the operand it
-		// was being held for and then again at the end.
-		switch {
-		case !holdsItsLine:
-		case r.assignFailed || r.ctl == controlExit:
-			r.dropHeldCommandTrace()
-		default:
-			r.flushHeldCommandTrace()
-		}
-		r.applyDeferredFreeze()
-		// The listing a `-p` declaration held back, now that its own operands
-		// have landed — which is the whole of what that spelling needed, since
-		// the assignment above is where the value is really written. Behind
-		// the freeze so that a name is listed with every part of its
-		// declaration on it. See interp/declareprintoperand.go.
-		if code, listed := r.listingHeldForItsOperands(); listed && st == 0 && !fatal {
-			st = code
-		}
-		r.freezing = outerFreezing
-		r.literalOperands = outerLiterals
-		r.assignmentWordsOf = outerAssignments
-		r.containerByThisLinesLetter = outerLetterContainers
-		r.floatLetterByThisLine = outerFloatLetters
-		r.declarationArgvLen = outerArgvLen
-		r.compoundOperands = outerCompounds
-		r.compoundOperandUnset = outerCompoundUnset
-		r.indexedLetterHere = outerIndexed
-		r.tableLetterHere = outerTable
-		r.globalLetterHere = outerGlobal
-		r.heldListing = outerHeldListing
-		if fatal {
-			r.fatalStatusSettled = false
-			return nil
-		}
-		// A builtin can consult an axis of its own — `echo` asks about
-		// backslash escapes — so the check is repeated after it runs as well
-		// as before, and its status is discarded when one went unanswered.
-		if r.unspecified {
-			r.status = 2
-			return nil
-		}
-		if r.fatalStatusSettled {
-			// A fatal refusal inside the builtin settled the status the
-			// shell ends with, and the builtin's own return is not it. See
-			// Runner.producedFreezeUnderALocalEndsAtZero.
-			r.fatalStatusSettled = false
-			return nil
-		}
-		r.status = st
-		return nil
+		return r.runTheBuiltinTheWordNames(ctx, c, written, argv, fn, fdStores, holdsItsLine, beforeLastArg, beforeLastArgSet)
 	}
 
 	// A builtin this shell does not have is refused rather than looked for on
@@ -12155,6 +11456,899 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	}
 
 	return r.runAPrefixedProgram(ctx, c, argv, prefixCommand{kind: prefixBeforeExternal}, false)
+}
+
+// putACommandsRedirectionsBack is what simpleCommand defers once a command's
+// redirections redirs are applied: closers put the saved streams back, unless
+// `exec` kept them, and wroteFds are the descriptors they wrote. Split out of
+// simpleCommand for #7907; deferred with its arguments, which nothing after
+// the defer changes.
+func (r *Runner) putACommandsRedirectionsBack(
+	ctx context.Context,
+	redirs []*syntax.Redirect,
+	closers []io.Closer,
+	wroteFds []int,
+) {
+	if r.keepRedirs {
+		// `exec > log` is the one command whose redirections outlive it.
+		// Not closing them is the whole of that: the first closer is what
+		// puts the saved streams back, and the rest hold files the script
+		// still needs open.
+		r.keepRedirs = false
+		// Except the numbers a save would have held, which belong to a
+		// command that is never put back: `exec` saves nothing, and a
+		// list that reached it some other way — `command exec` — must
+		// not keep a number for good. See redirHolds.
+		for _, c := range closers {
+			switch c := c.(type) {
+			case *redirHolds:
+				_ = c.Close()
+			case standingRedirList:
+				// Nothing will put these back, so they are no
+				// longer standing over anything. See
+				// Runner.redirListsStanding.
+				_ = c.Close()
+			}
+		}
+		// And outliving the command is what makes them `exec`'s, which
+		// one dialect needs to know: the descriptors it opened this way
+		// are the ones it keeps to itself when it runs anything.
+		r.markExecOpened(wroteFds)
+		// And moving standard output for good makes a subshell run in
+		// place a process of its own. See subshellcount.go.
+		if slices.ContainsFunc(redirs, redirectsTheOutput) {
+			r.becomeAProcess()
+		}
+		// A redirection that outlives its command has replaced the
+		// shell's **own** standard input rather than wrapped a region
+		// in one, so the thing a background job's substitution is about
+		// has moved. See Runner.ownStdin and Runner.backgroundStdin.
+		r.noteExecReplacedStdin()
+		return
+	}
+	if len(redirs) > 0 {
+		// What a copy in an `eval` string or a `.` file left waiting, in
+		// the dialect answering it inside this command's redirections.
+		// See answerACopyBeforeItsRedirectionsGo.
+		r.answerACopyBeforeItsRedirectionsGo(ctx, false, false)
+	}
+	for _, c := range closers {
+		_ = c.Close()
+	}
+}
+
+// giveUpOverAFailedRedirection is what a command whose redirection would not
+// open costs, once the failure has set the status: on a special builtin, the
+// script where the dialect keeps POSIX's rule, and otherwise what the one
+// dialect that ends the shell over a bad duplication target asks for. owner is
+// who the redirections were opened for. Split out of simpleCommand for #7907.
+func (r *Runner) giveUpOverAFailedRedirection(
+	ctx context.Context,
+	c *syntax.SimpleCmd,
+	argv []string,
+	owner redirOwner,
+) {
+	if r.IsSpecialBuiltinHere(argv[0]) &&
+		r.ask(r.sem().RedirectErrorOnSpecialBuiltinFatal, "a failed redirection on a special builtin ending the script") {
+		stopped := r.ctl == controlExit
+		// Taken before the stop is put back, because putting it back is
+		// what writes over it. See Runner.redirFailureStatusOfItsOwn.
+		ownStatus := r.redirFailureStatusOfItsOwn
+		// The POSIX door: this fatality is POSIX's rule about a special
+		// builtin, which the continue-on-error switch does not rescue.
+		// See Runner.fatalPosixSpecialQuiet.
+		r.fatalPosixSpecialUsageQuiet()
+		if ownStatus != 0 {
+			// The failure arrived with a number of its own — a
+			// substitution body that would not parse — and keeps it:
+			// ksh93 ends the shell at 3 here, which is neither its
+			// fatal status nor a failed redirection's.
+			r.status = ownStatus
+			return
+		}
+		// The shell that stops exits with the *redirection's* status,
+		// not the generic fatal one. The two are the same number in
+		// every column but one, which is why this read as
+		// FatalErrorStatusIsOne's for so long: dash is 2 and 2, bash,
+		// ksh93 and zsh are 1 and 1. BusyBox ash is the column that
+		// tells them apart — its fatal errors exit 2 (`shift` past the
+		// end, `${v?}`, arithmetic, a `<&word` naming no descriptor) and
+		// this one exits 1, for `exec`, `:`, `eval`, `.`, `export`,
+		// under `set -C` and inside a function alike. Measured
+		// 2026-09-16, BusyBox v1.37.0 in the pinned alpine image.
+		//
+		// Only where the dialect recorded a status of its own; the
+		// substrate's zero keeps the fatal answer, so a preset that
+		// never measured this does not move. And not where the failed
+		// redirection had already stopped the shell on its own — a word
+		// after `<&` that named no descriptor is the fatal status in ash
+		// too (DuplicationTargetErrorForm).
+		if st := r.diag().RedirectFailureStatus; st != 0 && !stopped {
+			r.status = st
+		}
+		return
+	}
+	// One dialect ends the shell over a `<&word` that named something
+	// other than a descriptor, and the boundary is the *command*: the
+	// same word on an external command complains and carries on there.
+	r.endsTheShellOverABadTarget(owner == redirOwnerThisShell)
+	r.applyArrayOperandsPastAFailedOpen(ctx, c)
+}
+
+// traceThePrefixAheadOfTheRedirections writes a command's trace line where it
+// is written before the redirections open, or adds it to lateTrace where it
+// waits for them, and says whether the command is given up for a prefix value
+// that would not expand. tracedHere is whether the ordered walk already wrote
+// the prefix's lines; ahead is whether the prefix is traced in front of the
+// command, late whether that line waits for the redirections, and asItGoes
+// whether it is traced a word at a time. failedLate is made only on the route
+// that waits, and is set once that line has been written. Split out of
+// simpleCommand for #7907.
+func (r *Runner) traceThePrefixAheadOfTheRedirections(
+	c *syntax.SimpleCmd,
+	argv []string,
+	walk prefixWalk,
+	lateTrace []func(),
+	tracedHere, ahead, late, asItGoes bool,
+) (failedLate *bool, _ []func(), stop bool) {
+	switch {
+	case tracedHere:
+		// The prefix's lines are written; the command's is all that is left,
+		// unless an entry with no parent stopped them. See
+		// Runner.walkThePrefixBeforeTheRedirections.
+		if !r.prefixTraceStoppedForNoParent {
+			r.traceCommand(argv)
+		}
+		r.prefixTraceStoppedForNoParent = false
+	case ahead && late:
+		// After the redirections, with the prefix expanded there too. See
+		// Semantics.TraceLineFollowsTheRedirections.
+		failed := new(bool)
+		failedLate = failed
+		// The walk as it stands, which is what the line is written against:
+		// it runs before anything below takes the walk again, and capturing
+		// the variable itself kept it on the heap for every command.
+		lateWalk := walk
+		lateTrace = append(lateTrace, func() {
+			if asItGoes {
+				r.tracePrefixAsItGoes(c, argv, lateWalk)
+			} else {
+				r.expandPrefixTraceValues(c.Assigns, argv)
+				if !r.assignmentGaveUp() {
+					r.tracePrefixAndCommand(c, argv)
+				}
+			}
+			// Read for both shapes of the line. The trace's expansion takes
+			// the failure onto the record before the route below takes its
+			// own walk, so that walk sees it as already there and runs the
+			// command; this is what gives it up instead. Read for the
+			// as-it-goes shape alone, `set -x` made dash and BusyBox ash run
+			// `x=$((1/0)) eval …` with `x` empty where both end the script
+			// without it (#6544).
+			*failed = r.prefixWalkFailed(lateWalk)
+		})
+	case asItGoes:
+		// A word at a time, and a value that would not expand gives the
+		// command up here. The trace's own expansions take the failure off
+		// the record before the route that would have read it, so without
+		// this `set -x` made `a=$((1/0)) /bin/echo hi` run the program.
+		r.tracePrefixAsItGoes(c, argv, walk)
+		if r.givesUpForAFailedPrefix(walk, r.prefixCommandOf(argv)) {
+			return nil, nil, true
+		}
+	case ahead:
+		// Ahead of the redirections, which is measured and not incidental:
+		// `z=1 cmd >/nope/f` writes `+ z=1` and `+ cmd` and *then* the
+		// complaint about the file in bash — where dash, BusyBox ash and zsh
+		// write no line at all, which is the branch above (#5547). After the
+		// frozen-name check, so the column that refuses a prefix before it
+		// evaluates anything still evaluates nothing.
+		r.expandPrefixTraceValues(c.Assigns, argv)
+		if !r.assignmentGaveUp() {
+			// A value that would not expand gives the command up, and the
+			// one line dash and BusyBox ash write for a prefixed command is
+			// never reached: `set -x; a=1 b=${x?boom} true` writes the
+			// complaint and nothing else there (#5509).
+			r.tracePrefixAndCommand(c, argv)
+		}
+		// And the command is given up here, as on the as-it-goes road
+		// above: the trace's expansion has put the failure on the record
+		// before the route below takes its own walk, which then reads it as
+		// already there and runs the command. Without this `set -x` made
+		// dash and BusyBox ash run `x=$((1/0)) eval …`, where both end the
+		// script (#6544).
+		if r.givesUpForAFailedPrefix(walk, r.prefixCommandOf(argv)) {
+			return nil, nil, true
+		}
+	}
+	return failedLate, lateTrace, false
+}
+
+// runTheBuiltinTheWordNames is simpleCommand's builtin route: argv[0] named
+// fn, a builtin, which runs in this shell under the command's prefix. The
+// prefix is refused, applied and taken back here, and the builtin itself runs
+// under its line's records in runABuiltinUnderItsLinesRecords. holdsItsLine
+// says the command's trace line waits for a compound operand; the other
+// arguments are callTheFunctionTheWordNames's. Split out of simpleCommand for
+// #7907, with its defers running as simpleCommand returns.
+func (r *Runner) runTheBuiltinTheWordNames(
+	ctx context.Context,
+	c, written *syntax.SimpleCmd,
+	argv []string,
+	fn Builtin,
+	fdStores []fdVarStore,
+	holdsItsLine bool,
+	beforeLastArg string,
+	beforeLastArgSet bool,
+) error {
+	if argv[0] == "eval" {
+		r.noteANegatedCall(written)
+	}
+	// `$_` belongs to this call where the builtin's job is to run the
+	// script's own commands — `eval` and `.` — exactly as it belongs to
+	// a function call. See Runner.underscoreAcrossABuiltinsOwnCommands,
+	// which reuses that bracket and is inert for every other builtin.
+	defer r.underscoreAcrossABuiltinsOwnCommands(argv, beforeLastArg, beforeLastArgSet).undo()
+	// An assignment prefixed to a builtin is visible to the builtin
+	// while it runs — `IFS=: read x y` splits on the colon — and is
+	// taken back afterward. The exception is a *special* builtin,
+	// where POSIX has the assignment persist; dash and ksh93 follow
+	// that and bash and zsh do not, so the dialect answers it.
+	// A frozen name is decided before anything is assigned, and decided
+	// once for the whole prefix: whether it is refused at all, whether
+	// the builtin still runs, and whether the script ends here. Ahead of
+	// the loop below because a refusal that costs the command must not
+	// have applied the names in front of it first.
+	// Asked only where there is a prefix: every use below is of an
+	// assignment in it, or of a prefix walk, which with nothing written
+	// cannot have failed. Asked for every builtin it was three or four
+	// map lookups a command (#6496).
+	var kind prefixCommand
+	if len(c.Assigns) > 0 {
+		kind = r.prefixCommandOf(argv)
+	}
+	// Taken here rather than below the refusal, because the frozen
+	// names' values are expanded between the two and a marker behind
+	// them would read a value that would not expand as something already
+	// on the record. The redirections have been opened since the marker
+	// runSimple took, and what they may have left is not this prefix's.
+	walk := r.beginPrefixWalk(c.Assigns)
+	// Put back once the refusal is made, which is what lets a refusal
+	// that ends the shell leave the entries in front of it. See
+	// interp/prefixentriesstay.go.
+	frozenHeld := heldPrefix{route: heldExportRoute{set: true, kind: kind}}
+	if !r.prefixCheckedFirst && r.expandThePrefixUpToTheFrozenName(c.Assigns, nil, false, &frozenHeld, kind) {
+		// What the frozen name was being given is what failed, in one of
+		// the four columns that evaluate it ahead of the refusal: its
+		// sentence is the whole of what the script is told, and the
+		// command is over. See interp/frozenprefixvalue.go.
+		r.givesUpForAFailedPrefix(walk, kind)
+		frozenHeld.release(r)
+		return nil
+	}
+	refused, stop := r.refusePrefixes(c.Assigns, kind, true)
+	frozenHeld.release(r)
+	if stop {
+		return nil
+	}
+	if kind.throughCommand && r.aPrefixSuppliesThePath(c.Assigns) {
+		// `command` is a precommand word, so a PATH in front of it is a
+		// PATH in front of whatever it runs — and the command hash
+		// answers that the same way it answers a bare external command.
+		// Before the loop below, because the loop is where the
+		// assignment empties the table. See
+		// holdCommandHashAcrossAPrefixedPath.
+		defer r.holdCommandHashAcrossAPrefixedPath()()
+	}
+	// The declaration this prefix becomes a local under, where it is one,
+	// so the store below lands in the running function's own cell. See
+	// interp/prefixdeclarationlocal.go.
+	local, answered := r.prefixLocalDeclaration(c.Assigns, argv)
+	if !answered {
+		return nil
+	}
+	// The marker was taken above the frozen names' values rather than
+	// here, so a value of theirs that would not expand is this walk's
+	// failure and gives the command up.
+	undo, held := r.applyTheBuiltinPrefix(ctx, c, argv, kind, walk, refused, local)
+	// A `{name}` this command stored, seen through the prefix — the same
+	// as the function route above. See interp/fdvarprefix.go.
+	r.fdVarStoresThroughThePrefix(c.Assigns, fdStores)
+	// The names this command's prefix is holding, for the declaration
+	// that may keep one of them — and the outer pair put back first,
+	// because a builtin can run another one. See Runner.prefixHeldNames.
+	outerHeld, outerKept, outerShadowed := r.prefixHeldNames, r.prefixKeptNames, r.prefixShadowed
+	outerUndo, outerAssigns := r.prefixHeldUndo, r.prefixHeldAssigns
+	r.prefixHeldNames, r.prefixKeptNames, r.prefixShadowed = held, nil, nil
+	r.prefixHeldUndo, r.prefixHeldAssigns = undo, c.Assigns
+	// Whether a failed value is ending the shell where the entries the
+	// walk did apply stay as they are. See interp/prefixentriesstay.go.
+	stays := false
+	defer func() {
+		kept, shadowed := r.prefixKeptNames, r.prefixShadowed
+		r.prefixHeldNames, r.prefixKeptNames, r.prefixShadowed = outerHeld, outerKept, outerShadowed
+		r.prefixHeldUndo, r.prefixHeldAssigns = outerUndo, outerAssigns
+		if !stays {
+			r.restoreVarsExcept(undo, kept, shadowed)
+		}
+	}()
+	// A value that would not expand gives the builtin up. Behind the
+	// take-back above rather than in front of it, so that the entries
+	// the walk did apply before it failed are still put back — a prefix
+	// is transient whether or not the command it stood in front of ever
+	// ran — unless the failure ends the shell where the dialect leaves
+	// them. See interp/prefixexpansionfailed.go.
+	if r.prefixWalkFailed(walk) {
+		stays = r.prefixEntriesStay(kind)
+	}
+	if r.givesUpForAFailedPrefix(walk, kind) {
+		return nil
+	}
+	// The builtin is on the record for the duration, so a dialect that
+	// names it in a diagnostic's location can. Saved and put back rather
+	// than cleared: a builtin can run another one.
+	return r.runABuiltinUnderItsLinesRecords(ctx, c, argv, fn, holdsItsLine)
+}
+
+// runABuiltinUnderItsLinesRecords runs the builtin fn for argv, with its
+// prefix already applied, under the records its line keeps for it — the
+// declaration's literal, compound and letter records, each set aside and put
+// back because a builtin can run another one — and stores a declaration's
+// array operands behind it. The second half of runTheBuiltinTheWordNames,
+// split out for #7907.
+func (r *Runner) runABuiltinUnderItsLinesRecords(
+	ctx context.Context,
+	c *syntax.SimpleCmd,
+	argv []string,
+	fn Builtin,
+	holdsItsLine bool,
+) error {
+	outer := r.inBuiltin
+	r.inBuiltin = argv[0]
+	// `readonly a=(x)` has to set the array *before* the name is locked,
+	// because locking it first refuses the very assignment the command
+	// was given. Every other declaration utility wants the opposite
+	// order: `local a=(x)` must make the name local first, or the array
+	// lands in the caller's scope.
+	//
+	// Which is also what puts `readonly` on the other side of it in the
+	// dialect that reads the word as its own `typeset -r`: there a
+	// `readonly -a A=(x y)` inside a function is declaring a local, so
+	// assigning first lands the array in the *caller's* scope and the
+	// local comes into being empty. Where that is the reading it takes
+	// the second order and the deferred freeze with it, which is the
+	// same answer `declare -ar A=(x y)` has always needed — see
+	// Semantics.ReadonlyDeclaresALocal.
+	//
+	// And a **container letter over an array literal** takes the second
+	// order too, for the mirror of the first reason: the letter has to
+	// be recorded before the literal is stored, or the value lands as
+	// whatever kind it looks like and the letter then meets a name of
+	// the other kind. See Runner.containerLetterOverALiteral.
+	// And where the word *is* the declaration builtin under a second
+	// name, it takes the declaration's order under every scope rather
+	// than only inside a function — there is one word there, so there is
+	// one ordering, and the scope test above reaches only half of it.
+	// Measured: with the first order, `readonly -T TT tt=(a b)` at the
+	// top level stored the array and then tied the name, which empties
+	// it, where `typeset -rT TT tt=(a b)` — the same command under the
+	// other spelling — kept both elements. See
+	// Semantics.ReadonlyWord.
+	locks := argv[0] == "readonly" &&
+		r.sem().ReadonlyWord != ReadonlyWordIsTheDeclaration &&
+		!r.readonlyScopesItsOperands() &&
+		!r.containerLetterOverALiteral(argv, c)
+	outerFreezing := r.freezing
+	// Recorded whichever order the two halves run in, because the
+	// refusal it feeds belongs to the *declaration* and `readonly -i
+	// z=(1 2)` is refused in the same words as `typeset -i z=(1 2)`.
+	outerLiterals := r.literalOperands
+	r.literalOperands = arrayLiteralOperands(c)
+	outerAssignments := r.assignmentWordsOf
+	r.assignmentWordsOf = r.declarationWithAssignmentWords(c, argv)
+	outerLetterContainers := r.containerByThisLinesLetter
+	r.containerByThisLinesLetter = nil
+	outerFloatLetters := r.floatLetterByThisLine
+	r.floatLetterByThisLine = nil
+	outerOverANonArray := r.operandsOverANonArray
+	r.operandsOverANonArray = r.literalOperandsOverANonArray(argv)
+	defer func() { r.operandsOverANonArray = outerOverANonArray }()
+	// How long the command's word list is, so that a builtin reading its
+	// operands **by position** can find them in it: the operands are its
+	// tail, and `args` has neither the utility's own word nor its
+	// letters. See Runner.tieOperandIsAnArrayLiteral, which is the one
+	// reader — and which needs the position rather than the name.
+	outerArgvLen := r.declarationArgvLen
+	r.declarationArgvLen = len(argv)
+	outerCompounds := r.compoundOperands
+	r.compoundOperands = compoundLiteralOperands(c)
+	outerCompoundUnset := r.compoundOperandUnset
+	r.compoundOperandUnset = r.compoundOperandsHoldingNothing()
+	// Recorded by the builtin as it reads its letters, and read by the
+	// operand assignments that run after it — so it is cleared here
+	// rather than seeded, and restored beside literalOperands for the
+	// same reason: a builtin can run another one.
+	outerIndexed := r.indexedLetterHere
+	r.indexedLetterHere = nil
+	outerTable := r.tableLetterHere
+	r.tableLetterHere = nil
+	outerGlobal := r.globalLetterHere
+	r.globalLetterHere = nil
+	// And the held listing, for the reason every field above it is saved:
+	// a builtin can run another one, and the inner `-p` must not write the
+	// outer one's rows.
+	outerHeldListing := r.heldListing
+	r.heldListing = heldListing{}
+	if locks {
+		r.literalOperandsOverACycle(c)
+		r.assignOperands(ctx, c, false)
+	} else {
+		// `declare -ar A=(x y)` has the same problem `readonly` solves by
+		// assigning first, and cannot solve it the same way — the array
+		// has to land after the shadow. So the *freeze* waits instead:
+		// the operand is part of the declaration that is applying `-r`,
+		// so `-r` cannot be what refuses it. Without this the refusal
+		// added below turned `declare -ar A=(x y)` into a refusal of its
+		// own value, and `declare -Ar M=([k]=v)` with it.
+		r.freezing = operandNames(c)
+	}
+	// Whether the word that reached this builtin was written or came
+	// out of an expansion, which one dialect's `command` is the only
+	// reader of. Saved and put back for the reason r.inBuiltin is: a
+	// builtin runs builtins.
+	outerWritten := r.commandWordWasWritten
+	r.commandWordWasWritten = commandWordWasWritten(c)
+	// Whether this word makes **private** bindings, which the operand
+	// store below has to know and cannot ask the builtin, since the
+	// builtin has returned by then. Cleared first so that what comes
+	// back is this line's answer and not an enclosing one's — see
+	// Runner.privateDeclarationRan.
+	outerPrivateRan := r.privateDeclarationRan
+	r.privateDeclarationRan = false
+	// And whether this word wrote the `-h` letter, on exactly the same
+	// terms and for the same reason: `typeset -h v=(a b)` retypes the
+	// name from the operand store below, which runs after the builtin has
+	// returned and cannot ask it what letters it read. See
+	// Runner.watchDeclarationKinds, where a line writing the letter is what
+	// exempts it from the rule that a kind change forgets the attribute.
+	outerHideRan := r.hideLetterWritten
+	r.hideLetterWritten = false
+	outerRanAWord := r.commandRanAWord
+	r.commandRanAWord = false
+	outerKeptLiterals := r.refusedLineKeptItsLiterals
+	r.refusedLineKeptItsLiterals = false
+	st := r.callBuiltin(ctx, argv[0], fn, argv[1:])
+	keptLiterals := r.refusedLineKeptItsLiterals
+	r.refusedLineKeptItsLiterals = outerKeptLiterals
+	if !r.commandRanAWord {
+		r.reportExitValue(st)
+	}
+	r.commandRanAWord = outerRanAWord
+	privateRan := r.privateDeclarationRan
+	r.privateDeclarationRan = outerPrivateRan
+	hideRan := r.hideLetterWritten
+	r.hideLetterWritten = outerHideRan
+	r.commandWordWasWritten = outerWritten
+	r.inBuiltin = outer
+	st, fatal := r.storeABuiltinsOperandsBehindIt(
+		ctx,
+		c,
+		argv,
+		st,
+		keptLiterals,
+		locks,
+		privateRan,
+		hideRan,
+		outerPrivateRan,
+		outerHideRan,
+	)
+	// The command's own trace line, now that the compound operand written
+	// in front of it has been performed — and thrown away rather than
+	// written where that operand was refused, which is the column's own
+	// answer: `typeset -r c=(z=9); typeset c=(a=2)` is the refusal alone
+	// there, with neither the member's line nor the command's. Already
+	// gone where the utility itself wrote something, since anything it
+	// writes releases the line first. See
+	// interp/compoundoperandorder.go.
+	//
+	// Asked of the local rather than of r.heldTrace, because a line that
+	// is waiting is not necessarily *this* command's: a builtin run from
+	// inside one — `echo` in a member's `$( … )` — reaches here too, and
+	// releasing the held line there wrote it in front of the operand it
+	// was being held for and then again at the end.
+	switch {
+	case !holdsItsLine:
+	case r.assignFailed || r.ctl == controlExit:
+		r.dropHeldCommandTrace()
+	default:
+		r.flushHeldCommandTrace()
+	}
+	r.applyDeferredFreeze()
+	// The listing a `-p` declaration held back, now that its own operands
+	// have landed — which is the whole of what that spelling needed, since
+	// the assignment above is where the value is really written. Behind
+	// the freeze so that a name is listed with every part of its
+	// declaration on it. See interp/declareprintoperand.go.
+	if code, listed := r.listingHeldForItsOperands(); listed && st == 0 && !fatal {
+		st = code
+	}
+	r.freezing = outerFreezing
+	r.literalOperands = outerLiterals
+	r.assignmentWordsOf = outerAssignments
+	r.containerByThisLinesLetter = outerLetterContainers
+	r.floatLetterByThisLine = outerFloatLetters
+	r.declarationArgvLen = outerArgvLen
+	r.compoundOperands = outerCompounds
+	r.compoundOperandUnset = outerCompoundUnset
+	r.indexedLetterHere = outerIndexed
+	r.tableLetterHere = outerTable
+	r.globalLetterHere = outerGlobal
+	r.heldListing = outerHeldListing
+	if fatal {
+		r.fatalStatusSettled = false
+		return nil
+	}
+	// A builtin can consult an axis of its own — `echo` asks about
+	// backslash escapes — so the check is repeated after it runs as well
+	// as before, and its status is discarded when one went unanswered.
+	if r.unspecified {
+		r.status = 2
+		return nil
+	}
+	if r.fatalStatusSettled {
+		// A fatal refusal inside the builtin settled the status the
+		// shell ends with, and the builtin's own return is not it. See
+		// Runner.producedFreezeUnderALocalEndsAtZero.
+		r.fatalStatusSettled = false
+		return nil
+	}
+	r.status = st
+	return nil
+}
+
+// storeABuiltinsOperandsBehindIt stores a declaration's array operands once
+// the builtin has returned st, where the order does that after the builtin
+// (locks is the other order), and says what the line's status is then and
+// whether a fatal error settled it. keptLiterals is whether a refused letter
+// kept the literals; privateRan and hideRan are what the builtin recorded,
+// put back for the store alone over the outer values. Split out of
+// runABuiltinUnderItsLinesRecords for #7907.
+func (r *Runner) storeABuiltinsOperandsBehindIt(
+	ctx context.Context,
+	c *syntax.SimpleCmd,
+	argv []string,
+	st int,
+	keptLiterals, locks bool,
+	privateRan, hideRan, outerPrivateRan, outerHideRan bool,
+) (int, bool) {
+	fatal := false
+	// A refused letter stops the builtin and not, in every dialect, the
+	// array literals written behind it: see interp/refusedlineliterals.go.
+	// Nor does any other refusal stop the literals the operand walk placed
+	// ahead of the utility: see Runner.literalsPlacedOutliveTheUtility.
+	placedStay := st != 0 && !keptLiterals && r.literalsPlacedOutliveTheUtility()
+	if (st == 0 || keptLiterals || placedStay) && !locks {
+		// A `-g` declaration's array literal lands on the shell's own
+		// cell, under whatever local or call prefix is standing on the
+		// name. Around the operand assignment rather than inside the
+		// builtin, because that is where this value is written — see
+		// interp/globaloperand.go.
+		putShadowsBack := r.globalOperandsRunOnTheShellsOwnCell()
+		// Nothing is speaking here — the builtin has returned and
+		// r.inBuiltin is back to whatever was outside it — so a refusal
+		// this store raises carries no name. The dialect that answers
+		// with the enclosing call's puts it in the same place, which is
+		// what the letter's own ordering left empty. See
+		// Runner.operandLocatedUnderTheCall.
+		outerCall := r.inBuiltin
+		if call, under := r.operandLocatedUnderTheCall(); under &&
+			r.containerLetterOverALiteral(argv, c) {
+			r.inBuiltin, r.locatedUnderACall = call, true
+		}
+		r.privateDeclarationRan = privateRan
+		r.hideLetterWritten = hideRan
+		r.assignOperands(ctx, c, placedStay)
+		r.hideLetterWritten = outerHideRan
+		r.privateDeclarationRan = outerPrivateRan
+		r.inBuiltin, r.locatedUnderACall = outerCall, false
+		putShadowsBack()
+		switch {
+		case r.ctl == controlExit:
+			// Something here was fatal, and a fatal error has already set
+			// the status its dialect gives one. The builtin's own 0 must
+			// not be written over it below: two of the four end the
+			// script on a refused declaration operand and both reported 0
+			// for having done so.
+			//
+			// Reached only where the builtin itself reported 0, which is
+			// what keeps this away from the option refusals — those are
+			// fatal in one dialect too, and the status they report is the
+			// one the corpus pins.
+			fatal = true
+		case keptLiterals, placedStay:
+			// The refusal's own status stands over whatever the
+			// literals did: the line has already failed.
+		case r.assignFailed, r.lettersRefusedTheOperand:
+			// A refused operand is the declaration's own failure, and
+			// biDeclare cannot see it: the operand assignments land after
+			// the builtin has returned, so the 0 it reported for the
+			// attributes it did apply stood over the value it did not.
+			// `readonly A; declare -a A=(p q)` said `A: readonly
+			// variable` and reported 0. Every other spelling of the same
+			// refusal already reports 1 — see biDeclare's own check.
+			st = 1
+		}
+	}
+	return st, fatal
+}
+
+// callTheFunctionTheWordNames is simpleCommand's function route: argv[0]
+// named fn, a function that outranks the builtins and programs of that name.
+// written is the command as the tree holds it, fdStores the `{name}` stores
+// its redirections made, nothingBack whether its redirections are the last
+// list's and never put back, and beforeLastArg the `$_` the call puts back.
+// Split out of simpleCommand for #7907; its defers run as simpleCommand
+// returns, ahead of simpleCommand's own, as they did when they were written
+// there.
+func (r *Runner) callTheFunctionTheWordNames(
+	ctx context.Context,
+	c, written *syntax.SimpleCmd,
+	argv []string,
+	fn *syntax.FuncDecl,
+	fdStores []fdVarStore,
+	nothingBack bool,
+	beforeLastArg string,
+	beforeLastArgSet bool,
+) error {
+	r.noteANegatedCall(written)
+	// A name the dialect's prelude presents is a builtin to every
+	// question asked about it, so switching it off has to stop the word
+	// finding it — and the implementation is a function in the one table
+	// this shell has, so nothing else would. Measured 2026-09-20:
+	// `disable pushd; pushd /tmp` on zsh 5.9.2 and `enable -n pushd;
+	// pushd /tmp` on bash 5.3.20 are both `command not found` at 127.
+	// See Runner.presentedButSwitchedOff (#1117).
+	//
+	// A name the shell is still waiting to read a body for is read now,
+	// and the definition the file leaves is what runs. Here rather than
+	// inside the call, because the call is handed the declaration it
+	// found and the load replaces it. See Runner.SetUndefinedFunctionLoader.
+	if r.loadUndefinedFunction(ctx, argv[0]) {
+		reloaded, still := r.funcs[argv[0]]
+		if !still {
+			// The loader took the name away — a file that did not
+			// define it, which the dialect has already complained
+			// about. There is nothing left to call.
+			return nil
+		}
+		fn = reloaded
+	}
+	// A prefix to a frozen name is refused here, because the call below
+	// is where this command ends: only the builtin path assigns through
+	// setVarAs, so only that path ever met the refusal, and a prefix to
+	// a function was taken in silence. `readonly x=1; x=2 f` reported 0
+	// with nothing on stderr where all six panel columns complain.
+	// The value is expanded before the refusal is reported, which is what
+	// the external route has always done: three of the panel name the
+	// expansion's failure and never mention the frozen name, and bash
+	// checks the prefix first and never evaluates the value at all.
+	// Ours is on the expand-first side, and this is the line that stops
+	// the two routes answering it differently — a prefix to a function is
+	// otherwise discarded, so its value was never expanded and bash's
+	// answer fell out of a gap rather than a choice (#1219).
+	// Taken again here: the redirections have been opened since the one
+	// above, and what they may have left on the record is not this
+	// prefix's. In front of the frozen-name expansion below rather than
+	// behind it, because that loop expands a prefix's value and so is
+	// part of this walk — a marker taken after it would read a value
+	// that would not expand as something that had already failed.
+	walk := r.beginPrefixWalk(c.Assigns)
+	// Put back once the refusal is made, which is what lets a refusal
+	// that ends the shell leave the entries in front of it. See
+	// interp/prefixentriesstay.go.
+	// A prefix scoped to a `function`-form call makes a cell of its own,
+	// so a readonly name outside it does not freeze it. See
+	// prefixEntryIsFrozen.
+	savedFresh := r.prefixMakesAFreshCell
+	r.prefixMakesAFreshCell = fn != nil && fn.Keyword && r.sem().PrefixToAKeywordFunctionIsScopedToTheCall == Yes
+	frozenHeld := heldPrefix{route: heldExportRoute{set: true, kind: prefixCommand{kind: prefixBeforeFunction}}}
+	if !r.prefixCheckedFirst && r.expandThePrefixUpToTheFrozenName(c.Assigns, nil, false, &frozenHeld,
+		prefixCommand{kind: prefixBeforeFunction}) {
+		// A frozen name's own value is what failed, in one of the four
+		// columns that evaluate it first: the expansion's sentence is
+		// the whole of what the script is told, the refusal is never
+		// written, and the command is over. See
+		// interp/frozenprefixvalue.go.
+		r.givesUpForAFailedPrefix(walk, prefixCommand{kind: prefixBeforeFunction})
+		frozenHeld.release(r)
+		return nil
+	}
+	refused, stop := r.refusePrefixes(c.Assigns, prefixCommand{kind: prefixBeforeFunction}, !r.expandErr)
+	r.prefixMakesAFreshCell = savedFresh
+	frozenHeld.release(r)
+	if stop {
+		return nil
+	}
+	// A numbered prefix is applied to the shell here, which is measured
+	// and is why the acting spelling is called rather than the asking
+	// one: `set -- a b; 1=X f` shows the function `X` in `$1`.
+	//
+	// And a named one is applied too, which is what the whole panel does
+	// and what this shell did not: the prefix used to be dropped on the
+	// floor here, so `f(){ echo "[$v]"; }; v=1; v=9 f` printed `[1]`
+	// where all seven columns print `[9]` (#2407). What happens to it
+	// *after* the call, and whether a command the function starts is
+	// told about it, are the two axes taken back below.
+	// The caller's getopts cursor, before a prefix moves it. See the
+	// take-back below.
+	callerWord, callerChar, callerAssigned := r.optWord, r.optChar, r.optindAssigned
+	// Whether the cell the prefix writes belongs to the **call** rather
+	// than to the shell. Asked once for the command and not once per
+	// name, because it is a fact about the function being called — see
+	// Runner.prefixScopedToTheCall, where the panel is.
+	scoped := r.prefixScopedToTheCall(fn, c.Assigns)
+	if r.unspecified {
+		return nil
+	}
+	// A traced call's prefix is stored as the shell's own first, and
+	// then worked through again as the call's. See
+	// interp/tracedcallprefix.go (#7092).
+	var persisted []savedVar
+	if scoped && r.tracedCallWorksItsPrefixTwice(fn, argv[0]) {
+		var over bool
+		if persisted, over = r.persistThePrefixAheadOfATracedCall(ctx, c, argv, walk, refused); over {
+			return nil
+		}
+	} else if r.unspecified {
+		return nil
+	}
+	undo, callHeld := r.applyTheFunctionPrefix(ctx, c.Assigns, walk, refused, scoped)
+	// The names this call's prefix is holding, for a valueless
+	// declaration inside the body that would otherwise hide them — see
+	// Runner.prefixEntryShadowed. Put back rather than cleared, because
+	// a function calls functions: an inner call written without a prefix
+	// of its own is holding nothing, and the outer call's names come back
+	// when it returns.
+	// A `{name}` this command stored, seen through the prefix that names
+	// it in the dialects that store after the prefix. See
+	// interp/fdvarprefix.go.
+	r.fdVarStoresThroughThePrefix(c.Assigns, fdStores)
+	p := aCallsPrefix{
+		held: callHeld, undo: undo, persisted: persisted, scoped: scoped, walk: walk,
+		callerWord: callerWord, callerChar: callerChar, callerAssigned: callerAssigned,
+	}
+	return r.callAFunctionUnderItsPrefix(ctx, argv, fn, p, nothingBack, beforeLastArg, beforeLastArgSet)
+}
+
+// aCallsPrefix is the prefix the function route applied for a call, which
+// callAFunctionUnderItsPrefix holds while the body runs and takes back once
+// it returns.
+type aCallsPrefix struct {
+	// The names the prefix holds, and what putting them back takes;
+	// persisted is a traced call's prefix, stored as the shell's own first.
+	held            []string
+	undo, persisted []savedVar
+	// Whether the cells the prefix wrote belong to the call.
+	scoped bool
+	// The prefix walk, which says whether a value would not expand.
+	walk prefixWalk
+	// The caller's getopts cursor, before the prefix moved it.
+	callerWord, callerChar int
+	callerAssigned         bool
+}
+
+// callAFunctionUnderItsPrefix calls fn for argv with the call's prefix p
+// applied, and takes p back once the body returns. The second half of
+// callTheFunctionTheWordNames, split out for #7907 so that the defers here are
+// few enough, over few enough returns, for the compiler to open-code them:
+// this is every function call's path.
+func (r *Runner) callAFunctionUnderItsPrefix(
+	ctx context.Context,
+	argv []string,
+	fn *syntax.FuncDecl,
+	p aCallsPrefix,
+	nothingBack bool,
+	beforeLastArg string,
+	beforeLastArgSet bool,
+) error {
+	callHeld, undo, persisted, scoped, walk := p.held, p.undo, p.persisted, p.scoped, p.walk
+	callerWord, callerChar, callerAssigned := p.callerWord, p.callerChar, p.callerAssigned
+	outerCallHeld := r.functionPrefixNames
+	r.functionPrefixNames = callHeld
+	// And the same names as a **frame**, so that an `unset` written
+	// inside a function this one calls can find them: the field above is
+	// reset for every call and answers about the innermost one alone.
+	// See interp/unsetenclosinglocal.go.
+	//
+	// Pushed only where there is a prefix, and taken off by *truncating*
+	// rather than by putting a saved slice back. Both matter and the
+	// second is what an early version got wrong: a call written without a
+	// prefix of its own pushed an empty frame and then restored the slice
+	// it had captured on the way in, which threw away the entry an
+	// `unset` inside it had just taken out of an **outer** call's frame —
+	// so `q=P c` with `c(){ d; }` and `d(){ unset q; q=NEW; }` gave the
+	// name back its old value on the way out.
+	frame := len(r.callPrefixes)
+	if len(callHeld) > 0 {
+		r.callPrefixes = append(r.callPrefixes,
+			callPrefixFrame{
+				names: callHeld, undo: undo, scoped: scoped,
+				// Taken here, before the call's own scope is pushed, so
+				// a `local` inside the body counts as inside this frame
+				// and one the *caller* already had counts as outside it.
+				// See Runner.shellsOwnCellUnderACallPrefix.
+				scopeDepth: len(r.scopes),
+			})
+	}
+	defer func() {
+		r.functionPrefixNames = outerCallHeld
+		r.callPrefixes = r.callPrefixes[:frame]
+	}()
+	// The line the *call* was written on, because the take-back below
+	// runs once the body has moved the record to wherever its last
+	// command was. A refusal of the axis there is about this command and
+	// has to say so.
+	callLine := r.line
+	// Whether a failed value is ending the shell where the entries the
+	// walk did apply stay as they are. See interp/prefixentriesstay.go.
+	stays := false
+	defer func() {
+		bodyLine := r.line
+		r.line = callLine
+		// From the frame and not from `undo`, because an `unset` inside
+		// the body may have taken an entry out: putting that one back
+		// would resurrect a binding the script has just removed.
+		left := undo
+		if frame < len(r.callPrefixes) {
+			left = r.callPrefixes[frame].undo
+		}
+		if !stays {
+			r.takeBackFunctionPrefix(left, scoped)
+			r.takeBackFunctionPrefix(persisted, false)
+		}
+		if scoped && slices.Contains(callHeld, "OPTIND") {
+			// A prefixed OPTIND was the call's own cursor (see
+			// localizeGetoptsCursor), so the caller gets back the
+			// cursor it had, place inside a word and all — the cell's
+			// take-back is not an assignment that moves it. Measured
+			// 2026-10-15 on ksh93u+, `set -- -ab; getopts ab o;
+			// function f { :; }; OPTIND=2 f; getopts ab o` reads `b`
+			// at 2 (#6538).
+			r.optWord, r.optChar, r.optindAssigned = callerWord, callerChar, callerAssigned
+		}
+		r.line = bodyLine
+	}()
+	// A value that would not expand gives the call up. Behind the
+	// take-back above for the reason the builtin route's is: the entries
+	// the walk did apply before it failed are still the command's and
+	// still transient, unless the failure ends the shell where the
+	// dialect leaves them. See interp/prefixentriesstay.go.
+	if r.prefixWalkFailed(walk) {
+		stays = r.prefixEntriesStay(prefixCommand{kind: prefixBeforeFunction})
+	}
+	if r.givesUpForAFailedPrefix(walk, prefixCommand{kind: prefixBeforeFunction}) {
+		return nil
+	}
+	// `$_` belongs to the *call* and not to the body: whatever the last
+	// command inside it was handed, the caller reads what the call was.
+	// Unanimous across bash, ksh93 and zsh, and #3134's first defect.
+	defer r.underscoreAcrossAFunctionCall(beforeLastArg, beforeLastArgSet).undo()
+	if nothingBack {
+		defer r.standNothingBack()()
+	}
+	err := r.callFunc(ctx, fn, argv[1:])
+	// Not for the call a trap makes to its `TRAP…` function: measured,
+	// `TRAPUSR1(){ false }` reports nothing when the signal arrives,
+	// where `trap false USR1` reports the line.
+	if _, _, trapCall := r.trapFunctionCondition(argv[0]); err == nil && (!trapCall || !r.inTrapBody) {
+		r.reportExitValue(r.status)
+	}
+	// A call's list is one the dialect leaves up when the call is the
+	// last command, where a builtin's or a program's is put back.
+	if err == nil && nothingBack {
+		r.runExitTrapUnderTheLastCommandsRedirections(ctx)
+	}
+	return err
 }
 
 // runAPrefixedProgram runs argv as a program, with c's prefix as its environment:

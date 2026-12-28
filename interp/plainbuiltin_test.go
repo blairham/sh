@@ -5,8 +5,6 @@ package interp_test
 
 import (
 	"go/ast"
-	"go/parser"
-	"go/token"
 	"slices"
 	"strings"
 	"testing"
@@ -403,50 +401,31 @@ var theRoadToAPlainBuiltin = []string{
 // simpleCommand reaches on the way to a builtin changes. See
 // theRoadToAPlainBuiltin.
 func TestThePlainBuiltinRoadIsTheOneItWasCheckedAgainst(t *testing.T) {
-	f, err := parser.ParseFile(token.NewFileSet(), "runner.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var body []ast.Stmt
-	for _, d := range f.Decls {
-		if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv != nil && fn.Name.Name == "simpleCommand" {
-			body = fn.Body.List
-		}
-	}
+	// Read through the pieces simpleCommand was split into: see
+	// simpleCommandsPieces.
+	road := readSimpleCommandsRoad(t)
+	body := road.body
 	// The road ends with the builtin route, the statement whose body calls
 	// callBuiltin, and passes a function call's statement by with its
 	// condition alone: the body is a call, which a builtin is not.
 	end, calls := -1, map[string]bool{}
 	for i, s := range body {
-		if is, ok := s.(*ast.IfStmt); ok && end < 0 && strings.Contains(nodeText(is.Body), "callBuiltin ") {
+		if is, ok := s.(*ast.IfStmt); ok && end < 0 && strings.Contains(road.text(is.Body), "callBuiltin ") {
 			end = i
 		}
 	}
 	if end < 0 {
 		t.Fatal("found no builtin route in simpleCommand: the guard is looking in the wrong place")
 	}
-	selectors := func(n ast.Node) {
-		if n == nil {
-			return
-		}
-		ast.Inspect(n, func(n ast.Node) bool {
-			if sel, ok := n.(*ast.SelectorExpr); ok {
-				if id, ok := sel.X.(*ast.Ident); ok && id.Name == "r" {
-					calls[sel.Sel.Name] = true
-				}
-			}
-			return true
-		})
-	}
 	functionCalls := 0
 	for _, s := range body[:end+1] {
-		if is, ok := s.(*ast.IfStmt); ok && strings.Contains(nodeText(is.Body), "callFunc ") {
+		if is, ok := s.(*ast.IfStmt); ok && strings.Contains(road.text(is.Body), "callFunc ") {
 			functionCalls++
-			selectors(is.Init)
-			selectors(is.Cond)
+			road.selectors(is.Init, calls)
+			road.selectors(is.Cond, calls)
 			continue
 		}
-		selectors(s)
+		road.selectors(s, calls)
 	}
 	if functionCalls != 1 {
 		t.Fatalf("found %d function-call routes ahead of the builtin route in simpleCommand, want one", functionCalls)

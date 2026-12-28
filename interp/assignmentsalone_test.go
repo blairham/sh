@@ -171,19 +171,103 @@ var theRoadToNoWords = []string{
 	"spares",
 }
 
-// TestTheAssignmentsAloneRoadIsTheOneItWasCheckedAgainst fails when what
-// simpleCommand reaches around its word loop changes. See theRoadToNoWords.
-func TestTheAssignmentsAloneRoadIsTheOneItWasCheckedAgainst(t *testing.T) {
+// simpleCommandsPieces names the methods simpleCommand was split into for
+// #7907, so that both of its road guards still read the road whole: where
+// simpleCommand calls a piece, the guards read the piece's body as though it
+// were written there. What a piece reaches is what the road reaches, and the
+// piece itself is not a question of its own. A piece listed here and missing
+// from runner.go fails both guards, as a road does.
+var simpleCommandsPieces = []string{
+	"callTheFunctionTheWordNames", "callAFunctionUnderItsPrefix", "runTheBuiltinTheWordNames",
+	"runABuiltinUnderItsLinesRecords", "storeABuiltinsOperandsBehindIt", "traceThePrefixAheadOfTheRedirections",
+	"giveUpOverAFailedRedirection", "putACommandsRedirectionsBack",
+}
+
+// simpleCommandsRoad is simpleCommand's body, read from runner.go, and the
+// runner's methods, so that the road can be followed into the pieces
+// simpleCommandsPieces names.
+type simpleCommandsRoad struct {
+	body    []ast.Stmt
+	methods map[string]*ast.FuncDecl
+}
+
+func readSimpleCommandsRoad(t *testing.T) simpleCommandsRoad {
+	t.Helper()
 	f, err := parser.ParseFile(token.NewFileSet(), "runner.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var body []ast.Stmt
+	road := simpleCommandsRoad{methods: map[string]*ast.FuncDecl{}}
 	for _, d := range f.Decls {
-		if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv != nil && fn.Name.Name == "simpleCommand" {
-			body = fn.Body.List
+		if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv != nil && fn.Body != nil {
+			road.methods[fn.Name.Name] = fn
 		}
 	}
+	if fn, ok := road.methods["simpleCommand"]; ok {
+		road.body = fn.Body.List
+	}
+	for _, p := range simpleCommandsPieces {
+		if _, ok := road.methods[p]; !ok {
+			t.Errorf("found no method %s, a piece of simpleCommand, in runner.go: update simpleCommandsPieces", p)
+		}
+	}
+	return road
+}
+
+// piece is the body of the piece a selector names, or nil where it names
+// something else.
+func (road simpleCommandsRoad) piece(sel *ast.SelectorExpr) *ast.BlockStmt {
+	if id, ok := sel.X.(*ast.Ident); !ok || id.Name != "r" || !slices.Contains(simpleCommandsPieces, sel.Sel.Name) {
+		return nil
+	}
+	if fn, ok := road.methods[sel.Sel.Name]; ok {
+		return fn.Body
+	}
+	return nil
+}
+
+// selectors records every method and field n reaches on the runner, reading
+// each piece it calls in place of the call.
+func (road simpleCommandsRoad) selectors(n ast.Node, calls map[string]bool) {
+	if n == nil {
+		return
+	}
+	ast.Inspect(n, func(n ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		if body := road.piece(sel); body != nil {
+			road.selectors(body, calls)
+			return true
+		}
+		if id, ok := sel.X.(*ast.Ident); ok && id.Name == "r" && !slices.Contains(simpleCommandsPieces, sel.Sel.Name) {
+			calls[sel.Sel.Name] = true
+		}
+		return true
+	})
+}
+
+// text is nodeText over n and over each piece it calls.
+func (road simpleCommandsRoad) text(n ast.Node) string {
+	var b strings.Builder
+	b.WriteString(nodeText(n))
+	ast.Inspect(n, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			if body := road.piece(sel); body != nil {
+				b.WriteString(road.text(body))
+			}
+		}
+		return true
+	})
+	return b.String()
+}
+
+// TestTheAssignmentsAloneRoadIsTheOneItWasCheckedAgainst fails when what
+// simpleCommand reaches around its word loop changes. See theRoadToNoWords.
+func TestTheAssignmentsAloneRoadIsTheOneItWasCheckedAgainst(t *testing.T) {
+	road := readSimpleCommandsRoad(t)
+	body := road.body
 	// The loops over the words, which a command with none never enters,
 	// and the statement that hands such a command to
 	// storeTheAssignmentsAlone; everything else up to it is the road.
@@ -194,7 +278,7 @@ func TestTheAssignmentsAloneRoadIsTheOneItWasCheckedAgainst(t *testing.T) {
 				loops[i] = true
 			}
 		}
-		if is, ok := s.(*ast.IfStmt); ok && handOff < 0 && strings.Contains(nodeText(is.Body), "storeTheAssignmentsAlone") {
+		if is, ok := s.(*ast.IfStmt); ok && handOff < 0 && strings.Contains(road.text(is.Body), "storeTheAssignmentsAlone") {
 			handOff = i
 		}
 	}
@@ -210,14 +294,7 @@ func TestTheAssignmentsAloneRoadIsTheOneItWasCheckedAgainst(t *testing.T) {
 		if loops[i] {
 			continue
 		}
-		ast.Inspect(s, func(n ast.Node) bool {
-			if sel, ok := n.(*ast.SelectorExpr); ok {
-				if id, ok := sel.X.(*ast.Ident); ok && id.Name == "r" {
-					calls[sel.Sel.Name] = true
-				}
-			}
-			return true
-		})
+		road.selectors(s, calls)
 	}
 	got := make([]string, 0, len(calls))
 	for name := range calls {

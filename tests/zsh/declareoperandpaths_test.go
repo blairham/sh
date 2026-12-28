@@ -55,6 +55,12 @@ func TestEveryDeclarationOperandPathDeclares(t *testing.T) {
 		},
 		{"-pT", `typeset -T FOO foo; foo=(a b); typeset -pT FOO`, `typeset -T FOO foo=( a b )`, ""},
 		{
+			"a kind letter over a special parameter", `typeset -i path=(1 2) 2>&1; echo "st=$?"`,
+			"zsh:typeset:1: path: can't change type of a special parameter", "",
+		},
+		{"a local takes no export", `export E=1; f(){ typeset E=2; typeset -p E; }; f`, `typeset E=2`, ""},
+		{"a deferred name is listed", `typeset funcstack; echo "st=$?"`, "funcstack\nst=0", ""},
+		{
 			"+pT is refused as +T is", `typeset -T FOO foo; typeset +pT FOO 2>&1; echo "st=$?"`,
 			"zsh:typeset:1: use unset to remove tied variables", "",
 		},

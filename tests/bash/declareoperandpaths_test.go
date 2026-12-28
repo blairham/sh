@@ -95,6 +95,38 @@ func TestEveryDeclarationOperandPathDeclares(t *testing.T) {
 			"[5]\n[1 2]", "",
 		},
 		{"-g under a call prefix", `f() { declare -g e=3; }; e=1 f; declare -p e`, `declare -- e="3"`, ""},
+		{"a literal stored before a later element", `declare -a a=(1 2) a[0]=x; echo "${a[@]}"`, `x 2`, ""},
+		{
+			"a fatal value ends the line", `f(){ declare -i n=1/0 m=2/0; }; f`,
+			"", `bash: line 1: declare: 1/0: division by 0 (error token is "0")`,
+		},
+		{
+			"-n refuses a subscript", `declare -n r[1]=v 2>&1; echo "st=$?"`,
+			"bash: line 1: declare: r[1]: reference variable cannot be an array\nst=1", "",
+		},
+		{"-a with a quoted literal at a subscript", `declare -a a[1]='(x y)'; declare -p a`, `declare -a a=([0]="x" [1]="y")`, ""},
+		{"an element", `declare a[1]=x; declare -p a`, `declare -a a=([1]="x")`, ""},
+		{
+			"a local over a frozen name is refused",
+			`readonly x=1; f(){ declare x=5 2>/dev/null; echo "st=$? [$x]"; x=7 2>/dev/null; echo "[$x]"; }; f`,
+			"st=1 [1]", "bash: line 1: x: readonly variable",
+		},
+		{"+n writes the value through", `declare -n foo=bar; declare +n foo=zz; echo "[$bar] [$foo]"`, `[zz] [bar]`, ""},
+		{"a letter through a reference", `v=1; declare -n r=v; declare -i r=2+3; declare -p v`, `declare -i v="5"`, ""},
+		{
+			"a letter over a frozen name is refused", `readonly s=x; declare -i s 2>&1; echo "st=$?"`,
+			"bash: line 1: declare: s: readonly variable\nst=1", "",
+		},
+		{
+			"a refused container takes no other letter", `declare -a a; declare -rA a 2>&1; a=(2) 2>&1; echo "[${a[0]}]"`,
+			"bash: line 1: declare: a: cannot convert indexed to associative array\n[2]", "",
+		},
+		{"-rn freezes the reference", `v=1; declare -rn r=v; declare -p r`, `declare -nr r="v"`, ""},
+		{
+			"-n gives way to a parenthesized value", `declare -n r=(a b) 2>&1; echo "st=$?"; declare -p r`,
+			"bash: line 1: declare: r: reference variable cannot be an array\nst=1\ndeclare -a r=([0]=\"a\" [1]=\"b\")", "",
+		},
+		{"-g past a local", `x=0; f(){ local x=1; declare -g x=2; echo "in[$x]"; }; f; echo "out[$x]"`, "in[1]\nout[2]", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

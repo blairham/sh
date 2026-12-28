@@ -3,6 +3,8 @@
 
 package interp
 
+import "path/filepath"
+
 // Where a shell is, in the sense a script means when it asks.
 //
 // `${BASH_SOURCE[0]}` is how a script finds its own directory, and it is one
@@ -28,6 +30,11 @@ type Frame struct {
 	// File is the file being read in this frame: the one a function was
 	// *defined* in, or the one that was sourced.
 	File string
+
+	// absFile is File made absolute against the directory the shell was in
+	// when the file was opened, and empty where there was no file. See
+	// Runner.CurrentFilePath.
+	absFile string
 
 	// Name is the function's name, or sourceFrameName for a sourced file.
 	// Empty for the script itself.
@@ -246,7 +253,48 @@ func (r *Runner) InCall() bool { return len(r.frames) > 0 }
 
 // SetScriptFile says which file the shell was given, for the bottom of the
 // stack. The front end knows and the interpreter does not.
-func (r *Runner) SetScriptFile(path string) { r.scriptFile = path }
+func (r *Runner) SetScriptFile(path string) {
+	r.scriptFile = path
+	r.scriptAbsFile = ""
+	if path != "" {
+		r.scriptAbsFile = r.absoluteFilePath(path)
+	}
+}
+
+// absoluteFilePath is path as the directory this shell is in now resolves
+// it, cleaned of `.` and `..` and with links left as written.
+func (r *Runner) absoluteFilePath(path string) string {
+	if !filepath.IsAbs(path) && r.Dir != "" {
+		path = filepath.Join(r.Dir, path)
+	}
+	return filepath.Clean(path)
+}
+
+// currentAbsFile is currentFile made absolute where it was opened, and empty
+// where the shell is reading no file.
+func (r *Runner) currentAbsFile() string {
+	if len(r.frames) > 0 {
+		return r.frames[len(r.frames)-1].absFile
+	}
+	return r.scriptAbsFile
+}
+
+// CurrentFilePath is the absolute path of the file that holds the command
+// running now — a function's is the file it was defined in — and false
+// where that is no file: a command string, standard input, or a function
+// defined in either.
+//
+// Made absolute when the file was opened, so a `cd` afterwards does not
+// move it, and a link is named as written rather than resolved. Measured
+// 2026-12-28 on ksh93u+ 2012-08-01, `${.sh.file}`: `ksh sub/../p.ksh`,
+// `ksh ./././p.ksh` and `ksh /abs/p.ksh` all read `/abs/p.ksh`, a `cd /` in
+// the script changes nothing, `ksh ./link.ksh` reads `/abs/link.ksh`, a
+// function defined in a sourced `inc.ksh` reads `/abs/inc.ksh` when called
+// from the script, and under `-c` or on standard input it is unset.
+func (r *Runner) CurrentFilePath() (string, bool) {
+	p := r.currentAbsFile()
+	return p, p != ""
+}
 
 // pushFrame enters a function or a sourced file.
 //
@@ -264,6 +312,11 @@ func (r *Runner) pushFrame(f Frame) {
 	f.OuterFunc, f.OuterFuncLine = r.inFunc, r.funcLine
 	r.frameSerial++
 	f.serial = r.frameSerial
+	if f.absFile == "" && f.File != "" && !f.IsFunction() {
+		// A file being opened now, so made absolute against the directory
+		// it is opened in. A function's frame carries its definition's.
+		f.absFile = r.absoluteFilePath(f.File)
+	}
 	if f.File == "" {
 		// A function defined where nothing was read from a file — `-c`, or
 		// standard input — belongs to whatever the shell calls itself, which
@@ -580,6 +633,18 @@ func (r *Runner) SelectedCallFrame() (level int, name string) {
 		return r.selectedFrame, r.selectedFrameName
 	}
 	return r.selectedFrame, r.functionAtLevel(r.selectedFrame, depth)
+}
+
+// SelectedCallFrameIsNamed reports whether the frame SelectedCallFrame answers
+// about has a function name at all: a function frame, or one a script gave a
+// name by assigning it. Level 0 with nothing assigned has none, which is
+// different from a name that is empty.
+func (r *Runner) SelectedCallFrameIsNamed() bool {
+	if r.frameSelected && r.frameSelectedAt == r.innermostFrameSerial() && r.frameNamed {
+		return true
+	}
+	level, _ := r.SelectedCallFrame()
+	return level > 0 && level <= r.FunctionDepth()
 }
 
 // functionAtLevel is the function running at one level, counting the

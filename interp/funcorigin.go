@@ -15,6 +15,10 @@ type funcOrigin struct {
 	// declared in a sourced library and called from the script names the
 	// library.
 	file string
+	// absFile is the same file made absolute where it was opened, and empty
+	// where the definition was read from no file. See
+	// Runner.CurrentFilePath.
+	absFile string
 	// lineBase is the offset the text the body was read from was running
 	// at, which the body goes on being numbered from however it is called
 	// later.
@@ -87,6 +91,7 @@ type funcOrigin struct {
 func (r *Runner) originHere() funcOrigin {
 	return funcOrigin{
 		file:          r.currentFile(),
+		absFile:       r.currentAbsFile(),
 		lineBase:      r.lineBase,
 		fileOffset:    r.definitionFileOffset(),
 		text:          r.runText,

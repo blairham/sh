@@ -7275,10 +7275,9 @@ func Apply(r *interp.Runner) {
 	// the same build with `-c`, `.sh.match`, `.sh.pid`, `.sh.file`,
 	// `.sh.command`, `.sh.edchar` and `.sh.sig` expand to the empty string
 	// at status 0 — which is what an unset dotted name already does here, so
-	// naming them would add a claim without adding an answer. `.sh.lineno`
-	// answers `0` there and is genuinely dynamic; it is left unset rather
-	// than pinned to a number that would be wrong as soon as a script had
-	// two lines. `.sh.subshell` is the other one, and is produced below.
+	// naming them would add a claim without adding an answer. `.sh.file` is
+	// only empty under `-c`, though, and `.sh.lineno`, `.sh.subshell` and it
+	// are produced below.
 	//
 	// `.sh.name`, `.sh.subscript` and `.sh.value` are not absent either. They
 	// are the parameters a *discipline* is entered with, they exist only
@@ -7315,6 +7314,27 @@ func Apply(r *interp.Runner) {
 	r.SetDynamicWriter(".sh.subshell", func(rr *interp.Runner, value string) {
 		rr.WriteSubshellCount(value)
 	})
+	// And `.sh.file`, the absolute path of the file the running command is
+	// in, a function's being the file it was defined in; unset where that is
+	// no file. Measured 2026-12-28; the rules are
+	// interp.Runner.CurrentFilePath's.
+	r.SetDynamic(".sh.file", func(rr *interp.Runner) string {
+		path, _ := rr.CurrentFilePath()
+		return path
+	})
+	r.SetDynamicPresence(".sh.file", func(rr *interp.Runner) bool {
+		_, ok := rr.CurrentFilePath()
+		return ok
+	})
+	// And `.sh.lineno`, the line the last call or sourced file left behind,
+	// which is `0` before anything has been called. Measured 2026-12-28; the
+	// rules are in interp/callerline.go.
+	r.SetDynamic(".sh.lineno", func(rr *interp.Runner) string {
+		return strconv.Itoa(rr.CallerLine())
+	})
+	r.SetDynamicWriter(".sh.lineno", func(rr *interp.Runner, value string) {
+		rr.WriteCallerLine(value)
+	})
 	//
 	// And the pair is **writable**, which is the half #3090 measured: an
 	// assignment to `.sh.level` selects a frame and `${.sh.fun}` then answers
@@ -7338,6 +7358,15 @@ func Apply(r *interp.Runner) {
 		// `function f { .sh.fun=zzz; }` reads `zzz` inside `f` and the top
 		// level is empty again afterwards.
 		rr.NameSelectedCallFrame(value)
+	})
+	// And absent, not merely empty, where no function is running and none
+	// has been named. Measured 2026-12-28 on ksh93u+ 2012-08-01, five runs:
+	// `${.sh.fun-U}` is `U` at the top level before and after a call, under
+	// `.sh.level=0` inside a function, after a `.`, and in `$( )` and `( )`;
+	// `[[ -v .sh.fun ]]` is 1 there. `g() { …; }` reads `g` inside, and
+	// `.sh.fun=` at the top level reads empty and set.
+	r.SetDynamicPresence(".sh.fun", func(rr *interp.Runner) bool {
+		return rr.SelectedCallFrameIsNamed()
 	})
 	r.SetDynamic(".sh.level", func(rr *interp.Runner) string {
 		// `0` at the top level rather than nothing, which is the half that

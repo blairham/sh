@@ -2065,6 +2065,9 @@ func (r *Runner) runDotText(ctx context.Context, args []string, display, path st
 		r.popFrame()
 	}
 	defer popSourceFrame()
+	// And the line calls leave behind, which a sourced file starts afresh
+	// and hands back. See interp/callerline.go.
+	defer r.enterSourcedLine()()
 
 	// Where the `.` itself stands, because that is where a RETURN trap
 	// fired from here counts as having fired and the file's own lines are

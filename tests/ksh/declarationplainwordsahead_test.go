@@ -44,6 +44,8 @@ func TestADeclarationsPlainWordsExpandFirst(t *testing.T) {
 		},
 		// A plain word that fails stops the command before any operand.
 		{`typeset c=$(echo A >&2) w$(echo W >&2) ${u?gone}; echo after`, "W\nksh: u: gone\n", 1},
+		{`command typeset c=$(echo A >&2) $((1/0)); echo after`, "ksh: 1/0: divide by zero\n", 1},
+		{`set -x; v=1 typeset c=1 ${u?gone}; echo after`, "ksh: u: gone\n", 1},
 		// An operand only as written: these keep the written order.
 		{`typeset "c=$(echo A >&2)" $(echo W >&2)w`, "A\nW\n", 0},
 		{`t=typeset; $t c=$(echo A >&2) $(echo W >&2)w`, "A\nW\n", 0},

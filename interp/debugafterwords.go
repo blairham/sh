@@ -23,6 +23,18 @@ func (r *Runner) debugTrapWaitsForTheWords(fired bool) bool {
 // its words recorded commands of its own, and words what it came to. It
 // reports whether the command goes on.
 func (r *Runner) fireDebugTrapOverTheWords(ctx context.Context, running RunningCommand, words []string) bool {
+	return r.fireDebugTrapOverTheOperands(ctx, running, words, nil)
+}
+
+// fireDebugTrapOverTheOperands is fireDebugTrapOverTheWords for a command
+// whose `name=value` operands stand at operandAt in words, the positions the
+// expansion read as assignments. See Runner.fireTheDeclarationsAssignments.
+func (r *Runner) fireDebugTrapOverTheOperands(
+	ctx context.Context,
+	running RunningCommand,
+	words []string,
+	operandAt []int,
+) bool {
 	if r.ctl != controlNone || r.expandErr {
 		// A word that failed to expand ended the command before any firing:
 		// measured, `trap "echo T" DEBUG; echo ${x?boom}` is the refusal
@@ -42,6 +54,14 @@ func (r *Runner) fireDebugTrapOverTheWords(ctx context.Context, running RunningC
 		// says, and must not clear what the firing that is running set.
 		r.runDebugTrap(ctx)
 		return !r.debugTrapStopped()
+	}
+	// A declaration's own assignments fire first, where each one does, and
+	// the command is then named without their values.
+	r.running = running
+	words, undo, goOn := r.fireTheDeclarationsAssignments(ctx, words, operandAt)
+	defer r.restoreVars(undo)
+	if !goOn {
+		return false
 	}
 	running.Words = words
 	r.running = running

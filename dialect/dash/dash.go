@@ -1923,6 +1923,7 @@ func Semantics() interp.Semantics {
 	// here, for the reason above (#8001).
 	// unanswered DebugTrapFiresForEachRedirection: the same (#8019).
 	// unanswered DebugTrapFiresForEachPrefixAssignment: the same (#8019).
+	// unanswered DebugTrapFiresForEachDeclarationAssignment: the same (#8019).
 	// No DEBUG condition, so no head to fire one at. Not an unanswered
 	// axis — DebugTrapHeads has no unspecified value, because a head
 	// either fires or does not and there is no third thing for a

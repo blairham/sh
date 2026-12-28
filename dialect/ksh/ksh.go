@@ -3956,6 +3956,10 @@ func Semantics() interp.Semantics {
 	// and `[y=2]`, and `x=1 :` fires `[x=1]` ahead of `[:]` (#8019). See
 	// interp.Semantics.DebugTrapFiresForEachPrefixAssignment.
 	s.DebugTrapFiresForEachPrefixAssignment = interp.Yes
+	// And for each assignment a declaration is handed: `typeset y=1 z=2 w`
+	// fires `[y=1]`, `[z=2]` and `[typeset y z w]` (#8019). See
+	// interp.Semantics.DebugTrapFiresForEachDeclarationAssignment.
+	s.DebugTrapFiresForEachDeclarationAssignment = interp.Yes
 	// `(trap)` and `$(trap)` still list the parent's traps, EXIT included —
 	// measured, and the working state is still reset: `trap 'echo x' USR1;
 	// (trap)` prints the trap it will not fire. A pipeline element or a

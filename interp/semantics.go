@@ -35551,6 +35551,36 @@ type Semantics struct {
 	// TestADebugTrapFiresOnceWhateverThePrefix.
 	DebugTrapFiresForEachPrefixAssignment Answer
 
+	// DebugTrapFiresForEachDeclarationAssignment fires the DEBUG trap for
+	// each `name=value` operand of a declaration utility, ahead of the
+	// utility's own firing, which then names the operand by its name alone.
+	// The action sees the value under the name, assigned as written. No
+	// fires once, naming the operands whole.
+	//
+	// **Whether a declaration's operand is an assignment of its own
+	// decides.** Measured 2026-12-28, `-c` and a script, five runs a row,
+	// every run identical, with the action printing `C=[${.sh.command}]
+	// y=$y` (#8019):
+	//
+	//	LINE                        ksh93u+ 2012-08-01
+	//	typeset y=1 2>/dev/null     [y=1] y=1, [typeset y] y=1, [2> /dev/null] y=1
+	//	typeset y=1 z=2 w           [y=1] y=1, [z=2] y=1, [typeset y z w] y=1
+	//	typeset -i y=1+1            [y=1+1] y=1+1, [typeset -i y] y=1+1
+	//	x=1 export y=2              [x=1], [y=2], [export y]
+	//	typeset "y=a b"             [typeset y='a b'] y=, the word not read as one
+	//
+	// bash 5.3.20 and zsh 5.9.3 fire once, `T[typeset y=1]`.
+	//
+	// unpinned ksh: no corpus row sets a DEBUG trap over a declaration.
+	// Pinned by TestADebugTrapFiresForEachDeclarationAssignment.
+	//
+	// unpinned bash: the same reach. Pinned by
+	// TestADebugTrapFiresOnceForADeclaration.
+	//
+	// unpinned zsh: the same reach. Pinned by
+	// TestADebugTrapFiresOnceForADeclaration.
+	DebugTrapFiresForEachDeclarationAssignment Answer
+
 	// DebugTrapSublists is whether an `&&`/`||` list fires the DEBUG trap
 	// once for the whole list or once per operand. The layer outside
 	// DebugTrapPipelines, and the last one a statement has.

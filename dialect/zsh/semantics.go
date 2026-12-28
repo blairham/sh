@@ -3603,6 +3603,10 @@ func Semantics() interp.Semantics {
 	// `T[x=1 y=2 true 2> /dev/null]` (#8019). See
 	// interp.Semantics.DebugTrapFiresForEachPrefixAssignment.
 	s.DebugTrapFiresForEachPrefixAssignment = interp.No
+	// And for a declaration: `typeset y=1 z=2` is the one line
+	// `T[typeset y=1 z=2]` (#8019). See
+	// interp.Semantics.DebugTrapFiresForEachDeclarationAssignment.
+	s.DebugTrapFiresForEachDeclarationAssignment = interp.No
 	// The listing least is kept of: `(trap)` and `$(trap)` show nothing the
 	// parent had — not even an ignored signal, though it stays ignored in
 	// fact and one the subshell sets itself is shown. A pipeline element is

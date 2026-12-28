@@ -10771,9 +10771,10 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	// puts this firing behind it. See Runner.debugFiresBehindThePrefix.
 	behindThePrefix := waits && r.debugFiresBehindThePrefix(c, argv)
 	var wordsAtTheFiring []string
+	var operandsAtTheFiring []int
 	if behindThePrefix {
-		wordsAtTheFiring = slices.Clone(argv)
-	} else if waits && !r.fireDebugTrapOverTheWords(ctx, started, argv) {
+		wordsAtTheFiring, operandsAtTheFiring = slices.Clone(argv), slices.Clone(operandAt)
+	} else if waits && !r.fireDebugTrapOverTheOperands(ctx, started, argv, operandAt) {
 		return nil
 	}
 	// The operand positions belong to this command alone: a command
@@ -11287,7 +11288,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		}
 	}
 	// The firing the prefix went ahead of. See Runner.debugFiresBehindThePrefix.
-	if behindThePrefix && !r.fireDebugTrapOverTheWords(ctx, started, wordsAtTheFiring) {
+	if behindThePrefix && !r.fireDebugTrapOverTheOperands(ctx, started, wordsAtTheFiring, operandsAtTheFiring) {
 		return nil
 	}
 	// Whether the prefix traced after the redirections failed to expand,

@@ -17,7 +17,7 @@ import (
 // for that directory, and runs the first as the script, named relative to
 // that directory and through `sub/..` so that the path has to be made
 // absolute and cleaned.
-func runKshFiles(t *testing.T, files [][2]string) (string, string) {
+func runKshFiles(t *testing.T, files [][2]string) string {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o700); err != nil {
@@ -32,7 +32,7 @@ func runKshFiles(t *testing.T, files [][2]string) (string, string) {
 	t.Chdir(dir)
 	var out, errs bytes.Buffer
 	driver.MainArgs(kshShell(&out, &errs), []string{"ksh", "sub/../" + files[0][0]})
-	return strings.ReplaceAll(out.String()+errs.String(), dir, "$D"), dir
+	return strings.ReplaceAll(out.String()+errs.String(), dir, "$D")
 }
 
 // `${.sh.file}` is the file the running command is in, made absolute and
@@ -41,7 +41,7 @@ func runKshFiles(t *testing.T, files [][2]string) (string, string) {
 // Measured 2026-12-28 on ksh93u+ 2012-08-01, five runs, every run identical;
 // see interp.Runner.CurrentFilePath.
 func TestTheShellsFileIsWhereTheCommandWasWritten(t *testing.T) {
-	got, _ := runKshFiles(t, [][2]string{
+	got := runKshFiles(t, [][2]string{
 		{"f.ksh", `echo "top=${.sh.file}"
 function tf { echo "tf=${.sh.file}"; }
 . $D/sub/inc.ksh
@@ -127,7 +127,7 @@ func TestTheCallerLineIsWhatTheLastUnitLeft(t *testing.T) {
 			"5\n0\n",
 		},
 	} {
-		got, _ := runKshFiles(t, [][2]string{{"s.ksh", c.script}})
+		got := runKshFiles(t, [][2]string{{"s.ksh", c.script}})
 		if got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
@@ -137,7 +137,7 @@ func TestTheCallerLineIsWhatTheLastUnitLeft(t *testing.T) {
 // A sourced file reads 1 on every line and puts back what it found, an
 // assignment inside it included.
 func TestTheCallerLineIsRestoredAfterASourcedFile(t *testing.T) {
-	got, _ := runKshFiles(t, [][2]string{
+	got := runKshFiles(t, [][2]string{
 		{"s.ksh", ".sh.lineno=33\n. $D/sub/inc.ksh\necho \"d${.sh.lineno}\"\n" +
 			"function f { . $D/sub/inc.ksh; echo \"F${.sh.lineno}\"; }\nf\n"},
 		{"sub/inc.ksh", "echo \"a${.sh.lineno}\"\n:\n.sh.lineno=50\necho \"b${.sh.lineno}\"\n"},

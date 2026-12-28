@@ -4309,7 +4309,7 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 		// resolves one to the element and storing the target's text would make
 		// a parameter literally called `a[1]`. And a reference resolving
 		// outward hands over the shell's own cell (operandResolvesOutward).
-		if r.exportOverAChainToASelfReference(name, value, hasValue, !strings.ContainsRune(opts, 'n')) {
+		if r.exportOverAChainToASelfReference(name, value, hasValue, r.exportMark(!strings.ContainsRune(opts, 'n'))) {
 			// See interp/selfrefchain.go (#8008).
 			if r.ctl == controlExit {
 				return r.status
@@ -9016,6 +9016,12 @@ func (r *Runner) localDeclaresTheName(
 	asked lettersAsked,
 	status *int,
 ) operandStep {
+	r.cyclePairOpensWith = ""
+	if end, lands := r.declarationLandsOnASelfReference(name, lineFlags); lands {
+		// The self reference at the end of the chain is what this operand
+		// declares. See interp/selfrefchain.go (#8036).
+		name = end
+	}
 	// Before the attributes, for the reason biTypeset gives: `-x` here
 	// must not answer for the name this declaration shadows.
 	wasExported := r.isExported(name)
@@ -9036,6 +9042,11 @@ func (r *Runner) localDeclaresTheName(
 		// spelling does. A fresh local over an outer tie answers no,
 		// because the tie does not describe the binding just made. See
 		// Runner.kindLetterUntiesAScriptTie.
+		return r.localWriteFailed()
+	}
+	if r.declarationOverAnOutwardReference(name, value, lineFlags, hasValue, appends) {
+		// A value that cannot aim a reference resolving outward, refused
+		// before this line's letters land, as `declare` refuses it (#8036).
 		return r.localWriteFailed()
 	}
 	// And a name already holding a **reference** puts everything below on
@@ -9757,7 +9768,7 @@ func (r *Runner) readonlyDeclaresTheName(
 	// A reference that resolves outward hands the operand the shell's own
 	// cell first. See Runner.operandResolvesOutward.
 	if !f.array && !f.assoc && !f.nameref && !f.namerefOff &&
-		r.exportOverAChainToASelfReference(name, value, hasValue, freezes) {
+		r.exportOverAChainToASelfReference(name, value, hasValue, r.readonlyMark(freezes)) {
 		// See interp/selfrefchain.go (#8008).
 		if r.ctl == controlExit {
 			return operandEndsTheBuiltin

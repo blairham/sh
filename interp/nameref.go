@@ -1684,6 +1684,11 @@ func (r *Runner) unsetNameref(name string) { delete(r.nameref, name) }
 // empty value, which is what a name resolving to itself already gives — so
 // this adds a sentence and changes no value.
 func (r *Runner) warnAboutACycle(name string) {
+	if r.cyclePairOpensWith != "" {
+		// The pair's first warning names the operand the declaration was
+		// written through. See Runner.declarationLandsOnASelfReference.
+		name, r.cyclePairOpensWith = r.cyclePairOpensWith, ""
+	}
 	if !r.cycleWarningCounted(name) {
 		// Said as often as the expansion it belongs to says it, and no more.
 		// See cyclewarnings.go.
@@ -2255,8 +2260,12 @@ func (r *Runner) declarationOverAnOutwardReference(name, value string, df declar
 func (r *Runner) declarationAimsTheReference(name, value string, form assignForm) bool {
 	switch {
 	case form == assignedByDeclaration && (r.inBuiltin == "declare" || r.inBuiltin == "typeset"):
-	case form == assignedAnyhow && r.inBuiltin == "local":
-		// `local` stores a name it already holds by the general route.
+	case (form == assignedAnyhow || form == assignedByDeclaration) && r.inBuiltin == "local":
+		// `local` stores a name it already holds by the general route, and
+		// an append by the declaration's: `x=G; g(){ local -n x=x; local
+		// x+=foo; }` aims x at `xfoo` and leaves the shell's own x G,
+		// measured 2026-12-28 on bash 5.3.20, where this wrote `xfoo` into
+		// the shell's own x (#8036).
 	default:
 		return false
 	}

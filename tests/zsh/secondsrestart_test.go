@@ -6,6 +6,7 @@ package zsh_test
 import (
 	"bytes"
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -51,8 +52,24 @@ func TestAnAssignmentToSecondsRestartsTheClock(t *testing.T) {
 	}
 }
 
+// startedAgo is a stopped clock that started ago before it stopped: the
+// first read, which is the one Run takes as the runner's start, is one
+// moment, and every read after it is that moment plus ago. So `SECONDS` reads
+// exactly ago, or exactly what was assigned, however long the script takes
+// on a loaded machine (#8067).
+func startedAgo(ago time.Duration) func() time.Time {
+	start := time.Date(2026, time.December, 28, 12, 0, 0, 0, time.UTC)
+	var read atomic.Bool
+	return func() time.Time {
+		if read.CompareAndSwap(false, true) {
+			return start
+		}
+		return start.Add(ago)
+	}
+}
+
 // runZshStartedEarlier runs src in a zsh runner whose clock says it started
-// ago before now.
+// ago before now, and stands still after that.
 func runZshStartedEarlier(t *testing.T, ago time.Duration, src string) string {
 	t.Helper()
 	f, err := syntax.Parse(src, zsh.Dialect())
@@ -62,12 +79,11 @@ func runZshStartedEarlier(t *testing.T, ago time.Duration, src string) string {
 	var o, e bytes.Buffer
 	sem, diag := zsh.Semantics(), zsh.Diagnostics()
 	dir := t.TempDir()
-	start := time.Now().Add(-ago)
 	r := (&interp.Runner{
 		Stdout: &o, Stderr: &e, Semantics: &sem, Diagnostics: &diag,
 		Dir: dir, Name: "zsh",
 		Dialect: presetDialect(), Route: interp.RouteScriptFile,
-		Clock: func() time.Time { return start },
+		Clock: startedAgo(ago),
 	}).SeedVars(map[string]string{"PATH": dir})
 	zsh.Apply(r)
 	if _, err := r.Run(context.Background(), f); err != nil {

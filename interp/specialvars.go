@@ -1070,11 +1070,17 @@ func (r *Runner) StartedAt() time.Time {
 }
 
 // Uptime is what `SECONDS` counts, from when the runner was made.
+//
+// Read through Now, so the Clock hook pins it the way it pins every other
+// time the shell produces. It used to be time.Since, which left `SECONDS` the
+// one clock a test could start but not stop: a row printing
+// `typeset -F 3 SECONDS` read 2.003 for 2.000 when a loaded runner took 3 ms
+// between the assignment and the print (#8067).
 func (r *Runner) Uptime() time.Duration {
 	if r.started.IsZero() {
 		return 0
 	}
-	return time.Since(r.started)
+	return r.Now().Sub(r.started)
 }
 
 // FloatRendered is a produced number written the way the float letters a

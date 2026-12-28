@@ -4083,8 +4083,6 @@ func (r *Runner) transformHasValue(e *syntax.ParamExpr) bool {
 }
 
 // expandParam handles the forms this slice implements.
-//
-//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 	if e == nil {
 		return ""
@@ -4142,11 +4140,7 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 		// word must result — a pattern operand, say — which is the manual's
 		// final rule: the words are rejoined with the first character of
 		// IFS.
-		words, _, _, ok := r.flaggedWords(e, splitNever, false, nil)
-		if !ok {
-			return ""
-		}
-		return strings.Join(words, r.ifsFirst(r.ifs()))
+		return r.flaggedScalar(e)
 	}
 	// `${+name}` is the is-it-set question, answered before anything reads a
 	// value: it takes the same source every conditional expansion takes, and
@@ -4183,29 +4177,7 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 	// four shells that refuse it never build this node, so reaching here
 	// means the dialect accepts it and there is nothing to ask.
 	if e.Length && e.Op != syntax.ParamNone {
-		inner := *e
-		inner.Length = false
-		if n, counted := r.operatorResultCount(&inner); counted {
-			if r.unspecified {
-				return ""
-			}
-			return itoa(n)
-		}
-		// The deferred `:s` source is what is counted, `$` and all, where the
-		// word loop is expanding this expansion: `${#s:s/a/${b}/}` on `xa.y`
-		// is 7. A live mark is not a character. See pendingMark.
-		if r.liveMarksFor == e {
-			r.liveMarksFor = &inner
-			defer func() { r.liveMarksFor = e }()
-		}
-		n := r.stringLength(strings.ReplaceAll(stripLiveMarks(r.expandParam(&inner)), pendingMark, "$"))
-		if r.unspecified {
-			// The same guard the plain length keeps: an unanswered axis
-			// underneath has already spoken, and a number on top of it would
-			// read as an answer.
-			return ""
-		}
-		return itoa(n)
+		return r.lengthOfAnOperatorResult(e)
 	}
 	// `${#${a[@]}}` is the number of fields the inner came to, not the length
 	// of the text they join to — measured, `a=(hello); ${#${a[@]}}` is 1
@@ -4215,54 +4187,7 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 	// function expands the inner: asking twice would run a command
 	// substitution in there twice.
 	if e.Length && e.Inner != nil {
-		if name, isRef := r.nestedLengthReference(e); isRef {
-			// `${#${(P)h}}` is `${#arr}` — the inner is a *name* and not a
-			// value, so the length is the one that name answers and not the
-			// one its fields join to. Measured on zsh 5.9.2 with `h=arr`:
-			//
-			//	arr=(a b c);      ${#${(P)h}}   3   the element count
-			//	ARR=(x y);        ${#${(UP)h}}  2   the letters rename, so
-			//	                                   this measures `ARR`
-			//	typeset -A tab=(k1 v1 k2 v2)
-			//	nt=tab;           ${#${(P)nt}}  2   an association counts
-			//	                                   its pairs
-			//	typeset -A one=(a arr); ${#${(P)one[a]}}  3
-			//
-			// Against 3, 3, 5 and 5 from measuring the joined text, which is
-			// a plausible number at status 0 — and the wrong one in the
-			// direction a script minds, since `(( ${#${(P)h}} ))` is how a
-			// function asks whether the array it was handed the name of has
-			// anything in it (#1638).
-			//
-			// The same split the subscript path already makes: a `(P)` inner
-			// is a parameter reference and every other inner is a value. See
-			// interp/nestedsub.go.
-			// The resolved text may be a *reference* rather than a name —
-			// `v='x[@]'` measures the array and not a parameter called
-			// `x[@]`, which holds nothing — so the node is built from it.
-			// See referenceNode.
-			return r.expandParam(r.referenceNode(name, &syntax.ParamExpr{Length: true}, e.Src))
-		}
-		// The inner is expanded exactly as it would be without the length —
-		// the split it is subject to is the one its quoting gives it, and
-		// not one a length turns off. See nestedInnerSplit for the
-		// measurement that took the claim back out.
-		// Unquoted, a list's empty elements are already gone, so `${#${b[@]}}`
-		// is 2 with `b=(x '' y)` and `${#${(s.:.)u}}` is 2 with `u=a::b:`,
-		// where the quoted form counts 3 and an `=` split's fields count all
-		// four (#5312). See unquotedInnerDropsItsEmpties.
-		words, set, isList := r.nestedWords(e)
-		if isList {
-			return itoa(len(words))
-		}
-		if set && e.Index != nil && r.nestedEmptiesAreGhosts(e) {
-			// One element picked out of a nested list, and it is one of the
-			// list's ghosts: `"${#${b[@]}[2]}"` is 1 with `b=(xyz "" y)`,
-			// where an element that is not there — `[5]`, or a search that
-			// found nothing — is 0. See Runner.nestedEmptiesAreGhosts.
-			words = ghostsAsOneUnit(words)
-		}
-		return itoa(r.stringLength(strings.Join(words, "")))
+		return r.lengthOfANestedExpansion(e)
 	}
 	// An array subscript supplies a value too, and the operators apply to it
 	// exactly as they do to a variable. That is what the comment said before
@@ -4290,41 +4215,8 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 		// paramSource below, which is the one route that expands the inner:
 		// reaching the name path with no name to read measured `${#${a}[1]}`
 		// as 0 rather than as the length of the element.
-		if n, counted := r.wholeArrayCount(e); counted {
-			// The same answer the block below gives, without the list.
-			r.subscriptBeforeTheFirst = false
-			r.checkNounsetCount(e)
-			return itoa(n)
-		}
-		if elems, ok := r.arraySubscript(e); ok {
-			if e.Length { //nolint:nestif // the Length question is answered here on purpose
-				// The count is taken in front of every refusal below, so
-				// `set -u` is asked here or nowhere. See
-				// checkNounsetLength (#2980).
-				r.checkNounsetLength(e, elems)
-				// And the list-shaped subscript that check skips on
-				// purpose, which is a count and has three answers of its
-				// own. See checkNounsetCount (#3125).
-				r.checkNounsetCount(e)
-				// `${#a[@]}` is the number of elements; `${#a[0]}` is the
-				// length of one. The subscript decides which question was
-				// asked, which is why this is here rather than below.
-				//
-				// A range asks the same question `[@]` does when it names
-				// elements and the same one `[0]` does when it names
-				// characters: measured, `${#a[1,2]}` on `(aa bb cc)` is 2
-				// and `${#s[2,4]}` on `hello` is 3.
-				if r.subscriptYieldsAList(e) && !r.wholeSubscriptMeasuresAScalar(e) {
-					// With the counted slots no listing showed. See
-					// interp/countedslot.go.
-					return itoa(len(elems) + r.unlistedSlots(e))
-				}
-				return itoa(r.stringLength(strings.Join(elems, "")))
-			}
-			// nil rather than empty is what says the element was not there:
-			// an element holding "" is set, and `${a[0]:-d}` has to tell the
-			// two apart.
-			_ = elems
+		if n, answered := r.lengthOfASubscriptedName(e); answered {
+			return n
 		}
 	}
 	// Whether the parameter is read at all, which a reference that comes
@@ -4353,109 +4245,16 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 		// An expansion that never reads the value must not read it, which is
 		// the same shape #3121 found for a `.get` discipline — a hook fired
 		// for a read nothing wanted.
-		target, cycle, aimed := r.namerefWalk(e.Name)
-		indirectBase, indirectAimed = target, aimed
-		// **A written subscript is not swallowed by the reference.** The
-		// target's name is what the *bare* spelling answers; `${!ref[2]}` is
-		// an ordinary indirection of `ref[2]`, which the reference is
-		// followed for like any other read. Measured 2026-09-23 on bash
-		// 5.3.20 with `declare -n foo=bar; bar=(x y z); z=ZZ`:
-		//
-		//	${!foo}        bar          the target's name
-		//	${!foo[2]}     ZZ           bar[2] is `z`, and `z` holds ZZ
-		//	${!foo[0]}     []           bar[0] is `x`, which nothing set
-		//
-		// and ksh93u+ 2012-08-01, which yields the name rather than taking
-		// the indirection, keeps the subscript too: `${!foo[2]}` is `bar[2]`
-		// there and `${!foo}` is `bar`. So neither column discards it — this
-		// shell answered `bar` to all three, which is the target's name with
-		// the subscript dropped on the floor (#4178).
-		if aimed && e.Index == nil {
-			// A name reference answers with the name it points at, which is
-			// not the double read the same spelling means for an ordinary
-			// parameter: `v=1; typeset -n r=v; echo "${!r}"` is `v` in bash
-			// 5.3.15 and ksh93u+ alike, where reading twice would have gone
-			// looking for a parameter called `1`. The chain is followed to
-			// the end — `typeset -n s=r` answers `v` and not `r` — which is
-			// what namerefTarget already does for every reader. See
-			// interp/nameref.go.
-			//
-			// Ahead of the axis below because it is not that question: this
-			// is the same answer in the dialect that reads `${!x}` as the
-			// name and in the one that reads it as an indirection.
-			if e.Op == syntax.ParamAlternate {
-				// The answer is a name, set and never empty, so `+` and
-				// `:+` give the word. See interp/indirectalternate.go.
-				return r.joinWord(e.Arg)
-			}
-			if e.Op == syntax.ParamNone {
-				return target
-			}
-			// Any other operator acts on that name as the value, and a
-			// transformation that describes a name describes the target.
-			// Measured 2026-12-28, `-c`, five runs a row, every run
-			// identical, as `y=v; declare -n x=y` (`typeset -n` on ksh93):
-			//
-			//	${!x#y}  empty      ${!x/y/Q}  Q      ${!x:0:1}  y
-			//	${!x-d}  y          ${!x^^}    Y      (bash 5.3.20)
-			//	${!x@Q}  'y'        ${!x@a}    x, after `export y`
-			//	${!x@A}  declare -x y='y'
-			//
-			// on bash 5.3.20, and the first row of four the same on
-			// ksh93u+ 2012-08-01, where this answered `y` to every one of
-			// them (#7989).
+		ref, answer, answered := r.answerAnIndirectReference(e)
+		if answered {
+			return answer
+		}
+		indirectBase, indirectAimed = ref.base, ref.aimed
+		if ref.yielded {
 			yieldedName = true
-			value, set = target, true
+			value, set = ref.base, true
 		}
-		// A reference with **nothing to point at** is the one state neither
-		// refusal below can reach, and both shells that spell a reference
-		// refuse it. Here it answered the empty string at status 0, which
-		// reads exactly like a reference aimed at a name holding nothing —
-		// and `declare -n out; some_fn out` before the call is an ordinary
-		// way for a script to be in that state. See
-		// Diagnostics.IndirectionUnaimedReference, where the panel is.
-		//
-		// Ahead of the operators too, which is measured rather than assumed:
-		// `${!u-DEF}` and `${!u:?msg}` are the same refusal in bash 5.3.20,
-		// so the word behind the operator never stands in for the value.
-		// `!indirectAimed`, because an **aimed** reference now reaches here
-		// whenever a subscript was written — the answer above is the bare
-		// spelling's — and this refusal is for a reference with nothing to
-		// point at, which an aimed one is not.
-		// A reference aimed at **its own name** is aimed, and the name it
-		// points at is its own: measured 2026-12-27 on ksh93u+, `function f {
-		// typeset -n x=x; echo "<${!x}>"; }; f` is `<x>` with a global `x`
-		// and without one, where this said `no reference name` (#7961). Asked
-		// of the dialect that yields the name, because bash reads the same
-		// text as an indirection and refuses it as `invalid indirect
-		// expansion`, which is the circular answer below.
-		if e.Index == nil && r.selfNameref(e.Name) && r.ask(r.sem().IndirectionYieldsName, "${!x} yielding the name") {
-			if e.Op == syntax.ParamAlternate {
-				return r.joinWord(e.Arg)
-			}
-			return e.Name
-		}
-		if w := r.diag().IndirectionUnaimedReference; w != "" && !indirectAimed && r.isNameref(e.Name) {
-			r.diagf("%s\n", Wording(w, "", e.Name))
-			// What it costs the script is FailedExpansionAbandonsTheLine's
-			// question — bash gives up the rest of the line and runs the
-			// next, ksh93 ends the script at 1 — which expandErr already
-			// puts to it, exactly as refuseIndirection's two sentences do.
-			r.expandErr = true
-			return ""
-		}
-		// And a reference that comes back to **itself** is the third state,
-		// which has no target to answer with and must still not read: the
-		// read walks the loop again and warns about it on the way to a value
-		// this expansion discards. Measured on bash 5.3.20 — the
-		// indirection is refused in exactly the words a name nothing
-		// declared gets, and no warning is written for it.
-		//
-		// Behind the unaimed refusal above rather than in front of it,
-		// because that is the order the two were asked in when both stood
-		// behind the read: a circular reference is not an aimed one, so the
-		// refusal saw it first.
-		circular = cycle
+		circular = ref.cycle
 	}
 	if !e.Indirect {
 		// A read **through** a reference with nothing to point at, which is
@@ -4465,12 +4264,7 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 		// measured refusing `${u:-D}` and `${#u}` as squarely as `${u}`. A
 		// member path is a use of its base, so `${u.a}` is refused naming
 		// `u`. See Diagnostics.NamerefUnaimedUse.
-		if aimless, unaimed := r.unaimedReferenceBase(e.Name); unaimed {
-			r.refuseUnaimedReference(aimless, "")
-			// What it costs is FailedExpansionAbandonsTheLine's question,
-			// which expandErr puts to it — exactly as the indirection's
-			// refusal above does.
-			r.expandErr = true
+		if r.refusedAnUnaimedBase(e) {
 			return ""
 		}
 	}
@@ -4505,112 +4299,16 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 		// parses the same text and yields the name itself, so the grammar
 		// having accepted it is not enough to know what it means.
 		if r.ask(r.sem().IndirectionYieldsName, "${!x} yielding the name") {
-			if !r.indirectNameIsSet(e, set) {
-				// The value is never read in this dialect, so the refusal is
-				// the *written* parameter's — which is what it was before the
-				// check moved below, and the reason it is repeated here.
-				// Measured 2026-09-16, ksh93u+ under `set -u` refuses
-				// `${!v}` with `v: parameter not set`.
-				r.checkNounset(e)
-				if r.indirectNameRefusedUnderNounset(e) {
-					return ""
-				}
-			}
-			if e.Op == syntax.ParamAlternate {
-				// The operator acts on what the expansion yields, which is a
-				// name: always set and never empty, so `+` and `:+` give the
-				// word. See interp/indirectalternate.go.
-				return r.joinWord(e.Arg)
-			}
-			// The name *with its subscript*, which is what was written and
-			// what that shell answers: measured 2026-09-14, ksh93u+ gives
-			// `a[0]` for `${!a[0]}` and `w[k]` for `${!w[k]}`, and `a[1]`
-			// for `${!a[$i]}` with `i=1` — the subscript expanded, since the
-			// answer is the text the expansion resolved to and not the
-			// characters in the source.
-			if e.Index != nil {
-				// On the **target** where the name is a reference, for the
-				// reason the block above gives: ksh93u+ answers `bar[2]` to
-				// `${!foo[2]}` with `foo` aimed at `bar`, and `a[0]` where
-				// nothing is aimed at all.
-				base := e.Name
-				if indirectAimed {
-					base = indirectBase
-				}
-				return base + "[" + r.yieldedSubscript(base, e.Subscript()) + "]"
-			}
-			return e.Name
+			return r.yieldedIndirectName(e, set, indirectBase, indirectAimed)
 		}
 		if refused := r.refuseIndirection(e, value, set, indirectBase); refused {
 			return ""
 		}
-		if !set || value == "" {
-			// Nothing to resolve, so there is no target and the operators see
-			// an **unset** parameter — which is what they saw before the
-			// early return that used to be here, and what bash 3.2.57 does.
-			// Measured 2026-09-16 with `unset u` and `b=''`: `${!u-D}` and
-			// `${!b-D}` are `D` there, `${!u?m}` is `!u: m` and `${!b+S}` is
-			// empty. Returning the empty string instead answered every one of
-			// them at status 0, matching neither bash column — and
-			// `${!a[9]?m}` is `!a[9]: m` in **both**, which is the row that
-			// says this is a missing refusal rather than a wording (#3214).
-			//
-			// bash 5.3.20 refuses the unresolvable text outright — `u:
-			// invalid indirect expansion` and `: invalid variable name` — and
-			// that is Runner.refuseIndirection, asked above; what arrives here
-			// is a name that was declared and holds nothing, which 5.3 answers
-			// the same way 3.2 does.
-			value, set = "", false
-		} else {
-			name = value
-			// The text is read as the **parameter reference** it spells and
-			// not as a plain variable name, so a positional parameter, a
-			// special parameter and a subscripted element all resolve. See
-			// interp/indirectread.go, which holds the panel.
-			value, set = r.indirectTargetValue(e, name)
-		}
-		if !set {
-			// `set -u` is about the read that produced the value, which for
-			// an indirection is this one and not the outer name's. Asked of
-			// the node as *written*, so the operator guard inside — `${!v-d}`
-			// supplies a value and is no error — is the same one every other
-			// expansion gets, and the subject carries the `!`. Measured, a
-			// set `v` naming an unset parameter ends the script in both bash
-			// columns where this answered the empty string at status 0
-			// (#3214).
-			r.checkNounset(e)
-		}
+		name, value, set = r.readThroughTheIndirection(e, name, value, set)
 	}
 
 	if e.Length {
-		// `${#@}` is the number of parameters, not the length of anything —
-		// so the length question is answered once, here, and specialParam
-		// supplies only the value.
-		if e.Name == "@" || e.Name == "*" {
-			return itoa(r.specialLength())
-		}
-		if _, isArr := r.arrayElementCount(e.Name); isArr &&
-			r.ask(r.sem().ArrayLengthWithoutSubscriptIsCount, "`${#a}` of an array counting elements") {
-			// One dialect counts the elements where the others measure the
-			// scalar the bare name yields.
-			//
-			// Asked for *every* array, one element included, and that is a
-			// correction: the reading was skipped at one element on the
-			// grounds that such an array is its own element either way,
-			// which is true of the value and false of its length. `a=(hello)`
-			// is `${#a}` of 1 in the shell that counts and 5 in the shells
-			// that measure, and answering 5 for both was a plausible number
-			// at status 0 — the failure this codebase minds most. It reached
-			// `$functions` with one function defined, where the count is what
-			// a script is asking for (#1060).
-			n, _ := r.arrayElementCount(e.Name)
-			return itoa(n)
-		}
-		n := r.stringLength(value)
-		if r.unspecified {
-			return ""
-		}
-		return itoa(n)
+		return r.lengthOfAValue(e, value)
 	}
 
 	// The colon extends the test from "unset" to "unset or empty". That one
@@ -4645,71 +4343,7 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 		return value
 	case syntax.ParamAssign:
 		if fires {
-			if r.bareSubscriptSecondReadRefuses(e) {
-				// A second read of a subscript that named the bare element,
-				// landing anywhere else, and the store has nowhere to go:
-				// measured 2026-12-25 on ksh93u+, `i=0; echo ${x[i++]:=v}`
-				// is `${x[i++]:=v}: bad substitution` at 1 with `i=2`, over
-				// `x=(a b c)` as well. See
-				// Semantics.AssignOperatorStoresWhereTheReadLanded (#7652).
-				r.reportBadSubstitution(e)
-				return ""
-			}
-			// Where the read landed, taken before the word is expanded: the
-			// word is a span of its own, and reading it lets go of this
-			// expansion's holds. See storeWhereTheReadLanded.
-			landed, afresh := r.storeWhereTheReadLanded(e)
-			v := r.substitutedWordText(e.Arg)
-			// The side effect that outlives the expansion — and with a
-			// subscript it belongs to the *element*. Assigning to the name
-			// would replace the whole array with one string, which is worse
-			// than the nothing this used to do.
-			// Put back rather than cleared: the text of `(( ))` holds the
-			// mark around this store. See storingInArithCommandText.
-			outerStoring := r.storingThroughExpansion
-			r.storingThroughExpansion = true
-			defer func() { r.storingThroughExpansion = outerStoring }()
-			if subscript {
-				givingUpBefore := r.givingUpAlready()
-				r.assignSubscript(e, v, landed, afresh)
-				if !givingUpBefore && r.givingUpAlready() {
-					// Refused, and nothing was stored: the expansion comes
-					// to nothing rather than to the word. Measured
-					// 2026-12-25 on zsh 5.9.3, `set -x; readonly a; ((
-					// b=15 + ${a[1]:=x}0 ))` traces `b=15 +` with the
-					// expansion empty (#7192).
-					return ""
-				}
-				if listed, ok := r.firedWholeArrayStoreRereads(e, v); ok {
-					// The list read again, not the word. See
-					// Semantics.AFiredWholeArrayStoreYieldsTheList.
-					return r.expandParam(listed)
-				}
-				return v
-			}
-			// Through an indirection the store lands on the name the
-			// parameter holds, which is the name read above: measured
-			// 2026-12-02 on bash 5.3.20, `r=a; : ${!r:=y}` leaves `a=y` and
-			// `r` alone, and a readonly `a` refuses it (#7480).
-			target := e.Name
-			if e.Indirect {
-				target = name
-				if !isNameLike(target) && r.diag().IndirectionNotAName != "" {
-					// A positional, special or subscripted reference reads
-					// through the indirection and is no name to store to:
-					// `r='a[1]'` and `r=1` are `a[1]: invalid variable
-					// name` and `1: invalid variable name` at 1 on every
-					// route, the refusal an empty `r` meets above.
-					r.diagf("%s\n", Wording(r.diag().IndirectionNotAName, "", target))
-					r.expandErr = true
-					return ""
-				}
-			}
-			if !r.assignableTarget(e.Op, target) {
-				return ""
-			}
-			r.storeThroughExpansion(target, v)
-			return r.assignedThrough(target, v)
+			return r.storeAFiredDefault(e, name, subscript)
 		}
 		return value
 	case syntax.ParamAssignAlways:
@@ -4765,6 +4399,465 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 	}
 	// Anything else is left empty rather than guessed at.
 	return ""
+}
+
+// flaggedScalar is the words of e's flag group joined into one with the
+// first character of IFS, or nothing where the group refused.
+func (r *Runner) flaggedScalar(e *syntax.ParamExpr) string {
+	words, _, _, ok := r.flaggedWords(e, splitNever, false, nil)
+	if !ok {
+		return ""
+	}
+	return strings.Join(words, r.ifsFirst(r.ifs()))
+}
+
+// refusedAnUnaimedBase refuses e's read through a reference with nothing to
+// point at, and reports that it did.
+func (r *Runner) refusedAnUnaimedBase(e *syntax.ParamExpr) bool {
+	aimless, unaimed := r.unaimedReferenceBase(e.Name)
+	if !unaimed {
+		return false
+	}
+	r.refuseUnaimedReference(aimless, "")
+	// What it costs is FailedExpansionAbandonsTheLine's question,
+	// which expandErr puts to it — exactly as the indirection's
+	// refusal above does.
+	r.expandErr = true
+	return true
+}
+
+// readThroughTheIndirection is Runner.expandParam's `${!name}` read: value,
+// the text the written parameter holds, resolved as the parameter reference
+// it spells. name comes back as that text where there was one to resolve.
+func (r *Runner) readThroughTheIndirection(e *syntax.ParamExpr, name, value string, set bool) (string, string, bool) {
+	if !set || value == "" {
+		// Nothing to resolve, so there is no target and the operators see
+		// an **unset** parameter — which is what they saw before the
+		// early return that used to be here, and what bash 3.2.57 does.
+		// Measured 2026-09-16 with `unset u` and `b=''`: `${!u-D}` and
+		// `${!b-D}` are `D` there, `${!u?m}` is `!u: m` and `${!b+S}` is
+		// empty. Returning the empty string instead answered every one of
+		// them at status 0, matching neither bash column — and
+		// `${!a[9]?m}` is `!a[9]: m` in **both**, which is the row that
+		// says this is a missing refusal rather than a wording (#3214).
+		//
+		// bash 5.3.20 refuses the unresolvable text outright — `u:
+		// invalid indirect expansion` and `: invalid variable name` — and
+		// that is Runner.refuseIndirection, asked above; what arrives here
+		// is a name that was declared and holds nothing, which 5.3 answers
+		// the same way 3.2 does.
+		value, set = "", false
+	} else {
+		name = value
+		// The text is read as the **parameter reference** it spells and
+		// not as a plain variable name, so a positional parameter, a
+		// special parameter and a subscripted element all resolve. See
+		// interp/indirectread.go, which holds the panel.
+		value, set = r.indirectTargetValue(e, name)
+	}
+	if !set {
+		// `set -u` is about the read that produced the value, which for
+		// an indirection is this one and not the outer name's. Asked of
+		// the node as *written*, so the operator guard inside — `${!v-d}`
+		// supplies a value and is no error — is the same one every other
+		// expansion gets, and the subject carries the `!`. Measured, a
+		// set `v` naming an unset parameter ends the script in both bash
+		// columns where this answered the empty string at status 0
+		// (#3214).
+		r.checkNounset(e)
+	}
+	return name, value, set
+}
+
+// indirectReference is what Runner.answerAnIndirectReference learned of the
+// reference a `${!name}` walks: the name it is aimed at, whether it is aimed,
+// whether it comes back to itself, and whether the name it is aimed at is
+// the value an operator acts on.
+type indirectReference struct {
+	base                  string
+	aimed, cycle, yielded bool
+}
+
+// answerAnIndirectReference is the part of Runner.expandParam's `${!name}`
+// that a reference answers without reading a value: the target's name, the
+// name of a reference aimed at itself, and the refusal of one aimed at
+// nothing. answered reports that answer is the expansion's.
+func (r *Runner) answerAnIndirectReference(e *syntax.ParamExpr) (ref indirectReference, answer string, answered bool) {
+	target, cycle, aimed := r.namerefWalk(e.Name)
+	ref.base, ref.aimed = target, aimed
+	// **A written subscript is not swallowed by the reference.** The
+	// target's name is what the *bare* spelling answers; `${!ref[2]}` is
+	// an ordinary indirection of `ref[2]`, which the reference is
+	// followed for like any other read. Measured 2026-09-23 on bash
+	// 5.3.20 with `declare -n foo=bar; bar=(x y z); z=ZZ`:
+	//
+	//	${!foo}        bar          the target's name
+	//	${!foo[2]}     ZZ           bar[2] is `z`, and `z` holds ZZ
+	//	${!foo[0]}     []           bar[0] is `x`, which nothing set
+	//
+	// and ksh93u+ 2012-08-01, which yields the name rather than taking
+	// the indirection, keeps the subscript too: `${!foo[2]}` is `bar[2]`
+	// there and `${!foo}` is `bar`. So neither column discards it — this
+	// shell answered `bar` to all three, which is the target's name with
+	// the subscript dropped on the floor (#4178).
+	if aimed && e.Index == nil {
+		// A name reference answers with the name it points at, which is
+		// not the double read the same spelling means for an ordinary
+		// parameter: `v=1; typeset -n r=v; echo "${!r}"` is `v` in bash
+		// 5.3.15 and ksh93u+ alike, where reading twice would have gone
+		// looking for a parameter called `1`. The chain is followed to
+		// the end — `typeset -n s=r` answers `v` and not `r` — which is
+		// what namerefTarget already does for every reader. See
+		// interp/nameref.go.
+		//
+		// Ahead of the axis below because it is not that question: this
+		// is the same answer in the dialect that reads `${!x}` as the
+		// name and in the one that reads it as an indirection.
+		if e.Op == syntax.ParamAlternate {
+			// The answer is a name, set and never empty, so `+` and
+			// `:+` give the word. See interp/indirectalternate.go.
+			return ref, r.joinWord(e.Arg), true
+		}
+		if e.Op == syntax.ParamNone {
+			return ref, target, true
+		}
+		// Any other operator acts on that name as the value, and a
+		// transformation that describes a name describes the target.
+		// Measured 2026-12-28, `-c`, five runs a row, every run
+		// identical, as `y=v; declare -n x=y` (`typeset -n` on ksh93):
+		//
+		//	${!x#y}  empty      ${!x/y/Q}  Q      ${!x:0:1}  y
+		//	${!x-d}  y          ${!x^^}    Y      (bash 5.3.20)
+		//	${!x@Q}  'y'        ${!x@a}    x, after `export y`
+		//	${!x@A}  declare -x y='y'
+		//
+		// on bash 5.3.20, and the first row of four the same on
+		// ksh93u+ 2012-08-01, where this answered `y` to every one of
+		// them (#7989).
+		ref.yielded = true
+	}
+	// A reference with **nothing to point at** is the one state neither
+	// refusal below can reach, and both shells that spell a reference
+	// refuse it. Here it answered the empty string at status 0, which
+	// reads exactly like a reference aimed at a name holding nothing —
+	// and `declare -n out; some_fn out` before the call is an ordinary
+	// way for a script to be in that state. See
+	// Diagnostics.IndirectionUnaimedReference, where the panel is.
+	//
+	// Ahead of the operators too, which is measured rather than assumed:
+	// `${!u-DEF}` and `${!u:?msg}` are the same refusal in bash 5.3.20,
+	// so the word behind the operator never stands in for the value.
+	// `!indirectAimed`, because an **aimed** reference now reaches here
+	// whenever a subscript was written — the answer above is the bare
+	// spelling's — and this refusal is for a reference with nothing to
+	// point at, which an aimed one is not.
+	// A reference aimed at **its own name** is aimed, and the name it
+	// points at is its own: measured 2026-12-27 on ksh93u+, `function f {
+	// typeset -n x=x; echo "<${!x}>"; }; f` is `<x>` with a global `x`
+	// and without one, where this said `no reference name` (#7961). Asked
+	// of the dialect that yields the name, because bash reads the same
+	// text as an indirection and refuses it as `invalid indirect
+	// expansion`, which is the circular answer below.
+	if e.Index == nil && r.selfNameref(e.Name) && r.ask(r.sem().IndirectionYieldsName, "${!x} yielding the name") {
+		if e.Op == syntax.ParamAlternate {
+			return ref, r.joinWord(e.Arg), true
+		}
+		return ref, e.Name, true
+	}
+	if w := r.diag().IndirectionUnaimedReference; w != "" && !ref.aimed && r.isNameref(e.Name) {
+		r.diagf("%s\n", Wording(w, "", e.Name))
+		// What it costs the script is FailedExpansionAbandonsTheLine's
+		// question — bash gives up the rest of the line and runs the
+		// next, ksh93 ends the script at 1 — which expandErr already
+		// puts to it, exactly as refuseIndirection's two sentences do.
+		r.expandErr = true
+		return ref, "", true
+	}
+	// And a reference that comes back to **itself** is the third state,
+	// which has no target to answer with and must still not read: the
+	// read walks the loop again and warns about it on the way to a value
+	// this expansion discards. Measured on bash 5.3.20 — the
+	// indirection is refused in exactly the words a name nothing
+	// declared gets, and no warning is written for it.
+	//
+	// Behind the unaimed refusal above rather than in front of it,
+	// because that is the order the two were asked in when both stood
+	// behind the read: a circular reference is not an aimed one, so the
+	// refusal saw it first.
+	ref.cycle = cycle
+	return ref, "", false
+}
+
+// lengthOfAnOperatorResult is Runner.expandParam's `${#name<op>}`: the length
+// of what the operator leaves, counted before any value is read.
+func (r *Runner) lengthOfAnOperatorResult(e *syntax.ParamExpr) string {
+	inner := *e
+	inner.Length = false
+	if n, counted := r.operatorResultCount(&inner); counted {
+		if r.unspecified {
+			return ""
+		}
+		return itoa(n)
+	}
+	// The deferred `:s` source is what is counted, `$` and all, where the
+	// word loop is expanding this expansion: `${#s:s/a/${b}/}` on `xa.y`
+	// is 7. A live mark is not a character. See pendingMark.
+	if r.liveMarksFor == e {
+		r.liveMarksFor = &inner
+		defer func() { r.liveMarksFor = e }()
+	}
+	n := r.stringLength(strings.ReplaceAll(stripLiveMarks(r.expandParam(&inner)), pendingMark, "$"))
+	if r.unspecified {
+		// The same guard the plain length keeps: an unanswered axis
+		// underneath has already spoken, and a number on top of it would
+		// read as an answer.
+		return ""
+	}
+	return itoa(n)
+}
+
+// storeAFiredDefault is Runner.expandParam's `${name:=word}` once the test has
+// fired: the word stored, in the element where subscript says one was
+// written and on the name an indirection read where it is one, and what the
+// expansion then comes to. name is the parameter the indirection resolved to.
+func (r *Runner) storeAFiredDefault(e *syntax.ParamExpr, name string, subscript bool) string {
+	if r.bareSubscriptSecondReadRefuses(e) {
+		// A second read of a subscript that named the bare element,
+		// landing anywhere else, and the store has nowhere to go:
+		// measured 2026-12-25 on ksh93u+, `i=0; echo ${x[i++]:=v}`
+		// is `${x[i++]:=v}: bad substitution` at 1 with `i=2`, over
+		// `x=(a b c)` as well. See
+		// Semantics.AssignOperatorStoresWhereTheReadLanded (#7652).
+		r.reportBadSubstitution(e)
+		return ""
+	}
+	// Where the read landed, taken before the word is expanded: the
+	// word is a span of its own, and reading it lets go of this
+	// expansion's holds. See storeWhereTheReadLanded.
+	landed, afresh := r.storeWhereTheReadLanded(e)
+	v := r.substitutedWordText(e.Arg)
+	// The side effect that outlives the expansion — and with a
+	// subscript it belongs to the *element*. Assigning to the name
+	// would replace the whole array with one string, which is worse
+	// than the nothing this used to do.
+	// Put back rather than cleared: the text of `(( ))` holds the
+	// mark around this store. See storingInArithCommandText.
+	outerStoring := r.storingThroughExpansion
+	r.storingThroughExpansion = true
+	defer func() { r.storingThroughExpansion = outerStoring }()
+	if subscript {
+		givingUpBefore := r.givingUpAlready()
+		r.assignSubscript(e, v, landed, afresh)
+		if !givingUpBefore && r.givingUpAlready() {
+			// Refused, and nothing was stored: the expansion comes
+			// to nothing rather than to the word. Measured
+			// 2026-12-25 on zsh 5.9.3, `set -x; readonly a; ((
+			// b=15 + ${a[1]:=x}0 ))` traces `b=15 +` with the
+			// expansion empty (#7192).
+			return ""
+		}
+		if listed, ok := r.firedWholeArrayStoreRereads(e, v); ok {
+			// The list read again, not the word. See
+			// Semantics.AFiredWholeArrayStoreYieldsTheList.
+			return r.expandParam(listed)
+		}
+		return v
+	}
+	// Through an indirection the store lands on the name the
+	// parameter holds, which is the name read above: measured
+	// 2026-12-02 on bash 5.3.20, `r=a; : ${!r:=y}` leaves `a=y` and
+	// `r` alone, and a readonly `a` refuses it (#7480).
+	target := e.Name
+	if e.Indirect {
+		target = name
+		if !isNameLike(target) && r.diag().IndirectionNotAName != "" {
+			// A positional, special or subscripted reference reads
+			// through the indirection and is no name to store to:
+			// `r='a[1]'` and `r=1` are `a[1]: invalid variable
+			// name` and `1: invalid variable name` at 1 on every
+			// route, the refusal an empty `r` meets above.
+			r.diagf("%s\n", Wording(r.diag().IndirectionNotAName, "", target))
+			r.expandErr = true
+			return ""
+		}
+	}
+	if !r.assignableTarget(e.Op, target) {
+		return ""
+	}
+	r.storeThroughExpansion(target, v)
+	return r.assignedThrough(target, v)
+}
+
+// yieldedIndirectName is Runner.expandParam's `${!x}` in the dialect where it
+// yields the name rather than reading it: the written name, with its
+// subscript, on the reference's target where indirectAimed says it is aimed
+// at indirectBase. set is whether the written parameter is set.
+func (r *Runner) yieldedIndirectName(e *syntax.ParamExpr, set bool, indirectBase string, indirectAimed bool) string {
+	if !r.indirectNameIsSet(e, set) {
+		// The value is never read in this dialect, so the refusal is
+		// the *written* parameter's — which is what it was before the
+		// check moved below, and the reason it is repeated here.
+		// Measured 2026-09-16, ksh93u+ under `set -u` refuses
+		// `${!v}` with `v: parameter not set`.
+		r.checkNounset(e)
+		if r.indirectNameRefusedUnderNounset(e) {
+			return ""
+		}
+	}
+	if e.Op == syntax.ParamAlternate {
+		// The operator acts on what the expansion yields, which is a
+		// name: always set and never empty, so `+` and `:+` give the
+		// word. See interp/indirectalternate.go.
+		return r.joinWord(e.Arg)
+	}
+	// The name *with its subscript*, which is what was written and
+	// what that shell answers: measured 2026-09-14, ksh93u+ gives
+	// `a[0]` for `${!a[0]}` and `w[k]` for `${!w[k]}`, and `a[1]`
+	// for `${!a[$i]}` with `i=1` — the subscript expanded, since the
+	// answer is the text the expansion resolved to and not the
+	// characters in the source.
+	if e.Index != nil {
+		// On the **target** where the name is a reference, for the
+		// reason Runner.expandParam gives: ksh93u+ answers `bar[2]` to
+		// `${!foo[2]}` with `foo` aimed at `bar`, and `a[0]` where
+		// nothing is aimed at all.
+		base := e.Name
+		if indirectAimed {
+			base = indirectBase
+		}
+		return base + "[" + r.yieldedSubscript(base, e.Subscript()) + "]"
+	}
+	return e.Name
+}
+
+// lengthOfAValue is Runner.expandParam's `${#name}` once value has been read:
+// the count of the positional parameters, of an array's elements where the
+// dialect counts them, and otherwise the length of value.
+func (r *Runner) lengthOfAValue(e *syntax.ParamExpr, value string) string {
+	// `${#@}` is the number of parameters, not the length of anything —
+	// so the length question is answered once, here, and specialParam
+	// supplies only the value.
+	if e.Name == "@" || e.Name == "*" {
+		return itoa(r.specialLength())
+	}
+	if _, isArr := r.arrayElementCount(e.Name); isArr &&
+		r.ask(r.sem().ArrayLengthWithoutSubscriptIsCount, "`${#a}` of an array counting elements") {
+		// One dialect counts the elements where the others measure the
+		// scalar the bare name yields.
+		//
+		// Asked for *every* array, one element included, and that is a
+		// correction: the reading was skipped at one element on the
+		// grounds that such an array is its own element either way,
+		// which is true of the value and false of its length. `a=(hello)`
+		// is `${#a}` of 1 in the shell that counts and 5 in the shells
+		// that measure, and answering 5 for both was a plausible number
+		// at status 0 — the failure this codebase minds most. It reached
+		// `$functions` with one function defined, where the count is what
+		// a script is asking for (#1060).
+		n, _ := r.arrayElementCount(e.Name)
+		return itoa(n)
+	}
+	n := r.stringLength(value)
+	if r.unspecified {
+		return ""
+	}
+	return itoa(n)
+}
+
+// lengthOfASubscriptedName is Runner.expandParam's subscript on a name, asked
+// before any value is read: the count of a whole array, and the length a
+// `${#a[…]}` asks for. answered is false where the expansion goes on to be
+// read as a value.
+func (r *Runner) lengthOfASubscriptedName(e *syntax.ParamExpr) (n string, answered bool) {
+	if n, counted := r.wholeArrayCount(e); counted {
+		// The same answer the block below gives, without the list.
+		r.subscriptBeforeTheFirst = false
+		r.checkNounsetCount(e)
+		return itoa(n), true
+	}
+	elems, ok := r.arraySubscript(e)
+	if !ok || !e.Length {
+		// nil rather than empty is what says the element was not there:
+		// an element holding "" is set, and `${a[0]:-d}` has to tell the
+		// two apart.
+		return "", false
+	}
+	// The count is taken in front of every refusal below, so
+	// `set -u` is asked here or nowhere. See
+	// checkNounsetLength (#2980).
+	r.checkNounsetLength(e, elems)
+	// And the list-shaped subscript that check skips on
+	// purpose, which is a count and has three answers of its
+	// own. See checkNounsetCount (#3125).
+	r.checkNounsetCount(e)
+	// `${#a[@]}` is the number of elements; `${#a[0]}` is the
+	// length of one. The subscript decides which question was
+	// asked, which is why this is here rather than below.
+	//
+	// A range asks the same question `[@]` does when it names
+	// elements and the same one `[0]` does when it names
+	// characters: measured, `${#a[1,2]}` on `(aa bb cc)` is 2
+	// and `${#s[2,4]}` on `hello` is 3.
+	if r.subscriptYieldsAList(e) && !r.wholeSubscriptMeasuresAScalar(e) {
+		// With the counted slots no listing showed. See
+		// interp/countedslot.go.
+		return itoa(len(elems) + r.unlistedSlots(e)), true
+	}
+	return itoa(r.stringLength(strings.Join(elems, ""))), true
+}
+
+// lengthOfANestedExpansion is Runner.expandParam's `${#${…}}`: the count of
+// the fields the inner came to where it came to a list, and otherwise the
+// length of its text.
+func (r *Runner) lengthOfANestedExpansion(e *syntax.ParamExpr) string {
+	if name, isRef := r.nestedLengthReference(e); isRef {
+		// `${#${(P)h}}` is `${#arr}` — the inner is a *name* and not a
+		// value, so the length is the one that name answers and not the
+		// one its fields join to. Measured on zsh 5.9.2 with `h=arr`:
+		//
+		//	arr=(a b c);      ${#${(P)h}}   3   the element count
+		//	ARR=(x y);        ${#${(UP)h}}  2   the letters rename, so
+		//	                                   this measures `ARR`
+		//	typeset -A tab=(k1 v1 k2 v2)
+		//	nt=tab;           ${#${(P)nt}}  2   an association counts
+		//	                                   its pairs
+		//	typeset -A one=(a arr); ${#${(P)one[a]}}  3
+		//
+		// Against 3, 3, 5 and 5 from measuring the joined text, which is
+		// a plausible number at status 0 — and the wrong one in the
+		// direction a script minds, since `(( ${#${(P)h}} ))` is how a
+		// function asks whether the array it was handed the name of has
+		// anything in it (#1638).
+		//
+		// The same split the subscript path already makes: a `(P)` inner
+		// is a parameter reference and every other inner is a value. See
+		// interp/nestedsub.go.
+		// The resolved text may be a *reference* rather than a name —
+		// `v='x[@]'` measures the array and not a parameter called
+		// `x[@]`, which holds nothing — so the node is built from it.
+		// See referenceNode.
+		return r.expandParam(r.referenceNode(name, &syntax.ParamExpr{Length: true}, e.Src))
+	}
+	// The inner is expanded exactly as it would be without the length —
+	// the split it is subject to is the one its quoting gives it, and
+	// not one a length turns off. See nestedInnerSplit for the
+	// measurement that took the claim back out.
+	// Unquoted, a list's empty elements are already gone, so `${#${b[@]}}`
+	// is 2 with `b=(x '' y)` and `${#${(s.:.)u}}` is 2 with `u=a::b:`,
+	// where the quoted form counts 3 and an `=` split's fields count all
+	// four (#5312). See unquotedInnerDropsItsEmpties.
+	words, set, isList := r.nestedWords(e)
+	if isList {
+		return itoa(len(words))
+	}
+	if set && e.Index != nil && r.nestedEmptiesAreGhosts(e) {
+		// One element picked out of a nested list, and it is one of the
+		// list's ghosts: `"${#${b[@]}[2]}"` is 1 with `b=(xyz "" y)`,
+		// where an element that is not there — `[5]`, or a search that
+		// found nothing — is 0. See Runner.nestedEmptiesAreGhosts.
+		words = ghostsAsOneUnit(words)
+	}
+	return itoa(r.stringLength(strings.Join(words, "")))
 }
 
 // rangeIsLiteral reports whether a substring's offset and length are written

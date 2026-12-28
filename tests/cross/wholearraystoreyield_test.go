@@ -28,6 +28,10 @@ func TestAFiredWholeArrayStoreYieldsTheList(t *testing.T) {
 		{"ksh", `a=("" b); echo "<${a[@]:=}>"`, "< b>\n"},
 		{"ksh", `typeset -A j=([z]="" [y]=""); echo "<${j[*]:=w}>"; typeset -p j`, "<w >\ntypeset -A j=([y]=w [z]='')\n"},
 		{"ksh", `typeset -A j=([z]="" [y]=""); for w in "${j[@]:=w}"; do echo "[$w]"; done`, "[w]\n[]\n"},
+		// A here-document's body is a scalar context, which is answered off
+		// the list path: measured 2026-12-28 on ksh93u+, the line is the
+		// list read back and not the word.
+		{"ksh", "a=(\"\" b); read v <<EOF\n${a[@]:=x}\nEOF\necho \"<$v>\"", "<x b>\n"},
 		// The pair that names what decides it: the element spelling over the
 		// same array, firing on the same empty element, is the word.
 		{"ksh", `a=("" b); echo "<${a[0]:=x}>"`, "<x>\n"},

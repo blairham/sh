@@ -407,6 +407,12 @@ var theRoadToAPlainBuiltin = []string{
 	// a declaration with a prefix leaves one, and plainBuiltinShape takes a
 	// command with no prefix.
 	"takeThePrefixLineForTheOperand",
+	// A declaration's redirections opened at its first assignment operand
+	// (#8089): only a command with redirections opens them, and
+	// plainBuiltinShape takes a command with none, so the hold and the put
+	// back find nothing and the take hands nothing.
+	"holdTheRedirectionsOpenedAhead", "openTheRedirectionsAtTheOperand",
+	"putBackTheRedirectionsOpenedAhead", "redirsOpenedAhead", "takeTheRedirectionsOpenedAhead",
 }
 
 // TestThePlainBuiltinRoadIsTheOneItWasCheckedAgainst fails when what

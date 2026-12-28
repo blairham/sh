@@ -1697,6 +1697,11 @@ func Semantics() interp.Semantics {
 	// leaves no array (#8053), and `command export x=1 >/nope/x` leaves 0
 	// (#8064).
 	s.DeclarationStoredBeforeTheRedirections = interp.No
+	// A declaration's redirections are open by its first assignment operand:
+	// measured 2026-12-28 on zsh 5.9.3, `typeset c=$((1/0)) 2>/dev/null`
+	// writes no complaint and `typeset $((1/0)) 2>/dev/null` writes one.
+	// See interp/declarationredirsahead.go (#8089).
+	s.RedirectionsOpenAtADeclarationsFirstAssignment = interp.Yes
 	// Whether a command's trace line waits for its redirections. See
 	// interp.Semantics.TraceLineFollowsTheRedirections (#5547).
 	s.TraceLineFollowsTheRedirections = interp.Yes

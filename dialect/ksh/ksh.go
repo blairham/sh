@@ -2018,6 +2018,10 @@ func Semantics() interp.Semantics {
 	// over a compound stores the whole line before the utility refuses it:
 	// `command export c=(a=1) d=2` leaves both, d exported (#8064).
 	s.DeclarationStoredBeforeTheRedirections = interp.Yes
+	// But every word is expanded before a redirection opens: measured
+	// 2026-12-28 on ksh93u+, `typeset c=$((1/0)) 2>/dev/null` writes the
+	// complaint and `typeset c=$(echo s >&2) 2>/dev/null` writes `s` (#8089).
+	s.RedirectionsOpenAtADeclarationsFirstAssignment = interp.No
 	// Whether a command's trace line waits for its redirections. See
 	// interp.Semantics.TraceLineFollowsTheRedirections (#5547).
 	s.TraceLineFollowsTheRedirections = interp.No

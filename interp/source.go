@@ -2295,6 +2295,10 @@ func (r *Runner) HoldTracingForBorrowedText() func() {
 // where it has one and standard error otherwise, which is the order tracef
 // takes, in a form a caller can read rather than write to.
 func (r *Runner) traceDestination() io.Writer {
+	if r.traceAheadTo != nil {
+		// See interp/declarationredirsahead.go.
+		return r.traceAheadTo
+	}
 	if r.traceSink != nil {
 		if w := r.traceSink(r); w != nil {
 			return w

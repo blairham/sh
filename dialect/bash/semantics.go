@@ -955,6 +955,10 @@ func Semantics() interp.Semantics {
 	// well (#8064). An array literal is placed by
 	// DeclarationArrayOperandsAreStoredInTurn, not by this.
 	s.DeclarationStoredBeforeTheRedirections = interp.No
+	// Every word is expanded before a redirection opens, a declaration's
+	// operand too: measured 2026-12-28 on bash 5.3.20, `typeset
+	// c=$((1/0)) 2>/dev/null` writes the complaint (#8089).
+	s.RedirectionsOpenAtADeclarationsFirstAssignment = interp.No
 	// Whether a command's trace line waits for its redirections. See
 	// interp.Semantics.TraceLineFollowsTheRedirections (#5547).
 	s.TraceLineFollowsTheRedirections = interp.No

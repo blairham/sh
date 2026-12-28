@@ -304,6 +304,10 @@ func Semantics() interp.Semantics {
 	// 2026-12-28, `x=0; command export x=1 >/nope/x; echo $x` is 0 (#8053,
 	// #8064).
 	s.DeclarationStoredBeforeTheRedirections = interp.No
+	// And `export`'s operand expands before its redirections open: measured
+	// 2026-12-28 on dash 0.5.12, `export c=$(echo A >&2) 2>/dev/null` writes
+	// `A` and `export e=$((1/0)) 2>/dev/null` the complaint (#8089).
+	s.RedirectionsOpenAtADeclarationsFirstAssignment = interp.No
 	// Whether a command's trace line waits for its redirections. See
 	// interp.Semantics.TraceLineFollowsTheRedirections (#5547).
 	s.TraceLineFollowsTheRedirections = interp.Yes

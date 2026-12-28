@@ -1248,6 +1248,19 @@ type Semantics struct {
 	// interp/declarationstoredahead.go (#8053).
 	DeclarationStoredBeforeTheRedirections Answer
 
+	// RedirectionsOpenAtADeclarationsFirstAssignment opens a declaration's
+	// redirections when the command reaches its first assignment operand,
+	// so that operand, the assignment prefix walked ahead of it, and every
+	// word written behind it expand with the redirections already open. The
+	// words written ahead of it expand first, as an ordinary command's
+	// arguments do. No expands every word before anything is opened.
+	//
+	// Yes in zsh 5.9.3; No in bash 5.3.20, ksh93u+, dash and BusyBox ash,
+	// measured 2026-12-28: `typeset c=$((1/0)) 2>/dev/null` writes no
+	// complaint in zsh and writes one in the others. See
+	// interp/declarationredirsahead.go (#8089).
+	RedirectionsOpenAtADeclarationsFirstAssignment Answer
+
 	// PrefixExpandedBeforeADeclarationsOperand decides whether a command's
 	// assignment prefix is worked through **before** a declaration utility's
 	// operand is expanded, so that a substitution in a prefix value runs
@@ -40959,6 +40972,10 @@ func PosixSemantics() Semantics {
 		PersistingPrefixStoredBeforeTheRedirections: No,
 		// And a declaration's operands with it (#8053).
 		DeclarationStoredBeforeTheRedirections: No,
+		// And every word of the command is expanded in step 1, before the
+		// redirections of step 3, a declaration's assignment operand among
+		// them (#8089).
+		RedirectionsOpenAtADeclarationsFirstAssignment: No,
 		// The same section puts the command's words in step 1 and the
 		// assignments in step 4, so the standard's answer is that the operand
 		// is reached first — which is what dash, the shell in the panel that
@@ -43003,6 +43020,10 @@ func CoreSemantics() Semantics {
 		PersistingPrefixStoredBeforeTheRedirections: No,
 		// And a declaration's operands with it (#8053).
 		DeclarationStoredBeforeTheRedirections: No,
+		// And every word of the command is expanded in step 1, before the
+		// redirections of step 3, a declaration's assignment operand among
+		// them (#8089).
+		RedirectionsOpenAtADeclarationsFirstAssignment: No,
 		// And the operand of a declaration utility is expanded before the
 		// prefix, which is five of the seven columns and is the order the
 		// standard's own steps give — XCU 2.9.1 expands the command's words

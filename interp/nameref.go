@@ -534,7 +534,7 @@ func (r *Runner) namerefAssignmentTarget(name, value string, form assignForm) (t
 				// See interp/selfrefchain.go (#8018).
 				return "", false
 			}
-			r.cycleWriteRefused(name, form)
+			r.cycleWriteRefused(name, value, form)
 			return "", false
 		}
 		// Except a declaration whose chain reaches a self reference, which
@@ -1730,7 +1730,7 @@ func (r *Runner) warnAboutACycle(name string) {
 // failing at 1 (see declarationOverACycle, which says the operand's own).
 // Every other form keeps the one warning it had; what `read`, `printf -v`,
 // arithmetic and the prefix spelling say over a cycle is #7891.
-func (r *Runner) cycleWriteRefused(name string, form assignForm) {
+func (r *Runner) cycleWriteRefused(name, value string, form assignForm) {
 	switch {
 	case r.cycleIsAFunctions(name):
 		// A cycle of a function's own references is not this one: measured,
@@ -1738,16 +1738,19 @@ func (r *Runner) cycleWriteRefused(name string, form assignForm) {
 		// and `NOPE`, the write having landed somewhere. Left as it was.
 		if r.chainReachesASelfReference(name) {
 			// A write through a chain to a self reference is the depth
-			// warning where the read is the circular one, and lands
-			// nowhere: measured 2026-12-28 on bash 5.3.20, `x=5; f(){
-			// local -n x=x; local -n z=x; z=7; }; f` leaves x at 5, the
-			// same sentence for `z+=1`, `read z`, `printf -v z` and `for z
-			// in q` (#7987). An arithmetic store looks at the name first
-			// and says the circular warning ahead of it (#8008).
+			// warning where the read is the circular one: measured
+			// 2026-12-28 on bash 5.3.20, `x=5; f(){ local -n x=x; local
+			// -n z=x; z=7; }; f` leaves x at 5, the same sentence for
+			// `z+=1`, `read z`, `printf -v z` and `for z in q` (#7987). An
+			// arithmetic store looks at the name first and says the
+			// circular warning ahead of it (#8008). The value lands on the
+			// shell's own cell of the name written (#8050): see
+			// Runner.depthWriteLandsOnTheShellsOwnCell.
 			if r.arithStoring != arithNotStoring {
 				r.warnAboutACycle(name)
 			}
 			r.warnAboutNamerefDepth(name)
+			r.depthWriteLandsOnTheShellsOwnCell(name, value, form)
 			return
 		}
 		r.warnAboutACycle(name)
@@ -2124,7 +2127,9 @@ func (r *Runner) appendedOldValue(name string) string {
 		// join is for is refused with the one warning the cycle earns —
 		// `declare -n a=b b=a; a+=1` warns once in bash 5.3.20, as `a=1`
 		// does, and `declare a+=1` twice, as `declare a=1` does (#7879).
-		return ""
+		// Except a chain to a self reference, whose write lands on the
+		// shell's own cell and joins what that holds (#8050).
+		return r.depthWriteJoins(name)
 	}
 	old, _ := r.storedVar(name)
 	return old

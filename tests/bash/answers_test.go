@@ -141,6 +141,7 @@ func TestAnswersTheInterpAxisTestsRelyOn(t *testing.T) {
 		{"AssignOrErrorOperatorDeclaresTheKey", s.AssignOrErrorOperatorDeclaresTheKey, interp.No},
 		{"AssignOrErrorOperatorLeavesACountedSlot", s.AssignOrErrorOperatorLeavesACountedSlot, interp.No},
 		{"NegativeTableSliceOffsetIsItsMagnitude", s.NegativeTableSliceOffsetIsItsMagnitude, interp.No},
+		{"TableSliceCountsFromOne", s.TableSliceCountsFromOne, interp.Yes},
 		{"LengthOfAMissingElementIsRefused", s.LengthOfAMissingElementIsRefused, interp.No},
 		{"UnsetNameWithAWholeArraySubscriptIsRefused", s.UnsetNameWithAWholeArraySubscriptIsRefused, interp.No},
 		{"AssignThroughExpansionMayNameAPositional", s.AssignThroughExpansionMayNameAPositional, interp.No},

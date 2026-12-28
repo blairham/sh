@@ -14,15 +14,48 @@ import "github.com/blairham/sh/syntax"
 // Only a table: an indexed array counts back from one past its highest
 // subscript in every dialect (see sparseSliceOffset), and the positional
 // parameters from the end.
-func (r *Runner) tableSliceOffset(e *syntax.ParamExpr, off int) int {
-	if off >= 0 || e.Indirect || !r.wholeArrayIndex(e) || !r.assocDeclared(r.throughNamerefName(e.Name)) {
+//
+// And unless the dialect counts a table's words from one, where the offset is
+// moved to the position it means counted from zero: n words down, `${x[@]:1}`
+// starts at the first word as `${x[@]:0}` does, and `${x[@]: -(n+1)}` at the
+// first as `${x[@]: -n}` does. See Semantics.TableSliceCountsFromOne (#7982).
+func (r *Runner) tableSliceOffset(e *syntax.ParamExpr, off, n int) int {
+	if !r.slicesAWholeTable(e) {
 		return off
 	}
-	if !r.ask(r.sem().NegativeTableSliceOffsetIsItsMagnitude,
+	if off < 0 && r.ask(r.sem().NegativeTableSliceOffsetIsItsMagnitude,
 		"a negative offset in a slice of a table reading as its magnitude") {
-		return off
+		off = -off
 	}
-	return -off
+	if (off > 0 || off == -n-1) && r.ask(r.sem().TableSliceCountsFromOne,
+		"a slice of a table counting its words from one") {
+		if off > 0 {
+			return off - 1
+		}
+		return -n
+	}
+	return off
+}
+
+// tableSliceLength is the number of words a slice of a whole table takes for
+// a length of n: n itself, unless n is 0 and the dialect counts a table's
+// words from one, where a length of 0 still takes one word. Measured
+// 2026-12-28 on bash 5.3.20, `-c`, five runs a row, every run identical:
+// `declare -A x=([k]=ab); echo "[${x[@]:1:0}]"` is `[ab]`, and with three
+// keys `"${m[@]:0:0}"` is one field. See Semantics.TableSliceCountsFromOne.
+func (r *Runner) tableSliceLength(e *syntax.ParamExpr, n int) int {
+	if n == 0 && r.slicesAWholeTable(e) && r.ask(r.sem().TableSliceCountsFromOne,
+		"a slice of a table counting its words from one") {
+		return 1
+	}
+	return n
+}
+
+// slicesAWholeTable reports whether e slices every word of a table, read
+// through a reference the way the words were. assocDeclared's walk warns
+// about nothing: the read of the words already has.
+func (r *Runner) slicesAWholeTable(e *syntax.ParamExpr) bool {
+	return !e.Indirect && r.wholeArrayIndex(e) && r.assocDeclared(e.Name)
 }
 
 // sparseSliceOffset is the element a slice of a whole indexed array starts

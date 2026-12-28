@@ -1617,6 +1617,10 @@ func Semantics() interp.Semantics {
 	// `${m[@]: -1}` is the table's last word. See
 	// interp.Semantics.NegativeTableSliceOffsetIsItsMagnitude (#7839).
 	s.NegativeTableSliceOffsetIsItsMagnitude = interp.No
+	// `declare -A x=([k]=ab); echo "${x[@]:1}"` is `ab`: a table's words
+	// count from one in a slice. See
+	// interp.Semantics.TableSliceCountsFromOne (#7982).
+	s.TableSliceCountsFromOne = interp.Yes
 	s.FrozenContainerTakesAnElementLiteral = interp.No
 	s.ReadArrayIntoAnElementRefillsTheArray = interp.No
 	// See interp.Semantics.ArithSubscriptDollarSingleIsDecoded (#6773).

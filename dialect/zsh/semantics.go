@@ -673,6 +673,9 @@ func Semantics() interp.Semantics {
 	// `${m[@]: -1}` is the table's last word. See
 	// interp.Semantics.NegativeTableSliceOffsetIsItsMagnitude (#7839).
 	s.NegativeTableSliceOffsetIsItsMagnitude = interp.No
+	// `${x[@]:1}` over a table of one key is empty. See
+	// interp.Semantics.TableSliceCountsFromOne (#7982).
+	s.TableSliceCountsFromOne = interp.No
 	// The splice `b[1]=(p)` over a frozen `b` is `read-only variable: b`.
 	// See interp.Semantics.FrozenContainerTakesAnElementLiteral (#6833).
 	s.FrozenContainerTakesAnElementLiteral = interp.No

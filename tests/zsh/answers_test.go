@@ -127,6 +127,7 @@ func TestAnswersTheInterpAxisTestsRelyOn(t *testing.T) {
 		{"AssignOrErrorOperatorDeclaresTheKey", s.AssignOrErrorOperatorDeclaresTheKey, interp.No},
 		{"AssignOrErrorOperatorLeavesACountedSlot", s.AssignOrErrorOperatorLeavesACountedSlot, interp.No},
 		{"NegativeTableSliceOffsetIsItsMagnitude", s.NegativeTableSliceOffsetIsItsMagnitude, interp.No},
+		{"TableSliceCountsFromOne", s.TableSliceCountsFromOne, interp.No},
 		// And the colon form counts the elements under `[@]`, so a
 		// one-element array holding "" is a value (#3425).
 		{"AssignThroughExpansionMayNameAPositional", s.AssignThroughExpansionMayNameAPositional, interp.Yes},

@@ -139,7 +139,7 @@ func (r *Runner) namerefWalkDeep(name string) (target string, cycle, deep, aimed
 // name: the circular one when it came back to its start, and the depth one
 // when it gave up at the dialect's depth first (#7910).
 func (r *Runner) cycleSentence(name string) string {
-	if _, _, deep, _ := r.namerefWalkDeep(name); deep {
+	if _, _, deep, _ := r.namerefWalkDeep(name); deep && !r.chainReachesASelfReference(name) {
 		return Wording(r.diag().NamerefDepthWarning, "warning: %[1]s: maximum nameref depth exceeded", name)
 	}
 	return Wording(r.diag().NamerefCircularWarning, "warning: %[1]s: circular name reference", name)
@@ -177,6 +177,11 @@ func (r *Runner) throughNamerefName(name string) string {
 	target, cycle, is := r.namerefWalk(name)
 	if cycle {
 		r.warnAboutACycle(name)
+		if end, ok := r.selfReferenceTheReadReaches(name); ok {
+			// The read reads what the self reference on the chain reads.
+			// See Runner.selfReferenceTheReadReaches (#7987).
+			return end
+		}
 		return name
 	}
 	if !is {
@@ -1688,6 +1693,16 @@ func (r *Runner) cycleWriteRefused(name string, form assignForm) {
 		// A cycle of a function's own references is not this one: measured,
 		// `g(){ declare -n x=y y=x; x=1; echo NOPE; }; g` is a depth warning
 		// and `NOPE`, the write having landed somewhere. Left as it was.
+		if r.chainReachesASelfReference(name) {
+			// A write through a chain to a self reference is the depth
+			// warning where the read is the circular one, and lands
+			// nowhere: measured 2026-12-28 on bash 5.3.20, `x=5; f(){
+			// local -n x=x; local -n z=x; z=7; }; f` leaves x at 5, the
+			// same sentence for `z+=1`, `read z`, `printf -v z` and `for z
+			// in q` (#7987).
+			r.warnAboutNamerefDepth(name)
+			return
+		}
 		r.warnAboutACycle(name)
 	case r.arithStoring != arithNotStoring:
 		// An arithmetic store says it twice and fails nothing: measured

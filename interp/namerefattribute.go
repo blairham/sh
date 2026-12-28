@@ -123,7 +123,20 @@ func (r *Runner) declarationOverACycle(name string, df declareFlags, applies boo
 // Asked ahead of the shadow, since after it the name is the call's own.
 func (r *Runner) localOverACycle(name string, df declareFlags, hasValue bool, value string) {
 	r.pairOverACycleOwed = false
-	if len(r.scopes) == 0 || !r.isNameref(name) || r.cycleIsAFunctions(name) {
+	if len(r.scopes) == 0 || !r.isNameref(name) {
+		return
+	}
+	if r.cycleIsAFunctions(name) && (!df.nameref || !hasValue) {
+		// A call's own cycle says the pair only for a reference letter
+		// with a value, which re-aims the reference. Measured 2026-12-28
+		// on bash 5.3.20, script files and `-c`, five runs a row, every
+		// run identical: `f(){ declare -n a=b b=a; declare -n a=c; }`, the
+		// same with `local -n` or `typeset -n`, from a callee, and `x=5;
+		// f(){ local -n x=x; local -n z=x; declare -n z=y; }` over a chain
+		// to the call's own self reference, are each the pair about the
+		// name and then the new aim; `declare -n a=a` is the self
+		// reference's pair and then this one, `declare -n a=1` nothing
+		// (#8018).
 		return
 	}
 	if _, cycle, _ := r.namerefWalk(name); !cycle {

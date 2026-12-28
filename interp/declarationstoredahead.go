@@ -262,9 +262,17 @@ func (r *Runner) declarationSplitForTheRedirections(
 		}
 		valued[at] = true
 	}
+	var appended []bool
 	for _, op := range r.arrayOperands {
-		if op.at < len(argv) {
-			valued[op.at] = true
+		if op.at >= len(argv) {
+			continue
+		}
+		valued[op.at] = true
+		if op.assign.Append {
+			if appended == nil {
+				appended = make([]bool, len(argv))
+			}
+			appended[op.at] = true
 		}
 	}
 	pre = append(make([]string, 0, len(argv)), argv[:u+1]...)
@@ -300,6 +308,13 @@ func (r *Runner) declarationSplitForTheRedirections(
 		preAt[i] = len(pre)
 		pre = append(pre, argv[i])
 		post[i] = declarationOperandName(argv[i])
+		if appended != nil && appended[i] {
+			// `c+=(b=1)` is stored at its turn ahead, under its name, and the
+			// utility behind refuses the name `c+` into the redirections
+			// (#8096).
+			pre[len(pre)-1] = strings.TrimSuffix(post[i], "+")
+			split.dropped = true
+		}
 	}
 	return pre, post, preAt, split, true
 }

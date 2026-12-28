@@ -1062,7 +1062,6 @@ func (r *Runner) givingUpAlready() bool {
 	return r.ctl == controlExit || r.ctl == controlAbandon
 }
 
-//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (r *Runner) glob(field string) ([]string, bool) {
 	if r.noglob || r.globSuspended {
 		// `set -f`, or a context that reads a word as text. Only the
@@ -1205,54 +1204,15 @@ func (r *Runner) glob(field string) ([]string, bool) {
 	// A list makes the field a pattern whatever is in front of it: `f1(.)`
 	// is `f1` where the name alone is no pattern at all, so the qualifiers
 	// are what sent it to the filesystem.
-	defer func() {
-		if r.givingUpAlready() {
-			// The pattern was rejected while it was being read, or something
-			// before it gave up, and either way what is running is already
-			// on its way out. Reporting a miss on top of that says the
-			// pattern matched nothing, which is a different and weaker claim
-			// than the one already made.
-			//
-			// It also keeps one refusal to one sentence where a word is
-			// expanded more than once. A redirection target is expanded in
-			// three views — see Runner.expandRedirectTargetViews — so a
-			// pattern that misses in the target of `cat < nosuch*` reaches
-			// here twice, and the second pass finds the first pass's
-			// unwinding here. Naming only controlExit covered the shell that
-			// stops and not the one that gives up the statement, which wrote
-			// the complaint twice.
-			r.globMissed = false
-			return
-		}
-		if r.globMissed {
-			// The axis is asked whether or not the option has already
-			// decided, so a dialect that answered nothing about it is still
-			// told so.
-			axis := r.ask(r.sem().GlobNoMatchIsError, "an unmatched pattern being an error")
-			// Two routes to one refusal, and they order themselves against
-			// the emptying option differently — see UnmatchedPatternIsError,
-			// where the measurement for each is written down. The option is
-			// a script's own request and wins outright; the axis is the
-			// shell's standing answer and yields to a script that asked for
-			// the word to be deleted.
-			//
-			// Reporting it and then passing the pattern through was the same
-			// report-then-continue bug as the others, which is why neither
-			// route stops at the diagnostic.
-			switch {
-			case r.globUnit != nil && r.cshNullGlob && !r.MatchOption(UnmatchedPatternIsEmpty):
-				// One pattern of several: deleted, and the unit decides.
-				// See interp/cshnullglob.go.
-				r.globUnit.missed = true
-			case r.MatchOption(UnmatchedPatternIsError) ||
-				(axis && !r.MatchOption(UnmatchedPatternIsEmpty)):
-				r.refuseUnmatchedPattern(globUnescape(whole))
-			}
-		} else if r.globUnit != nil {
-			r.globUnit.matched = true
-		}
-		r.globMissed = false
-	}()
+	defer r.settleAGlobMiss(whole)
+	return r.globThePattern(field, quals, hasQuals, excl)
+}
+
+// globThePattern is the walk Runner.glob makes once it knows field is a
+// pattern bound for the filesystem: field is the pattern with its qualifier
+// list and its `~` exclusions taken off, and quals, hasQuals and excl are
+// those. A miss sets r.globMissed for Runner.settleAGlobMiss.
+func (r *Runner) globThePattern(field string, quals globQualifiers, hasQuals bool, excl []string) ([]string, bool) {
 	// A miss is a miss wherever it is noticed, and what it means is decided
 	// once: the word is deleted if the option says so, kept otherwise.
 	missed := func() ([]string, bool) {
@@ -1290,13 +1250,7 @@ func (r *Runner) glob(field string) ([]string, bool) {
 	// zero-level one as `a` for the first and `a/` for the second. The run
 	// that collapses away is still a component that described rather than
 	// spelled, so the answer cannot be taken from what is left.
-	selfKeepsSeparator := false
-	for j := len(parts) - 1; j >= 0; j-- {
-		if parts[j] == "**" {
-			selfKeepsSeparator = r.spelledOut(parts[:j])
-			break
-		}
-	}
+	selfKeepsSeparator := r.starStarKeepsItsSeparator(parts)
 	if starstar && r.MatchOption(RepeatedStarStarIsOneComponent) {
 		parts = collapseStarStarRun(parts)
 	}
@@ -1420,23 +1374,8 @@ func (r *Runner) glob(field string) ([]string, bool) {
 	// *real* component follows makes the distinction without a second test:
 	// nothing follows a trailing run, so nothing flushes it.
 	//
-	// n held components mean n+1 slashes between the two real ones, and the
-	// join supplies one of them — except against a directory already ending
-	// in a separator, the root, where it supplies none.
+	// See flushHeldSlashes for how many slashes held components come to.
 	held := 0
-	flush := func() {
-		if held == 0 {
-			return
-		}
-		for j, dir := range dirs {
-			n := held
-			if !strings.HasSuffix(dir, "/") {
-				n++
-			}
-			dirs[j] = dir + strings.Repeat("/", n)
-		}
-		held = 0
-	}
 
 	// The names the dialect's ignore parameter takes back out. Read once for
 	// the whole expansion rather than per word, because the parameter cannot
@@ -1470,7 +1409,8 @@ func (r *Runner) glob(field string) ([]string, bool) {
 		if held > 0 && r.slashRunIsOneSlash(parts[:i]) {
 			held = 0
 		}
-		flush()
+		flushHeldSlashes(dirs, held)
+		held = 0
 		onward = nil
 		var next []string
 		// The two questions a `**` component raises, and they are separate:
@@ -1485,56 +1425,15 @@ func (r *Runner) glob(field string) ([]string, bool) {
 			// The component is the directory itself and everything beneath
 			// it. Exactly `**`: anything more — `a**`, an escaped star — is
 			// an ordinary component, where adjacent stars collapse to one.
-			last := lastComponent(parts, i)
-			// Where a zero-level `**` takes its match from, which is the one
-			// question about `**` the panel splits three ways. On, it is the
-			// directory the walk stands in — `d/**` names `d/`. Off, it is
-			// what the component ahead of this one listed, which is nothing
-			// where the path was spelled out and a plain file where the
-			// listing held one. See
-			// StarStarZeroLevelIsTheDirectoryItStartsFrom.
-			selfIsTheStart := r.MatchOption(StarStarZeroLevelIsTheDirectoryItStartsFrom)
-			onward = map[string]bool{}
-			if last && !selfIsTheStart && zeroLevelFromAListing {
-				for _, m := range listed {
-					if selfDirs == nil {
-						selfDirs = map[string]bool{}
-					}
-					next = append(next, m)
-					selfDirs[m] = true
-				}
-			}
-			for _, dir := range dirs {
-				if !last || selfIsTheStart {
-					// The directory itself: an answer where this is the last
-					// component, and a place to carry on from where it is
-					// not. The dialect that takes its zero-level match from
-					// the listing above still needs the second of those, so
-					// only the *answer* hangs on the option.
-					next = append(next, dir)
-					if last {
-						if selfDirs == nil {
-							selfDirs = map[string]bool{}
-						}
-						selfDirs[dir] = true
-					}
-				}
-				// The directory the component starts from is one the walk
-				// may go on from however it was reached, in two of the three
-				// — measured, `s/**/x` through a symlink `s` is `s/x` in
-				// bash 5.3.15 and in zsh, and no match at all in ksh93. The
-				// rule bounds where a `**` **descends to**, and this is
-				// whether the pattern naming a starting point is exempt from
-				// it. See StarStarPatternsReadLinkedDirectories.
-				if r.linkedToAPhysicalWalk(dir) {
-					continue
-				}
-				onward[dir] = true
-				next = r.appendDescendants(next, dir, seeHidden, onward)
-			}
-			if !unsorted {
-				r.sortMatches(next)
-			}
+			next, onward, selfDirs = r.globStarStarLevel(
+				dirs,
+				listed,
+				selfDirs,
+				lastComponent(parts, i),
+				zeroLevelFromAListing,
+				seeHidden,
+				unsorted,
+			)
 		case !r.describesRatherThanSpells(part):
 			// A component that **spells a name out** rather than describing
 			// one, which is resolved by asking whether the path is there and
@@ -1581,51 +1480,9 @@ func (r *Runner) glob(field string) ([]string, bool) {
 			// a symbolic link even in the dialect that walks a `**` field
 			// physically. Until now it went through the listing with every
 			// other component and the physical rule applied to it.
-			lit := globUnescape(part)
-			for _, dir := range dirs {
-				joined := globJoin(dir, lit)
-				if _, err := r.lstat(joined); err != nil {
-					continue
-				}
-				next = append(next, joined)
-			}
+			next = r.globSpelledLevel(dirs, part)
 		default:
-			// A pattern component in a field that holds a level-crossing
-			// `**` is read physically in the dialect that walks such a field
-			// rather than descending it, so a directory reached through a
-			// symbolic link is not listed: `*/*/**` names nothing under a
-			// linked `t` in ksh93 while `*/*` lists three names under it in
-			// the same shell. A **literal** component is joined and stat'd
-			// rather than listed, so it reaches through the link in every
-			// column — `*/a/**` is `t/a/b …` there too, which is why this
-			// asks the same question globZeroLevelSource asks.
-			describes := r.describesRatherThanSpells(part)
-			physical := holdsAStarStar && describes
-			// A component that spelled a name rather than describing one
-			// reaches the filesystem by a lookup and not by a listing, so
-			// the listing filter has nothing to look at. Measured on
-			// ksh93u+ 2026-09-16: `FIGNORE='b.txt'` takes nothing out of
-			// `*/b.txt` while it empties `d/*` of everything but `.` and
-			// `..`, and `FIGNORE='d'` leaves `d/*` alone while it makes
-			// `*/b.txt` a word with no match at all.
-			var listingIgnore []string
-			if filterListing && describes {
-				listingIgnore = ignore
-			}
-			o := r.patternOpts(part)
-			o.fold = r.MatchOption(GlobFoldsCase)
-			// The subjects are the names in each directory, which are not
-			// read yet; the pattern is what there is to ask about, and a
-			// pattern of ASCII against a name that is not is the case the
-			// narrowing leaves alone anyway — an ASCII letter folds the same
-			// way in every locale.
-			o.foldWide = o.fold && r.caseFoldReachesBeyondASCII(part)
-			for _, dir := range dirs {
-				if physical && r.linkedToAPhysicalWalk(dir) {
-					continue
-				}
-				next = append(next, r.matchIn(dir, part, o, seeHidden, listingIgnore)...)
-			}
+			next = r.globDescribedLevel(dirs, part, holdsAStarStar, filterListing, ignore, seeHidden)
 		}
 		if len(next) == 0 {
 			return missed()
@@ -1636,41 +1493,9 @@ func (r *Runner) glob(field string) ([]string, bool) {
 		dirs = next
 		listed = next
 		if i < len(parts)-1 {
-			// Only directories can be descended into.
-			// Through the gate, like every stat: a match the policy hides
-			// is not descended into, the same as a match that is no
-			// directory.
-			//
-			// A `**` component answers this itself, because the set it hands
-			// on need not be the set it matched: it walked without following
-			// a symbolic link, and whether a link it listed is a level the
-			// next component may look inside is the dialect's to say. Two
-			// questions, not one, because the panel answers them with
-			// different columns. Where nothing real follows — `**/`, where
-			// this filter is producing the answer rather than choosing where
-			// to look next — StarStarSeesLinkedDirectories decides. Where a
-			// component does follow, ComponentBehindStarStarSeesLinkedLevels
-			// does — except of a `**` that both begins the word and has one
-			// separator behind it, which is measured rather than chosen and
-			// is written out at the option. `i` is the component's own index
-			// because the run of `**` has already collapsed to one.
-			behind := !lastComponent(parts, i) &&
-				(i > 0 || parts[i+1] == "") &&
-				r.MatchOption(ComponentBehindStarStarSeesLinkedLevels)
-			sees := onward == nil ||
-				(lastComponent(parts, i) && r.MatchOption(StarStarSeesLinkedDirectories)) ||
-				behind
-			var kept []string
-			for _, d := range dirs {
-				if !sees && !onward[d] {
-					continue
-				}
-				if info, err := r.stat(d); err == nil && info.IsDir() {
-					kept = append(kept, d)
-				}
-			}
-			dirs = kept
-			if len(dirs) == 0 {
+			// Only directories can be descended into. See
+			// Runner.globDescendable.
+			if dirs = r.globDescendable(dirs, parts, i, onward); len(dirs) == 0 {
 				return missed()
 			}
 		}
@@ -1739,19 +1564,7 @@ func (r *Runner) glob(field string) ([]string, bool) {
 		// word rather than filtering it, and that is pinned:
 		// `d/p_*~*d/*(N:t)` is empty here and in zsh, where running `:t`
 		// first would leave all three.
-		var kept []string
-		for _, d := range dirs {
-			w, ok := render(d)
-			if !ok {
-				continue
-			}
-			if r.excludedBy(w, excl) {
-				continue
-			}
-			kept = append(kept, d)
-		}
-		dirs = kept
-		if len(dirs) == 0 {
+		if dirs = r.globExcluded(dirs, excl, render); len(dirs) == 0 {
 			return missed()
 		}
 	}
@@ -1807,12 +1620,328 @@ func (r *Runner) glob(field string) ([]string, bool) {
 	// mutation that moves this block past them survives, which is recorded
 	// here so the next reader does not go hunting for the row that would
 	// kill it.
-	out := make([]string, 0, len(dirs))
-	// The paths the words came from, kept beside them only where an order
+	//
+	// The paths the words came from are kept beside them only where an order
 	// was asked for: a size or a time is a question about a file and the
 	// word is not what can be asked it. See Runner.sortMatchesBy.
-	var paths []string
-	keepPaths := ordered || len(quals.sorts) > 0
+	out, paths := r.globWordsOf(
+		dirs,
+		replaced,
+		render,
+		mark,
+		trail,
+		filterListing,
+		ignore,
+		ordered || len(quals.sorts) > 0,
+	)
+	if !r.globModifyAndSort(out, paths, quals, ordered, order) {
+		return nil, false
+	}
+	if len(out) == 0 {
+		// Everything matched was the starting point itself — `**` over an
+		// empty directory — which is no match at all.
+		return missed()
+	}
+	// The `[n,m]` subscripts last, counting into the list in the order it is
+	// written in — after the modifiers and the sort, measured: `*([1]:e)` is
+	// the first of the *extensions* in name order, and `*(om[1])` is the
+	// newest file (see interp/globqualsort.go).
+	//
+	// Apart from the tests, because the two empty a list for different
+	// reasons: what the tests left empty is a pattern that matched nothing,
+	// and what a subscript empties is a selection that came to nothing.
+	// Measured — `*([9])` in a directory with six matches writes no word at
+	// status 0, where `zz*([1])` is the ordinary `no matches found`.
+	if len(quals.picks) > 0 {
+		out = pickRanges(out, quals.picks)
+		if len(out) == 0 {
+			return nil, true
+		}
+	}
+	return out, false
+}
+
+// globModifyAndSort applies the qualifier list's modifiers to Runner.glob's
+// words in place and then puts them in the order asked for, the paths beside
+// them where an order reads a file. It reports false where a modifier or an
+// ordering refused, which has been reported.
+func (r *Runner) globModifyAndSort(
+	out, paths []string,
+	quals globQualifiers,
+	ordered bool,
+	order globSortOrder,
+) bool {
+	if quals.modifiers != "" {
+		// Before the sort, because the shell sorts what the modifiers
+		// produced rather than what they were given: `*/*(N:e)` answers
+		// `md txt` for names that arrived as `b.txt c.md`.
+		for i, w := range out {
+			m, ok := r.applyGlobModifiers(w, quals.modifiers)
+			if !ok {
+				return false
+			}
+			out[i] = m
+		}
+	}
+	switch {
+	case quals.unsorted:
+		// `oN`: the order the walk read the directories in, untouched.
+	case len(quals.sorts) > 0:
+		if !r.sortQualified(out, paths, quals.sorts) {
+			return false
+		}
+	case ordered:
+		r.sortMatchesBy(out, paths, order)
+	default:
+		r.sortMatches(out)
+	}
+	return true
+}
+
+// starStarKeepsItsSeparator reports whether a zero-level `**` is written with
+// the separator the pattern put in front of it, which is whether everything
+// ahead of the last `**` in parts spells a name out. See Runner.spelledOut.
+func (r *Runner) starStarKeepsItsSeparator(parts []string) bool {
+	for j := len(parts) - 1; j >= 0; j-- {
+		if parts[j] == "**" {
+			return r.spelledOut(parts[:j])
+		}
+	}
+	return false
+}
+
+// flushHeldSlashes writes the held empty components of a Runner.glob walk
+// onto every directory in dirs, in place: n held components mean n+1 slashes
+// between the two real ones, and the join supplies one of them — except
+// against a directory already ending in a separator, the root, where it
+// supplies none.
+func flushHeldSlashes(dirs []string, held int) {
+	if held == 0 {
+		return
+	}
+	for j, dir := range dirs {
+		n := held
+		if !strings.HasSuffix(dir, "/") {
+			n++
+		}
+		dirs[j] = dir + strings.Repeat("/", n)
+	}
+}
+
+// settleAGlobMiss is what a pattern's miss comes to once the walk is over:
+// refused, handed to the csh_null_glob unit, or nothing at all. Deferred by
+// Runner.glob, which sets r.globMissed where the walk found nothing; whole is
+// the field as written, for the refusal to name.
+func (r *Runner) settleAGlobMiss(whole string) {
+	if r.givingUpAlready() {
+		// The pattern was rejected while it was being read, or something
+		// before it gave up, and either way what is running is already
+		// on its way out. Reporting a miss on top of that says the
+		// pattern matched nothing, which is a different and weaker claim
+		// than the one already made.
+		//
+		// It also keeps one refusal to one sentence where a word is
+		// expanded more than once. A redirection target is expanded in
+		// three views — see Runner.expandRedirectTargetViews — so a
+		// pattern that misses in the target of `cat < nosuch*` reaches
+		// here twice, and the second pass finds the first pass's
+		// unwinding here. Naming only controlExit covered the shell that
+		// stops and not the one that gives up the statement, which wrote
+		// the complaint twice.
+		r.globMissed = false
+		return
+	}
+	if r.globMissed {
+		// The axis is asked whether or not the option has already
+		// decided, so a dialect that answered nothing about it is still
+		// told so.
+		axis := r.ask(r.sem().GlobNoMatchIsError, "an unmatched pattern being an error")
+		// Two routes to one refusal, and they order themselves against
+		// the emptying option differently — see UnmatchedPatternIsError,
+		// where the measurement for each is written down. The option is
+		// a script's own request and wins outright; the axis is the
+		// shell's standing answer and yields to a script that asked for
+		// the word to be deleted.
+		//
+		// Reporting it and then passing the pattern through was the same
+		// report-then-continue bug as the others, which is why neither
+		// route stops at the diagnostic.
+		switch {
+		case r.globUnit != nil && r.cshNullGlob && !r.MatchOption(UnmatchedPatternIsEmpty):
+			// One pattern of several: deleted, and the unit decides.
+			// See interp/cshnullglob.go.
+			r.globUnit.missed = true
+		case r.MatchOption(UnmatchedPatternIsError) ||
+			(axis && !r.MatchOption(UnmatchedPatternIsEmpty)):
+			r.refuseUnmatchedPattern(globUnescape(whole))
+		}
+	} else if r.globUnit != nil {
+		r.globUnit.matched = true
+	}
+	r.globMissed = false
+}
+
+// globStarStarLevel is one level-crossing `**` component of Runner.glob's
+// walk: the directories it stands in, and everything beneath them. listed is
+// what the component ahead of it listed, and last whether nothing real
+// follows it. It answers the matches, the set the walk may go on from, and
+// selfDirs with the zero-level matches marked — made where it was nil and a
+// mark is needed.
+func (r *Runner) globStarStarLevel(
+	dirs, listed []string,
+	selfDirs map[string]bool,
+	last, zeroLevelFromAListing, seeHidden, unsorted bool,
+) (next []string, onward, self map[string]bool) {
+	// Where a zero-level `**` takes its match from, which is the one
+	// question about `**` the panel splits three ways. On, it is the
+	// directory the walk stands in — `d/**` names `d/`. Off, it is
+	// what the component ahead of this one listed, which is nothing
+	// where the path was spelled out and a plain file where the
+	// listing held one. See
+	// StarStarZeroLevelIsTheDirectoryItStartsFrom.
+	selfIsTheStart := r.MatchOption(StarStarZeroLevelIsTheDirectoryItStartsFrom)
+	onward = map[string]bool{}
+	if last && !selfIsTheStart && zeroLevelFromAListing {
+		for _, m := range listed {
+			if selfDirs == nil {
+				selfDirs = map[string]bool{}
+			}
+			next = append(next, m)
+			selfDirs[m] = true
+		}
+	}
+	for _, dir := range dirs {
+		if !last || selfIsTheStart {
+			// The directory itself: an answer where this is the last
+			// component, and a place to carry on from where it is
+			// not. The dialect that takes its zero-level match from
+			// the listing above still needs the second of those, so
+			// only the *answer* hangs on the option.
+			next = append(next, dir)
+			if last {
+				if selfDirs == nil {
+					selfDirs = map[string]bool{}
+				}
+				selfDirs[dir] = true
+			}
+		}
+		// The directory the component starts from is one the walk
+		// may go on from however it was reached, in two of the three
+		// — measured, `s/**/x` through a symlink `s` is `s/x` in
+		// bash 5.3.15 and in zsh, and no match at all in ksh93. The
+		// rule bounds where a `**` **descends to**, and this is
+		// whether the pattern naming a starting point is exempt from
+		// it. See StarStarPatternsReadLinkedDirectories.
+		if r.linkedToAPhysicalWalk(dir) {
+			continue
+		}
+		onward[dir] = true
+		next = r.appendDescendants(next, dir, seeHidden, onward)
+	}
+	if !unsorted {
+		r.sortMatches(next)
+	}
+	return next, onward, selfDirs
+}
+
+// globSpelledLevel is one component of Runner.glob's walk that spells a name
+// out: each directory joined to it, kept where the path is there. See the
+// case in Runner.glob for why it is looked up rather than listed.
+func (r *Runner) globSpelledLevel(dirs []string, part string) []string {
+	var next []string
+	lit := globUnescape(part)
+	for _, dir := range dirs {
+		joined := globJoin(dir, lit)
+		if _, err := r.lstat(joined); err != nil {
+			continue
+		}
+		next = append(next, joined)
+	}
+	return next
+}
+
+// globDescribedLevel is one pattern component of Runner.glob's walk: what
+// matches it in each directory's listing.
+func (r *Runner) globDescribedLevel(
+	dirs []string,
+	part string,
+	holdsAStarStar, filterListing bool,
+	ignore []string,
+	seeHidden bool,
+) []string {
+	// A pattern component in a field that holds a level-crossing
+	// `**` is read physically in the dialect that walks such a field
+	// rather than descending it, so a directory reached through a
+	// symbolic link is not listed: `*/*/**` names nothing under a
+	// linked `t` in ksh93 while `*/*` lists three names under it in
+	// the same shell. A **literal** component is joined and stat'd
+	// rather than listed, so it reaches through the link in every
+	// column — `*/a/**` is `t/a/b …` there too, which is why this
+	// asks the same question globZeroLevelSource asks.
+	describes := r.describesRatherThanSpells(part)
+	physical := holdsAStarStar && describes
+	// A component that spelled a name rather than describing one
+	// reaches the filesystem by a lookup and not by a listing, so
+	// the listing filter has nothing to look at. Measured on
+	// ksh93u+ 2026-09-16: `FIGNORE='b.txt'` takes nothing out of
+	// `*/b.txt` while it empties `d/*` of everything but `.` and
+	// `..`, and `FIGNORE='d'` leaves `d/*` alone while it makes
+	// `*/b.txt` a word with no match at all.
+	var listingIgnore []string
+	if filterListing && describes {
+		listingIgnore = ignore
+	}
+	o := r.patternOpts(part)
+	o.fold = r.MatchOption(GlobFoldsCase)
+	// The subjects are the names in each directory, which are not
+	// read yet; the pattern is what there is to ask about, and a
+	// pattern of ASCII against a name that is not is the case the
+	// narrowing leaves alone anyway — an ASCII letter folds the same
+	// way in every locale.
+	o.foldWide = o.fold && r.caseFoldReachesBeyondASCII(part)
+	var next []string
+	for _, dir := range dirs {
+		if physical && r.linkedToAPhysicalWalk(dir) {
+			continue
+		}
+		next = append(next, r.matchIn(dir, part, o, seeHidden, listingIgnore)...)
+	}
+	return next
+}
+
+// globExcluded is the paths of Runner.glob's walk that the `~` exclusions
+// leave, each matched as the word render makes of it.
+func (r *Runner) globExcluded(dirs, excl []string, render func(string) (string, bool)) []string {
+	var kept []string
+	for _, d := range dirs {
+		w, ok := render(d)
+		if !ok {
+			continue
+		}
+		if r.excludedBy(w, excl) {
+			continue
+		}
+		kept = append(kept, d)
+	}
+	return kept
+}
+
+// globWordsOf is the words Runner.glob's walk comes to: each kept path
+// rendered the way the pattern was written, less what the dialect's ignore
+// parameter takes out of the whole word, as a code qualifier replaced it or
+// with its mark behind it. paths is the path behind each word, where
+// keepPaths asks for it, and nil otherwise.
+func (r *Runner) globWordsOf(
+	dirs []string,
+	replaced [][]string,
+	render func(string) (string, bool),
+	mark func(string) string,
+	trail string,
+	filterListing bool,
+	ignore []string,
+	keepPaths bool,
+) (out, paths []string) {
+	out = make([]string, 0, len(dirs))
 	if keepPaths {
 		paths = make([]string, 0, len(dirs))
 	}
@@ -1847,52 +1976,43 @@ func (r *Runner) glob(field string) ([]string, bool) {
 			paths = append(paths, d)
 		}
 	}
-	if quals.modifiers != "" {
-		// Before the sort, because the shell sorts what the modifiers
-		// produced rather than what they were given: `*/*(N:e)` answers
-		// `md txt` for names that arrived as `b.txt c.md`.
-		for i, w := range out {
-			m, ok := r.applyGlobModifiers(w, quals.modifiers)
-			if !ok {
-				return nil, false
-			}
-			out[i] = m
+	return out, paths
+}
+
+// globDescendable is what Runner.glob's walk goes on into after component i:
+// the matches that are directories, through the gate like every stat — a
+// match the policy hides is not descended into, the same as a match that is
+// no directory.
+func (r *Runner) globDescendable(dirs, parts []string, i int, onward map[string]bool) []string {
+	// A `**` component answers this itself, because the set it hands
+	// on need not be the set it matched: it walked without following
+	// a symbolic link, and whether a link it listed is a level the
+	// next component may look inside is the dialect's to say. Two
+	// questions, not one, because the panel answers them with
+	// different columns. Where nothing real follows — `**/`, where
+	// this filter is producing the answer rather than choosing where
+	// to look next — StarStarSeesLinkedDirectories decides. Where a
+	// component does follow, ComponentBehindStarStarSeesLinkedLevels
+	// does — except of a `**` that both begins the word and has one
+	// separator behind it, which is measured rather than chosen and
+	// is written out at the option. `i` is the component's own index
+	// because the run of `**` has already collapsed to one.
+	behind := !lastComponent(parts, i) &&
+		(i > 0 || parts[i+1] == "") &&
+		r.MatchOption(ComponentBehindStarStarSeesLinkedLevels)
+	sees := onward == nil ||
+		(lastComponent(parts, i) && r.MatchOption(StarStarSeesLinkedDirectories)) ||
+		behind
+	var kept []string
+	for _, d := range dirs {
+		if !sees && !onward[d] {
+			continue
+		}
+		if info, err := r.stat(d); err == nil && info.IsDir() {
+			kept = append(kept, d)
 		}
 	}
-	switch {
-	case quals.unsorted:
-		// `oN`: the order the walk read the directories in, untouched.
-	case len(quals.sorts) > 0:
-		if !r.sortQualified(out, paths, quals.sorts) {
-			return nil, false
-		}
-	case ordered:
-		r.sortMatchesBy(out, paths, order)
-	default:
-		r.sortMatches(out)
-	}
-	if len(out) == 0 {
-		// Everything matched was the starting point itself — `**` over an
-		// empty directory — which is no match at all.
-		return missed()
-	}
-	// The `[n,m]` subscripts last, counting into the list in the order it is
-	// written in — after the modifiers and the sort, measured: `*([1]:e)` is
-	// the first of the *extensions* in name order, and `*(om[1])` is the
-	// newest file (see interp/globqualsort.go).
-	//
-	// Apart from the tests, because the two empty a list for different
-	// reasons: what the tests left empty is a pattern that matched nothing,
-	// and what a subscript empties is a selection that came to nothing.
-	// Measured — `*([9])` in a directory with six matches writes no word at
-	// status 0, where `zz*([1])` is the ordinary `no matches found`.
-	if len(quals.picks) > 0 {
-		out = pickRanges(out, quals.picks)
-		if len(out) == 0 {
-			return nil, true
-		}
-	}
-	return out, false
+	return kept
 }
 
 // globMark is what a name the pattern produced is written with after it, or

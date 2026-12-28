@@ -132,13 +132,14 @@ func (r *Runner) fireDebugTrapOverAFunctionPrefixEntry(
 		return
 	}
 	for i := len(undo) - 1; i >= 0; i-- {
-		if undo[i].name == name {
-			now := r.saveVar(name)
-			r.restoreVar(undo[i])
-			r.fireDebugTrapOverAssignmentText(ctx, text)
-			r.restoreVar(now)
-			return
+		if undo[i].name != name {
+			continue
 		}
+		now := r.saveVar(name)
+		r.restoreVar(undo[i])
+		r.fireDebugTrapOverAssignmentText(ctx, text)
+		r.restoreVar(now)
+		return
 	}
 	r.fireDebugTrapOverAssignmentText(ctx, text)
 }

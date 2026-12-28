@@ -395,6 +395,9 @@ var theRoadToAPlainBuiltin = []string{
 	// asks the same question first and hands a command that waits to
 	// simpleCommand, so the route never makes the firing itself.
 	"debugTrapWaitsForTheWords", "fireDebugTrapOverTheWords", "running",
+	// And whether it waits behind a prefix (#8019), which only a command
+	// that waits asks: plainBuiltinShape takes no prefix either.
+	"debugFiresBehindThePrefix",
 }
 
 // TestThePlainBuiltinRoadIsTheOneItWasCheckedAgainst fails when what

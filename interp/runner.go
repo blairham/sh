@@ -10767,7 +10767,13 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	// And the DEBUG firing that waited for the words, ahead of the prefix
 	// and the redirections as they are. See
 	// Semantics.DebugTrapFiresOnceTheWordsAreExpanded.
-	if waits && !r.fireDebugTrapOverTheWords(ctx, started, argv) {
+	// Unless a prefix stored ahead of the redirections fires first, which
+	// puts this firing behind it. See Runner.debugFiresBehindThePrefix.
+	behindThePrefix := waits && r.debugFiresBehindThePrefix(c, argv)
+	var wordsAtTheFiring []string
+	if behindThePrefix {
+		wordsAtTheFiring = slices.Clone(argv)
+	} else if waits && !r.fireDebugTrapOverTheWords(ctx, started, argv) {
 		return nil
 	}
 	// The operand positions belong to this command alone: a command
@@ -11279,6 +11285,10 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		if r.storeThePrefixAheadOfTheRedirections(ctx, c, argv, walk, local) {
 			return nil
 		}
+	}
+	// The firing the prefix went ahead of. See Runner.debugFiresBehindThePrefix.
+	if behindThePrefix && !r.fireDebugTrapOverTheWords(ctx, started, wordsAtTheFiring) {
+		return nil
 	}
 	// Whether the prefix traced after the redirections failed to expand,
 	// written by the late trace line. A pointer made only on the route that
@@ -12612,6 +12622,11 @@ func (r *Runner) runAPrefixedProgram(
 			cycle := ex.outputParameterIsACycle(name)
 			held.hold(ex, name, value)
 			ex.holdPrefixEntryOverACycle(name, cycle)
+		}
+		// And the entry fires, with the value held where the action can see
+		// it. See Semantics.DebugTrapFiresForEachPrefixAssignment.
+		if ok && ex.debugFiresForEachAssignment() {
+			ex.fireDebugTrapOverAssignmentText(ctx, assignmentOperatorText(a)+part)
 		}
 		if r.prefixWritesAnElementThroughItsReference(landsOn) {
 			// The element's array goes to the child as `b[1]=Z` sends it,
@@ -15356,6 +15371,7 @@ func (r *Runner) applyTheFunctionPrefix(
 		// interp/prefixdiscipline.go. A scoped prefix stores into a cell
 		// the call just made, which no hook is watching — see
 		// Runner.prefixScopedToTheCall.
+		before := r.valueBeforeAnAssignment(a, held)
 		r.storePrefixQuietlyIfTakenBack(ctx, a, held, !scoped, fresh, takenBack)
 		if r.ctl == controlExit {
 			// The store was refused and the refusal ended the shell —
@@ -15384,6 +15400,11 @@ func (r *Runner) applyTheFunctionPrefix(
 			// -x target="bar"` in bash 5.3.20. See
 			// interp/namerefprefix.go.
 			r.exportedPut(held, on)
+		}
+		// And the entry fires, where each one does. See
+		// Runner.fireDebugTrapOverAFunctionPrefixEntry.
+		if r.debugFiresForEachAssignment() {
+			r.fireDebugTrapOverAFunctionPrefixEntry(ctx, a, held, before, scoped, undo)
 		}
 	}
 	return undo, callHeld
@@ -15534,6 +15555,7 @@ func (r *Runner) applyTheBuiltinPrefix(
 			held = append(held, landsOn)
 			continue
 		}
+		before := r.valueBeforeAnAssignment(a, landsOn)
 		r.storePrefixQuietlyIfTakenBack(ctx, a, landsOn, kind.kind != prefixBeforeRegularBuiltin, fresh, takenBack)
 		held = append(held, landsOn)
 		if r.prefixStoresAnArray(a) {
@@ -15553,6 +15575,11 @@ func (r *Runner) applyTheBuiltinPrefix(
 			// a name that was never exported goes back to unspoken
 			// rather than to a recorded `false`.
 			r.exportedPut(landsOn, on)
+		}
+		// And the entry fires, where each one does. See
+		// Semantics.DebugTrapFiresForEachPrefixAssignment.
+		if r.debugFiresForEachAssignment() {
+			r.fireDebugTrapOverAnAssignment(ctx, a, landsOn, before)
 		}
 	}
 	return undo, held
@@ -19356,7 +19383,7 @@ func (r *Runner) assignmentsAloneCommand(ctx context.Context, c *syntax.SimpleCm
 		defer func() {
 			if r.ctl == controlNone {
 				status := r.status
-				r.fireDebugTrapOverTheWords(ctx, started, r.storedAssignmentWords(c.Assigns))
+				r.fireDebugTrapOverTheAssignments(ctx, started, c.Assigns)
 				r.status = status
 			}
 		}()

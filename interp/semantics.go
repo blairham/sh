@@ -35516,6 +35516,41 @@ type Semantics struct {
 	// TestADebugTrapFiresOnceWhateverTheRedirections.
 	DebugTrapFiresForEachRedirection Answer
 
+	// DebugTrapFiresForEachPrefixAssignment fires the DEBUG trap again for
+	// each entry of an assignment prefix once it is stored, and for each
+	// assignment of a command of assignments alone, with
+	// RunningCommand.Assignment saying the one word is `name=value` written
+	// as it is. An entry stored ahead of the redirections, in front of a
+	// special builtin or a function, fires ahead of the command's own firing;
+	// one in front of a regular builtin or a program fires after the
+	// redirections. No fires once for the command.
+	//
+	// **Whether a stored assignment is a firing of its own decides**, and
+	// where it is stored decides its place. Measured 2026-12-28, `-c` and a
+	// script, five runs a row, every run identical, with the action
+	// printing `C=[${.sh.command}] x=$x` (#8019):
+	//
+	//	LINE                          ksh93u+ 2012-08-01
+	//	x=1 y=2 true 2>/dev/null      [true] x=, [2> /dev/null] x=, [x=1] x=1, [y=2] x=1
+	//	x=1 /bin/echo hi              [/bin/echo hi] x=, [x=1] x=1
+	//	x=1 : 2>/dev/null             [x=1] x=1, [:] x=1, [2> /dev/null] x=1
+	//	f() { :; }; x=1 f             [x=1] x=1, [f] x=1, [:] x=1
+	//	function g { :; }; x=1 g      [g] x=, [x=1] x=
+	//	x="a b" true                  [true] x=, [x=a b] x=a b
+	//	x=1 y=2                       [x=1] x=1, [y=2] x=1
+	//
+	// bash 5.3.20 and zsh 5.9.3 fire once, `T[x=1 y=2 true 2> /dev/null]`.
+	//
+	// unpinned ksh: no corpus row sets a DEBUG trap over a prefix. Pinned by
+	// TestADebugTrapFiresForEachPrefixAssignment.
+	//
+	// unpinned bash: the same reach. Pinned by
+	// TestADebugTrapFiresOnceWhateverThePrefix.
+	//
+	// unpinned zsh: the same reach. Pinned by
+	// TestADebugTrapFiresOnceWhateverThePrefix.
+	DebugTrapFiresForEachPrefixAssignment Answer
+
 	// DebugTrapSublists is whether an `&&`/`||` list fires the DEBUG trap
 	// once for the whole list or once per operand. The layer outside
 	// DebugTrapPipelines, and the last one a statement has.

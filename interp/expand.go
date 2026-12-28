@@ -1842,6 +1842,9 @@ func (r *Runner) readParamSource(e *syntax.ParamExpr) (value string, set, subscr
 	if v, iset, element := r.namerefReadsAnElement(e.Name); element {
 		return v, iset, false
 	}
+	if v, iset, outward := r.outwardPlainRead(e.Name); outward {
+		return v, iset, false
+	}
 	// A special parameter supplies a *value*; it does not skip the operators.
 	// Returning here was a bug: `${1##*/}` left its argument untouched,
 	// because the positional parameter answered and the trim never ran.

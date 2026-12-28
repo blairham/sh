@@ -81,7 +81,14 @@ func (h *cycleWarnHold) figure() int {
 // the cycle through the shell's own reference, `declare -n y=x` (#7955).
 func (r *Runner) payOutwardValueOperator(e *syntax.ParamExpr, value string, set bool) {
 	h := &r.cycleWarns
-	if h.e == nil || h.e.Name != e.Name || h.e.Op != e.Op || h.extra != 0 || !set || !readsTheValue(e) {
+	if h.e == nil || h.e.Name != e.Name || h.e.Op != e.Op || h.extra != 0 {
+		return
+	}
+	if e.Op == syntax.ParamTransform && e.Transform == 'a' {
+		r.payOutwardAttributeTransform(e)
+		return
+	}
+	if !set || !readsTheValue(e) {
 		return
 	}
 	whole := r.wholeArrayIndex(e)
@@ -108,6 +115,45 @@ func (r *Runner) payOutwardValueOperator(e *syntax.ParamExpr, value string, set 
 			h.extra = 2
 		}
 	}
+}
+
+// payOutwardAttributeTransform is the `@a` case of payOutwardValueOperator:
+// through a reference resolving outward, the attribute transform says one
+// warning fewer than its figure over a whole subscript, and over the plain
+// name when the shell's own cell is a list. Measured 2026-12-28 on bash
+// 5.3.20, `-c`, five runs a row, every run identical, from `g(){ declare -n
+// x=y y=x; : "LINE"; }; g`:
+//
+//	                x=ab  declare -i x=3  x=(ab 78)  x=()  declare -A x=([k]=ab)
+//	${x@a}             3               3          2     2                     2
+//	${x[0]@a}          4               4          4     4                     4
+//	${x[@]@a}          3               3          3     3                     3
+//
+// The same over `local -n x=x`, after the pair its declaration says (#7975).
+func (r *Runner) payOutwardAttributeTransform(e *syntax.ParamExpr) {
+	if !r.elementResolvesOutward(e.Name) {
+		return
+	}
+	// With no x of the shell's own the figure stands: `${x[@]@a}` is 4 there
+	// and `declare x` is enough to make it 3.
+	if sc := r.outermostScopeHolding(e.Name); sc == nil || !bindingNamesSomething(bindingFromScope(sc, e.Name)) {
+		return
+	}
+	switch {
+	case r.wholeArrayIndex(e):
+		r.cycleWarns.extra = -1
+	case e.Index == nil && r.shellsOwnCellIsAnAssignedList(e.Name):
+		r.cycleWarns.extra = -1
+	}
+}
+
+// shellsOwnCellIsAnAssignedList reports whether name's own cell is a list
+// that was given one, even an empty one: `x=()` is, and `declare -a x` is
+// not — `${x@a}` through the cycle says 2 warnings over the first and 3 over
+// the second, measured beside payOutwardAttributeTransform (#7975).
+func (r *Runner) shellsOwnCellIsAnAssignedList(name string) bool {
+	defer r.liftWhereOutward(name)()
+	return r.nameIsAList(name) && !r.attrHas(name, attrDeclaredOnlyCompound)
 }
 
 // readsTheValue reports whether e's operator works on the value it read,

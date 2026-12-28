@@ -3364,6 +3364,32 @@ func (r *Runner) shellsOwnCellIsAList(name string) bool {
 	return list
 }
 
+// outwardPlainRead is the plain name's value read through a reference that
+// resolves outward: the circular warning, and the shell's own cell read as
+// any name is — element 0 of a list, and nothing where that is unset.
+// Measured 2026-12-27 on bash 5.3.20, `-c`, five runs a row, every run
+// identical, as `CELL; g(){ declare -n x=y y=x; echo "[LINE]"; }; g`:
+//
+//	x=([1]=q)     ${x} []  ${x-d} [d]  ${x+p} []  ${#x} 0  ${x@Q} []
+//	x=()          ${x-d} [d]  ${x+p} []  ${x@Q} []
+//	declare -A x=([k]=ab [0]=)   ${x-d} []  ${x+p} [p]  ${x@Q} ['']
+//
+// one warning each. Here the read found the list's first element whatever
+// its subscript, and a table's key 0 not at all (#7975).
+func (r *Runner) outwardPlainRead(name string) (value string, set, outward bool) {
+	if slices.Contains(r.arithOutward.lifted, name) || !r.referenceResolvesOutward(name) {
+		return "", false, false
+	}
+	r.warnAboutACycle(name)
+	putBack := r.liftToTheShellsOwnCell(name)
+	if putBack == nil {
+		return "", false, false
+	}
+	defer putBack()
+	value, set = r.getVar(name)
+	return value, set, true
+}
+
 // liftWhereOutward takes the shadow off name where it is a reference
 // resolving outward, and hands back what puts it on again — a function that
 // does nothing where there was no shadow to take off.

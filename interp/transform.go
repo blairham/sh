@@ -37,7 +37,7 @@ func (r *Runner) transformParam(e *syntax.ParamExpr, name, value string, set boo
 	case 'A':
 		return r.assignmentStatement(name, value, set)
 	case 'a':
-		return r.attributeLetters(name)
+		return r.attributeLettersOfTheCellRead(name)
 	case 'L':
 		return strings.ToLower(value)
 	case 'U':
@@ -62,7 +62,7 @@ func (r *Runner) transformElems(e *syntax.ParamExpr, elems []string) []string {
 	case 'a':
 		// The attributes belong to the name, so every element answers with
 		// the same letters — measured `a a` for a two-element array.
-		letters := r.attributeLetters(e.Name)
+		letters := r.attributeLettersOfTheCellRead(e.Name)
 		out := make([]string, len(elems))
 		for i := range out {
 			out[i] = letters
@@ -204,6 +204,16 @@ func doubleQuotedForInput(v string) string {
 		return dollarQuotedForInput(v)
 	}
 	return doubleQuoted(v)
+}
+
+// attributeLettersOfTheCellRead is @a's letters for the cell the read lands
+// on: through a reference that resolves outward that is the shell's own, so
+// `x=(ab 78); g(){ declare -n x=y y=x; echo "${x@a}"; }; g` says `a` in bash
+// 5.3.20 and `declare -A x` then `A`, where here the call's reference
+// answered with nothing (#7975).
+func (r *Runner) attributeLettersOfTheCellRead(name string) string {
+	defer r.liftWhereOutward(name)()
+	return r.attributeLetters(name)
 }
 
 // attributeLetters is @a: one letter per attribute the name carries, in the

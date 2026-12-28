@@ -261,7 +261,9 @@ func (r *Runner) walkThePrefixBeforeTheRedirections(
 		// cell breaks the cycle for the entries behind. See
 		// interp/namerefprefix.go.
 		cycle := r.outputParameterIsACycle(a.Name)
-		if cycle || (a.Index == nil && r.referenceResolvesOutward(a.Name)) {
+		// And a chain that reaches a self reference says the same one
+		// (#8008, interp/selfrefchain.go).
+		if cycle || (a.Index == nil && (r.referenceResolvesOutward(a.Name) || r.chainReachesASelfReference(a.Name))) {
 			// A reference resolving outward says the same one, and the
 			// entry is held for the command as any other: measured
 			// 2026-12-27 on bash 5.3.20, `x=G; g(){ declare -n x=y y=x; x=1

@@ -2449,6 +2449,12 @@ func Semantics() interp.Semantics {
 	// cannot refer to local variable` and the call ends at 1 (#7951). See
 	// interp.Semantics.GlobalNamedReferenceAimsOnlyOutward.
 	s.GlobalNamedReferenceAimsOnlyOutward = interp.Yes
+	// And a program's prefix that would aim that reference at the call's
+	// own is refused, the program not run and the status 1: measured
+	// 2026-12-28, `x=5; function f { typeset -n x; x=x /bin/echo RAN; echo
+	// st=$?; }; f` (#8004). See
+	// interp.Semantics.ProgramsPrefixAimingTheCallsOwnReferenceIsRefused.
+	s.ProgramsPrefixAimingTheCallsOwnReferenceIsRefused = interp.Yes
 	// And a plain `unset` of a `function` body's own self reference removes
 	// the shell's own name and leaves the reference aimed: measured
 	// 2026-12-27, `x=5; function f { typeset -n x=x; unset x; x=9; }; f; echo

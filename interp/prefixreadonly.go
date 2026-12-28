@@ -194,7 +194,10 @@ func (r *Runner) frozenPrefixNames(assigns []*syntax.Assign) []string {
 // ordinary name), `path=(a b) true` (a container), `foo=(x) /bin/echo` over a
 // tie's array half, and `private -a v; v=(x) true` (#6485).
 func (r *Runner) prefixEntryIsFrozen(a *syntax.Assign) bool {
-	if r.attrHas(a.Name, attrReadonly) && !r.prefixMakesAFreshCell {
+	if r.attrHas(a.Name, attrReadonly) && (!r.prefixMakesAFreshCell || r.prefixToTheCallsOwnLocal(a.Name)) {
+		// A keyword call's fresh cell is no way round the running body's
+		// own frozen local, which the prefix is kept over. See
+		// Runner.ownFrozenLocalRefusesTheBuiltinsPrefix (#8004).
 		return true
 	}
 	return a.IsArray && a.Index == nil && len(a.Members) == 0 &&
@@ -564,13 +567,21 @@ func (r *Runner) refusePrefixesNow(assigns []*syntax.Assign, p prefixCommand, re
 		// the common path entirely.
 		return false, false
 	}
-	if !r.prefixRefusalApplies(p) {
+	ownLocal := r.ownFrozenLocalRefusesTheBuiltinsPrefix(frozen, p)
+	if !ownLocal && !r.prefixRefusalApplies(p) {
 		// Not a refusal in this position. The name still keeps its value —
 		// the caller leaves it unassigned on the strength of the first result
 		// — and the command runs with nothing said.
 		return true, false
 	}
 	fatal, skip, giveUpTheLine, unanswered := r.prefixRefusalCost(p)
+	if report && ownLocal {
+		// Located as the builtin speaks. See
+		// Runner.ownFrozenLocalRefusesTheBuiltinsPrefix.
+		outer := r.prefixValueSpeaker
+		r.prefixValueSpeaker = prefixValueSpeakerBuiltin
+		defer func() { r.prefixValueSpeaker = outer }()
+	}
 	if report {
 		// A shell that carries on names *every* frozen name in the prefix,
 		// in written order; one that gives the command up stops at the first.

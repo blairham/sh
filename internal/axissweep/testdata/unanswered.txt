@@ -273,6 +273,7 @@ ash   PrintfQuoteOfNoArgumentIsEmpty
 ash   PrintfRefusedOperandKeepsItsLeadingNumber
 ash   PrintfTimeOperandIsADateString
 ash   ProducedIntegerReadsInItsBase
+ash   ProgramsPrefixAimingTheCallsOwnReferenceIsRefused
 ash   ReadArrayDefault
 ash   ReadArrayTakesOneNameOnly
 ash   ReadEchoLettersWriteTheValues
@@ -722,6 +723,7 @@ dash  PrintfRefusedOperandKeepsItsLeadingNumber
 dash  PrintfReportsAMissingHexDigit
 dash  ProducedIntegerReadsInItsBase
 dash  ProducedParameterListing
+dash  ProgramsPrefixAimingTheCallsOwnReferenceIsRefused
 dash  RangeOperandBackslash
 dash  ReadArrayDefault
 dash  ReadArrayTakesOneNameOnly
@@ -967,6 +969,7 @@ zsh   PrintfHexFloatDefaultIsTwelveDigits
 zsh   PrintfHexFloatZeroFillPrecedesThePrefix
 zsh   PrintfOutputPrecedesComplaint
 zsh   PrintfReportsAMissingHexDigit
+zsh   ProgramsPrefixAimingTheCallsOwnReferenceIsRefused
 zsh   ReadCountAtTheEndSticksTheDescriptor
 zsh   ReadCountFillsTheFirstNameWhole
 zsh   ReadCountJudgesTheNamesAfterTheFirst

@@ -12273,6 +12273,12 @@ func (r *Runner) runAPrefixedProgram(
 			// interp/dottednoparent.go.
 			break
 		}
+		if r.programsPrefixAimsTheCallsOwnReferenceInward(a, value) {
+			// Refused, and the program is not run. See
+			// Semantics.ProgramsPrefixAimingTheCallsOwnReferenceIsRefused.
+			held.release(ex)
+			return nil
+		}
 		if r.prefixEntryIsFrozen(a) && r.prefixRefusalEndsTheWalk(external) {
 			// Its own value expanded, in the columns that evaluate it before
 			// refusing the name, and the walk ends here: the entries behind a

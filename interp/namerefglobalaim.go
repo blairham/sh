@@ -3,7 +3,11 @@
 
 package interp
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/blairham/sh/syntax"
+)
 
 // A `function` body's own reference that is named like a global, aimed by a
 // value at something of the call's own.
@@ -57,6 +61,37 @@ func (r *Runner) refusedAsALocalAimOfAGlobalsName(name, value string) bool {
 		"%[1]s: global reference cannot refer to local variable", name))
 	r.assignFailed = true
 	r.fatalQuiet()
+	return true
+}
+
+// programsPrefixAimsTheCallsOwnReferenceInward refuses a prefix in front of a
+// program, and reports whether it did, where the prefix's name is the running
+// `function` body's own unaimed reference and its value names the reference
+// itself, a local of the call, or a name that is nowhere yet: anything but a
+// name the shell's own scope holds. The sentence is the global aim's, the
+// program is not run, the status is 1 and the body goes on with the reference
+// still unaimed. See Semantics.ProgramsPrefixAimingTheCallsOwnReferenceIsRefused.
+func (r *Runner) programsPrefixAimsTheCallsOwnReferenceInward(a *syntax.Assign, value string) bool {
+	if a.Index != nil || len(r.scopes) == 0 {
+		return false
+	}
+	sc := r.scopes[len(r.scopes)-1]
+	if target, ok := r.nameref[a.Name]; !ok || target != "" || !sc.keyword || !sc.shadowsValue(a.Name) {
+		return false
+	}
+	base := aimedBaseName(value)
+	if base == "" || (base != a.Name && !sc.shadowsValue(base) && r.nameIsHeldAnywhere(base)) {
+		// A name the shell's own scope holds, which the reference could
+		// refer out to.
+		return false
+	}
+	if !r.ask(r.sem().ProgramsPrefixAimingTheCallsOwnReferenceIsRefused,
+		"a program's prefix aiming a function body's own reference at its own") {
+		return false
+	}
+	r.DiagnoseAsTheShellf("%s\n", Wording(r.diag().NamerefGlobalReachesALocal,
+		"%[1]s: global reference cannot refer to local variable", a.Name))
+	r.status = 1
 	return true
 }
 

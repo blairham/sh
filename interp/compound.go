@@ -2189,9 +2189,12 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	// bare `return` answers the function's last command there and the
 	// handler's entry status when it is written in the action itself. See
 	// Semantics.TrapReturnStatus.
+	//
+	// Put back by the one deferred restore below, with the frame, the line,
+	// the namespace, the execution unit, the loop floor and the tested
+	// context: see callFuncInPlace's plain restores.
 	savedOwnBody := r.trapActionOwnBody
 	r.trapActionOwnBody = false
-	defer func() { r.trapActionOwnBody = savedOwnBody }()
 	saved, savedIn, savedLine := r.Params, r.inFunc, r.funcLine
 	// The list the body is given is a list of its own, so what a `set` in
 	// the body replaces is that one — which is why the mark travels with the
@@ -2232,10 +2235,9 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 		File: origin.file, absFile: origin.absFile, Name: name, Keyword: fn.Keyword,
 		FuncLine: defLine, FuncAbsLine: defLine + origin.fileOffset, outerParams: saved,
 	})
-	defer r.popFrame()
 	// The line the call leaves behind, read from the caller's position as
 	// the frame's is. See interp/callerline.go.
-	defer r.leaveCallLine(r.enterCallLine(fn.Keyword))
+	callerLineBack := r.enterCallLine(fn.Keyword)
 	// And the arguments, where a debugger has asked for them. After the
 	// frame, because the entry records the depth it was taken at. Only a
 	// call that pushed pops: a call entered while the record was off is not
@@ -2261,25 +2263,42 @@ func (r *Runner) callFuncInPlace(ctx context.Context, fn *syntax.FuncDecl, name 
 	// See interp/namespace.go.
 	savedNamespace := r.namespace
 	r.namespace = r.namespaceOfFunction(fn.Name)
-	defer func() { r.namespace = savedNamespace }()
 	// A call is an execution unit, so a bare `exit` or `return` in the body
 	// reports what the *body* has run rather than what the caller left
 	// behind. Measured: `g() { return; }; false; g` reports 0 in the one
 	// column that keeps the register and 1 in the rest. See
 	// interp/unitstatus.go.
-	defer r.enterExecutionUnit()()
+	leaveTheUnit := r.enterExecutionUnit()
 	// Where the loops were when the call was made, for the dialects that do
 	// not let a `break` in the body reach them — see Runner.loopControlFloor.
 	savedFloor := r.callLoopFloor
 	r.callLoopFloor = r.loopDepth
-	defer func() { r.callLoopFloor = savedFloor }()
 	// And where the tested contexts were, which is the same shape one axis
 	// down: `set -e` and the ERR trap inherit a caller's exemption and the
 	// implicit return of Semantics.FailureTakesAnImplicitReturn does not.
 	// See Runner.callTested for the pair of snippets that part.
 	savedCallTested := r.callTested
 	r.callTested = r.tested
-	defer func() { r.callTested = savedCallTested }()
+	// The plain restores, put back by one deferred call rather than seven.
+	// Every one of them writes a field and reads none of the others, so their
+	// order among themselves changes nothing, and they still unwind after
+	// everything entered below them. This function holds more defers than the
+	// compiler will open-code, so each one is a runtime call on every function
+	// call. Folding seven into one gives back the cost the #7907 split of
+	// this function added.
+	//
+	// The two conditional restores above, the call arguments and the
+	// script's parameters, now unwind after these where they used to unwind
+	// before. They are independent fields too.
+	defer func() {
+		r.callTested = savedCallTested
+		r.callLoopFloor = savedFloor
+		leaveTheUnit()
+		r.namespace = savedNamespace
+		r.leaveCallLine(callerLineBack)
+		r.popFrame()
+		r.trapActionOwnBody = savedOwnBody
+	}()
 	// A function the dialect's prelude defined is the shell speaking rather
 	// than the script. See Runner.enterTheSpeaker.
 	defer r.leaveTheSpeaker(r.enterTheSpeaker(fn))

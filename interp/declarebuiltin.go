@@ -648,9 +648,10 @@ func (r *Runner) parseDeclareFlags(name string, args []string, known string) (re
 		// place a shell spells an option with a plus.
 		f.remove = a[0] == '+'
 		f.wordSigns += a[:1]
+		var status int
 		var refused bool
-		if pending, code, refused = r.readDeclareLetters(name, &f, a, args[i:], known, attached); refused {
-			return nil, f, code
+		if pending, status, refused = r.readDeclareLetters(name, &f, a, args[i:], known, attached); refused {
+			return nil, f, status
 		}
 	}
 	r.blockALaterPlus(&f)

@@ -117,6 +117,17 @@ var theFullRoad = map[string][]string{
 	},
 }
 
+// theRoadsPieces names the methods a road was split into for #7907, so that
+// the road is still read whole: what any piece reaches is what the road
+// reaches, and the pieces themselves are not questions of their own. A piece
+// listed here and missing from runner.go fails the test, as a road does.
+var theRoadsPieces = map[string][]string{
+	"assign": {
+		"refuseAnElementOverAnUnaimedReference", "assignCompoundBodyThroughAReference",
+		"assignBareArrayLiteral", "assignFlaggedElement", "assignIndexedElement", "assignScalarValue",
+	},
+}
+
 // TestTheFullRoadOfAnAssignmentIsTheOneThePlainStoreWasCheckedAgainst fails
 // when what `assign` or `setVarAs` reaches on the runner changes. See theFullRoad.
 func TestTheFullRoadOfAnAssignmentIsTheOneThePlainStoreWasCheckedAgainst(t *testing.T) {
@@ -125,28 +136,42 @@ func TestTheFullRoadOfAnAssignmentIsTheOneThePlainStoreWasCheckedAgainst(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := map[string]bool{}
+	methods := map[string]*ast.FuncDecl{}
 	for _, d := range f.Decls {
-		fn, ok := d.(*ast.FuncDecl)
-		if !ok || fn.Recv == nil || fn.Body == nil {
-			continue
+		if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv != nil && fn.Body != nil {
+			methods[fn.Name.Name] = fn
 		}
-		want, ok := theFullRoad[fn.Name.Name]
+	}
+	found := map[string]bool{}
+	for name, want := range theFullRoad {
+		fn, ok := methods[name]
 		if !ok {
 			continue
 		}
-		found[fn.Name.Name] = true
-		calls := map[string]bool{}
-		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			sel, ok := n.(*ast.SelectorExpr)
+		found[name] = true
+		pieces := theRoadsPieces[name]
+		bodies := []*ast.BlockStmt{fn.Body}
+		for _, p := range pieces {
+			pf, ok := methods[p]
 			if !ok {
+				t.Errorf("found no method %s, a piece of %s, in runner.go: update theRoadsPieces", p, name)
+				continue
+			}
+			bodies = append(bodies, pf.Body)
+		}
+		calls := map[string]bool{}
+		for _, body := range bodies {
+			ast.Inspect(body, func(n ast.Node) bool {
+				sel, ok := n.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				if id, ok := sel.X.(*ast.Ident); ok && id.Name == "r" && !slices.Contains(pieces, sel.Sel.Name) {
+					calls[sel.Sel.Name] = true
+				}
 				return true
-			}
-			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "r" {
-				calls[sel.Sel.Name] = true
-			}
-			return true
-		})
+			})
+		}
 		got := make([]string, 0, len(calls))
 		for name := range calls {
 			got = append(got, name)

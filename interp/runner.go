@@ -6085,6 +6085,9 @@ type Runner struct {
 	// the command's end takes back is being stored. See
 	// Runner.storePrefixQuietlyIfTakenBack.
 	storingATakenBackPrefix bool
+	// storingAKeptOwnLocalPrefix is set while a prefix kept over a `function`
+	// body's own local is stored. See Runner.prefixToTheCallsOwnLocal.
+	storingAKeptOwnLocalPrefix bool
 	// declarationOperands is where in the command's expanded words the
 	// `name=value` operands stand — the positions the expansion routed
 	// through Runner.expandAssignArg rather than through word expansion.
@@ -15239,7 +15242,11 @@ func (r *Runner) applyTheBuiltinPrefix(
 		// written — and only where the route takes the prefix back, since a
 		// kept one is an ordinary assignment (#7650).
 		fresh := false
-		persists := r.prefixPersistsAtThisBuiltin(argv[0], kind)
+		// A regular builtin's prefix to a `function` body's own local is kept,
+		// and exported, in the column that keeps it. See
+		// Runner.prefixToTheCallsOwnLocal (#7997).
+		ownLocal := kind.kind == prefixBeforeRegularBuiltin && r.prefixToTheCallsOwnLocal(a.Name)
+		persists := ownLocal || r.prefixPersistsAtThisBuiltin(argv[0], kind)
 		takenBack := !persists &&
 			!r.rosterKeepsThisPrefix(argv, c.Redirs) &&
 			r.subscriptedPrefixTakenBack(a)
@@ -15287,7 +15294,11 @@ func (r *Runner) applyTheBuiltinPrefix(
 			// give back. See Runner.callPrefixesLetTheNameGo, which is
 			// the other end of the frames an `unset` reaches into.
 			r.callPrefixesLetTheNameGo(landsOn)
-			r.persistingPrefixResetsATypedName(a, landsOn)
+			if !ownLocal {
+				// The local keeps its type: measured, `typeset -i y=1;
+				// y=1+1 true` leaves 2.
+				r.persistingPrefixResetsATypedName(a, landsOn)
+			}
 		}
 		// Whether a discipline hears about it is whether there is a
 		// store for it to hear about. A *regular* builtin's prefix is the
@@ -15296,6 +15307,13 @@ func (r *Runner) applyTheBuiltinPrefix(
 		// the name's owner is told of; a special builtin's persists, and
 		// a prefix that reached here through `command` before an
 		// external is the child's store. See interp/prefixdiscipline.go.
+		if ownLocal {
+			// A store the local keeps, exported. See
+			// Runner.storeAKeptOwnLocalPrefix.
+			r.storeAKeptOwnLocalPrefix(ctx, a, landsOn, fresh)
+			held = append(held, landsOn)
+			continue
+		}
 		r.storePrefixQuietlyIfTakenBack(ctx, a, landsOn, kind.kind != prefixBeforeRegularBuiltin, fresh, takenBack)
 		held = append(held, landsOn)
 		if r.prefixStoresAnArray(a) {
@@ -15338,6 +15356,14 @@ func (r *Runner) applyTheBuiltinPrefix(
 func (r *Runner) takeBackFunctionPrefix(undo []savedVar, scoped bool) {
 	for i := len(undo) - 1; i >= 0; i-- {
 		if r.matchesSavedVar(undo[i]) {
+			continue
+		}
+		if scoped && r.prefixToTheCallsOwnLocal(undo[i].name) {
+			// The call's cell was made over the caller's own local, which
+			// keeps the value and is exported: measured, `function f {
+			// typeset y=1; y=2 g; typeset -p y; }; function g { :; }; f`
+			// lists `typeset -x y=2`. See Runner.prefixToTheCallsOwnLocal.
+			r.exportedPut(undo[i].name, true)
 			continue
 		}
 		if !scoped && r.ask(r.sem().AssignmentPrefixPersistsAfterAFunction,

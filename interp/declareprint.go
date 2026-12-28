@@ -1691,6 +1691,15 @@ func bareAssignmentFlags(d declaration) []string {
 		// Ahead of every letter below because none of them can stand with it
 		// — the attribute says what the name *is*, and a reference carries
 		// none of the target's. See interp/nameref.go.
+		//
+		// Export is the one exception, and only a prefix kept over a
+		// `function` body's own reference puts it there, since `typeset -n
+		// -x` is refused: measured 2026-12-28 on ksh93u+, `v=7; function f {
+		// typeset -n x; x=v echo hi; typeset -p x; }; f` lists `typeset -n -x
+		// x=v` (#7997).
+		if d.exported {
+			return []string{"-n", "-x"}
+		}
 		return []string{"-n"}
 	}
 	// Not the clustered order: this engine leads with what the name *is

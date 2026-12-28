@@ -905,6 +905,8 @@ func Semantics() interp.Semantics {
 	// same either way round the `posix` switch in 5.3 — 3.2 is the build
 	// that moves under it, which is what macOS `/bin/sh` is (#2407).
 	s.AssignmentPrefixPersistsAfterAFunction = interp.No
+	// `f() { local y=1; y=2 true; echo $y; }; f` prints 1 in 5.3.20 (#7997).
+	s.PrefixToTheCallsOwnLocalPersists = interp.No
 	s.PrefixToAFunctionIsExported = interp.Yes
 	// A prefix in front of a `function`-form function writes this shell's
 	// own cell, exactly as it does in front of a POSIX-form one: measured

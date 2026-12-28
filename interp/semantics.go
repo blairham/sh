@@ -1369,6 +1369,59 @@ type Semantics struct {
 	// for this axis either (#2407).
 	AssignmentPrefixPersistsAfterAFunction Answer
 
+	// PrefixToTheCallsOwnLocalPersists keeps a prefix assignment, with the
+	// export attribute, when the name is a local of the running `function`
+	// body and the prefix stands in front of a builtin or a function. No
+	// gives the local back what it held, as for any other name.
+	//
+	// **Whether the running body holds the name as its own local decides.**
+	// Measured 2026-12-28 on ksh93u+ 2012-08-01 from script files, five runs a
+	// row, every run identical (#7997):
+	//
+	//	function f { typeset y=1; y=2 true; typeset -p y; printenv y; }; f
+	//	                                      typeset -x y=2, then 2
+	//	y=1; function f { y=2 true; echo $y; }; f        1: not its local
+	//	y=1; y=2 true; echo $y                           1
+	//	function f { typeset y=1; y=2 printenv y; echo $y; }; f
+	//	                                      2, then 1: an external puts it back
+	//	function f { typeset y=1; y=2 g; typeset -p y; }; function g { :; }; f
+	//	                                      typeset -x y=2: a function too
+	//	function f { typeset -a y=(a b); y[1]=Z true; typeset -p y; }; f
+	//	                                      typeset -x -a y=(a Z)
+	//	function f { typeset y=1; y=2 :; typeset -p y; }; f
+	//	                                      y=2: a special builtin's own rule,
+	//	                                      which exports nothing
+	//
+	// Not this axis: whether a prefix in front of a special builtin persists
+	// (AssignmentPrefixPersistsOnSpecialBuiltin), or a prefix that sits in
+	// front of a declaration (PrefixToALocalDeclarationIsALocal).
+	//
+	// bash 5.3.20, zsh 5.9.3, dash 0.5.12 and BusyBox ash 1.37.0 in the pinned
+	// image give the local back. `f() { local y=1; y=2 true; echo $y; }; f`
+	// prints 1 in all four, and so does a prefix in front of a function.
+	// POSIX has no locals, so PosixSemantics does not answer.
+	//
+	// Asked only where the prefix's name is the running `function` body's own
+	// local, and the prefix stands in front of a regular builtin, or in
+	// front of a `function` call whose scoped cell is being taken back. See
+	// interp/prefixownlocal.go.
+	//
+	// unpinned ksh: no corpus row puts a prefix on a function body's local.
+	// Pinned by TestAPrefixToAFunctionBodysOwnLocalIsKept.
+	//
+	// unpinned bash: the same reach. Pinned by
+	// TestAPrefixToAFunctionBodysOwnLocalIsKeptWhereTheShellsKeepIt.
+	//
+	// unpinned zsh: the same reach. Pinned by
+	// TestAPrefixToAFunctionBodysOwnLocalIsKeptWhereTheShellsKeepIt.
+	//
+	// unpinned dash: the same reach. Pinned by
+	// TestAPrefixToAFunctionBodysOwnLocalIsKeptWhereTheShellsKeepIt.
+	//
+	// unpinned ash: the same reach. Pinned by
+	// TestAPrefixToAFunctionBodysOwnLocalIsKeptWhereTheShellsKeepIt.
+	PrefixToTheCallsOwnLocalPersists Answer
+
 	// PrefixToAFunctionIsExported gives the name the export attribute for
 	// the length of the call, so a command the function starts is told about
 	// it and `export -p` run inside the function lists it.

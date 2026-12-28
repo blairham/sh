@@ -1644,6 +1644,8 @@ func Semantics() interp.Semantics {
 	// 2026-09-12 in 5.9.2. `emulate sh` moves it to persisting, which is
 	// the off-panel reading that keeps the two questions apart (#2407).
 	s.AssignmentPrefixPersistsAfterAFunction = interp.No
+	// `f() { local y=1; y=2 true; echo $y; }; f` prints 1 in 5.9.3 (#7997).
+	s.PrefixToTheCallsOwnLocalPersists = interp.No
 	s.PrefixToAFunctionIsExported = interp.Yes
 	// The same answer as bash, measured the same day on 5.9.2: `s+=5 kf` in
 	// front of a `function`-form function shows the body `base5` (#3161).

@@ -12,7 +12,7 @@ import (
 )
 
 // A plain builtin: `[ $i -lt 2000 ]`, `:`, `true`, `false` — a command that
-// is nothing but plain words naming one of five builtins that run nothing of
+// is nothing but plain words naming one of eight builtins that run nothing of
 // the script's own. In a counting loop it is one command in three, and
 // simpleCommand answered it the way it answers every command: a frame of
 // several kilobytes set up for the word loop, a declaration question per
@@ -54,7 +54,7 @@ import (
 // can run the same script with simpleCommand answering every command.
 var plainBuiltinShortcut = true
 
-// plainBuiltinName is the five builtins the route runs. Each takes its
+// plainBuiltinName is the eight builtins the route runs. Each takes its
 // operands as strings and nothing else, runs no command of the script's own,
 // writes nothing to standard output, makes no declaration and is no
 // precommand modifier: `[` and `test` read their operands and set a status,
@@ -62,9 +62,21 @@ var plainBuiltinShortcut = true
 // related reason — a builtin that never writes is one whose call needs no
 // hold, and one that never runs anything is one whose call needs none of the
 // state a command line sets up for the commands it runs.
+//
+// `return`, `break` and `continue` are the other three (#6423): they read
+// their operands, set a status and a transfer of control, run nothing and
+// declare nothing. writesNoOutput does not list them, so callBuiltin holds
+// their output on this route exactly as it does on simpleCommand's. What a
+// refusal of theirs does to the script — a usage error ending a
+// non-interactive shell, a loose `break`, a failing `return` under `set -e` —
+// is decided inside the builtin and read back from the runner's state, as
+// simpleCommand reads it. The one special-builtin judgment simpleCommand
+// makes outside the call is about a failed redirection, which a line the
+// route takes does not have. A highlighter's helpers end in them, and each
+// went to simpleCommand.
 func plainBuiltinName(name string) bool {
 	switch name {
-	case "[", "test", ":", "true", "false":
+	case "[", "test", ":", "true", "false", "return", "break", "continue":
 		return true
 	}
 	return false
@@ -325,13 +337,13 @@ func paramValuedOperandsAt(words []*syntax.Word) []int {
 
 // plainDeclarationName is the declaration words the route runs a line of for,
 // where every operand is a plain name written as itself: `local a b c`. Such a
-// line goes through simpleCommand as the five do. Its words are literals with
+// line goes through simpleCommand as the eight do. Its words are literals with
 // no `=` in them, so none is an assignment operand and the declaration's own
 // steps there — the operand walk, the prefix ordering, the operands' array
 // literals and the store after the utility — have nothing to do, and the
 // utility's own route for a plain line takes it from there (see
 // interp/plainline.go). The one record simpleCommand writes for a declaration
-// that it does not write for the five is the line's assignment words, and the
+// that it does not write for the eight is the line's assignment words, and the
 // route writes it the same way. See plainDeclarationOperands, which says
 // which lines those are.
 //
@@ -478,7 +490,7 @@ func (r *Runner) plainBuiltinCommand(ctx context.Context, c *syntax.SimpleCmd, f
 	// The redirections — none — are applied for what applying them clears
 	// and for the pipeline element's entry they settle, and what that holds
 	// is put back once the builtin is over, as simpleCommand's deferred
-	// closing does: none of the five keeps its redirections the way `exec`
+	// closing does: none of the eight keeps its redirections the way `exec`
 	// does. See applyRedirs. No process substitution is held, so there is
 	// no body for releaseHeldBodyTraces to let go.
 	r.fdVarStores, r.openedStdin = nil, nil
@@ -518,7 +530,7 @@ func (r *Runner) runPlainBuiltin(ctx context.Context, c *syntax.SimpleCmd, argv 
 	r.prefixHeldNames, r.prefixKeptNames, r.prefixShadowed, r.prefixHeldUndo = nil, nil, nil, nil
 	r.prefixHeldAssigns = nil
 	// The builtin on the record, and every declaration record a builtin's
-	// call carries, cleared for this one: the five read none of them, and a
+	// call carries, cleared for this one: the eight read none of them, and a
 	// command they could reach would find what simpleCommand leaves there.
 	outer := r.inBuiltin
 	r.inBuiltin = argv[0]

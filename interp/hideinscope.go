@@ -124,7 +124,7 @@ import "strings"
 //
 // And it runs *before* the value, which is what makes the `+h` row below a
 // refusal rather than an assignment — see the caller in declarebuiltin.go.
-func (r *Runner) setHideInScope(name string, f declareFlags) {
+func (r *Runner) setHideInScope(name string, f *declareFlags) {
 	if !f.hideNamed {
 		// Nothing written, so the name keeps whatever it carries — which is
 		// what makes the inheritance in rows five and six of the table above

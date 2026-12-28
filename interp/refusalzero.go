@@ -193,7 +193,7 @@ func (r *Runner) RefusesAWholeArrayStore(name string, table bool) (status int, r
 	if !table && r.fixedSlotRefusesAnArrayValue(name) {
 		return r.arrayStoreRefusalStatus(r.status), true
 	}
-	if table && r.kindLetterUntiesAScriptTie(name, declareFlags{letters: "A", letterSigns: "-"}) {
+	if table && r.kindLetterUntiesAScriptTie(name, &declareFlags{letters: "A", letterSigns: "-"}) {
 		return r.arrayStoreRefusalStatus(r.status), true
 	}
 	return 0, false

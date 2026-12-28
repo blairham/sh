@@ -165,7 +165,7 @@ func (r *Runner) restrictedFreeze(name string) bool {
 // Asked only where the mode's freeze is worded apart from a readonly's: where
 // it is a readonly, as in bash, the readonly machinery already refuses every
 // one of these and this would be a second refusal of the same operand.
-func (r *Runner) restrictedDeclarationRefused(name string, f declareFlags, assigns, local bool) bool {
+func (r *Runner) restrictedDeclarationRefused(name string, f *declareFlags, assigns, local bool) bool {
 	if !r.restricted || !r.restrictedFrozen[name] || !r.restrictedFreeze(name) {
 		return false
 	}
@@ -230,7 +230,7 @@ func (r *Runner) restrictedDeclarationRefused(name string, f declareFlags, assig
 //
 // That is a fit to the grid, not a rule from any manual, and it is written
 // down as one.
-func (r *Runner) restrictedLetterChangesTheName(name string, f declareFlags, binds bool) bool {
+func (r *Runner) restrictedLetterChangesTheName(name string, f *declareFlags, binds bool) bool {
 	minus, plus := map[rune]bool{}, map[rune]bool{}
 	for i, c := range f.letters {
 		if c == 'g' || c == 'm' || c == 'p' {
@@ -339,7 +339,7 @@ func (r *Runner) restrictedRefusalStatus(args []string, f declareFlags, local bo
 		case !isNameLike(name):
 			status = 1
 		case r.restrictedFrozen[name]:
-		case !r.declarationMakesABinding(name, f, local) && r.nameIsSet(name):
+		case !r.declarationMakesABinding(name, &f, local) && r.nameIsSet(name):
 			status = 1
 		}
 	}
@@ -356,7 +356,7 @@ func (r *Runner) restrictedRefusalStatus(args []string, f declareFlags, local bo
 // without the keyword makes none in the dialect that says so. That last one
 // is `typeset`'s alone — `local` shadows through Runner.shadow, which does not
 // ask it, so local says which word is asking.
-func (r *Runner) declarationMakesABinding(name string, f declareFlags, local bool) bool {
+func (r *Runner) declarationMakesABinding(name string, f *declareFlags, local bool) bool {
 	if f.global || len(r.scopes) == 0 {
 		return false
 	}
@@ -382,7 +382,7 @@ func (r *Runner) declarationMakesABinding(name string, f declareFlags, local boo
 // letter there — `export PATH` is refused where `typeset -g PATH` is not. The
 // scope and listing letters do not: `-g` makes no binding and names nothing
 // about the name, and `-p` and `-m` only choose what is listed.
-func (f declareFlags) namesALetter() bool {
+func (f *declareFlags) namesALetter() bool {
 	if f.export || f.readonly {
 		return true
 	}

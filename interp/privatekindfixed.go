@@ -177,7 +177,7 @@ func (r *Runner) privateSlotKindsOnly(name string) (parameterKinds, bool) {
 // it is worded by the same field: the `special` in that sentence is the word
 // `${(t)}` already gives a private, so the shell that has both writes one
 // sentence for two sources of one rule.
-func (r *Runner) fixedSlotRefusesThisOperand(name string, f declareFlags) bool {
+func (r *Runner) fixedSlotRefusesThisOperand(name string, f *declareFlags) bool {
 	allowed, fixed := r.fixedSlotKinds(name)
 	if !fixed {
 		return false

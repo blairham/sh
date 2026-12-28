@@ -122,7 +122,7 @@ func (r *Runner) badSubscriptToADeclaration(sub string, err error) {
 // `typeset 'a[b c]'` was silent at 0 where zsh and ksh93 both end the script,
 // and in the zsh column the operand reached the valueless-declaration listing
 // and printed the whole array on its way past (#3501).
-func (r *Runner) valuelessSubscriptedOperand(base string, subs []string, f declareFlags, shadows bool,
+func (r *Runner) valuelessSubscriptedOperand(base string, subs []string, f *declareFlags, shadows bool,
 ) (name string, letters declareFlags, done bool) {
 	sub := subs[len(subs)-1]
 	// The array letter whether or not one was written — **unless the name is
@@ -132,7 +132,7 @@ func (r *Runner) valuelessSubscriptedOperand(base string, subs []string, f decla
 	// puts the key in with an empty value in zsh and ksh93, while this
 	// refused it as `cannot convert associative to indexed array` at 1 — and
 	// ended the script for it in the ksh column.
-	letters = f
+	letters = *f
 	indexed := !letters.assoc && !r.assocDeclared(base)
 	letters.array = letters.array || indexed
 	switch r.sem().ValuelessSubscriptedOperand {

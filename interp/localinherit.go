@@ -109,7 +109,7 @@ func (r *Runner) SetLocalInheritsTheOuterValue(on bool) { r.localInherits = on }
 // asks has to ask the same question — a place reading only the switch would
 // answer no for `local -I` in a shell that has never set the name, which is
 // exactly the shape the letter exists for.
-func (r *Runner) declarationInherits(f declareFlags) bool {
+func (r *Runner) declarationInherits(f *declareFlags) bool {
 	return f.inherit || r.LocalInheritsTheOuterValue()
 }
 

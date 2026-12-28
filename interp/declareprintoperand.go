@@ -258,7 +258,7 @@ func (r *Runner) declarePrintAssignsItsOperands(builtin string, args []string) (
 		}
 		switch {
 		case subscripted:
-			r.declareElement(name, subs[:len(subs)-1], subs[len(subs)-1], value, appends, declareFlags{}, true)
+			r.declareElement(name, subs[:len(subs)-1], subs[len(subs)-1], value, appends, &declareFlags{}, true)
 		case appends:
 			// Joined through the same two steps a declaration's append takes
 			// — the compound first, then the scalar through appendedValue,

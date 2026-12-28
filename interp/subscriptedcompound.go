@@ -49,7 +49,7 @@ package interp
 // column that re-reads a parenthesized value at all has anything to decline:
 // the others store the characters here and everywhere, with nothing to say
 // about it.
-func (r *Runner) warnQuotedCompoundAtASubscript(base, sub, value string, appends bool, df declareFlags) {
+func (r *Runner) warnQuotedCompoundAtASubscript(base, sub, value string, appends bool, df *declareFlags) {
 	w := r.diag().QuotedCompoundArrayAssignmentDeprecated
 	if w == "" {
 		return
@@ -105,7 +105,7 @@ func (r *Runner) warnQuotedCompoundAtASubscript(base, sub, value string, appends
 // to drop the subscript *for*, so the answer is "keep it" and the re-read
 // below asks the axis properly when it gets there. Asking twice would put a
 // refusal in front of an operand this shell can store either way.
-func (r *Runner) letterDropsTheSubscript(value string, df declareFlags) bool {
+func (r *Runner) letterDropsTheSubscript(value string, df *declareFlags) bool {
 	if !df.array && !df.assoc {
 		return false
 	}

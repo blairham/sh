@@ -81,7 +81,7 @@ package interp
 // a` is one warning and leaves `declare -a a`), not a reference letter, which
 // re-aims it, and not a cycle of a function's own references, which bash
 // resolves outward; all three stay where they were.
-func (r *Runner) declarationOverACycle(name string, df declareFlags, applies bool) bool {
+func (r *Runner) declarationOverACycle(name string, df *declareFlags, applies bool) bool {
 	if !r.declarationNamesACycle(name, df) {
 		return false
 	}
@@ -121,7 +121,7 @@ func (r *Runner) declarationOverACycle(name string, df declareFlags, applies boo
 // reference's pair (Runner.sayOwedPairOverACycle), or not said at all.
 //
 // Asked ahead of the shadow, since after it the name is the call's own.
-func (r *Runner) localOverACycle(name string, df declareFlags, hasValue bool, value string) {
+func (r *Runner) localOverACycle(name string, df *declareFlags, hasValue bool, value string) {
 	r.pairOverACycleOwed = false
 	if len(r.scopes) == 0 || !r.isNameref(name) {
 		return
@@ -172,7 +172,7 @@ func (r *Runner) sayOwedPairOverACycle(name string) {
 
 // declarationNamesACycle is declarationOverACycle's question without its
 // sentence.
-func (r *Runner) declarationNamesACycle(name string, df declareFlags) bool {
+func (r *Runner) declarationNamesACycle(name string, df *declareFlags) bool {
 	if df.nameref || df.namerefOff || df.array || df.assoc || !r.isNameref(name) {
 		return false
 	}
@@ -188,7 +188,7 @@ func (r *Runner) declarationNamesACycle(name string, df declareFlags) bool {
 // above lives: a shadow this declaration has just taken has already dropped
 // the reference, so the name asked about here is a reference exactly when the
 // declaration is about one.
-func (r *Runner) attributeFollowsTheReference(name string, df declareFlags) (string, bool) {
+func (r *Runner) attributeFollowsTheReference(name string, df *declareFlags) (string, bool) {
 	if df.nameref || !r.isNameref(name) {
 		return name, false
 	}
@@ -224,12 +224,12 @@ func (r *Runner) attributeFollowsTheReference(name string, df declareFlags) (str
 // -n m` is `typeset -n x`, and refuses `0` as the name to aim at (#7115). A
 // valued `-n` still re-aims the reference itself, and a `+n` is about the
 // reference too. See Semantics.BareReferenceLetterFollowsTheReference.
-func (r *Runner) declarationFollowsTheReference(name string, df declareFlags, hasValue bool) (string, bool) {
+func (r *Runner) declarationFollowsTheReference(name string, df *declareFlags, hasValue bool) (string, bool) {
 	if df.nameref && !hasValue && !df.namerefOff &&
 		r.sem().BareReferenceLetterFollowsTheReference == Yes {
-		through := df
+		through := *df
 		through.nameref = false
-		return r.attributeFollowsTheReference(name, through)
+		return r.attributeFollowsTheReference(name, &through)
 	}
 	return r.attributeFollowsTheReference(name, df)
 }
@@ -282,7 +282,7 @@ func (r *Runner) declarationFollowsTheReference(name string, df declareFlags, ha
 // table and left `k` alone (#3885).
 //
 // "" where the two names are the same, which is every other operand.
-func (r *Runner) referenceValueTarget(name string, df declareFlags) string {
+func (r *Runner) referenceValueTarget(name string, df *declareFlags) string {
 	if df.nameref || !r.isNameref(name) {
 		return ""
 	}
@@ -358,7 +358,7 @@ func (r *Runner) nameOperandThroughAReference(
 	df declareFlags,
 	applies bool,
 ) (value string, letters bool) {
-	value = r.referenceValueTarget(name, df)
+	value = r.referenceValueTarget(name, &df)
 	if value == "" {
 		return "", true
 	}

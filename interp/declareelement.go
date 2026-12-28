@@ -50,7 +50,7 @@ func (r *Runner) declareElement(
 	leading []string,
 	sub, value string,
 	appends bool,
-	f declareFlags,
+	f *declareFlags,
 	shadows bool,
 ) {
 	// **A name that is already a reference**, which is settled in front of
@@ -174,13 +174,13 @@ func (r *Runner) declareElement(
 	// operand's letters to nothing, so `typeset -x a[1]=v` there lists the
 	// name without the `x` while a whole-name `typeset -x a=(p q)` lists it
 	// with one. See Semantics.SubscriptedOperandCarriesTheAttributes.
-	if f != (declareFlags{}) {
+	if *f != (declareFlags{}) {
 		// Asked only where there is a letter to record. `typeset a[1]=v`
 		// names no attribute at all, so the two answers cannot part over it
 		// and a dialect need not have one.
 		if !r.ask(r.sem().SubscriptedOperandCarriesTheAttributes,
 			"a subscripted operand's declaration recording its letters on the name") {
-			f = declareFlags{}
+			f = &declareFlags{}
 		}
 		if r.unspecified {
 			return
@@ -359,7 +359,7 @@ func (r *Runner) storeRefusalEndedTheDeclaration() {
 // together: measured 2026-09-07, zsh 5.9.2 refuses all three and bash 5.3 and
 // ksh93u+ take the integer attribute and the local scope, while the readonly
 // one splits three ways and only two of the three are answered here.
-func (r *Runner) elementDeclarationRefused(base, sub string, f declareFlags, shadows bool) bool {
+func (r *Runner) elementDeclarationRefused(base, sub string, f *declareFlags, shadows bool) bool {
 	d := r.diag()
 	// Ahead of the other three, which is measured rather than arbitrary: in
 	// the one shell that refuses, `typeset -rA m[k]=v` answers with this
@@ -383,7 +383,7 @@ func (r *Runner) elementDeclarationRefused(base, sub string, f declareFlags, sha
 			r.refuseElementDeclaration(base, sub, d.ReadonlyElementRefusal)
 			return true
 		case ReadonlyElementFrozenFirst:
-			r.freezeBeforeTheElementWrite(base, f)
+			r.freezeBeforeTheElementWrite(base, *f)
 			return true
 		case ReadonlyElementWritten:
 		default:
@@ -441,7 +441,7 @@ func (r *Runner) elementDeclarationRefused(base, sub string, f declareFlags, sha
 // and the script ends, where over a local the call already made the literal
 // splices and at the top level it is taken. The operand reaches the
 // utility as the bare name, so the literal is looked up to find it was one.
-func (r *Runner) subscriptedLiteralOperandRefused(name string, f declareFlags) bool {
+func (r *Runner) subscriptedLiteralOperandRefused(name string, f *declareFlags) bool {
 	for _, op := range r.arrayOperands {
 		a := op.assign
 		if a.Name != name || a.Index == nil || len(a.Leading) > 0 || a.Members != nil {
@@ -456,7 +456,7 @@ func (r *Runner) subscriptedLiteralOperandRefused(name string, f declareFlags) b
 // for the operand that writes a literal through a subscript and reaches the
 // utility as a bare name: whether naming one element may make the array a
 // local of this call. See elementDeclarationRefused for the rows.
-func (r *Runner) localElementDeclarationRefused(base, sub string, f declareFlags, shadows bool) bool {
+func (r *Runner) localElementDeclarationRefused(base, sub string, f *declareFlags, shadows bool) bool {
 	if shadows && !f.global && len(r.scopes) > 0 && !r.localCell(base) &&
 		!r.ask(r.sem().SubscriptedOperandTakesALocalDeclaration,
 			"a declaration of one array element making the array local") {
@@ -564,8 +564,8 @@ func (r *Runner) freezeBeforeTheElementWrite(base string, f declareFlags) {
 	if !f.assoc {
 		f.array = true
 	}
-	r.applyAttributes(base, f)
-	r.markCompoundForAnElementDeclaration(base, false, f)
+	r.applyAttributes(base, &f)
+	r.markCompoundForAnElementDeclaration(base, false, &f)
 	if r.unspecified {
 		return
 	}

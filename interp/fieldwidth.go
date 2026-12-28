@@ -699,7 +699,7 @@ func (r *Runner) widthZerosUnwound(name string) {
 // it picks the justification's number out of a declaration that wrote two,
 // and only the column where the fill stands beside a justification has two to
 // pick from (#4827).
-func (r *Runner) declaredWidthNumber(f declareFlags) (int, bool) {
+func (r *Runner) declaredWidthNumber(f *declareFlags) (int, bool) {
 	if f.justificationNamed &&
 		r.sem().DeclareZeroFillLetter == DeclareZeroFillLetterCombinesWithTheLeftJustification {
 		return f.justificationWidth, true
@@ -762,7 +762,7 @@ func (r *Runner) widthLettersAreSeparable() bool {
 // standing `R` replaces that. Which is the same keying
 // WidthJustificationConflictLeavesNoWidth has on one declaration, reached from
 // the other side.
-func (r *Runner) widthArriving(f declareFlags, had fieldWidth, hadOne bool) fieldWidth {
+func (r *Runner) widthArriving(f *declareFlags, had fieldWidth, hadOne bool) fieldWidth {
 	w := fieldWidth{letter: f.widthLetter, zeroFill: f.widthZeroFill, width: had.width}
 	if !hadOne || !r.widthLettersAreSeparable() ||
 		had.letter == 'R' || w.letter == 'R' {
@@ -788,7 +788,7 @@ func (r *Runner) widthArriving(f declareFlags, had fieldWidth, hadOne bool) fiel
 // widthLetterCompany is: recordWidthLetter has already folded the letters into
 // one attribute, so `typeset +L +Z v` reaches the store as the pair and no
 // longer says that two letters were each named for removal.
-func widthLettersRemoved(f declareFlags) string {
+func widthLettersRemoved(f *declareFlags) string {
 	var out []byte
 	for i := 0; i < len(f.letters) && i < len(f.letterSigns); i++ {
 		if f.letterSigns[i] == '+' && strings.IndexByte("LRZ", f.letters[i]) >= 0 {

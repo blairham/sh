@@ -104,7 +104,7 @@ func (r *Runner) containerLetterLine(args []string) (declareFlags, bool) {
 		return declareFlags{}, false
 	}
 	rest, f, code := r.parseDeclareFlags(r.localDeclarationWord(), args[:1], known)
-	if code != 0 || len(rest) != 0 || !r.plainContainerLocalLine(f) {
+	if code != 0 || len(rest) != 0 || !r.plainContainerLocalLine(&f) {
 		return declareFlags{}, false
 	}
 	return f, true
@@ -118,7 +118,7 @@ func (r *Runner) containerLetterLine(args []string) (declareFlags, bool) {
 //
 // f is the line's flags: empty, or the one container letter a line
 // containerLetterLine accepted.
-func (r *Runner) localPlainLine(args []string, f declareFlags) (rest []string, status int, done bool) {
+func (r *Runner) localPlainLine(args []string, f *declareFlags) (rest []string, status int, done bool) {
 	sc := r.scopes[len(r.scopes)-1]
 	asked := askLetters(f)
 	// What the full road's name check resets for the line, and what its
@@ -155,7 +155,7 @@ func (r *Runner) localPlainLine(args []string, f declareFlags) (rest []string, s
 // flags: empty, or the one letter onlyTheIntegerLetter or
 // onlyTheContainerLetter lets through.
 func (r *Runner) localOverNothing(
-	sc *scope, name, value string, hasValue, appends bool, f declareFlags, asked lettersAsked,
+	sc *scope, name, value string, hasValue, appends bool, f *declareFlags, asked lettersAsked,
 ) (taken, stop bool) {
 	// A container letter's operand is taken valueless only: `local -a v=w`
 	// stores a word into the container the letter made, which is the full
@@ -199,7 +199,7 @@ func (r *Runner) localOverNothing(
 // full road to run as a line of its own; every field the full road saves and
 // restores around its loop has been put back by then, so its restores leave
 // what the line found.
-func (r *Runner) typesetPlainLine(args []string, f declareFlags) (rest []string, status int, done bool) {
+func (r *Runner) typesetPlainLine(args []string, f *declareFlags) (rest []string, status int, done bool) {
 	sc := r.scopes[len(r.scopes)-1]
 	asked := askLetters(f)
 	// The name check's reset, and the fields declareNames saves around its
@@ -249,7 +249,7 @@ func (r *Runner) restoreTypesetLine(s typesetLineState) {
 // typesetOperandHead is what declareNames' loop sets for each operand before it
 // asks anything of it: the operand's case fold forgotten, its parts, whether
 // a numeric letter evaluates its value, and whether it has one.
-func (r *Runner) typesetOperandHead(a string, f declareFlags) (name, value string, hasValue, appends bool) {
+func (r *Runner) typesetOperandHead(a string, f *declareFlags) (name, value string, hasValue, appends bool) {
 	r.caseFoldHeld = ""
 	name, value, hasValue, appends = r.declarationOperand(a)
 	r.declarationEvaluatesItsValue = hasValue && (f.integer || f.float)
@@ -261,7 +261,7 @@ func (r *Runner) typesetOperandHead(a string, f declareFlags) (name, value strin
 // on a line plainTypesetLine accepted: the step declareNames' operand loop
 // takes and typesetPlainLine takes in its place.
 func (r *Runner) typesetOverNothing(
-	sc *scope, name, value string, hasValue, appends bool, f declareFlags, asked lettersAsked,
+	sc *scope, name, value string, hasValue, appends bool, f *declareFlags, asked lettersAsked,
 ) (taken, stop bool) {
 	if appends || !r.shadowsNothing(sc, name) {
 		return false, false

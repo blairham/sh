@@ -363,7 +363,7 @@ func (f declareFlags) asFunctionListing() declareFlags {
 	return f
 }
 
-func (f declareFlags) lastSign(c rune) (plus, written bool) {
+func (f *declareFlags) lastSign(c rune) (plus, written bool) {
 	i := 0
 	for _, got := range f.letters {
 		if got == c && i < len(f.letterSigns) {
@@ -379,7 +379,7 @@ func (f declareFlags) lastSign(c rune) (plus, written bool) {
 // holds. `declare +t -x s` takes `t` off and adds `x` in bash 5.3.20 and zsh
 // 5.9, where reading the last word's sign added both (#5673). A letter not
 // written, or a sign the builtin's name settled, falls back to the word's.
-func (f declareFlags) letterOff(c rune) bool {
+func (f *declareFlags) letterOff(c rune) bool {
 	if f.signDecided {
 		return f.remove
 	}
@@ -394,7 +394,7 @@ func (f declareFlags) letterOff(c rune) bool {
 // the last of them written. `typeset -L 3 +x s` justifies and `typeset +Z 3 -x
 // s` does not in zsh 5.9.2, where the last word's sign did the opposite of
 // both (#5673).
-func (f declareFlags) lettersOff(set string) bool {
+func (f *declareFlags) lettersOff(set string) bool {
 	if f.signDecided {
 		return f.remove
 	}
@@ -436,7 +436,7 @@ func (f declareFlags) lettersOff(set string) bool {
 // The letters rather than the flag fields, because the sign belongs to the
 // letter it was written against: `typeset +r -i n` takes the freeze off and
 // adds the integer attribute, and that line does name one.
-func (f declareFlags) leavesAnAttribute() bool {
+func (f *declareFlags) leavesAnAttribute() bool {
 	var some bool
 	for i, c := range f.letters {
 		// The scope and listing letters are not attributes and say nothing
@@ -464,7 +464,7 @@ func (f declareFlags) leavesAnAttribute() bool {
 // it: the two ask about opposite signs and the answer to one is not the
 // negation of the other, a letter that was never written at all being neither.
 // See Diagnostics.UnimplementedOptionLettersOnAFunctionLine.
-func (f declareFlags) letterMissingOnAFunctionLine(refused string) (rune, bool) {
+func (f *declareFlags) letterMissingOnAFunctionLine(refused string) (rune, bool) {
 	for _, c := range refused {
 		if plus, written := f.lastSign(c); written && !plus {
 			return c, true
@@ -475,7 +475,7 @@ func (f declareFlags) letterMissingOnAFunctionLine(refused string) (rune, bool) 
 
 // markingLetterUnderPlus reports the first letter of `refused` whose own last
 // sign was a plus. Empty when none was, which is every ordinary line.
-func (f declareFlags) markingLetterUnderPlus(refused string) (rune, bool) {
+func (f *declareFlags) markingLetterUnderPlus(refused string) (rune, bool) {
 	for _, c := range refused {
 		if plus, written := f.lastSign(c); written && plus {
 			return c, true
@@ -499,7 +499,7 @@ func (f declareFlags) markingLetterUnderPlus(refused string) (rune, bool) {
 // So the letters are a union and any one of them under a plus makes the
 // listing a list of names — neither of which the sign of the last option
 // word answers, since `functions +U -u` names them too.
-func (f declareFlags) markingLettersWritten(marking string) (letters string, plus bool) {
+func (f *declareFlags) markingLettersWritten(marking string) (letters string, plus bool) {
 	for _, c := range marking {
 		gotPlus, written := f.lastSign(c)
 		if !written {
@@ -1418,8 +1418,8 @@ func biDeclare(r *Runner, _ context.Context, args []string) int {
 	// A line of plain names over nothing, where this word makes locals, needs
 	// none of the setup below: see plainline.go. What it does not take is the
 	// rest of the line.
-	if plainLineWords(args) && r.plainLineRunner() && r.plainTypesetLine(declareFlags{}) {
-		rest, status, done := r.typesetPlainLine(args, declareFlags{})
+	if plainLineWords(args) && r.plainLineRunner() && r.plainTypesetLine(&declareFlags{}) {
+		rest, status, done := r.typesetPlainLine(args, &declareFlags{})
 		if done {
 			return status
 		}
@@ -1464,20 +1464,22 @@ func biDeclare(r *Runner, _ context.Context, args []string) int {
 // asked only where one of the two letters was really written — a plain
 // `export A=1` raises no question, and no dialect without the letters can reach
 // one.
-func (r *Runner) exportContainerLetterForThisOperand(name string, f declareFlags, hasValue bool) declareFlags {
+//
+// f is this operand's own copy of the line's letters, and the letter comes off
+// it in place.
+func (r *Runner) exportContainerLetterForThisOperand(name string, f *declareFlags, hasValue bool) {
 	// literalOperands beside hasValue, for the reason compoundKindChanged reads
 	// it that way: an *array literal* operand reaches this loop as the bare name
 	// with the parentheses held aside, so the string alone would say the operand
 	// carried nothing — and `export -A m=([k]=v)` is a table in the reference.
 	if hasValue || r.literalOperands[name] || !f.exportForced || (!f.array && !f.assoc) {
-		return f
+		return
 	}
 	if !r.ask(r.sem().ExportContainerLetterNeedsAValue,
 		"the container letter on a valueless `export` operand recording nothing") {
-		return f
+		return
 	}
 	f.array, f.assoc = false, false
-	return f
 }
 
 // declareNames is the declaration itself, once the letters have been read.
@@ -1578,7 +1580,7 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 			// written decides, which is how a bare `typeset +m` reaches the
 			// bare listing rather than a filtered one.
 			f.matching, f.matchNames = false, false
-			if withoutMatching(f) == (declareFlags{}) {
+			if withoutMatching(&f) == (declareFlags{}) {
 				return r.bareDeclarationListing()
 			}
 		} else {
@@ -1767,13 +1769,13 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 	// `local` does — see emptyshadow.go.
 	var plainScope *scope
 	var plainAsked lettersAsked
-	if r.plainTypesetLine(f) {
-		plainScope, plainAsked = r.scopes[len(r.scopes)-1], askLetters(f)
+	if r.plainTypesetLine(&f) {
+		plainScope, plainAsked = r.scopes[len(r.scopes)-1], askLetters(&f)
 	}
 	for _, a := range args {
 		// This line's numeric letter is what evaluates the value, which is
 		// the question typedValueFatal asks.
-		name, value, hasValue, appends := r.typesetOperandHead(a, f)
+		name, value, hasValue, appends := r.typesetOperandHead(a, &f)
 		if !hasValue && f.plusBlocked && !r.literalOperands[name] {
 			// A line carrying a plus word declares nothing for a valueless
 			// operand over a name with no binding: not the letters a minus
@@ -1798,11 +1800,11 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 				literal = r.noteArrayOperandName(name)
 			}
 		}
-		r.rereadingAQuotedLiteral = hasValue && r.operandHidesALiteral(name, value, f, false)
+		r.rereadingAQuotedLiteral = hasValue && r.operandHidesALiteral(name, value, &f, false)
 		if plainScope != nil {
 			// The line has no letters, or only `-i` (onlyTheIntegerLetter), and the
 			// step is the one typesetPlainLine takes: see plainline.go.
-			taken, stop := r.typesetOverNothing(plainScope, name, value, hasValue, appends, f, plainAsked)
+			taken, stop := r.typesetOverNothing(plainScope, name, value, hasValue, appends, &f, plainAsked)
 			if stop {
 				return r.status
 			}
@@ -1819,8 +1821,9 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 		// this line's letter recorded on it and given back at the return. See
 		// Runner.compoundMemberThroughAReference.
 		name = r.compoundMemberThroughAReference(name)
-		operandFlags := r.exportContainerLetterForThisOperand(name, f, hasValue)
-		if r.kindLetterOverAShellParameterRefused(name, operandFlags) {
+		operandFlags := f
+		r.exportContainerLetterForThisOperand(name, &operandFlags, hasValue)
+		if r.kindLetterOverAShellParameterRefused(name, &operandFlags) {
 			// A kind letter aimed at one of the shell's own parameters, which
 			// is refused before anything this operand would do and ends the
 			// script. Ahead of the array-literal refusal below because the
@@ -1831,14 +1834,14 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 			// interp/parameterkindfixed.go.
 			return r.status
 		}
-		if r.fixedSlotRefusesThisOperand(name, operandFlags) {
+		if r.fixedSlotRefusesThisOperand(name, &operandFlags) {
 			// The same rule over a name a call declared **private**, whose
 			// slot takes the one kind its declaration gave it — see
 			// interp/privatekindfixed.go, where the grid and the ordering
 			// against this line's value are.
 			return r.status
 		}
-		if r.typeLetterOverAnArrayLiteralRefused(name, operandFlags) {
+		if r.typeLetterOverAnArrayLiteralRefused(name, &operandFlags) {
 			// Ahead of everything else this operand would do, because the
 			// shell that refuses declares nothing: the name is not brought
 			// into being, no attribute is recorded, and the script stops.
@@ -1853,7 +1856,12 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 		// scope rather than about the line. A copy per operand, because the
 		// answer differs between two names on one line — `typeset -x a b`
 		// where the function has already made `a` local.
-		df := operandFlags
+		//
+		// Held through a pointer, because the steps below take the letters by
+		// pointer: a struct this size copied into every one of them was a
+		// measurable part of what an operand costs.
+		operandLetters := operandFlags
+		df := &operandLetters
 		if !df.global && r.exportLetterDeclaresAGlobal(name, df) {
 			df.global = true
 		}
@@ -1930,7 +1938,7 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 			if r.unspecified {
 				return r.status
 			}
-			name, df = n, letters
+			name, *df = n, letters
 		}
 		if r.exportRefusesACompound(name, df) {
 			// The export letter over a compound, which one shell will not
@@ -2049,10 +2057,10 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 			// evaluates, which is exactly what the same line without the
 			// plus already does.
 			if hasValue {
-				through := df
+				through := *df
 				through.nameref, through.namerefOff = false, false
 				if target, aimed := r.namerefTarget(name); aimed {
-					r.applyAttributes(target, through)
+					r.applyAttributes(target, &through)
 					r.setVarAs(target, value, assignedByDeclaration)
 				} else {
 					// **Unaimed, and the value is still read as a target.**
@@ -2080,7 +2088,7 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 					// them: `declare +n -i s=1+2` is `declare -i s="3"` and
 					// `declare +n -x s=Bc` is exported, in bash 5.3.20, where this
 					// stored the text and dropped the letters (#5673).
-					r.applyAttributes(name, through)
+					r.applyAttributes(name, &through)
 					r.setVarAs(name, value, assignedByDeclaration)
 				}
 				if r.unspecified || r.ctl == controlExit {
@@ -2547,7 +2555,7 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 				return r.status
 			}
 		default:
-			noLetters := declarationCarriesNoLetters(operandFlags)
+			noLetters := declarationCarriesNoLetters(&operandFlags)
 			if r.deferredNameListsAsAnOperand(name, noLetters, redeclared) {
 				// A parameter waiting on its first reference, named as the
 				// operand of a line that carries no letters: the bare name
@@ -2645,7 +2653,7 @@ func (r *Runner) declareNames(name string, args []string, f declareFlags) (endSt
 // belongs to the letter it was written against: `typeset +r -A m` removes the
 // readonly attribute and declares a table, and f.remove alone cannot say which
 // of the two the plus was for.
-func (f declareFlags) arrayLetterRemoved() bool {
+func (f *declareFlags) arrayLetterRemoved() bool {
 	for _, c := range []rune{'a', 'A'} {
 		if plus, written := f.lastSign(c); written && plus {
 			return true
@@ -2678,7 +2686,7 @@ func (f declareFlags) arrayLetterRemoved() bool {
 // Both letters written on one line takes both off, which is the one shape
 // with nothing left to decide: `typeset -a a=(1 2); typeset +aA a` is
 // `typeset a=”` in zsh, measured the same day.
-func (f declareFlags) containerLetterRemoved() (array, table bool) {
+func (f *declareFlags) containerLetterRemoved() (array, table bool) {
 	if plus, written := f.lastSign('a'); written && plus {
 		array = true
 	}
@@ -2701,7 +2709,7 @@ func (f declareFlags) containerLetterRemoved() (array, table bool) {
 // The axis is asked as soon as the letter is written and not only where the
 // name is an array, because that is where the two refusing columns part; a
 // dialect that spells neither letter never reaches it at all.
-func (r *Runner) arrayAttributeRemoved(name string, f declareFlags) bool {
+func (r *Runner) arrayAttributeRemoved(name string, f *declareFlags) bool {
 	if !f.arrayLetterRemoved() {
 		return true
 	}
@@ -2800,7 +2808,7 @@ func (r *Runner) refuseArrayAttributeRemoval(name string) bool {
 // it is not — `f() { local -a a; echo ${#a[@]}; }` is 0 in bash 5.3.15,
 // bash 3.2.57 and zsh 5.9.2, and the ksh93 spelling `typeset -a a` is 0 too,
 // where a one-element scalar answers 1.
-func (r *Runner) markDeclaredCompound(name string, fresh bool, f declareFlags, hasValue bool) bool {
+func (r *Runner) markDeclaredCompound(name string, fresh bool, f *declareFlags, hasValue bool) bool {
 	// A declaration is a write, so a produced parameter `unset` ended is an
 	// ordinary name before this asks what kind of compound it holds — or
 	// `unset GROUPS; declare -A GROUPS` refuses to convert the producer's
@@ -2951,7 +2959,7 @@ func (r *Runner) markDeclaredCompound(name string, fresh bool, f declareFlags, h
 // A name that is neither compound, or is already the kind being declared,
 // asks nothing: `typeset -A m; typeset -A m` is a redeclaration in every
 // column and `typeset -a b` over a scalar is ScalarUnderAnArrayDeclaration.
-func (r *Runner) compoundKindChanged(name string, f declareFlags, hasValue bool) bool {
+func (r *Runner) compoundKindChanged(name string, f *declareFlags, hasValue bool) bool {
 	// literalOperands beside hasValue, because an *array literal* operand is
 	// not a `name=value` word: `typeset -a h=(x)` reaches the loop as the
 	// bare name with the parentheses held aside, so the string would say the
@@ -2998,7 +3006,7 @@ func (r *Runner) compoundKindChanged(name string, f declareFlags, hasValue bool)
 // so this only has to take the old kind away: leaving the table standing is
 // what made `typeset -A h; typeset -a h=(x)` store the literal's *word* as a
 // key and report success, which is nobody's answer.
-func (r *Runner) compoundKindChangedByALiteral(name string, f declareFlags) bool {
+func (r *Runner) compoundKindChangedByALiteral(name string, f *declareFlags) bool {
 	switch {
 	case f.array && r.assocDeclared(name):
 		return r.changeCompoundKind(name, r.sem().TableUnderAnArrayLiteralDeclaration,
@@ -3190,7 +3198,7 @@ func (r *Runner) arrayDeclared(name string) bool {
 //
 // Both container letters, because the shell that says yes says it of both:
 // `typeset -ia z` and `typeset -iA m` are each `typeset -i …=0` there.
-func (r *Runner) typeLetterTakesTheCompoundLetter(f declareFlags) bool {
+func (r *Runner) typeLetterTakesTheCompoundLetter(f *declareFlags) bool {
 	if !f.array && !f.assoc {
 		return false
 	}
@@ -3233,7 +3241,7 @@ func (r *Runner) typeLetterTakesTheCompoundLetter(f declareFlags) bool {
 // their own reach the same place by their own route.
 func (r *Runner) declaredCompoundOverAScalar(
 	name string,
-	f declareFlags,
+	f *declareFlags,
 	p ScalarUnderACompoundPolicy,
 	what string,
 ) (string, ScalarUnderACompoundPolicy) {
@@ -3395,7 +3403,7 @@ func (r *Runner) localDescribesTheBinding(name string) bool {
 // why the two are not one field: see numericTypeLetterRetypesFrozen, whose
 // `typeset -ar q=(a); typeset -gi q=4` row reaches this gate first and would
 // have been refused here with the freeze already stood down.
-func (r *Runner) inconsistentTypeRefused(name string, fresh bool, f declareFlags) bool {
+func (r *Runner) inconsistentTypeRefused(name string, fresh bool, f *declareFlags) bool {
 	// A fresh local holds nothing an outer cell held, so a plain word over
 	// it declares a scalar — unless the line's own array letter is what made
 	// it a container, which is the same refusal at any depth: `f(){ local -a
@@ -3433,7 +3441,7 @@ func (r *Runner) inconsistentTypeRefused(name string, fresh bool, f declareFlags
 // Which of two sentences it writes is the name's: one that already holds a
 // value that is not an array, in the cell this declaration lands on, is told
 // so in Diagnostics.TypeLetterOverAHeldName's words (#6566).
-func (r *Runner) typeLetterOverAnArrayLiteralRefused(name string, f declareFlags) bool {
+func (r *Runner) typeLetterOverAnArrayLiteralRefused(name string, f *declareFlags) bool {
 	if !r.literalOperands[name] || !f.numericLetterAdded() {
 		return false
 	}
@@ -3457,7 +3465,7 @@ func (r *Runner) typeLetterOverAnArrayLiteralRefused(name string, f declareFlags
 // `typeset -i +r v=(x)` is refused as `-i v=(x)` is, where `typeset +i
 // v=(x)` writes the array (#6566). A line that recorded no numeric letter at
 // all falls back to the line's sign.
-func (f declareFlags) numericLetterAdded() bool {
+func (f *declareFlags) numericLetterAdded() bool {
 	written := false
 	for i, c := range f.letters {
 		if c != 'i' && c != 'F' && c != 'E' {
@@ -3477,7 +3485,7 @@ func (f declareFlags) numericLetterAdded() bool {
 // before the declaration has made its local, which is why the second half is
 // worked out here rather than read from the shadow: a declaration inside a
 // function makes a fresh local unless it says `-g` or the call has one already.
-func (r *Runner) typeLetterLandsOnAHeldScalar(name string, f declareFlags) bool {
+func (r *Runner) typeLetterLandsOnAHeldScalar(name string, f *declareFlags) bool {
 	if !r.declaredNameHolds(name) || r.compoundCell(name) {
 		return false
 	}
@@ -3528,7 +3536,7 @@ func (r *Runner) compoundCell(name string) bool {
 // loop, and the shell that answers yes exempts that word by name. Since #5095
 // both words reach one tie helper, so for that construct the exemption is a
 // test — see Runner.tieTakesAGlobal, which is the only other caller.
-func (r *Runner) exportLetterDeclaresAGlobal(name string, f declareFlags) bool {
+func (r *Runner) exportLetterDeclaresAGlobal(name string, f *declareFlags) bool {
 	if !f.export || len(r.scopes) == 0 || f.globalOff {
 		// `+g` asks for the local outright: measured 2026-10-02 on zsh
 		// 5.9.2, `f(){ typeset +g -x v=1 }` leaves `v` local and exported
@@ -3552,7 +3560,7 @@ func (r *Runner) exportLetterDeclaresAGlobal(name string, f declareFlags) bool {
 //
 // A `-i` before a `+i` is one dialect's exception and is asked of the dialect.
 // See Semantics.EarlierIntegerLetterKeepsTheAttribute, where the panel is.
-func (f declareFlags) integerComesOff() bool {
+func (f *declareFlags) integerComesOff() bool {
 	if f.signDecided {
 		return f.remove
 	}
@@ -3576,7 +3584,7 @@ func (f declareFlags) integerComesOff() bool {
 }
 
 // applyAttributes records what a name has been declared to be.
-func (r *Runner) applyAttributes(name string, f declareFlags) {
+func (r *Runner) applyAttributes(name string, f *declareFlags) {
 	r.applyAttributesOver(name, f, nil)
 }
 
@@ -3585,7 +3593,7 @@ func (r *Runner) applyAttributes(name string, f declareFlags) {
 // value went to the producer, in which case the name already holds what it
 // will hold and the value is not stored again. See
 // Runner.producedParameterRetyped.
-func (r *Runner) applyAttributesOver(name string, f declareFlags, value *string) bool {
+func (r *Runner) applyAttributesOver(name string, f *declareFlags, value *string) bool {
 	// The letters a produced parameter carries before this line moves them,
 	// for the reading it gives up if the line ends it. See
 	// Runner.producedParameterRetyped.
@@ -3595,7 +3603,7 @@ func (r *Runner) applyAttributesOver(name string, f declareFlags, value *string)
 }
 
 // applyLetters is applyAttributes without the produced parameter's half.
-func (r *Runner) applyLetters(name string, f declareFlags) {
+func (r *Runner) applyLetters(name string, f *declareFlags) {
 	// What the name was before this line's numeric letters land, which the
 	// case letters below ask. See caseLettersKeptApart.
 	_, floatBefore := r.floatPrecision[name]
@@ -3658,7 +3666,11 @@ func (r *Runner) applyLetters(name string, f declareFlags) {
 		r.ask(r.sem().CaseListingAndFoldAreSeparate,
 			"a case letter's listing and its fold being two pieces of state") {
 		r.caseLettersKeptApart(name, f, numeric, numericBefore)
-		f.lower, f.upper = false, false
+		// A copy rather than the caller's letters, which this is not taking
+		// the case letters off.
+		kept := *f
+		kept.lower, kept.upper = false, false
+		f = &kept
 	}
 	if r.unspecified {
 		return
@@ -3670,7 +3682,7 @@ func (r *Runner) applyLetters(name string, f declareFlags) {
 }
 
 // applyIntegerLetter is applyLetters for the integer letter and its base.
-func (r *Runner) applyIntegerLetter(name string, f declareFlags, floatBefore bool) {
+func (r *Runner) applyIntegerLetter(name string, f *declareFlags, floatBefore bool) {
 	if f.integerComesOff() && !f.integerForced {
 		r.attrClear(name, attrInteger)
 		// The base goes with the attribute — measured, `typeset +i j`
@@ -3742,7 +3754,7 @@ func (r *Runner) applyIntegerLetter(name string, f declareFlags, floatBefore boo
 }
 
 // applyWidthLetters is applyLetters for the width letters, `L`, `R` and `Z`.
-func (r *Runner) applyWidthLetters(name string, f declareFlags) {
+func (r *Runner) applyWidthLetters(name string, f *declareFlags) {
 	if f.lettersOff("LRZ") {
 		switch {
 		case r.widthLettersAreSeparable():
@@ -3807,7 +3819,7 @@ func (r *Runner) applyWidthLetters(name string, f declareFlags) {
 // applyFloatLetter is applyLetters for the float letters, `E` and `F`. True is
 // an unspecified question raised on the way, which ends the declaration's
 // letters there.
-func (r *Runner) applyFloatLetter(name string, f declareFlags) bool {
+func (r *Runner) applyFloatLetter(name string, f *declareFlags) bool {
 	if f.lettersOff("EF") {
 		// `typeset +F x` takes the attribute off and leaves the text the
 		// name is holding alone: measured, `typeset -F 3 x=1.5; typeset
@@ -3882,7 +3894,7 @@ func (r *Runner) applyFloatLetter(name string, f declareFlags) bool {
 
 // applyCaseLetters is applyLetters for the case letters, `l`, `u` and `c`, on
 // a line where they do not cancel each other.
-func (r *Runner) applyCaseLetters(name string, f declareFlags, numeric bool) {
+func (r *Runner) applyCaseLetters(name string, f *declareFlags, numeric bool) {
 	if f.lower {
 		if f.letterOff('l') {
 			r.attrClear(name, attrLower)
@@ -3938,7 +3950,7 @@ func (r *Runner) applyCaseLetters(name string, f declareFlags, numeric bool) {
 
 // applyFlagLetters is applyLetters for the letters that only set a flag on the
 // name: `U`, `t` and `H`.
-func (r *Runner) applyFlagLetters(name string, f declareFlags) {
+func (r *Runner) applyFlagLetters(name string, f *declareFlags) {
 	if f.unique {
 		if f.letterOff('U') {
 			// `+U` drops the attribute and leaves the elements that are
@@ -4002,7 +4014,7 @@ type producedLetters struct {
 // parameter's last value through, for a line that writes a type letter over
 // a produced name. A line that writes none — `typeset -x SECONDS`, `typeset
 // -r RANDOM` — moves nothing and is not watched.
-func (r *Runner) producedLettersBefore(name string, f declareFlags) producedLetters {
+func (r *Runner) producedLettersBefore(name string, f *declareFlags) producedLetters {
 	if !f.integer && !f.float && !f.lower && !f.upper && !f.capital {
 		return producedLetters{}
 	}
@@ -4141,7 +4153,7 @@ func (r *Runner) producedLetterStands(name string, pd ProducedDeclaration) bool 
 // word over a compound cell, and numericTypeLetterRetypesFrozen, where it is
 // the first half of a retype. One function so the two cannot come apart, which
 // is the failure a second copy of `f.integer && !f.integerComesOff()` invites.
-func (f declareFlags) namesANumericType() bool {
+func (f *declareFlags) namesANumericType() bool {
 	switch {
 	case f.integer:
 		return !f.integerComesOff()
@@ -4160,7 +4172,7 @@ func (f declareFlags) namesANumericType() bool {
 // Called by every declaration route that applies letters, `typeset` and
 // `local` alike, so that one of them does not keep the refusal the other
 // lost.
-func (r *Runner) noteALetterMakingAFrozenScalarAContainer(name string, f declareFlags) {
+func (r *Runner) noteALetterMakingAFrozenScalarAContainer(name string, f *declareFlags) {
 	if !f.array && !f.assoc || !r.literalOperands[name] ||
 		!r.attrHas(name, attrReadonly) || r.nameIsAnArray(name) {
 		return
@@ -4218,7 +4230,7 @@ func (r *Runner) noteALetterMakingAFrozenScalarAContainer(name string, f declare
 // written at all. A helper that asked namesANumericType here would answer No
 // for the plus form and let it through, which is the second-helper shape this
 // tree keeps rediscovering.
-func (f declareFlags) namesAValueShapingAttribute() bool {
+func (f *declareFlags) namesAValueShapingAttribute() bool {
 	return f.integer || f.float || f.widthLetter != 0 ||
 		f.lower || f.upper || f.capital || f.array || f.assoc
 }
@@ -4236,7 +4248,7 @@ func (f declareFlags) namesAValueShapingAttribute() bool {
 // not there yet and an array letter makes the name a container rather than
 // giving it one. The compound letter is here because it was measured here.
 // See Semantics.TypeLetterOverAFrozenNameWithNoValueIsRefused for the table.
-func (f declareFlags) namesAValueBearingType() bool {
+func (f *declareFlags) namesAValueBearingType() bool {
 	return f.integer || f.float || f.widthLetter != 0 || f.compoundVar
 }
 
@@ -4250,7 +4262,7 @@ func (f declareFlags) namesAValueBearingType() bool {
 // where the two beside it are refused. An indexed array can keep a scalar as
 // element zero and a keyed one cannot, which is the shape the measurement
 // draws. See Semantics.KeyedLetterOverAFrozenNameHoldingAValueIsRefused.
-func (f declareFlags) namesAKeyedCell() bool {
+func (f *declareFlags) namesAKeyedCell() bool {
 	return f.assoc || f.compoundVar
 }
 
@@ -4297,7 +4309,7 @@ func (f declareFlags) namesAKeyedCell() bool {
 // 2026-09-20, `readonly c; typeset -i c=4` is the plain assignment refusal
 // there, and `readonly c; typeset -C c=(a=1)` is **taken**, which is the rule
 // #3915 records. Refusing here would take that one back.
-func (r *Runner) attributeOverFrozenRefused(name string, f declareFlags, assigns bool) bool {
+func (r *Runner) attributeOverFrozenRefused(name string, f *declareFlags, assigns bool) bool {
 	if !r.attrHas(name, attrReadonly) {
 		return false
 	}
@@ -4363,7 +4375,7 @@ func (r *Runner) attributeOverFrozenRefused(name string, f declareFlags, assigns
 	return r.refuseReadonly(name, attributeRatherThanAValue)
 }
 
-func (r *Runner) numericTypeLetterRetypesFrozen(name string, f declareFlags) bool {
+func (r *Runner) numericTypeLetterRetypesFrozen(name string, f *declareFlags) bool {
 	if !r.attrHas(name, attrReadonly) {
 		return false
 	}
@@ -4405,7 +4417,7 @@ const (
 // numericLine is a numeric letter written on this line under either sign, and
 // numericBefore a numeric attribute the name carried coming in: under either,
 // `l` and `u` are long and unsigned, and touch only the listing.
-func (r *Runner) caseLettersKeptApart(name string, f declareFlags, numericLine, numericBefore bool) {
+func (r *Runner) caseLettersKeptApart(name string, f *declareFlags, numericLine, numericBefore bool) {
 	rec := r.caseListing[name]
 	if rec == 0 {
 		// A name that took its fold some other way lists by it.
@@ -4483,7 +4495,7 @@ func (r *Runner) caseLettersKeptApart(name string, f declareFlags, numericLine, 
 // letters, a numeric letter on the line or the name, an `x` beside it, or a
 // name already carrying a listing record. A single minus letter over a plain
 // name lists and folds alike under either answer.
-func (r *Runner) caseListingMayPart(name string, f declareFlags, numeric bool) bool {
+func (r *Runner) caseListingMayPart(name string, f *declareFlags, numeric bool) bool {
 	if !f.lower && !f.upper {
 		return false
 	}
@@ -4528,7 +4540,7 @@ func (r *Runner) caseListingOf(name string) (lower, upper, recorded bool) {
 // `typeset +l -u z=Ab` lists `typeset -u z=Ab` in zsh and `declare -u z="AB"`
 // in bash, so a letter written under a plus is not one of the two that cancel.
 // Same reading `readonlyOff` already takes for the `r` letter.
-func (r *Runner) caseLettersCancel(name string, f declareFlags) bool {
+func (r *Runner) caseLettersCancel(name string, f *declareFlags) bool {
 	// Three letters rather than two, and any pair of them cancels. `-c` is
 	// the third — the one dialect that has it answers `declare -- h` with the
 	// value untouched to `declare -cu h="mixed case"`, exactly as it does to
@@ -4564,7 +4576,7 @@ func (r *Runner) caseLettersCancel(name string, f declareFlags) bool {
 // wroteCaseLetter reports whether the declaration asked for one of the three
 // case attributes, read off the flag the letter set rather than off the letter
 // run — so a letter the dialect does not have cannot be counted.
-func (f declareFlags) wroteCaseLetter(letter rune) bool {
+func (f *declareFlags) wroteCaseLetter(letter rune) bool {
 	switch letter {
 	case 'l':
 		return f.lower
@@ -4733,7 +4745,7 @@ func (r *Runner) declarationListing(f declareFlags) (int, bool) {
 	if withoutListingLetters(f) != (declareFlags{}) {
 		return 0, false
 	}
-	if withoutMatching(f) == (declareFlags{}) {
+	if withoutMatching(&f) == (declareFlags{}) {
 		// Nothing was written but the sign. Under a minus that is the bare
 		// listing — the truly bare word reaches here too, which is the one
 		// row that was already right — and under a plus it is the same walk
@@ -4836,7 +4848,7 @@ func withoutListingLetters(f declareFlags) declareFlags {
 	// the declaration loop, which had no operand to declare, and wrote
 	// nothing at 0 where bash writes every reference it has.
 	f.nameref = false
-	return withoutMatching(f)
+	return withoutMatching(&f)
 }
 
 // declareFunctions is `declare -f` and `-F` and `typeset +f`: the functions
@@ -5440,7 +5452,7 @@ func arrayLiteralOperands(c *syntax.SimpleCmd) map[string]bool {
 // three different moments: it is already a compound, the `-C` letter is making
 // it one, or the operand carries a compound literal for it to become. A check
 // that waited for the store would have let the attribute land first.
-func (r *Runner) exportRefusesACompound(name string, f declareFlags) bool {
+func (r *Runner) exportRefusesACompound(name string, f *declareFlags) bool {
 	if !f.export || f.remove || r.diag().CompoundIsNotExportable == "" {
 		return false
 	}
@@ -6136,7 +6148,7 @@ func (r *Runner) caseLetterStands(name string) bool {
 // since the store folds through the same letters, so no row tells that guard
 // apart from its absence.
 // See Semantics.PlusLetterComesOffAfterTheValueLands.
-func (r *Runner) plusLetterComesOffAfterTheValue(name string, f declareFlags) bool {
+func (r *Runner) plusLetterComesOffAfterTheValue(name string, f *declareFlags) bool {
 	if f.letterSigns == "" || strings.Contains(f.letterSigns, "-") {
 		return false
 	}
@@ -7461,7 +7473,7 @@ func (r *Runner) declarationRefusalNamesTheOperand() bool {
 // Core rather than an axis: bash is the only shell on the panel that spells
 // both letters. ksh93 has `nameref` and no `-n`, and its `typeset -an` is its
 // usage block at 2.
-func (r *Runner) namerefLetterIsDropped(df declareFlags) bool {
+func (r *Runner) namerefLetterIsDropped(df *declareFlags) bool {
 	if !df.array && !df.assoc {
 		return false
 	}

@@ -124,6 +124,10 @@ func patternPolicyScript() string {
 			fmt.Fprintf(&b, "s='%s'\n", s)
 			fmt.Fprintf(&b, "( [[ $s == $p ]]; echo \"c%d.%d $?\" ) 2>&1\n", i, j)
 			fmt.Fprintf(&b, "( case $s in $p) echo \"k%d.%d 1\";; *) echo \"k%d.%d 0\";; esac ) 2>&1\n", i, j, i, j)
+			// And the pattern as an expansion's operand, which reads the
+			// same text facts through patternOpts: a trim from each end
+			// and a replacement.
+			fmt.Fprintf(&b, "( echo \"e%d.%d ${s#$p}|${s%%%%$p}|${s//$p/X}\" ) 2>&1\n", i, j)
 		}
 	}
 	for i, p := range patternPolicyCounted {
@@ -131,6 +135,15 @@ func patternPolicyScript() string {
 		for j, s := range patternPolicySubjects {
 			fmt.Fprintf(&b, "s='%s'; [[ $s == $p ]]; echo \"n%d.%d $?\"\n", s, i, j)
 			fmt.Fprintf(&b, "case $s in $p) echo \"m%d.%d 1\";; *) echo \"m%d.%d 0\";; esac\n", i, j, i, j)
+		}
+	}
+	// The counted patterns as an expansion's operand, in the shell itself,
+	// so that the route's count reaches the expansions too: a prefix trim
+	// and a replacement for each.
+	for i, p := range patternPolicyCounted {
+		fmt.Fprintf(&b, "p='%s'\n", p)
+		for j, s := range patternPolicySubjects {
+			fmt.Fprintf(&b, "s='%s'; echo \"x%d.%d ${s#$p}|${s//$p/X}\"\n", s, i, j)
 		}
 	}
 	b.WriteString("echo policy-end\n")
@@ -177,7 +190,8 @@ func patternPolicyRun(t *testing.T, src string, v patternPolicyVector, on bool) 
 // after another rather than side by side.
 func TestThePatternPolicyRouteAnswersAsTheScansDo(t *testing.T) {
 	src := patternPolicyScript()
-	atLeast := 2 * len(patternPolicyCounted) * len(patternPolicySubjects)
+	// Two matches per subject (`[[ ]]` and `case`), and two expansions.
+	atLeast := 4 * len(patternPolicyCounted) * len(patternPolicySubjects)
 	for _, v := range patternPolicyVectors {
 		t.Run(v.name, func(t *testing.T) {
 			full, fullStatus, fullRouted := patternPolicyRun(t, src, v, false)

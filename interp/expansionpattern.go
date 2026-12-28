@@ -64,7 +64,7 @@ package interp
 //
 // **Status 1**, which is this surface's own number rather than a shared one:
 // measured, `[[ x == (#Z)a ]]` exits 2 and the same refusal reached through
-// `${x#…}` exits 1 — see extendedPatternOpts, which already carried that
+// `${x#…}` exits 1 — see extendedPatternOptsIn, which already carried that
 // split for the pattern flags and reaches the same fatalPattern.
 //
 // Fatal to the script and not to the expansion. Measured 2026-09-26 from
@@ -75,7 +75,8 @@ package interp
 // boundary FatalErrorEndsBorrowedTextOnly already draws, which is why this
 // goes through fatalPattern rather than raising anything of its own.
 func (r *Runner) operandPatternOpts(pattern string, bad *bool, subjects ...string) (patternOpts, bool) {
-	o := r.patternOpts(pattern, subjects...)
+	t := r.policyText(pattern)
+	o := r.patternOptsIn(t, subjects...)
 	o.bad = bad
 	// A bare `(` opens a group in an operand in the dialect that reads one
 	// at all, so a count is not the only door it has here. See
@@ -99,7 +100,7 @@ func (r *Runner) operandPatternOpts(pattern string, bad *bool, subjects ...strin
 	// composed here rather than beside the bracket below because it does not
 	// go through the bracket policy: there is one answer, not three. See
 	// badPatternFromAnOpenGroup and #4645.
-	if r.badPatternFromAnOpenGroup(pattern) {
+	if r.badPatternFromAnOpenGroupIn(t) {
 		r.fatalPattern(pattern, 1)
 		return o, true
 	}
@@ -109,7 +110,7 @@ func (r *Runner) operandPatternOpts(pattern string, bad *bool, subjects ...strin
 	// (`-f -c`): `v=zzz; ${v#[[:alpha:]}` was refused here and
 	// `v=zzz; ${v#x[[:alpha:]}` was not, where the reference refuses both.
 	// See bracketLeftOpenBySubExpression and #4659.
-	if r.bracketAfterSubIsABadPattern(pattern) {
+	if r.bracketAfterSubIsABadPatternIn(t) {
 		r.fatalPattern(pattern, 1)
 		return o, true
 	}

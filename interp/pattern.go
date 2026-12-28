@@ -3108,7 +3108,7 @@ func (r *Runner) bracketAfterSubIsABadPatternIn(t patternText) bool {
 
 // readsCollatingElements is whether `[.x.]` and `[=x=]` are one element here,
 // read without asking — the scan above needs the answer for a pattern that
-// may hold neither, and Runner.collatingElements reports an unanswered
+// may hold neither, and Runner.collatingElementsIn reports an unanswered
 // dialect, which is the matcher's to do once.
 func (r *Runner) readsCollatingElements() bool {
 	p := r.sem().CollatingElements
@@ -3593,14 +3593,24 @@ func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 // character of the subject, so a caller that named only the pattern would
 // leave the axis unasked in exactly the case that needs it.
 func (r *Runner) patternOpts(pattern string, subjects ...string) patternOpts {
+	// What the questions below ask of the pattern's text, answered once per
+	// pattern rather than walked at every expansion, as matchPatternChecked
+	// answers it. See patternTextFacts.
+	return r.patternOptsIn(r.policyText(pattern), subjects...)
+}
+
+// patternOptsIn is patternOpts asked of a pattern's text facts, for a caller
+// that asks the text more questions of its own.
+func (r *Runner) patternOptsIn(t patternText, subjects ...string) patternOpts {
+	pattern := t.p
 	// Every surface that reaches here — pathname expansion, the pattern
 	// operators of parameter expansion, and the builtins that take one —
 	// exits 1 where the shell rejects a pattern. Measured on all three.
-	return r.tildeModifierOpts(r.extendedPatternOpts(patternOpts{
-		caret:             r.caretNegates(pattern),
+	return r.tildeModifierOpts(r.extendedPatternOptsIn(patternOpts{
+		caret:             r.caretNegatesIn(t),
 		bracket:           BracketLiteral,
-		unknownClass:      r.unknownClassPolicy(pattern),
-		unterminatedClass: r.unterminatedClassPolicy(pattern),
+		unknownClass:      r.unknownClassPolicyIn(t),
+		unterminatedClass: r.unterminatedClassPolicyIn(t),
 		chars:             r.patternMatchCountsCharacters(pattern, subjects...),
 		group:             r.lang().PatternAlternation,
 		bareParenIsText:   r.lang().BarePatternGroupInsideAWord && !r.lang().PatternAlternation,
@@ -3614,11 +3624,11 @@ func (r *Runner) patternOpts(pattern string, subjects ...string) patternOpts {
 		tildeGlobRead: true,
 		numericRange:  r.numericRanges(),
 		escapes:       r.sem().PatternEscapeReaches,
-		bracketMember: r.bracketEscapeIsOnlyAMember(pattern),
+		bracketMember: r.bracketEscapeIsOnlyAMemberIn(t),
 		matchSkipsToAnyBracket: r.sem().MatchedBracketSkipsToAnEscapedBracket == Yes &&
-			strings.Contains(pattern, `\]`),
-		classes:   r.patternClasses(pattern),
-		collating: r.collatingElements(pattern),
+			t.escapesClose(),
+		classes:   r.patternClassesIn(t),
+		collating: r.collatingElementsIn(t),
 		// The bracket axis above is deliberately not resolved on this path
 		// and this one is, because the two are not the same question here.
 		// A bare `[` reaching pathname expansion or a trim is literal in
@@ -3632,7 +3642,7 @@ func (r *Runner) patternOpts(pattern string, subjects ...string) patternOpts {
 		// inside the matcher because it is the same answer the scan that
 		// decides whether a word is a pattern at all already needs.
 		emptyBracket: r.emptyBracketCompiles(),
-	}, pattern, 1), pattern)
+	}, t, 1, nil), pattern)
 }
 
 // hasCollatingDelimiter reports whether a pattern opens a `[.` or a `[=`
@@ -3667,15 +3677,9 @@ func hasCollatingDelimiter(p string, emptyCompiles bool) bool {
 	return false
 }
 
-// bracketEscapeIsOnlyAMember resolves [Semantics.BracketEscape] for the
+// bracketEscapeIsOnlyAMemberIn resolves [Semantics.BracketEscape] for the
 // matcher, and only for a pattern that really holds a backslash inside a
 // bracket expression.
-func (r *Runner) bracketEscapeIsOnlyAMember(pattern string) bool {
-	return r.bracketEscapeIsOnlyAMemberIn(scanText(pattern))
-}
-
-// bracketEscapeIsOnlyAMemberIn is bracketEscapeIsOnlyAMember asked of a
-// pattern's text facts.
 func (r *Runner) bracketEscapeIsOnlyAMemberIn(t patternText) bool {
 	if !t.escapesInBracket(r.emptyBracketCompiles()) {
 		return false
@@ -3694,18 +3698,13 @@ func (r *Runner) readsQuantifiedGroups(condition bool) bool {
 	return r.lang().ExtendedPattern || (condition && r.lang().ExtendedPatternInCondition)
 }
 
-// patternClasses resolves the dialect's extra character-class roster, and the
-// shell state two of the names read, for one pattern.
+// patternClassesIn resolves the dialect's extra character-class roster, and
+// the shell state two of the names read, for one pattern.
 //
 // Nothing is looked up unless the pattern actually opens a class. Asking for
 // `$IFS` on every glob would be a variable lookup per directory listing for a
 // question almost no pattern asks, and the guard is exact: `[:` is how a class
 // begins and there is no other spelling.
-func (r *Runner) patternClasses(pattern string) patternClasses {
-	return r.patternClassesIn(scanText(pattern))
-}
-
-// patternClassesIn is patternClasses asked of a pattern's text facts.
 func (r *Runner) patternClassesIn(t patternText) patternClasses {
 	names := r.sem().PatternClasses
 	if !t.opensClass() {
@@ -3733,19 +3732,15 @@ func (r *Runner) patternClassesIn(t patternText) patternClasses {
 	return c
 }
 
-// unknownClassPolicy resolves Semantics.UnknownCharacterClass, and asks the
+// unknownClassPolicyIn resolves Semantics.UnknownCharacterClass, and asks the
 // axis only where the pattern actually holds a class name this shell has not
-// got — the shape caretNegates uses, and for the same reason: a shell with no
-// answer must not be refused over a question the pattern never poses.
+// got — the shape caretNegatesIn uses, and for the same reason: a shell with
+// no answer must not be refused over a question the pattern never poses.
 //
 // The roster is the dialect's, so the same name can be known in one shell and
 // unknown in another. That is what makes this a question about the *pair* and
 // not about a fixed list of names.
-func (r *Runner) unknownClassPolicy(pattern string) UnknownClassPolicy {
-	return r.unknownClassPolicyIn(scanText(pattern))
-}
-
-// unknownClassPolicyIn is unknownClassPolicy asked of a pattern's text facts.
+//
 // A pattern with no `[:` holds no class name at all, known or not, so the
 // roster is not read for it.
 func (r *Runner) unknownClassPolicyIn(t patternText) UnknownClassPolicy {
@@ -3755,16 +3750,11 @@ func (r *Runner) unknownClassPolicyIn(t patternText) UnknownClassPolicy {
 	return r.unknownCharacterClass()
 }
 
-// unterminatedClassPolicy resolves Semantics.UnterminatedCharacterClass, and
-// asks the axis only where the pattern actually holds a `[:` nothing closes —
-// the shape unknownClassPolicy uses, and for the same reason: a shell with no
-// answer must not be refused over a question the pattern never poses.
-func (r *Runner) unterminatedClassPolicy(pattern string) UnterminatedClassPolicy {
-	return r.unterminatedClassPolicyIn(scanText(pattern))
-}
-
-// unterminatedClassPolicyIn is unterminatedClassPolicy asked of a pattern's
-// text facts.
+// unterminatedClassPolicyIn resolves Semantics.UnterminatedCharacterClass,
+// and asks the axis only where the pattern actually holds a `[:` nothing
+// closes — the shape unknownClassPolicyIn uses, and for the same reason: a
+// shell with no answer must not be refused over a question the pattern never
+// poses.
 func (r *Runner) unterminatedClassPolicyIn(t patternText) UnterminatedClassPolicy {
 	if !t.leavesClassOpen() {
 		return r.sem().UnterminatedCharacterClass

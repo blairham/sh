@@ -44872,14 +44872,9 @@ func (c CollatingElementPolicy) String() string {
 	return "unspecified"
 }
 
-// collatingElements resolves the axis, and only for a pattern that really
+// collatingElementsIn resolves the axis, and only for a pattern that really
 // opens a `[.` or a `[=` inside a bracket expression — so a shell with no
 // answer is not asked a question the pattern never poses.
-func (r *Runner) collatingElements(pattern string) CollatingElementPolicy {
-	return r.collatingElementsIn(scanText(pattern))
-}
-
-// collatingElementsIn is collatingElements asked of a pattern's text facts.
 func (r *Runner) collatingElementsIn(t patternText) CollatingElementPolicy {
 	if !t.opensCollating(r.emptyBracketCompiles()) {
 		return NoCollatingElements
@@ -45078,7 +45073,7 @@ func (r *Runner) bracketPolicy() BracketPolicy {
 //
 // Asked from inside the matcher, through patternOpts.askBracketAfterSub, and
 // only where a bracket really ran off the end behind one — which is the
-// shape [Runner.caretNegates] uses, moved to the one place that can tell.
+// shape [Runner.caretNegatesIn] uses, moved to the one place that can tell.
 func (r *Runner) bracketAfterSubPolicy() BracketPolicy {
 	p := r.sem().UnterminatedBracketAfterASubExpression
 	if p == BracketUnspecified {
@@ -47105,12 +47100,9 @@ func (r *Runner) subscriptedArrayLiteral() SubscriptedArrayLiteralPolicy {
 // Callers consult an axis only when the input actually depends on it — `echo
 // hi` does not ask about escapes and `echo 'a\tb'` does — which is what keeps
 // the core usable rather than refusing everything.
-// caretNegates resolves the `[^…]` axis, and only for a pattern that actually
-// uses it — so a dialect is never questioned about syntax the pattern does not
-// contain, and `[abc]` needs no answer from anyone.
-func (r *Runner) caretNegates(pattern string) bool { return r.caretNegatesIn(scanText(pattern)) }
-
-// caretNegatesIn is caretNegates asked of a pattern's text facts.
+// caretNegatesIn resolves the `[^…]` axis, and only for a pattern that
+// actually uses it — so a dialect is never questioned about syntax the pattern
+// does not contain, and `[abc]` needs no answer from anyone.
 func (r *Runner) caretNegatesIn(t patternText) bool {
 	if !t.opensCaret() {
 		return false

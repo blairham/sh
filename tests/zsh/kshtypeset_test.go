@@ -57,6 +57,28 @@ func TestKshTypesetKeepsABuiltinDeclarationsAssignmentWhole(t *testing.T) {
 	}
 }
 
+// Beside `magicequalsubst` the option reaches an assignment-shaped argument
+// of any command, which is expanded as an assignment's value and not split,
+// and needs both: either alone leaves the word to split. A word that is not
+// assignment-shaped splits under both. Measured 2026-12-28 on zsh 5.9.3
+// (`/opt/homebrew/bin/zsh -f`); no test reached this before #7907 moved it
+// into Runner.readAnAssignmentShapedWord.
+func TestKshTypesetBesideMagicEqualSubstKeepsAnyCommandsAssignmentWhole(t *testing.T) {
+	t.Parallel()
+	const words = "print -l split=$(echo maybe not); print -l x$(echo a b)\n"
+	for _, c := range []struct{ opts, want string }{
+		{"setopt kshtypeset magicequalsubst", "split=maybe not\nxa\nb\n"},
+		{"setopt kshtypeset", "split=maybe\nnot\nxa\nb\n"},
+		{"setopt magicequalsubst", "split=maybe\nnot\nxa\nb\n"},
+		{"true", "split=maybe\nnot\nxa\nb\n"},
+	} {
+		out, _ := runZsh(t, t.TempDir(), c.opts+"; "+words)
+		if out != c.want {
+			t.Errorf("%s\ngot  %q\nwant %q", c.opts, out, c.want)
+		}
+	}
+}
+
 // The option reaches a declaration run through `builtin` too, with the
 // reserved word still on, and leaves the reserved word itself alone: its
 // operands were decided by the parse.

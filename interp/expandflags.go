@@ -702,7 +702,12 @@ func (r *Runner) flaggedWords(e *syntax.ParamExpr, sp splitPolicy, quoted bool,
 // splitFlaggedWords is rule 11 of Runner.flaggedWords: words split, by IFS
 // when ifsSplit and by the group's own `s` or `f` otherwise, with the bare
 // mark of each field the split leaves. bare is the marks words came with.
-func (r *Runner) splitFlaggedWords(e *syntax.ParamExpr, words []string, bare []bool, ifsSplit, quoted bool) (split []string, splitBare []bool) {
+func (r *Runner) splitFlaggedWords(
+	e *syntax.ParamExpr,
+	words []string,
+	bare []bool,
+	ifsSplit, quoted bool,
+) (split []string, splitBare []bool) {
 	for i, w := range words {
 		from := len(split)
 		if w == "" {

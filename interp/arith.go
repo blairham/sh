@@ -2615,6 +2615,10 @@ func (r *Runner) arithValueOf(name string) (arithNum, error) {
 		value, ok = v, iset
 	}
 	if ok {
+		if n, held := r.arithNumberOf(name); held {
+			// A name whose number is not its text. See SetArithmeticNumber.
+			return intNum(n), nil
+		}
 		if f, held := r.storedFloatValue(name, value); held {
 			// A float name is holding a number, and the `-E` or `-F` letter
 			// decides how that number is *written* rather than what it is.

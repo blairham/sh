@@ -523,6 +523,7 @@ func seedTables(r *Runner) {
 	}
 	r.valueRefusals = map[string]func(string) (string, bool){"seed": func(string) (string, bool) { return "", false }}
 	r.unsetActions = map[string]func(*Runner){"seed": func(*Runner) {}}
+	r.arithNumbers = map[string]int{"seed": 1}
 	r.inheritedParameterActions = map[string]func(*Runner, string){"seed": func(*Runner, string) {}}
 	r.restrictedFrozen = map[string]bool{"seed": true}
 	r.optionTies = map[string]func(*Runner, bool){"seed": func(*Runner, bool) {}}

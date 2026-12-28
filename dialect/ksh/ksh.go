@@ -7277,6 +7277,9 @@ func Apply(r *interp.Runner) {
 	r.Unregister("readarray")
 	// This shell has no `enable`.
 	r.Unregister("enable")
+	// Arithmetic reads `.sh.version` as the date the version names, until
+	// it is unset. See interp.Runner.SetArithmeticNumber (#8024).
+	r.SetArithmeticNumber(".sh.version", kshVersionDate)
 	// `${.sh.version}` is an ordinary variable the prelude stores, with
 	// `KSH_VERSION` a reference to it — see identity in prelude.go. It used
 	// to be produced so that `set` would not list it, and no listing shows a

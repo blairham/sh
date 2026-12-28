@@ -1416,6 +1416,10 @@ type Runner struct {
 	// SetUnsetAction.
 	unsetActions map[string]func(*Runner)
 
+	// arithNumbers are the names arithmetic reads as a number other than
+	// their text, until an unset. See SetArithmeticNumber.
+	arithNumbers map[string]int
+
 	// optionTies is the same message from the other side: a `set -o` name
 	// that is a second spelling of a parameter writes it here when it moves.
 	// See TieOptionToParameter and interp/tiedoption.go.

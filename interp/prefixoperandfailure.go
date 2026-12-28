@@ -79,7 +79,6 @@ func (r *Runner) expandThePrefixAheadOfTheOperand(
 	// The line a substitution in a value continues. See
 	// interp/prefixoperandline.go.
 	line := r.openThePrefixLineAheadOfTheOperand(assigns, argv)
-	defer line.close(r)
 	for i, a := range assigns {
 		if a.Operand {
 			continue
@@ -87,11 +86,15 @@ func (r *Runner) expandThePrefixAheadOfTheOperand(
 		line.reach(r, a)
 		r.expandPrefixTraceValuesHolding(assigns[i:i+1], held, local, subscripts)
 		if r.prefixWalkFailed(walk) {
+			line.close(r)
 			return a
 		}
 		line.passed(r, assigns[i:i+1])
 		r.writeThePrefixAheadOfTheOperand(assigns, argv)
 	}
+	// Still open while the operand expands, and closed by the caller once
+	// it has. See Runner.takeThePrefixLineForTheOperand.
+	r.prefixLineForTheOperand = line.holdForTheOperand()
 	return nil
 }
 

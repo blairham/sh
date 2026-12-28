@@ -70,6 +70,50 @@ func (t *prefixLineAheadOfTheOperand) passed(r *Runner, one []*syntax.Assign) {
 	}
 }
 
+// The same line is still open while the operand expands.
+//
+// **Where the walk got to decides what the operand's substitution writes
+// first, and the walk ends with the whole prefix on the line.** zsh writes a
+// declaration's line once its operands are in, so the prefix's text is still
+// in the buffer while they expand, and each operand's substitution writes all
+// of it ahead of its own first line. Measured 2026-12-28 on zsh 5.9.3 under
+// `-f`, from `-c` and a script file, five runs each (#8082):
+//
+//	set -x; v=1 typeset c=$(echo t >&2)
+//	        `+zsh:1> v=1 +zsh:1> echo t`, `t`, `+zsh:1> v=1 +zsh:1> typeset c=''`
+//	set -x; typeset c=$(echo t >&2)
+//	        `+zsh:1> echo t`: no prefix, no text, the control
+//	set -x; v=1 typeset c=$(echo t >&2) d=$(echo u >&2)
+//	        `+zsh:1> v=1 +zsh:1> echo t`, `t`, `+zsh:1> v=1 +zsh:1> echo u`
+//	set -x; x=$( v=1 typeset c=$(echo t >&2) d=$(echo u >&2) )
+//	        `+zsh:1> x=+zsh:1> v=1 +zsh:1> echo t`, then `echo u` behind
+//	        `+zsh:1> v=1 ` alone: the handed `x=` goes out once
+//
+// and the same for `export`, `local` in a function, an operand behind a plain
+// one, and `typeset -a c=($(echo t >&2))`. This shell closed the line when
+// the walk ended, so the operand's substitution wrote its line bare.
+
+// holdForTheOperand leaves the line open with the whole prefix on it, for the
+// operand that expands behind it, and hands it back to be closed there. The
+// declaration's own line is written after it closes, as it was before.
+func (t *prefixLineAheadOfTheOperand) holdForTheOperand() *prefixLineAheadOfTheOperand {
+	if t == nil {
+		return nil
+	}
+	t.line.pending = t.line.lead + t.so
+	return t
+}
+
+// takeThePrefixLineForTheOperand hands a caller of
+// Runner.prefixAheadOfTheOperandCarriesOn the line the walk left open, to
+// close once the operand has expanded. Taken at once, so a command the
+// operand runs in this shell neither sees it nor closes it.
+func (r *Runner) takeThePrefixLineForTheOperand() *prefixLineAheadOfTheOperand {
+	t := r.prefixLineForTheOperand
+	r.prefixLineForTheOperand = nil
+	return t
+}
+
 // close puts back the line that was open before the walk, with what the
 // child was handed still on it where nothing wrote it, for the declaration's
 // own line or the complaint to take up as it did before.

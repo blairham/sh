@@ -6106,6 +6106,11 @@ type Runner struct {
 	// declaration's operand left open for that operand. See
 	// interp/prefixoperandline.go.
 	prefixLineForTheOperand *prefixLineAheadOfTheOperand
+	// redirsOpenedAhead is the redirections a declaration's first assignment
+	// operand opened, and traceAheadTo the stream the trace had before they
+	// did, which a clone keeps. See interp/declarationredirsahead.go.
+	redirsOpenedAhead *redirectionsOpenedAhead
+	traceAheadTo      io.Writer
 	// storingATakenBackPrefix is set while a command's assignment prefix that
 	// the command's end takes back is being stored. See
 	// Runner.storePrefixQuietlyIfTakenBack.
@@ -6895,6 +6900,7 @@ func (r *Runner) clone() *Runner {
 	c.plainTail, c.tailInALoop = nil, false
 	c.pendingPipeJob = nil
 	c.traceTo = nil
+	c.redirsOpenedAhead = nil
 	// A copy's held notices are its own process's, owed at a read it never
 	// makes. See lastpipenotice.go.
 	c.heldNotices = nil
@@ -10241,6 +10247,9 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	// shared with the other road into an expansion, a compound command's
 	// redirections.
 	defer r.scopeProcSubs()()
+	// What a declaration's operand opens, closed where the command gives up
+	// before its route. See interp/declarationredirsahead.go.
+	defer r.putBackTheRedirectionsOpenedAhead(ctx, r.holdTheRedirectionsOpenedAhead())
 	// `=cmd` is resolved across the whole command before any of it is
 	// expanded, which is measured rather than assumed: `echo [[a == a]]`
 	// reports the `==` and never reaches the `[[a`, so zsh has finished this
@@ -10551,7 +10560,11 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 				// expand is the prefix's failure and not this word's, so it
 				// is given up under the rule outside the declaration's words
 				// (#8066). See interp/prefixoperandfailure.go.
-				if !r.prefixAheadOfTheOperandCarriesOn(c.Assigns, argv, &prefixHeld, statusBefore) {
+				//
+				// And behind the redirections, where the dialect opens them
+				// here. See interp/declarationredirsahead.go.
+				if r.openTheRedirectionsAtTheOperand(ctx, c, argv) ||
+					!r.prefixAheadOfTheOperandCarriesOn(c.Assigns, argv, &prefixHeld, statusBefore) {
 					prefixStopped = true
 					break
 				}
@@ -10622,7 +10635,8 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 			}
 			// The appending spelling of the same operand, so the same
 			// ordering question with the same answer.
-			if !r.prefixAheadOfTheOperandCarriesOn(c.Assigns, argv, &prefixHeld, statusBefore) {
+			if r.openTheRedirectionsAtTheOperand(ctx, c, argv) ||
+				!r.prefixAheadOfTheOperandCarriesOn(c.Assigns, argv, &prefixHeld, statusBefore) {
 				prefixStopped = true
 				break
 			}
@@ -10641,6 +10655,13 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 			}
 			sourceClosedAt = recordASourceClosedSubscript(sourceClosedAt, w, argv)
 			continue
+		}
+		if len(c.Redirs) > 0 && r.redirsOpenedAhead == nil && len(argv) > 0 &&
+			anArrayOperandIsWrittenAhead(c, w) && r.openTheRedirectionsAtTheOperand(ctx, c, argv) {
+			// A word behind an array operand is behind the first assignment
+			// operand. See interp/declarationredirsahead.go.
+			prefixStopped = true
+			break
 		}
 		operandStart := len(argv)
 		// The word naming the command is not a tilde context, whatever its
@@ -11210,6 +11231,12 @@ func (r *Runner) runTheCommandItsWordsName(
 		// Unanswered, a frozen entry refused with a status of its own, or a
 		// value that would not expand, which gives the command up here in
 		// front of the operand. See interp/prefixcompoundoperand.go.
+		//
+		// Behind the redirections where the dialect opens them at the first
+		// assignment operand. See interp/declarationredirsahead.go.
+		if r.openTheRedirectionsAtTheOperand(ctx, c, argv) {
+			return nil
+		}
 		if !r.prefixAheadOfTheOperandCarriesOn(c.Assigns, argv, prefixHeld, r.failedExpansionStatus) {
 			if r.unspecified {
 				r.status = 2
@@ -11542,7 +11569,12 @@ func (r *Runner) openTheRedirectionsAndTakeTheRoute(
 	if over {
 		return nil
 	}
-	closers, err := r.applyRedirs(ctx, c.Redirs, false, owner)
+	// Opened already where a declaration's operand opened them. See
+	// interp/declarationredirsahead.go.
+	closers, openedAhead, err := r.takeTheRedirectionsOpenedAhead()
+	if !openedAhead {
+		closers, err = r.applyRedirs(ctx, c.Redirs, false, owner)
+	}
 	fdStores := r.fdVarStores
 	openedStdin := r.openedStdin
 	r.fdVarStores, r.openedStdin = nil, nil

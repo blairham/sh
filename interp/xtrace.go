@@ -2002,6 +2002,12 @@ func (r *Runner) tracef(format string, args ...any) {
 		_, _ = fmt.Fprintf(r.traceTo, format, args...)
 		return
 	}
+	if r.traceAheadTo != nil {
+		// Where the trace went before a declaration's operand opened its
+		// redirections. See interp/declarationredirsahead.go.
+		_, _ = fmt.Fprintf(r.traceAheadTo, format, args...)
+		return
+	}
 	if r.traceSink != nil {
 		if w := r.traceSink(r); w != nil {
 			_, _ = fmt.Fprintf(w, format, args...)

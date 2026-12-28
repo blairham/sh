@@ -175,6 +175,11 @@ var theRoadToNoWords = []string{
 	// held (#8087): only an operand holds it, and a command with no words has
 	// none, so there is nothing to write.
 	"writeHeldPrefixTrace",
+	// The redirections a declaration's first assignment operand opens
+	// (#8089): a command with no words has no operand to open them, so the
+	// hold puts the enclosing command's aside and the put back hands them
+	// back with nothing of its own to close.
+	"holdTheRedirectionsOpenedAhead", "putBackTheRedirectionsOpenedAhead",
 	// The kept declaration operand walks (#6373): the deferred hand-back
 	// releases the command's walk, which a command with no words never starts
 	// — startOperandsInTurn needs a declaration utility in argv — so it hands

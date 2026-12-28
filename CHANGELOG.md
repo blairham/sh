@@ -12,6 +12,24 @@ Pre-stable releases (`v0.x.y`) make no compatibility promise. Until `v1.0.0`,
 `feat` and `fix` both bump the patch version and a breaking change bumps the
 minor.
 
+## [0.1.1](https://github.com/blairham/sh/compare/v0.1.0...v0.1.1) (2026-12-28)
+
+
+### Fixed
+
+* **interp/ksh:** expand a declaration's plain words ahead of its operands ([#8111](https://github.com/blairham/sh/issues/8111)) ([2669991](https://github.com/blairham/sh/commit/26699917a4b7e3898de8ced1249cf57be51a354a))
+* **interp/ksh:** fold a compound under a value letter into its text ([#8102](https://github.com/blairham/sh/issues/8102)) ([79471c9](https://github.com/blairham/sh/commit/79471c98145a4e7ed3982f55bd0b15f63048b409)), closes [#8093](https://github.com/blairham/sh/issues/8093)
+* **interp/ksh:** refuse an appended literal operand behind the redirections ([#8112](https://github.com/blairham/sh/issues/8112)) ([b319d1e](https://github.com/blairham/sh/commit/b319d1e511912a34655a697ba03c443524a2f20b))
+* **interp/ksh:** store a literal operand holding a compound element at its turn ([#8122](https://github.com/blairham/sh/issues/8122)) ([a6ede18](https://github.com/blairham/sh/commit/a6ede18cf6bae5281569f7257810ba485a21d5b0))
+* **interp/ksh:** trace a declaration inside a compound body ([#8109](https://github.com/blairham/sh/issues/8109)) ([55cb534](https://github.com/blairham/sh/commit/55cb534502037368247f60b06d22a71e823b36e8)), closes [#8095](https://github.com/blairham/sh/issues/8095)
+* **interp/zsh:** keep a prefix's trace ahead of the command's redirections ([#8123](https://github.com/blairham/sh/issues/8123)) ([064b6ef](https://github.com/blairham/sh/commit/064b6eff441e6909aebc00b764afd4d188877e16)), closes [#8099](https://github.com/blairham/sh/issues/8099)
+* **interp/zsh:** open a declaration's redirections at its first assignment ([#8101](https://github.com/blairham/sh/issues/8101)) ([2ef8b3d](https://github.com/blairham/sh/commit/2ef8b3df556ae5bff6b5c32d30c6325072e32219))
+
+
+### Performance
+
+* **interp:** pass a declaration's letters by pointer ([#8108](https://github.com/blairham/sh/issues/8108)) ([f4017f5](https://github.com/blairham/sh/commit/f4017f5f4f1121da7c44a45a65cc99699314d284))
+
 ## [0.1.0](https://github.com/blairham/sh/compare/v0.0.43...v0.1.0) (2026-12-28)
 
 

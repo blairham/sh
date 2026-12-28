@@ -6096,6 +6096,10 @@ type Runner struct {
 	// heldPrefix is a prefix's trace line that stopped short, written only
 	// if the shell stops. See interp/xtraceprefixasitgoes.go.
 	heldPrefix heldPrefixTrace
+	// prefixLineForTheOperand is a prefix's trace line the walk ahead of a
+	// declaration's operand left open for that operand. See
+	// interp/prefixoperandline.go.
+	prefixLineForTheOperand *prefixLineAheadOfTheOperand
 	// storingATakenBackPrefix is set while a command's assignment prefix that
 	// the command's end takes back is being stored. See
 	// Runner.storePrefixQuietlyIfTakenBack.
@@ -10545,16 +10549,21 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 					prefixStopped = true
 					break
 				}
+				// The prefix's line, still open while the operand expands.
+				// See interp/prefixoperandline.go.
+				line := r.takeThePrefixLineForTheOperand()
 				// Stored and traced as it is reached, in the column that
 				// does, with the literal operands written in front of it
 				// settled before its word expands — see
 				// interp/declarationinturn.go.
 				var on bool
 				if turn, on = r.reachOperandInTurn(ctx, c, w, argv, turn); !on && turn != nil && turn.stopped {
+					line.close(r)
 					break
 				}
 				operandAt = append(operandAt, len(argv))
 				argv = append(argv, r.expandADeclarationsAssignArg(w))
+				line.close(r)
 				argv = r.storeOperandInTurn(argv, turn, c, c.Args[i+1:])
 				if turn != nil && turn.stopped {
 					break
@@ -10611,12 +10620,15 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 				prefixStopped = true
 				break
 			}
+			line := r.takeThePrefixLineForTheOperand()
 			var on bool
 			if turn, on = r.reachOperandInTurn(ctx, c, w, argv, turn); !on && turn != nil && turn.stopped {
+				line.close(r)
 				break
 			}
 			operandAt = append(operandAt, len(argv))
 			argv = append(argv, r.expandADeclarationsAssignArg(w))
+			line.close(r)
 			argv = r.storeOperandInTurn(argv, turn, c, c.Args[i+1:])
 			if turn != nil && turn.stopped {
 				break
@@ -11195,6 +11207,9 @@ func (r *Runner) runTheCommandItsWordsName(
 			return nil
 		}
 	}
+	// The prefix's line, still open while the elements expand. See
+	// interp/prefixoperandline.go.
+	line := r.takeThePrefixLineForTheOperand()
 	// A declaration's array operands are its words too, read after the rest:
 	// `local x=(~nosuch)` leaves `$?` alone where a failure there does. See
 	// Runner.failedExpansionStatus.
@@ -11204,6 +11219,7 @@ func (r *Runner) runTheCommandItsWordsName(
 	}
 	expandedAll := r.expandArrayOperands(ctx, c, argv, turn,
 		tableLetterAmongTheOptions(argv), indexedLetterAmongTheOptions(argv))
+	line.close(r)
 	// Every operand is expanded, so what the walk held for the ones behind
 	// it goes back before the utility stores them for real, and the prefix
 	// beneath it before the route stores that.

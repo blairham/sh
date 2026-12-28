@@ -60,3 +60,58 @@ func TestASubstitutionInAPrefixContinuesTheLineAheadOfTheOperand(t *testing.T) {
 		}
 	}
 }
+
+// A substitution in a declaration's operand behind a prefix continues the
+// prefix's line, which is still open while the operands expand: each
+// operand's substitution writes the whole prefix ahead of its own first line,
+// and a child's handed `x=` goes out once. Measured 2026-12-28 on zsh 5.9.3
+// (`-f`), five runs each from `-c` and from a script file. This shell wrote
+// the operand's substitution line bare (#8082). The last row is the control:
+// with no prefix there is nothing on the line.
+func TestASubstitutionInTheOperandContinuesThePrefixLine(t *testing.T) {
+	const p = "+zsh:1> "
+	for _, c := range []struct{ src, want string }{
+		{
+			"set -x; v=1 typeset c=$(echo t >&2)",
+			p + "v=1 " + p + "echo t\nt\n" + p + "v=1 " + p + "typeset c=''\n",
+		},
+		{
+			"set -x; v=1 w=$(echo s >&2) typeset c=$(echo t >&2)",
+			p + "v=1 w=" + p + "echo s\ns\n" + p + "v=1 w='' " + p + "echo t\nt\n" +
+				p + "v=1 w='' " + p + "typeset c=''\n",
+		},
+		{
+			"set -x; v=1 w=$(echo s >&2) typeset c=1 d=$(echo t >&2)",
+			p + "v=1 w=" + p + "echo s\ns\n" + p + "v=1 w='' " + p + "echo t\nt\n" +
+				p + "v=1 w='' " + p + "typeset c=1 d=''\n",
+		},
+		{
+			"set -x; v=1 typeset c=$(echo t >&2) d=$(echo u >&2)",
+			p + "v=1 " + p + "echo t\nt\n" + p + "v=1 " + p + "echo u\nu\n" +
+				p + "v=1 " + p + "typeset c='' d=''\n",
+		},
+		{
+			"set -x; v=1 typeset -a c=($(echo t >&2))",
+			p + "v=1 " + p + "echo t\nt\n" + p + "v=1 " + p + "typeset -a c=( )\n",
+		},
+		{
+			"set -x; x=$( v=1 w=$(echo s >&2) export c=$(echo t >&2) )",
+			p + "x=" + p + "v=1 w=" + p + "echo s\ns\n" + p + "v=1 w='' " + p + "echo t\nt\n" +
+				p + "v=1 w='' " + p + "export c=''\n" + p + "x='' \n",
+		},
+		{
+			"set -x; x=$( v=1 typeset c=$(echo t >&2) d=$(echo u >&2) )",
+			p + "x=" + p + "v=1 " + p + "echo t\nt\n" + p + "v=1 " + p + "echo u\nu\n" +
+				p + "v=1 " + p + "typeset c='' d=''\n" + p + "x='' \n",
+		},
+		{
+			"set -x; typeset c=$(echo t >&2)",
+			p + "echo t\nt\n" + p + "typeset c=''\n",
+		},
+	} {
+		out, st, _ := preset.Combined(t, dialecttest.Base{Dir: t.TempDir()}, c.src)
+		if out != c.want || st != 0 {
+			t.Errorf("%q:\n got %q, status %d\nwant %q, status 0", c.src, out, st, c.want)
+		}
+	}
+}

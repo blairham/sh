@@ -393,8 +393,9 @@ var theRoadToAPlainBuiltin = []string{
 	"literalOperandsOverACycle",
 	// The DEBUG firing that waits for the words (#8001): plainBuiltinCommand
 	// asks the same question first and hands a command that waits to
-	// simpleCommand, so the route never makes the firing itself.
-	"debugTrapWaitsForTheWords", "fireDebugTrapOverTheWords", "running",
+	// simpleCommand, so the route never makes the firing itself — nor the
+	// declaration operands' firings that go with it (#8019).
+	"debugTrapWaitsForTheWords", "fireDebugTrapOverTheOperands", "running",
 	// And whether it waits behind a prefix (#8019), which only a command
 	// that waits asks: plainBuiltinShape takes no prefix either.
 	"debugFiresBehindThePrefix",

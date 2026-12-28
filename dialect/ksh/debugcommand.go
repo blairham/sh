@@ -88,12 +88,34 @@ func withoutCommandWord(words []string) []string {
 	return rest
 }
 
+// plainName reports whether s is a letter or `_` followed by letters, digits
+// and `_`.
+func plainName(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c != '_' && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (i == 0 || c < '0' || c > '9') {
+			return false
+		}
+	}
+	return s != ""
+}
+
 // debugCommandField writes one field of `${.sh.command}`: as it is where
 // nothing in it is special, in single quotes where nothing in it is a quote
 // or a control character, and as `$'…'` otherwise.
 func debugCommandField(w string) string {
 	if w == "" {
 		return "''"
+	}
+	// A field that reads as an assignment keeps its `name=` outside the
+	// quotes. Measured 2026-12-28 on ksh93u+ 2012-08-01, `-c`, five runs,
+	// every run identical: `echo y= "_a1=b c" "1a=b c" "a.b=c d"` fires
+	// `[echo y= _a1='b c' '1a=b c' 'a.b=c d']` (#8019).
+	if eq := strings.IndexByte(w, '='); eq > 0 && plainName(w[:eq]) {
+		if eq == len(w)-1 {
+			return w
+		}
+		return w[:eq+1] + debugCommandField(w[eq+1:])
 	}
 	plain, quotable := true, true
 	for i := 0; i < len(w); i++ {

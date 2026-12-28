@@ -114,6 +114,7 @@ ash   CountedReadEndsItsValueAtANul
 ash   DebugTrapFiresOnceTheWordsAreExpanded
 ash   DebugTrapFiresForEachRedirection
 ash   DebugTrapFiresForEachPrefixAssignment
+ash   DebugTrapFiresForEachDeclarationAssignment
 ash   DebugTrapRefiresOnEnteringAFunction
 ash   DebugTrapRunsBeforeTheCommand
 ash   DebugTrapRunsInSubshells
@@ -545,6 +546,7 @@ dash  CountedReadStopTurnsTheNextNewlineIntoANul
 dash  DebugTrapFiresOnceTheWordsAreExpanded
 dash  DebugTrapFiresForEachRedirection
 dash  DebugTrapFiresForEachPrefixAssignment
+dash  DebugTrapFiresForEachDeclarationAssignment
 dash  DebugTrapRefiresOnEnteringAFunction
 dash  DebugTrapRunsBeforeTheCommand
 dash  DebugTrapRunsInSubshells

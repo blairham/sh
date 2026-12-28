@@ -151,8 +151,10 @@ var theRoadToNoWords = []string{
 	"traceEmptyCommand", "underscoreBeforeADeclarationsAssignment", "unspecified", "leadingModifierWords",
 	// The DEBUG firing that waits for the words (#8001), which
 	// assignmentsAloneCommand makes too, once the values are stored: a
-	// command of assignments alone has nothing else to wait for.
-	"debugTrapWaitsForTheWords", "fireDebugTrapOverTheWords", "running",
+	// command of assignments alone has nothing else to wait for. simpleCommand
+	// hands the firing the declaration operands' positions as well (#8019),
+	// which a command with no words has none of.
+	"debugTrapWaitsForTheWords", "fireDebugTrapOverTheOperands", "running",
 	// Whether that firing waits as well for a prefix stored ahead of the
 	// redirections (#8019): a command with no words has no command for a
 	// prefix to stand in front of, and assignmentsAloneCommand fires each

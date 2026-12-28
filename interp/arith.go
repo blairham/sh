@@ -360,7 +360,7 @@ func (r *Runner) evalNumNode(e syntax.ArithExpr) (arithNum, error) {
 
 	case *syntax.ArithNum:
 		n, err := r.parseArithNum(x.Text, x.Tail)
-		if ae, ok := err.(arithError); ok && ae.badNumeral {
+		if ae, ok := errors.AsType[arithError](err); ok && ae.badNumeral {
 			ae.numeralTail = x.Tail
 			err = ae
 		}

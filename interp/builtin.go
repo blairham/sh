@@ -4158,6 +4158,9 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 	// The words as written, before the loop below narrows them: an operand
 	// it drops as no name still counts against the status.
 	written := args
+	// Taken here, so that no `export` a value's substitution runs sees it.
+	passOver := r.exportPassesOverCompounds
+	r.exportPassesOverCompounds = false
 	var outward outwardOperands
 	defer outward.putBackNewestFirst()
 	defer func() {
@@ -4240,6 +4243,11 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 		name, value, hasValue, appends := r.declarationOperand(a)
 		// See the same variable in biReadonly.
 		var bracketed declareFlags
+		if passOver && r.compoundOperands[name] {
+			// Stored behind this store and refused by the utility behind
+			// it. See interp/declarationstoredahead.go (#8064).
+			continue
+		}
 		if r.exportRefusesACompound(name, declareFlags{
 			export: true,
 			remove: strings.ContainsRune(opts, 'n'),

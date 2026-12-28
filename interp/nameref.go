@@ -850,6 +850,15 @@ func (r *Runner) namerefTargetIsAName(target string) bool {
 		// member names and `r=1` is `.sh: is read only` (#6794).
 		return true
 	}
+	name, dotted := strings.CutPrefix(target, memberSep)
+	if dotted && isNameLike(name) && r.diag().NamerefTargetHasNoParent != "" {
+		// A dotted name with nothing under it, which is how a namespace is
+		// aimed at. Measured 2026-12-28 on ksh93u+ 2012-08-01 under `-c`,
+		// five runs a row (#7974): `namespace foo { y=1; }; typeset -n
+		// x=.foo` is taken at 0, and so is `typeset -n x=.nosuch` with no
+		// namespace by that name — the name decides, not what it names.
+		return true
+	}
 	base, _, bracketed := strings.Cut(target, "[")
 	return bracketed && isNameLike(base) && strings.HasSuffix(target, "]")
 }

@@ -4365,6 +4365,19 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 		// whenever a subscript was written — the answer above is the bare
 		// spelling's — and this refusal is for a reference with nothing to
 		// point at, which an aimed one is not.
+		// A reference aimed at **its own name** is aimed, and the name it
+		// points at is its own: measured 2026-12-27 on ksh93u+, `function f {
+		// typeset -n x=x; echo "<${!x}>"; }; f` is `<x>` with a global `x`
+		// and without one, where this said `no reference name` (#7961). Asked
+		// of the dialect that yields the name, because bash reads the same
+		// text as an indirection and refuses it as `invalid indirect
+		// expansion`, which is the circular answer below.
+		if e.Index == nil && r.selfNameref(e.Name) && r.ask(r.sem().IndirectionYieldsName, "${!x} yielding the name") {
+			if e.Op == syntax.ParamAlternate {
+				return r.joinWord(e.Arg)
+			}
+			return e.Name
+		}
 		if w := r.diag().IndirectionUnaimedReference; w != "" && !indirectAimed && r.isNameref(e.Name) {
 			r.diagf("%s\n", Wording(w, "", e.Name))
 			// What it costs the script is FailedExpansionAbandonsTheLine's

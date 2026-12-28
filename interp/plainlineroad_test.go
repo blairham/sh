@@ -23,6 +23,27 @@ import (
 // anything for a line every operand of which is a plain name, with or without
 // a value, that the empty shadow takes; refuse such a line in the route's
 // gate if it can; and then update the list.
+// theSetupSplitOut names the helpers a road's setup was split into (#7967).
+// Their bodies are read with the road's, so a split that only moves the setup
+// leaves the list as it was, and a call added in a helper is a call added to
+// the road. The road itself goes on in the helper marked as it, which is read
+// up to its operand loop as the road was; the others are setup whole, even
+// where a loop over the operands is all they are.
+var theSetupSplitOut = map[string][]splitSetup{
+	"localLine": {
+		{name: "localListings", whole: true},
+		{name: "localListing", whole: true},
+		{name: "localLineDeclares"},
+		{name: "localDeclaresNothing", whole: true},
+	},
+}
+
+// splitSetup is one helper of theSetupSplitOut.
+type splitSetup struct {
+	name  string
+	whole bool
+}
+
 var thePlainLineSetup = map[string][]string{
 	"localLine": {
 		"ask", "badNamesHeldForTheReturn", "bareLocalListing", "builtinNames", "ctl",
@@ -68,6 +89,13 @@ var thePlainLineSetup = map[string][]string{
 // thePlainLineSetup.
 func TestThePlainLineSkipsOnlyWhatItWasCheckedAgainst(t *testing.T) {
 	fset := token.NewFileSet()
+	read := map[string]bool{}
+	for name := range thePlainLineSetup {
+		read[name] = true
+		for _, helper := range theSetupSplitOut[name] {
+			read[helper.name] = true
+		}
+	}
 	bodies := map[string][]ast.Stmt{}
 	for _, file := range []string{"builtin.go", "declarebuiltin.go", "integerbuiltin.go"} {
 		f, err := parser.ParseFile(fset, file, nil, 0)
@@ -75,38 +103,25 @@ func TestThePlainLineSkipsOnlyWhatItWasCheckedAgainst(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, d := range f.Decls {
-			if fn, ok := d.(*ast.FuncDecl); ok && thePlainLineSetup[fn.Name.Name] != nil {
+			if fn, ok := d.(*ast.FuncDecl); ok && read[fn.Name.Name] {
 				bodies[fn.Name.Name] = fn.Body.List
 			}
 		}
 	}
 	for name, want := range thePlainLineSetup {
-		body, ok := bodies[name]
-		if !ok {
-			t.Errorf("found no function %s: the guard is looking in the wrong place", name)
-			continue
-		}
-		// Up to the operand loop: the first range over the operands at the
-		// top of the body. biDeclare has none and is its setup whole, but for
-		// the route itself.
 		calls := map[string]bool{}
-		for _, s := range body {
-			if rs, ok := s.(*ast.RangeStmt); ok {
-				if id, ok := rs.X.(*ast.Ident); ok && id.Name == "args" {
-					break
-				}
-			}
-			if strings.Contains(nodeText(s), "typesetPlainLine") {
+		for _, part := range append([]splitSetup{{name: name}}, theSetupSplitOut[name]...) {
+			body, ok := bodies[part.name]
+			if !ok {
+				t.Errorf("found no function %s: the guard is looking in the wrong place", part.name)
 				continue
 			}
-			ast.Inspect(s, func(n ast.Node) bool {
-				if sel, ok := n.(*ast.SelectorExpr); ok {
-					if id, ok := sel.X.(*ast.Ident); ok && id.Name == "r" {
-						calls[sel.Sel.Name] = true
-					}
-				}
-				return true
-			})
+			setupCalls(body, part.whole, calls)
+		}
+		// A helper the setup was split into is part of the road, not a call
+		// the route leaves out: its own calls are what is counted.
+		for _, helper := range theSetupSplitOut[name] {
+			delete(calls, helper.name)
 		}
 		got := make([]string, 0, len(calls))
 		for c := range calls {
@@ -122,5 +137,30 @@ func TestThePlainLineSkipsOnlyWhatItWasCheckedAgainst(t *testing.T) {
 			t.Errorf("%s's setup now reaches [%s] and no longer [%s]: read interp/plainline.go against the "+
 				"change, then update thePlainLineSetup", name, strings.Join(added, ", "), strings.Join(removed, ", "))
 		}
+	}
+}
+
+// setupCalls records every method and field a body reaches on the runner up
+// to its operand loop: the first range over the operands at the top of the
+// body. biDeclare has none and is its setup whole, but for the route itself.
+// A whole body is read past any loop.
+func setupCalls(body []ast.Stmt, whole bool, calls map[string]bool) {
+	for _, s := range body {
+		if rs, ok := s.(*ast.RangeStmt); ok && !whole {
+			if id, ok := rs.X.(*ast.Ident); ok && id.Name == "args" {
+				break
+			}
+		}
+		if strings.Contains(nodeText(s), "typesetPlainLine") {
+			continue
+		}
+		ast.Inspect(s, func(n ast.Node) bool {
+			if sel, ok := n.(*ast.SelectorExpr); ok {
+				if id, ok := sel.X.(*ast.Ident); ok && id.Name == "r" {
+					calls[sel.Sel.Name] = true
+				}
+			}
+			return true
+		})
 	}
 }

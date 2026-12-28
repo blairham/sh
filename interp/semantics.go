@@ -3348,6 +3348,33 @@ type Semantics struct {
 	// TestAGlobalNamedReferenceIsRefusedALocalAim.
 	GlobalNamedReferenceAimsOnlyOutward Answer
 
+	// UnsetThroughASelfReferenceReachesTheShellsOwnName makes a plain `unset`
+	// of a call's reference aimed at its own name remove the shell's own name
+	// the reference reads, and leave the reference standing. No removes the
+	// call's reference and leaves the shell's own name as it was.
+	//
+	// **Which binding the reference reads decides, and only in one column.**
+	// Measured 2026-12-27 from script files, five runs a row, every run
+	// identical, each after `x=5` and a `function`-form `f` (#7961):
+	//
+	//	body                                  ksh93u+       bash 5.3.20
+	//	typeset -n x=x; unset x               out=unset     out=5, warned
+	//	typeset -n x=x; unset x; echo $x      in= then      —
+	//	                                      out=unset
+	//	typeset -n x=x; unset x; x=9          out=9         out=5
+	//	typeset -n x=x; unset -n x            out=5         —
+	//
+	// The third row is what says the reference stands in ksh93: the write
+	// after the `unset` still lands on the shell's own name. The control is
+	// `unset -n`, which takes the reference itself in both.
+	//
+	// Read as a plain comparison, as the axes above are. See
+	// Runner.unsetLandsOnTheShellsOwnName.
+	//
+	// unpinned ksh: pinned by
+	// TestASelfReferenceInAFunctionReachesTheShellsOwnName.
+	UnsetThroughASelfReferenceReachesTheShellsOwnName Answer
+
 	// BareReferenceLetterFollowsTheReference makes a valueless `-n`
 	// declaration over a name that is already an aimed reference a
 	// declaration of the name the reference reaches, which then becomes a

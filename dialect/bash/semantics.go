@@ -1205,6 +1205,12 @@ func Semantics() interp.Semantics {
 	// local -n x; x=nosuch; }; f` is 0 with nothing said (#7951). See
 	// interp.Semantics.GlobalNamedReferenceAimsOnlyOutward.
 	s.GlobalNamedReferenceAimsOnlyOutward = interp.No
+	// A plain `unset` of a call's own self reference takes the call's
+	// reference and leaves the shell's own name: measured 2026-12-27 on
+	// 5.3.20, `x=5; f() { local -n x=x; unset x; }; f; echo ${x-unset}` warns
+	// and prints 5 (#7961). See
+	// interp.Semantics.UnsetThroughASelfReferenceReachesTheShellsOwnName.
+	s.UnsetThroughASelfReferenceReachesTheShellsOwnName = interp.No
 	// And a bare `declare -n m` over an aimed `m` leaves it as it was:
 	// measured 2026-11-02 on 5.3.20, `x=0; declare -n m=x; declare -n m` is 0
 	// and lists `declare -n m="x"` (#7115). See

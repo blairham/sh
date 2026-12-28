@@ -2194,6 +2194,8 @@ func Semantics() interp.Semantics {
 	// letter, so there is no chain of references to aim (#7114).
 	// unanswered GlobalNamedReferenceAimsOnlyOutward: the same missing
 	// letter — zsh 5.9.3 answers `typeset -n` with `bad option: -n` (#7951).
+	// unanswered UnsetThroughASelfReferenceReachesTheShellsOwnName: the same
+	// missing letter, so there is no self reference to unset (#7961).
 	// unanswered BareReferenceLetterFollowsTheReference: the same missing
 	// letter, so there is no reference to declare again (#7115).
 	// unanswered ElementWriteThroughAnElementReferenceNests: the same missing

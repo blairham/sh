@@ -65,7 +65,8 @@ func (r *Runner) saveCommandFlags() commandFlags {
 }
 
 func (r *Runner) restoreCommandFlags(f commandFlags) {
-	r.unspecified, r.expandErr, r.badSubscript, r.assignFailed = f.unspecified, f.expandErr, f.badSubscript, f.assignFailed
+	r.unspecified, r.expandErr = f.unspecified, f.expandErr
+	r.badSubscript, r.assignFailed = f.badSubscript, f.assignFailed
 	r.badRange, r.lettersRefusedTheOperand = f.badRange, f.lettersRefusedTheOperand
 	r.arithNounsetNamedTheParameter, r.substRan = f.arithNounsetNamedTheParameter, f.substRan
 }

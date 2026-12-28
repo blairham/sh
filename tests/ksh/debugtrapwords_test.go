@@ -81,9 +81,17 @@ func TestADebugTrapFiresInsideAFunctionBody(t *testing.T) {
 			`trap "echo T" DEBUG; function f { trap "echo U" DEBUG; echo in; }; f; echo out; trap`,
 			"T\nT\nU\nin\nout\ntrap -- '' DEBUG\n", 0,
 		},
-		{"set inside where none was", `function f { trap "echo T" DEBUG; echo in; }; f; echo out; trap`, "T\nin\nout\n", 0},
+		{
+			"set inside where none was",
+			`function f { trap "echo T" DEBUG; echo in; }; f; echo out; trap`,
+			"T\nin\nout\n", 0,
+		},
 		// The control: a POSIX-form body is no scope for traps.
-		{"the POSIX form", `trap "echo T" DEBUG; f() { trap "echo U" DEBUG; echo in; }; f; echo out`, "T\nT\nU\nin\nU\nout\n", 0},
+		{
+			"the POSIX form",
+			`trap "echo T" DEBUG; f() { trap "echo U" DEBUG; echo in; }; f; echo out`,
+			"T\nT\nU\nin\nU\nout\n", 0,
+		},
 	})
 }
 
@@ -96,9 +104,17 @@ func TestShCommandNamesTheExpandedCommand(t *testing.T) {
 			`trap 'print -r -- "C=[${.sh.command}]"' DEBUG; echo "a  b" c; set -- "p q" r; echo "" e'f'g`,
 			"C=[echo 'a  b' c]\na  b c\nC=[set -- 'p q' r]\nC=[echo '' efg]\n efg\n", 0,
 		},
-		{"an assignment and a word", `trap 'echo "C=${.sh.command}"' DEBUG; x=1; echo "$x" z`, "C=x=1\nC=echo 1 z\n1 z\n", 0},
+		{
+			"an assignment and a word",
+			`trap 'echo "C=${.sh.command}"' DEBUG; x=1; echo "$x" z`,
+			"C=x=1\nC=echo 1 z\n1 z\n", 0,
+		},
 		{"unset outside an action", `echo "[${.sh.command-U}]"`, "[U]\n", 0},
-		{"emptied once the action is over", `trap : DEBUG; echo a; trap - DEBUG; echo "[${.sh.command}]"`, "a\n[]\n", 0},
+		{
+			"emptied once the action is over",
+			`trap : DEBUG; echo a; trap - DEBUG; echo "[${.sh.command}]"`,
+			"a\n[]\n", 0,
+		},
 	})
 }
 

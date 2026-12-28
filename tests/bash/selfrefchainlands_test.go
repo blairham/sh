@@ -30,7 +30,10 @@ func TestAnExportOverAChainToASelfReferenceWithNoCellLandsOnTheShellsOwnName(t *
 		{"export over a value the shell has", "w=G; " + in + "export w=1" + out, qpair + dw + cw + dw + "declare -x w\n"},
 		{"export keeps the shell's letters", "declare -i w=3; " + in + "export w" + out, qpair + cw + dw + "declare -ix w\n"},
 		{"readonly", in + "readonly w=1" + out, qpair + dw + cw + dw + "declare -r w\n"},
-		{"readonly over an exported cell", "export w=G; " + in + "readonly w=1" + out, qpair + dw + cw + dw + "declare -rx w\n"},
+		{
+			"readonly over an exported cell", "export w=G; " + in + "readonly w=1" + out,
+			qpair + dw + cw + dw + "declare -rx w\n",
+		},
 		{"export -n with a value", in + "export -n w=1" + out, qpair + dw + cw + "declare -- w=\"1\"\n"},
 		{"export -n keeps the letter", "export w=G; " + in + "export -n w=1" + out, qpair + dw + cw + "declare -x w=\"1\"\n"},
 		{"export -n with no value moves nothing", "w=G; " + in + "export -n w" + out, qpair + cw + "declare -- w=\"G\"\n"},
@@ -126,8 +129,8 @@ func TestLocalOverAnOutwardReferenceIsTheDeclarationsRoute(t *testing.T) {
 		{
 			"an append over a self reference",
 			"x=G; g() { local -n x=x; local x+=foo; declare -p x; }; g; declare -p x",
-			"X: line 1: local: warning: x: circular name reference\n" + pair + "X: line 1: warning: x: circular name reference\n" +
-				"declare -n x=\"xfoo\"\n" + g,
+			"X: line 1: local: warning: x: circular name reference\n" + pair +
+				"X: line 1: warning: x: circular name reference\ndeclare -n x=\"xfoo\"\n" + g,
 		},
 		{
 			"over a chain to a self reference with no cell",

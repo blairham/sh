@@ -48,3 +48,25 @@ func TestASelfAimWithNowhereToReferToIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// A `function` body's unaimed reference aimed at its own name with no global
+// of that name refers out to the shell's own name. The first write creates
+// that name. Measured 2026-12-28 against ksh93u+ 2012-08-01 (`/bin/ksh`)
+// from script files, five runs a row, every run identical (#7965). It was
+// already right on main by the time it was measured again, and these rows
+// pin it.
+func TestASelfAimWithNoGlobalRefersOut(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ name, src, want string }{
+		{"the issue's row", `function f { typeset -n q; q=q; echo "in=$q ref=${!q}"; q=hi; echo "in2=$q"; }; f; echo "st=$? q=$q"; typeset -p q`, "in= ref=q\nin2=hi\nst=0 q=hi\nq=hi\n"},
+		{"the aim alone creates nothing", `function f { typeset -n q; q=q; }; f; echo "st=$? q=${q-unset}"`, "st=0 q=unset\n"},
+		{"a write creates it", `function f { typeset -n q; q=q; q=hi; }; f; echo "q=$q"`, "q=hi\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			if got, _ := runKshFile(t, c.src+"\n"); got != c.want {
+				t.Errorf("got %q, want %q", got, c.want)
+			}
+		})
+	}
+}

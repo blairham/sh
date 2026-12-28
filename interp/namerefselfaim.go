@@ -29,13 +29,11 @@ package interp
 // bash 5.3.20 takes the bare spelling with a `circular name reference`
 // warning, which is Semantics.NamerefCycleIsRefused's other answer.
 func (r *Runner) refusedAsASelfAimWithNowhereToReferTo(name, value string) bool {
-	if value != name || (len(r.scopes) > 0 && r.typesetDeclaresALocalHere()) {
-		return false
-	}
-	if r.outermostScopeHolding(name) != nil {
-		// The reference is some call's local, so there is a name outside it
-		// to refer to: a POSIX-form body run by a `function` body declares
-		// into that body's scope, measured with `function g { f; }`.
+	if value != name || r.outermostScopeHolding(name) != nil {
+		// Some call holds the reference as a local, so there is a name outside
+		// it to refer to. That is a `function` body's own, and also a
+		// POSIX-form body's when a `function` body runs it, since `typeset`
+		// declares into that body's scope: measured with `function g { f; }`.
 		return false
 	}
 	if !r.ask(r.sem().NamerefCycleIsRefused, "a name reference that reaches itself") {

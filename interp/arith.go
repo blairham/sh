@@ -3002,8 +3002,6 @@ func (r *Runner) parseArithStored(s string) (arithNum, error) {
 // written says the text stood in the expression rather than in a variable the
 // expression named, which decides the sign of the zero an overflow comes to
 // where an overflow comes to zero at all.
-//
-//nolint:nestif // complexity outlier: refactor in #7907
 func (r *Runner) readArithNum(s, tail string, written bool) (arithNum, error) {
 	if n, ok := plainDecimal(s); ok && plainDecimalShortcut {
 		// A decimal numeral with no sign but `-`, no leading zero, no
@@ -3039,55 +3037,7 @@ func (r *Runner) readArithNum(s, tail string, written bool) (arithNum, error) {
 		if err != nil {
 			var ae arithError
 			if errors.As(err, &ae) && ae.pastTheWord {
-				if r.lang().ArithFloat &&
-					r.ask(r.sem().ArithValuesAreCarriedInAFloat, "arithmetic carried in a float rather than the machine word") {
-					// A numeral with an explicit radix is read in the
-					// **unsigned** word first, and only becomes the double
-					// when that overflows. `$(( 0xffffffffffffffff ))` is -1
-					// and `$(( 01777777777777777777777 ))` is -1, where a
-					// plain decimal of the same magnitude is
-					// 1.84467440737096e+19 — so the radix is the whole of
-					// what parts them (#3257).
-					//
-					// The value goes back through carriedInADouble like every
-					// other integer, which is what makes `0x8000000000000001`
-					// -9223372036854775808 rather than -9223372036854775807:
-					// the unsigned word holds it exactly and the double this
-					// shell stores it in does not.
-					if v, ok := unsignedWordNumeral(ae.digits, ae.numBase); ok && ae.numBase != 10 {
-						if negativeNumeral(s) {
-							v = -v
-						}
-						return r.carriedInADouble(float64(v), int(v)), nil
-					}
-					// Past the unsigned word too, or a plain decimal, which
-					// never takes that route at all. What is left is C's
-					// `strtod` over the whole numeral as it was written —
-					// `$(( 10000000000000000000 ))` is 1e+19 and
-					// `$(( 0xffffffffffffffffff ))` is 4.72236648286965e+21.
-					return floatNum(floatNumeral(s)), nil
-				}
-				if !written && r.ask(r.sem().ArithStoredNumeralPastTheWordIsRefused,
-					"a stored numeral past the machine word") {
-					// dash parts its two number readers here and nothing
-					// else does: the same digits saturate where they stand
-					// in the expression and are refused where a variable
-					// held them. Asked before the reading below, so the one
-					// column that says something about a truncation does not
-					// say it for a numeral that is about to be refused.
-					return intNum(0), ae
-				}
-				// The other three readings, none of which is a refusal: the
-				// word goes round, or part of the numeral is read and said
-				// so, or the largest value stands. Refusing outright was this
-				// shell's own fourth answer and no column has it (#3202).
-				if v, ok := r.numeralPastTheWord(ae.digits, ae.numBase, tail); ok {
-					return intNum(int(v)), nil
-				}
-				return intNum(0), arithError{
-					msg:   r.unanswered("an integer numeral past the machine word"),
-					token: s, badNumeral: true, complete: true,
-				}
+				return r.readNumeralPastTheWord(s, tail, written, ae)
 			}
 			return intNum(n), err
 		}
@@ -3096,6 +3046,63 @@ func (r *Runner) readArithNum(s, tail string, written bool) (arithNum, error) {
 		// by arithmetic. See carriedInADouble.
 		return r.carriedInADouble(float64(n), n), nil
 	}
+	return r.readFloatNumeral(s, written)
+}
+
+// readNumeralPastTheWord is readArithNum for a whole numeral that does not
+// fit the machine word, which ae describes. Split out of it (#7907).
+func (r *Runner) readNumeralPastTheWord(s, tail string, written bool, ae arithError) (arithNum, error) {
+	if r.lang().ArithFloat &&
+		r.ask(r.sem().ArithValuesAreCarriedInAFloat, "arithmetic carried in a float rather than the machine word") {
+		// A numeral with an explicit radix is read in the **unsigned** word
+		// first, and only becomes the double when that overflows.
+		// `$(( 0xffffffffffffffff ))` is -1 and
+		// `$(( 01777777777777777777777 ))` is -1, where a plain decimal of the
+		// same magnitude is 1.84467440737096e+19 — so the radix is the whole
+		// of what parts them (#3257).
+		//
+		// The value goes back through carriedInADouble like every other
+		// integer, which is what makes `0x8000000000000001`
+		// -9223372036854775808 rather than -9223372036854775807: the unsigned
+		// word holds it exactly and the double this shell stores it in does
+		// not.
+		if v, ok := unsignedWordNumeral(ae.digits, ae.numBase); ok && ae.numBase != 10 {
+			if negativeNumeral(s) {
+				v = -v
+			}
+			return r.carriedInADouble(float64(v), int(v)), nil
+		}
+		// Past the unsigned word too, or a plain decimal, which never takes
+		// that route at all. What is left is C's `strtod` over the whole
+		// numeral as it was written — `$(( 10000000000000000000 ))` is 1e+19
+		// and `$(( 0xffffffffffffffffff ))` is 4.72236648286965e+21.
+		return floatNum(floatNumeral(s)), nil
+	}
+	if !written && r.ask(r.sem().ArithStoredNumeralPastTheWordIsRefused,
+		"a stored numeral past the machine word") {
+		// dash parts its two number readers here and nothing else does: the
+		// same digits saturate where they stand in the expression and are
+		// refused where a variable held them. Asked before the reading below,
+		// so the one column that says something about a truncation does not
+		// say it for a numeral that is about to be refused.
+		return intNum(0), ae
+	}
+	// The other three readings, none of which is a refusal: the word goes
+	// round, or part of the numeral is read and said so, or the largest value
+	// stands. Refusing outright was this shell's own fourth answer and no
+	// column has it (#3202).
+	if v, ok := r.numeralPastTheWord(ae.digits, ae.numBase, tail); ok {
+		return intNum(int(v)), nil
+	}
+	return intNum(0), arithError{
+		msg:   r.unanswered("an integer numeral past the machine word"),
+		token: s, badNumeral: true, complete: true,
+	}
+}
+
+// readFloatNumeral is readArithNum for float-shaped text. Split out of it
+// (#7907).
+func (r *Runner) readFloatNumeral(s string, written bool) (arithNum, error) {
 	if !r.lang().ArithFloat {
 		// The dialect has no floats, so this is not a number at all. It is
 		// the *grammar* that answers — the parser would not have produced a

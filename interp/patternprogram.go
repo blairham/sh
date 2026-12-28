@@ -341,8 +341,6 @@ func plainUnit(c *cpiece) bool {
 // branch is matchBranch's loop with the subject taken out. Each arm below is
 // the arm of matchBranch it is named after, asked in the same order of the
 // same helpers; the comments there say why each one is what it is.
-//
-//nolint:gocognit // complexity outlier: refactor in #7907
 func (c *compiler) branch(p string, pp int, o patternOpts) *cnode {
 	var head *cnode
 	tail := &head
@@ -483,36 +481,43 @@ func (c *compiler) branch(p string, pp int, o patternOpts) *cnode {
 			pp += len(p) - n.restLen
 			p = p[len(p)-n.restLen:]
 		case '\\':
-			if len(p) < 2 {
-				emit(&cnode{op: opTrailingBackslash})
-				return head
-			}
-			if o.classEscapes {
-				_, zero := kshGlobZeroWidth(p[1])
-				_, control := kshGlobControlEscape(p[1])
-				if zero || control || kshClassEscape(p[1]) {
-					emit(&cnode{op: opInterpret, text: p, pp: pp})
-					return head
-				}
-			}
-			if !o.escapeReaches(p[1]) {
-				emit(&cnode{op: opByte, b: '\\', alt: '\\'})
-				p, pp = p[1:], pp+1
-				continue
-			}
-			n, ok := byteNode(p[1], &o)
-			if !ok {
-				emit(&cnode{op: opInterpret, text: p, pp: pp})
-				return head
-			}
+			n, width := escapedNode(p, pp, &o)
 			emit(n)
-			p, pp = p[2:], pp+2
+			if width == 0 {
+				return head
+			}
+			p, pp = p[width:], pp+width
 		default:
 			pw := c.literal(p, o, emit)
 			p, pp = p[pw:], pp+pw
 		}
 	}
 	return head
+}
+
+// escapedNode is compiler.branch's arm for a backslash at the head of p: the
+// node it compiles to, and how much of p that node spends. A width of 0 is a
+// node that ends the branch. Split out of compiler.branch (#7907), asking the
+// questions matchBranch's arm asks, in its order.
+func escapedNode(p string, pp int, o *patternOpts) (*cnode, int) {
+	if len(p) < 2 {
+		return &cnode{op: opTrailingBackslash}, 0
+	}
+	if o.classEscapes {
+		_, zero := kshGlobZeroWidth(p[1])
+		_, control := kshGlobControlEscape(p[1])
+		if zero || control || kshClassEscape(p[1]) {
+			return &cnode{op: opInterpret, text: p, pp: pp}, 0
+		}
+	}
+	if !o.escapeReaches(p[1]) {
+		return &cnode{op: opByte, b: '\\', alt: '\\'}, 1
+	}
+	n, ok := byteNode(p[1], o)
+	if !ok {
+		return &cnode{op: opInterpret, text: p, pp: pp}, 0
+	}
+	return n, 2
 }
 
 // arms compiles a group's body into its alternatives.

@@ -3278,6 +3278,18 @@ type unsetOperand struct {
 // the status before it.
 func (r *Runner) unsetElement(el unsetOperand, status int) (int, bool) {
 	base, sub := el.base, el.sub
+	// An element of a call's self reference is the shell's own array's
+	// element where the whole name is the shell's own name: measured
+	// 2026-12-27 on ksh93u+, `x=(a b); function f { typeset -n x=x; unset
+	// 'x[0]'; }; f; typeset -p x` is `typeset -a x=([1]=b)` (#7961).
+	var stop bool
+	if code, took := r.unsetLandsOnTheShellsOwnName(base, func() int {
+		var c int
+		c, stop = r.unsetElement(el, status)
+		return c
+	}); took {
+		return code, stop
+	}
 	// A parameter this shell has not got refuses by name, ahead of
 	// every reading of the brackets — the subscript of a name that
 	// holds nothing is read as arithmetic, and the complaint that
@@ -3525,6 +3537,9 @@ func (r *Runner) unsetName(name string) int {
 	if aimless, unaimed := r.unaimedReferenceBase(name); unaimed {
 		r.refuseUnaimedReference(aimless, r.builtinComplaintName("unset"))
 		return 1
+	}
+	if code, took := r.unsetLandsOnTheShellsOwnName(name, func() int { return r.unsetName(name) }); took {
+		return code
 	}
 	if r.selfNameref(name) {
 		// A plain `unset` of a reference aimed at its own name says the same

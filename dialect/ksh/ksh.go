@@ -2441,6 +2441,12 @@ func Semantics() interp.Semantics {
 	// cannot refer to local variable` and the call ends at 1 (#7951). See
 	// interp.Semantics.GlobalNamedReferenceAimsOnlyOutward.
 	s.GlobalNamedReferenceAimsOnlyOutward = interp.Yes
+	// And a plain `unset` of a `function` body's own self reference removes
+	// the shell's own name and leaves the reference aimed: measured
+	// 2026-12-27, `x=5; function f { typeset -n x=x; unset x; x=9; }; f; echo
+	// ${x-unset}` prints 9, and without `x=9` prints `unset` (#7961). See
+	// interp.Semantics.UnsetThroughASelfReferenceReachesTheShellsOwnName.
+	s.UnsetThroughASelfReferenceReachesTheShellsOwnName = interp.Yes
 	// And a bare `typeset -n m` over an aimed `m` declares what `m` reaches:
 	// measured 2026-11-02, `x=0; typeset -n m=x; typeset -n m` is `typeset: 0:
 	// invalid variable name` and the shell ends (#7115). See

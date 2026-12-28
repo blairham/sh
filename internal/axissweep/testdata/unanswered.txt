@@ -368,6 +368,7 @@ ash   UnsetEndsTheProducedPipelineStatus
 ash   UnsetReferenceLetterRemovesANonReference
 ash   UnsetStatusIsTheLastSubscripts
 ash   UnsetSubscriptSkippedWhenNameUnset
+ash   UnsetThroughASelfReferenceReachesTheShellsOwnName
 ash   UpperCaseLetterBesideANumericTypeLetterRecordsNothing
 ash   ValuelessSubscriptedOperand
 ash   ValueThroughAReferenceAimsTheUnaimedEnd
@@ -832,6 +833,7 @@ dash  UnsetEndsTheProducedPipelineStatus
 dash  UnsetReferenceLetterRemovesANonReference
 dash  UnsetStatusIsTheLastSubscripts
 dash  UnsetSubscriptSkippedWhenNameUnset
+dash  UnsetThroughASelfReferenceReachesTheShellsOwnName
 dash  UpperCaseLetterBesideANumericTypeLetterRecordsNothing
 dash  ValuelessSubscriptedOperand
 dash  ValueThroughAReferenceAimsTheUnaimedEnd
@@ -988,6 +990,7 @@ zsh   TrapPrintsWithP
 zsh   TrapSingleUnknownConditionIsUsage
 zsh   UmaskPermissionCopyBesideLetters
 zsh   UnsetReferenceLetterRemovesANonReference
+zsh   UnsetThroughASelfReferenceReachesTheShellsOwnName
 zsh   FunctionBodyListingWritesItsAttributes
 zsh   SubstitutionRunsTheBodyReadWithItsLine
 zsh   FdMoveSuffixMustBeWritten

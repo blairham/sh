@@ -524,8 +524,6 @@ const declareOptionLetters = "aAiprx"
 // A letter outside the set goes through the shared refusal, so a letter the
 // dialect has and this shell does not is named as missing rather than as
 // unknown, in the dialect's words.
-//
-//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (r *Runner) parseDeclareFlags(name string, args []string, known string) (rest []string, f declareFlags, code int) {
 	args = r.minusWordsUnderALeadingPlus(args)
 	if r.unspecified {
@@ -563,55 +561,11 @@ func (r *Runner) parseDeclareFlags(name string, args []string, known string) (re
 			// and it is bash's for a reason — see
 			// Semantics.SignAloneIsAnOptionWord, which the three shells with
 			// the builtin do not agree on.
-			if !r.ask(r.sem().SignAloneIsAnOptionWord, "a bare sign as an option word") {
+			if !r.readASignAlone(a, &f) {
 				if r.unspecified {
 					return nil, f, r.status
 				}
 				break
-			}
-			// A number a letter was still waiting for is not cleared here,
-			// because the scan is about to end and nothing reads it again.
-			// It is not silently dropped either: measured, `typeset -F - 3
-			// x=1.5` is `not an identifier: 3` in zsh 5.9.2 and here, so the
-			// word after the sign is an operand rather than the precision
-			// `-F` was waiting for — which is the same thing "the options
-			// end" says everywhere else on this builtin.
-			//
-			// A sign *word* does not change the sign of a letter already
-			// written, which is measured in the two columns that read one as
-			// an option word at all: `typeset -a + q` is `array-local` in
-			// zsh 5.9.2 and `typeset -x v=1; typeset + v` leaves `typeset -x
-			// v=1` on ksh93u+, where this engine dropped the letter and
-			// answered `scalar-local` and `scalar` (#4836). bash is the
-			// third column and never arrives — a bare `+` is a *name* there,
-			// and `` `+': not a valid identifier `` — which is what
-			// Semantics.SignAloneIsAnOptionWord above has just asked.
-			//
-			// Still set where no letter was written, because that is the
-			// listing the word is: a bare `typeset +` writes names without
-			// values, and `f.remove` is what the listing reads.
-			if a == "-" || f.letters == "" {
-				f.remove = a == "+"
-			}
-			// And that it was a sign *alone*, which `f.remove` cannot say:
-			// `+h` sets that too and means something else entirely. One word
-			// reads it — see Runner.refusePrivateDeclaration, where `private
-			// + path` is taken and `private +h path` is refused.
-			f.plusAlone = a == "+"
-			f.minusAlone = a == "-"
-			if f.function {
-				// And it reaches the function listing where the `f` letter
-				// has already been read, which is the same sign meaning the
-				// same thing one word later: measured 2026-09-18,
-				// `f(){ :; }; typeset -f +` writes `f()` on ksh93u+ and `f`
-				// on zsh 5.9.2 — the name alone in both — where
-				// `typeset -f -` writes the body. This shell read the sign
-				// off the letter alone, so `typeset +f` named the function
-				// and `typeset -f +` wrote it out (#3371).
-				//
-				// The last sign written wins, which is what the two spellings
-				// being one question means.
-				f.functionOff = f.remove
 			}
 			// **And the sign ends the option scan**, which is the half #5040
 			// is about. It had been read as an option word and then skipped,
@@ -690,320 +644,13 @@ func (r *Runner) parseDeclareFlags(name string, args []string, known string) (re
 		if r.unspecified {
 			return nil, f, r.status
 		}
-		pending = 0
 		// `+i` removes the attribute where `-i` adds it, which is the one
 		// place a shell spells an option with a plus.
 		f.remove = a[0] == '+'
 		f.wordSigns += a[:1]
-	letters:
-		for at, c := range a[1:] {
-			if strings.ContainsRune(r.diag().UsageOnlyLettersOnAFunctionLine[name], c) &&
-				(f.function || optionWordsHoldLetter(args[i:], 'f')) {
-				// A letter that is a misuse of a function line rather than
-				// a missing option: the bare usage block, wherever on the
-				// line the `f` was written. See the field.
-				r.builtinUsageLine(name)
-				return nil, f, orDefault(r.diag().BuiltinBadOptionStatus, 2)
-			}
-			if !strings.ContainsRune(known, c) {
-				return nil, f, r.refuseOption(name, a, known)
-			}
-			f.added = f.added || !f.remove
-			if c != 'f' {
-				f.letters += string(c)
-				sign := byte('-')
-				if f.remove {
-					sign = '+'
-				}
-				f.letterSigns += string(sign)
-			}
-			if strings.ContainsRune(r.sem().DeclareOptionsWithoutEffect, c) {
-				f.inert = true
-				// The dialect spells the letter and this engine models
-				// nothing it does, so it is taken in silence and decides
-				// nothing — see Semantics.DeclareOptionsWithoutEffect for
-				// which lie that is and why it is the smaller one.
-				continue
-			}
-			switch c {
-			case 'i':
-				f.integer = true
-				if f.remove {
-					// The explicit `+i`, which is the only spelling allowed
-					// to cancel a forced attribute. See declareFlags.
-					f.integerOff = true
-				}
-			case 'r':
-				f.readonly = true
-				f.readonlyOff = f.remove
-			case 'x':
-				f.export = true
-			case 'C':
-				// The compound-variable attribute — `typeset -C c`, which
-				// the one dialect that has it also spells `compound c`.
-				// Recorded like `-A` and for the same reason: it changes
-				// what a later `c=( … )` and a later `${c.a}` mean.
-				f.compoundVar = true
-			case 'A':
-				// The associative attribute, and unlike `-a` it must be
-				// recorded: it changes what a later subscript *means*, the
-				// way `-i` changes what a later assignment means.
-				f.assoc = true
-			case 'l':
-				f.lower = true
-			case 'u':
-				f.upper = true
-			case 'c':
-				// The third case letter, which one dialect has and does not
-				// advertise — its own usage line omits it, and this shell
-				// prints that line back byte for byte. See
-				// Runner.capitalCase for what it makes of a value.
-				f.capital = true
-			case 'g':
-				// Global rather than local: the assignment reaches the
-				// global cell however deep the function stack is.
-				//
-				// Under a plus it is the opposite, and not a no-op. Measured
-				// 2026-10-01: `f(){ typeset +g x; x=2; }` leaves a global x
-				// alone in zsh 5.9.2 and in bash 5.3 alike — +g is "local",
-				// the default a function's declaration already has. It used
-				// to set global here whatever the sign. What it
-				// additionally decides under `-m` is in declareMatchingKept.
-				//
-				// Not measured into anything: `-g +g` on one line, where the
-				// two shells part (bash keeps global, zsh's last letter
-				// wins). A plus never clears a global set by a minus here.
-				if f.remove {
-					f.globalOff = true
-				} else {
-					f.global = true
-				}
-			case 'T':
-				// The tie: the operands are a scalar, an array and an
-				// optional separator rather than a list of names. Recorded
-				// here and read by biDeclare, which takes its own path for
-				// them.
-				f.tie = true
-				if r.sem().DeclareTypeLetter != DeclareTypeLetterNamesAType {
-					break
-				}
-				// Under the *type* reading the rest of the word is the
-				// type's name rather than more letters — `-TPt v` declares
-				// `v` of type `Pt` — so this is the second case that stops
-				// the walk, exactly as `M` is. Asked of the dialect for the
-				// same reason: the other shell that spells the letter reads
-				// `typeset -TU S s` as the tie plus the unique attribute,
-				// and swallowing the `U` as a type name would take a line
-				// that shell runs and read it as another one.
-				if rest := a[at+2:]; rest != "" {
-					f.typeName, f.typeNamed = rest, true
-					break letters
-				}
-			case 'n':
-				// A name *reference*: what the operand carries is the name
-				// this one stands for, and every later read, write and
-				// `unset` through it lands there. Recorded rather than acted
-				// on here, because what the letter does depends on the
-				// operand — see declareNameref.
-				//
-				// Under a plus it is the reference being taken away, which
-				// is its own declaration rather than the absence of one —
-				// see namerefAttributeRemoved.
-				f.nameref, f.namerefOff = !f.remove, f.remove
-			case 'I':
-				// Inherit: the cell this declaration makes starts from what
-				// the enclosing scope's name holds instead of from nothing.
-				// Recorded rather than acted on here, because what it means
-				// depends on whether a scope is taken at all and on whether
-				// the operand carries a value — see declareEmpty.
-				//
-				// Both signs, which is measured: `+I` asks for the same
-				// thing. So the sign is read and discarded here rather than
-				// kept the way `-h`'s is.
-				f.inherit = true
-			case 't':
-				// The trace attribute. Recorded and listed and otherwise
-				// inert, which is measured rather than a shortcut: on all
-				// three shells with the letter the name reads back, expands
-				// and assigns exactly as it would without it, and the only
-				// reader is the DEBUG trap. So this is the same shape `-U`
-				// and `-H` have — a property of the *name* that every later
-				// listing consults — and `+t` takes it off again.
-				f.traced = true
-			case 'U':
-				// Keep only the first occurrence of each element. Like
-				// `-i` and the case attributes it is a property of the
-				// *name* rather than of this assignment, so it is
-				// recorded and consulted by every later write.
-				f.unique = true
-			case 'h':
-				if r.sem().DeclareHideInScopeLetter == DeclareHideInScopeLetterTakesAString {
-					// The other reading: a string argument this shell
-					// records nowhere. It may ride on the letter, and where
-					// it does the rest of the word is that string and not
-					// more letters — `typeset -hx s q=1` leaves `q`
-					// *unexported*, the `x` having been the argument. Same
-					// shape the `M` letter's mapping name has, and the same
-					// reason this is one of the cases that stop the walk.
-					f.hideString = true
-					if rest := a[at+2:]; rest != "" {
-						f.hideStringNamed = true
-						break letters
-					}
-					break
-				}
-				// Hide *in scope*: a local declaration of a name with this
-				// attribute is an ordinary parameter rather than the special
-				// one it is spelled like, and the tie the name is half of
-				// goes on without it. Recorded with its sign because `+h`
-				// takes off an attribute an outer declaration set, which is
-				// the one spelling that changes an answer — see
-				// hideinscope.go.
-				f.hide, f.hideNamed = !f.remove, true
-			case 'P':
-				// **Private**: the binding this declaration makes is one the
-				// functions the declaring call invokes read straight past.
-				// See interp/privatescope.go for the rule and for the frame
-				// table it is measured from.
-				//
-				// One bool and no sign, which is measured rather than an
-				// omission: `local +P v=1` makes a private exactly as `-P`
-				// does — `${(t)v}` is `scalar-local-hide-special` for both —
-				// so there is no spelling that takes the request off. Same
-				// shape `-I` has, and the opposite of `h`, whose sign is the
-				// whole of what it says.
-				f.private = true
-			case 'H':
-				// Hide the value from listings. The name is declared, holds
-				// what it holds and reads back exactly as it would without
-				// the letter — only a listing that would have written
-				// `=value` writes the bare name instead. Recorded rather
-				// than acted on at declaration time, because it is a
-				// property of the name that a later listing consults, the
-				// same shape `-i` has.
-				f.hidden = true
-			case 'f':
-				f.function = true
-				f.functionOff = f.remove
-				f.functionPlus = f.functionPlus || f.remove
-				f.functionMinus = f.functionMinus || !f.remove
-			case 'm':
-				// The operands are patterns. Recorded rather than acted on
-				// here, because what it does depends on every other letter
-				// on the line — see declarematching.go.
-				f.matching = true
-				f.matchNames = f.remove
-			case 'M':
-				// A character mapping, whose name may ride on the letter —
-				// `-Mtolower` — or arrive as the first operand. Where it
-				// rides, the rest of the word is that name and not more
-				// letters, which is why this is the one case that stops the
-				// walk. See interp/declaremapping.go.
-				//
-				// Asked of the dialect rather than taken from the letter,
-				// because the other shell that spells `M` reads the rest of
-				// the word as more letters: `functions -Mt` is a refusal of
-				// `-t` there, and swallowing the `t` as a mapping name would
-				// have taken a refused line and run it. That reading also
-				// takes the letter off this parser's hands entirely, before
-				// the declaration is reached at all — see biFunctions.
-				if r.sem().DeclareMappingLetter == DeclareMappingLetterRegistersAMathFunction {
-					break
-				}
-				f.mapping = true
-				if rest := a[at+2:]; rest != "" {
-					f.mappingName, f.mappingNamed = rest, true
-					break letters
-				}
-			case 'E':
-				// The float attribute again, under the letter that carries
-				// a *format* with it. Guarded against an integer letter
-				// already read for the reason `F` is, and the two float
-				// letters settle between themselves the same way: the first
-				// written wins, so `-EF 3` is the exponent form and `-FE 3`
-				// the plain one.
-				//
-				// A dialect that spells the letter and not as a float
-				// format falls through to nothing, which is right: it is
-				// whatever else the letter is there — today, nothing this
-				// engine models, and DeclareOptions and
-				// UnimplementedOptionLetters have settled that between them
-				// before the loop reached here.
-				if r.declareOptionTakesANumber('E') && !f.integer && !f.float {
-					f.float, f.floatExponent = true, true
-				}
-			case 'F':
-				if r.declareOptionTakesANumber('F') {
-					// The letter is a float's precision in this dialect
-					// rather than bash's function listing, and taking a
-					// number is that fact rather than a second one: the
-					// function listing takes none anywhere it is spelled.
-					// See Semantics.DeclareOptionsTakingANumber.
-					//
-					// The two attributes cannot both stand and the first
-					// letter written wins: `typeset -Fi 3` and `-iF 3` are
-					// settled by the word ending at the first of them, and
-					// `typeset -i -F 3` — two words, where both letters are
-					// really read — by this. There is no guard on the
-					// integer letter to match, because applyAttributes lets
-					// the float branch speak last and one there would decide
-					// nothing; a mutant removing it changed no answer.
-					if !f.integer {
-						f.float = true
-					}
-					break
-				}
-				f.funcNames = true
-				f.funcNamesOff = f.remove
-				f.functionPlus = f.functionPlus || f.remove
-				f.functionMinus = f.functionMinus || !f.remove
-			case 'L', 'R', 'Z':
-				if !r.declareOptionTakesANumber(byte(c)) {
-					// The dialect spells the letter but not as a width, so
-					// it is whatever else it is there — today, nothing this
-					// engine models, which DeclareOptions and
-					// UnimplementedOptionLetters have already settled
-					// between them before the loop reached here.
-					break
-				}
-				// What `Z` is and which justification survives a pair of
-				// them are both dialect answers — see recordWidthLetter,
-				// where the two axes are asked.
-				r.recordWidthLetter(&f, byte(c))
-			case 'p':
-				// Print rather than declare. `+p` prints too — measured in
-				// both shells that spell the option at all.
-				f.print = true
-			case 'a':
-				// The indexed-array attribute, which is what `-A` is for
-				// tables. An array is otherwise dynamic here — `typeset -a
-				// arr` followed by `arr[0]=x` worked before the letter was
-				// recorded at all — so what the attribute adds is the one
-				// thing that cannot be inferred from a store with nothing in
-				// it: that the name is an *array* holding nothing rather
-				// than a scalar holding nothing. `a[i]=(p q)` is the
-				// construct that has to tell those apart, since it splices
-				// into the first and is refused on the second (#1330).
-				f.array = true
-			}
-			if attached || !r.numberEndsTheWord(byte(c), a[at+2:], args[i+1:]) {
-				continue
-			}
-			// The next word is this letter's number, so the word ends here
-			// and whatever else was written in it is the letter's argument
-			// rather than more options — see numberEndsTheWord.
-			//
-			// A word that already carried its number attached is not this
-			// shape and takes no second one: `typeset -F3 4 x=1.5` is `not
-			// an identifier: 4` in that shell, so the `4` stays an operand.
-			// A plus word takes its number too. Measured 2026-10-03 on ksh93u+
-			// 2012-08-01 and zsh 5.9: `typeset +i 16` is the listing of
-			// integer names in both, where `typeset 16` is refused as a name,
-			// and `typeset +F 3 v=1.5` sets `v` at 0 (#5667). The comment that
-			// stood here said the plus word took nothing and the `3` was a
-			// second name, which neither shell does.
-			pending = byte(c)
-			break
+		var refused bool
+		if pending, code, refused = r.readDeclareLetters(name, &f, a, args[i:], known, attached); refused {
+			return nil, f, code
 		}
 	}
 	r.blockALaterPlus(&f)
@@ -1024,6 +671,385 @@ func (r *Runner) parseDeclareFlags(name string, args []string, known string) (re
 		return nil, f, code
 	}
 	return rest, f, 0
+}
+
+// readDeclareLetters reads the letters of one option word a, onto f. words is
+// the rest of the line from a on, and attached says a number already rode on
+// the word's letter. It answers the letter left waiting for a number as the
+// next word, or zero; or refused, with the status the parse ends on. See
+// parseDeclareFlags.
+func (r *Runner) readDeclareLetters(
+	name string,
+	f *declareFlags,
+	a string,
+	words []string,
+	known string,
+	attached bool,
+) (pending byte, code int, refused bool) {
+letters:
+	for at, c := range a[1:] {
+		if strings.ContainsRune(r.diag().UsageOnlyLettersOnAFunctionLine[name], c) &&
+			(f.function || optionWordsHoldLetter(words, 'f')) {
+			// A letter that is a misuse of a function line rather than
+			// a missing option: the bare usage block, wherever on the
+			// line the `f` was written. See the field.
+			r.builtinUsageLine(name)
+			return 0, orDefault(r.diag().BuiltinBadOptionStatus, 2), true
+		}
+		if !strings.ContainsRune(known, c) {
+			return 0, r.refuseOption(name, a, known), true
+		}
+		f.added = f.added || !f.remove
+		if c != 'f' {
+			f.letters += string(c)
+			sign := byte('-')
+			if f.remove {
+				sign = '+'
+			}
+			f.letterSigns += string(sign)
+		}
+		if strings.ContainsRune(r.sem().DeclareOptionsWithoutEffect, c) {
+			f.inert = true
+			// The dialect spells the letter and this engine models
+			// nothing it does, so it is taken in silence and decides
+			// nothing — see Semantics.DeclareOptionsWithoutEffect for
+			// which lie that is and why it is the smaller one.
+			continue
+		}
+		switch c {
+		case 'i':
+			f.integer = true
+			if f.remove {
+				// The explicit `+i`, which is the only spelling allowed
+				// to cancel a forced attribute. See declareFlags.
+				f.integerOff = true
+			}
+		case 'r':
+			f.readonly = true
+			f.readonlyOff = f.remove
+		case 'x':
+			f.export = true
+		case 'C':
+			// The compound-variable attribute — `typeset -C c`, which
+			// the one dialect that has it also spells `compound c`.
+			// Recorded like `-A` and for the same reason: it changes
+			// what a later `c=( … )` and a later `${c.a}` mean.
+			f.compoundVar = true
+		case 'A':
+			// The associative attribute, and unlike `-a` it must be
+			// recorded: it changes what a later subscript *means*, the
+			// way `-i` changes what a later assignment means.
+			f.assoc = true
+		case 'l':
+			f.lower = true
+		case 'u':
+			f.upper = true
+		case 'c':
+			// The third case letter, which one dialect has and does not
+			// advertise — its own usage line omits it, and this shell
+			// prints that line back byte for byte. See
+			// Runner.capitalCase for what it makes of a value.
+			f.capital = true
+		case 'g':
+			// Global rather than local: the assignment reaches the
+			// global cell however deep the function stack is.
+			//
+			// Under a plus it is the opposite, and not a no-op. Measured
+			// 2026-10-01: `f(){ typeset +g x; x=2; }` leaves a global x
+			// alone in zsh 5.9.2 and in bash 5.3 alike — +g is "local",
+			// the default a function's declaration already has. It used
+			// to set global here whatever the sign. What it
+			// additionally decides under `-m` is in declareMatchingKept.
+			//
+			// Not measured into anything: `-g +g` on one line, where the
+			// two shells part (bash keeps global, zsh's last letter
+			// wins). A plus never clears a global set by a minus here.
+			if f.remove {
+				f.globalOff = true
+			} else {
+				f.global = true
+			}
+		case 'T':
+			// The tie: the operands are a scalar, an array and an
+			// optional separator rather than a list of names. Recorded
+			// here and read by biDeclare, which takes its own path for
+			// them.
+			f.tie = true
+			if r.sem().DeclareTypeLetter != DeclareTypeLetterNamesAType {
+				break
+			}
+			// Under the *type* reading the rest of the word is the
+			// type's name rather than more letters — `-TPt v` declares
+			// `v` of type `Pt` — so this is the second case that stops
+			// the walk, exactly as `M` is. Asked of the dialect for the
+			// same reason: the other shell that spells the letter reads
+			// `typeset -TU S s` as the tie plus the unique attribute,
+			// and swallowing the `U` as a type name would take a line
+			// that shell runs and read it as another one.
+			if rest := a[at+2:]; rest != "" {
+				f.typeName, f.typeNamed = rest, true
+				break letters
+			}
+		case 'n':
+			// A name *reference*: what the operand carries is the name
+			// this one stands for, and every later read, write and
+			// `unset` through it lands there. Recorded rather than acted
+			// on here, because what the letter does depends on the
+			// operand — see declareNameref.
+			//
+			// Under a plus it is the reference being taken away, which
+			// is its own declaration rather than the absence of one —
+			// see namerefAttributeRemoved.
+			f.nameref, f.namerefOff = !f.remove, f.remove
+		case 'I':
+			// Inherit: the cell this declaration makes starts from what
+			// the enclosing scope's name holds instead of from nothing.
+			// Recorded rather than acted on here, because what it means
+			// depends on whether a scope is taken at all and on whether
+			// the operand carries a value — see declareEmpty.
+			//
+			// Both signs, which is measured: `+I` asks for the same
+			// thing. So the sign is read and discarded here rather than
+			// kept the way `-h`'s is.
+			f.inherit = true
+		case 't':
+			// The trace attribute. Recorded and listed and otherwise
+			// inert, which is measured rather than a shortcut: on all
+			// three shells with the letter the name reads back, expands
+			// and assigns exactly as it would without it, and the only
+			// reader is the DEBUG trap. So this is the same shape `-U`
+			// and `-H` have — a property of the *name* that every later
+			// listing consults — and `+t` takes it off again.
+			f.traced = true
+		case 'U':
+			// Keep only the first occurrence of each element. Like
+			// `-i` and the case attributes it is a property of the
+			// *name* rather than of this assignment, so it is
+			// recorded and consulted by every later write.
+			f.unique = true
+		case 'h':
+			if r.sem().DeclareHideInScopeLetter == DeclareHideInScopeLetterTakesAString {
+				// The other reading: a string argument this shell
+				// records nowhere. It may ride on the letter, and where
+				// it does the rest of the word is that string and not
+				// more letters — `typeset -hx s q=1` leaves `q`
+				// *unexported*, the `x` having been the argument. Same
+				// shape the `M` letter's mapping name has, and the same
+				// reason this is one of the cases that stop the walk.
+				f.hideString = true
+				if rest := a[at+2:]; rest != "" {
+					f.hideStringNamed = true
+					break letters
+				}
+				break
+			}
+			// Hide *in scope*: a local declaration of a name with this
+			// attribute is an ordinary parameter rather than the special
+			// one it is spelled like, and the tie the name is half of
+			// goes on without it. Recorded with its sign because `+h`
+			// takes off an attribute an outer declaration set, which is
+			// the one spelling that changes an answer — see
+			// hideinscope.go.
+			f.hide, f.hideNamed = !f.remove, true
+		case 'P':
+			// **Private**: the binding this declaration makes is one the
+			// functions the declaring call invokes read straight past.
+			// See interp/privatescope.go for the rule and for the frame
+			// table it is measured from.
+			//
+			// One bool and no sign, which is measured rather than an
+			// omission: `local +P v=1` makes a private exactly as `-P`
+			// does — `${(t)v}` is `scalar-local-hide-special` for both —
+			// so there is no spelling that takes the request off. Same
+			// shape `-I` has, and the opposite of `h`, whose sign is the
+			// whole of what it says.
+			f.private = true
+		case 'H':
+			// Hide the value from listings. The name is declared, holds
+			// what it holds and reads back exactly as it would without
+			// the letter — only a listing that would have written
+			// `=value` writes the bare name instead. Recorded rather
+			// than acted on at declaration time, because it is a
+			// property of the name that a later listing consults, the
+			// same shape `-i` has.
+			f.hidden = true
+		case 'f':
+			f.function = true
+			f.functionOff = f.remove
+			f.functionPlus = f.functionPlus || f.remove
+			f.functionMinus = f.functionMinus || !f.remove
+		case 'm':
+			// The operands are patterns. Recorded rather than acted on
+			// here, because what it does depends on every other letter
+			// on the line — see declarematching.go.
+			f.matching = true
+			f.matchNames = f.remove
+		case 'M':
+			// A character mapping, whose name may ride on the letter —
+			// `-Mtolower` — or arrive as the first operand. Where it
+			// rides, the rest of the word is that name and not more
+			// letters, which is why this is the one case that stops the
+			// walk. See interp/declaremapping.go.
+			//
+			// Asked of the dialect rather than taken from the letter,
+			// because the other shell that spells `M` reads the rest of
+			// the word as more letters: `functions -Mt` is a refusal of
+			// `-t` there, and swallowing the `t` as a mapping name would
+			// have taken a refused line and run it. That reading also
+			// takes the letter off this parser's hands entirely, before
+			// the declaration is reached at all — see biFunctions.
+			if r.sem().DeclareMappingLetter == DeclareMappingLetterRegistersAMathFunction {
+				break
+			}
+			f.mapping = true
+			if rest := a[at+2:]; rest != "" {
+				f.mappingName, f.mappingNamed = rest, true
+				break letters
+			}
+		case 'E':
+			// The float attribute again, under the letter that carries
+			// a *format* with it. Guarded against an integer letter
+			// already read for the reason `F` is, and the two float
+			// letters settle between themselves the same way: the first
+			// written wins, so `-EF 3` is the exponent form and `-FE 3`
+			// the plain one.
+			//
+			// A dialect that spells the letter and not as a float
+			// format falls through to nothing, which is right: it is
+			// whatever else the letter is there — today, nothing this
+			// engine models, and DeclareOptions and
+			// UnimplementedOptionLetters have settled that between them
+			// before the loop reached here.
+			if r.declareOptionTakesANumber('E') && !f.integer && !f.float {
+				f.float, f.floatExponent = true, true
+			}
+		case 'F':
+			if r.declareOptionTakesANumber('F') {
+				// The letter is a float's precision in this dialect
+				// rather than bash's function listing, and taking a
+				// number is that fact rather than a second one: the
+				// function listing takes none anywhere it is spelled.
+				// See Semantics.DeclareOptionsTakingANumber.
+				//
+				// The two attributes cannot both stand and the first
+				// letter written wins: `typeset -Fi 3` and `-iF 3` are
+				// settled by the word ending at the first of them, and
+				// `typeset -i -F 3` — two words, where both letters are
+				// really read — by this. There is no guard on the
+				// integer letter to match, because applyAttributes lets
+				// the float branch speak last and one there would decide
+				// nothing; a mutant removing it changed no answer.
+				if !f.integer {
+					f.float = true
+				}
+				break
+			}
+			f.funcNames = true
+			f.funcNamesOff = f.remove
+			f.functionPlus = f.functionPlus || f.remove
+			f.functionMinus = f.functionMinus || !f.remove
+		case 'L', 'R', 'Z':
+			if !r.declareOptionTakesANumber(byte(c)) {
+				// The dialect spells the letter but not as a width, so
+				// it is whatever else it is there — today, nothing this
+				// engine models, which DeclareOptions and
+				// UnimplementedOptionLetters have already settled
+				// between them before the loop reached here.
+				break
+			}
+			// What `Z` is and which justification survives a pair of
+			// them are both dialect answers — see recordWidthLetter,
+			// where the two axes are asked.
+			r.recordWidthLetter(f, byte(c))
+		case 'p':
+			// Print rather than declare. `+p` prints too — measured in
+			// both shells that spell the option at all.
+			f.print = true
+		case 'a':
+			// The indexed-array attribute, which is what `-A` is for
+			// tables. An array is otherwise dynamic here — `typeset -a
+			// arr` followed by `arr[0]=x` worked before the letter was
+			// recorded at all — so what the attribute adds is the one
+			// thing that cannot be inferred from a store with nothing in
+			// it: that the name is an *array* holding nothing rather
+			// than a scalar holding nothing. `a[i]=(p q)` is the
+			// construct that has to tell those apart, since it splices
+			// into the first and is refused on the second (#1330).
+			f.array = true
+		}
+		if attached || !r.numberEndsTheWord(byte(c), a[at+2:], words[1:]) {
+			continue
+		}
+		// The next word is this letter's number, so the word ends here
+		// and whatever else was written in it is the letter's argument
+		// rather than more options — see numberEndsTheWord.
+		//
+		// A word that already carried its number attached is not this
+		// shape and takes no second one: `typeset -F3 4 x=1.5` is `not
+		// an identifier: 4` in that shell, so the `4` stays an operand.
+		// A plus word takes its number too. Measured 2026-10-03 on ksh93u+
+		// 2012-08-01 and zsh 5.9: `typeset +i 16` is the listing of
+		// integer names in both, where `typeset 16` is refused as a name,
+		// and `typeset +F 3 v=1.5` sets `v` at 0 (#5667). The comment that
+		// stood here said the plus word took nothing and the `3` was a
+		// second name, which neither shell does.
+		return byte(c), 0, false
+	}
+	return 0, 0, false
+}
+
+// readASignAlone reads a sign written as a word of its own, `-` or `+`, as an
+// option word, and reports whether the dialect reads it as one at all. Where
+// it does not, nothing on f has changed. See parseDeclareFlags.
+func (r *Runner) readASignAlone(a string, f *declareFlags) bool {
+	if !r.ask(r.sem().SignAloneIsAnOptionWord, "a bare sign as an option word") {
+		return false
+	}
+	// A number a letter was still waiting for is not cleared here,
+	// because the scan is about to end and nothing reads it again.
+	// It is not silently dropped either: measured, `typeset -F - 3
+	// x=1.5` is `not an identifier: 3` in zsh 5.9.2 and here, so the
+	// word after the sign is an operand rather than the precision
+	// `-F` was waiting for — which is the same thing "the options
+	// end" says everywhere else on this builtin.
+	//
+	// A sign *word* does not change the sign of a letter already
+	// written, which is measured in the two columns that read one as
+	// an option word at all: `typeset -a + q` is `array-local` in
+	// zsh 5.9.2 and `typeset -x v=1; typeset + v` leaves `typeset -x
+	// v=1` on ksh93u+, where this engine dropped the letter and
+	// answered `scalar-local` and `scalar` (#4836). bash is the
+	// third column and never arrives — a bare `+` is a *name* there,
+	// and `` `+': not a valid identifier `` — which is what
+	// Semantics.SignAloneIsAnOptionWord above has just asked.
+	//
+	// Still set where no letter was written, because that is the
+	// listing the word is: a bare `typeset +` writes names without
+	// values, and `f.remove` is what the listing reads.
+	if a == "-" || f.letters == "" {
+		f.remove = a == "+"
+	}
+	// And that it was a sign *alone*, which `f.remove` cannot say:
+	// `+h` sets that too and means something else entirely. One word
+	// reads it — see Runner.refusePrivateDeclaration, where `private
+	// + path` is taken and `private +h path` is refused.
+	f.plusAlone = a == "+"
+	f.minusAlone = a == "-"
+	if f.function {
+		// And it reaches the function listing where the `f` letter
+		// has already been read, which is the same sign meaning the
+		// same thing one word later: measured 2026-09-18,
+		// `f(){ :; }; typeset -f +` writes `f()` on ksh93u+ and `f`
+		// on zsh 5.9.2 — the name alone in both — where
+		// `typeset -f -` writes the body. This shell read the sign
+		// off the letter alone, so `typeset +f` named the function
+		// and `typeset -f +` wrote it out (#3371).
+		//
+		// The last sign written wins, which is what the two spellings
+		// being one question means.
+		f.functionOff = f.remove
+	}
+	return true
 }
 
 // refuseTheReferenceLetterInCompany refuses a declaration that wrote the `n`

@@ -942,6 +942,15 @@ func zparseoptsStore(
 func zparseoptsStoreAssoc(
 	r *interp.Runner, opts zparseoptsOpts, assoc map[string]string,
 ) (st int, stop, notIdentifier bool) {
+	if opts.keep && len(assoc) == 0 {
+		// `-K` with nothing matched leaves the association alone, so
+		// there is no store to refuse, and whether something is written
+		// decides whether the name is checked at all: measured,
+		// `typeset -r v=1; zparseopts -K -A v a`, `zparseopts -K -A 1bad
+		// a` and `zparseopts -K -A 1 a` all say nothing and return 0
+		// (#7918), the way the array side already does.
+		return 0, false, false
+	}
 	if code, _, halt := r.StoreAWholeArrayAtAPosition(opts.assoc, nil, true); halt {
 		// A position takes no table, `0` included: the kind sentence,
 		// as over the shell's own parameters (#6648).
@@ -949,12 +958,6 @@ func zparseoptsStoreAssoc(
 	}
 	if !isIdentifier(opts.assoc) {
 		return 0, false, true
-	}
-	if opts.keep && len(assoc) == 0 {
-		// `-K` with nothing matched leaves the association alone, so
-		// there is no store for a freeze to refuse: measured,
-		// `typeset -r v=1; zparseopts -K -A v a` says nothing.
-		return 0, false, false
 	}
 	if code, halt := r.RefusesAWholeArrayStore(opts.assoc, true); halt {
 		return code, true, false

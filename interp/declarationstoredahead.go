@@ -68,8 +68,8 @@ type declarationAhead struct {
 	c    *syntax.SimpleCmd
 	argv []string
 	made bool
-	// nothingBehind says the store took every letter and the line has no
-	// prefix, so the utility behind the redirections would be handed bare
+	// nothingBehind says the store took every letter and every word and the
+	// line has no prefix, so the utility behind the redirections would be handed bare
 	// names it has already declared and nothing to apply to them. The route
 	// then ends at the redirections rather than running the builtin a second
 	// time over nothing, which is what keeps a redirected declaration from
@@ -86,9 +86,6 @@ const lettersStoredAhead = "aAC"
 // function, an option this has not measured.
 const lettersBehind = "ilurxEFLRZXHt"
 
-// Letters that take a number, written in the same word or the next one.
-const numberedLetters = "iEFLRZX"
-
 // storeTheDeclarationAheadOfTheRedirections stores a declaration's operands
 // in front of the command's redirections, where the dialect does that, and
 // hands back the command the builtin route runs behind them. Reports whether
@@ -104,7 +101,7 @@ func (r *Runner) storeTheDeclarationAheadOfTheRedirections(
 	if len(c.Redirs) == 0 || (len(r.arrayOperands) == 0 && len(r.declarationOperands) == 0) {
 		return declarationAhead{}, false
 	}
-	pre, post, dropped, ok := r.declarationSplitForTheRedirections(argv)
+	pre, post, preAt, dropped, ok := r.declarationSplitForTheRedirections(argv)
 	if !ok {
 		return declarationAhead{}, false
 	}
@@ -116,14 +113,12 @@ func (r *Runner) storeTheDeclarationAheadOfTheRedirections(
 		"a declaration's operands stored before the command's redirections") {
 		return declarationAhead{}, r.unspecified
 	}
-	// The positions the operands stand at in the shorter word list. Every
-	// letter taken off stands in front of every operand.
-	removed := len(argv) - len(pre)
+	// The positions the operands stand at in the shorter word list.
 	for i := range r.arrayOperands {
-		r.arrayOperands[i].at -= removed
+		r.arrayOperands[i].at = preAt[r.arrayOperands[i].at]
 	}
 	for i := range r.declarationOperands {
-		r.declarationOperands[i] -= removed
+		r.declarationOperands[i] = preAt[r.declarationOperands[i]]
 	}
 	r.declarationArgv = pre
 	// Not the builtin's redirection being opened: a complaint the store makes
@@ -154,30 +149,53 @@ func (r *Runner) storeTheDeclarationAheadOfTheRedirections(
 // declarationSplitForTheRedirections splits a `typeset` line — written alone
 // or behind `command` — into the store made ahead of the redirections and the
 // utility run behind them: pre keeps the container letters and the operands
-// as written, post every letter and the operands' bare names. dropped says a
-// letter was left for post to apply; ok is false for a line this does not
-// split, which keeps the route it always took.
-func (r *Runner) declarationSplitForTheRedirections(argv []string) (pre, post []string, dropped, ok bool) {
+// that carry a value, post every word with each value taken off its name.
+// preAt maps a position in argv to its position in pre. dropped says a letter
+// or a bare word was left for post; ok is false for a line this does not split,
+// which keeps the route it always took.
+//
+// Only a valued operand is the store's. A bare word is the utility's to read
+// and to refuse, behind the redirections: `typeset -El 3 c=1.5 2>&1` stores
+// `c` and refuses `3` into the redirection, and a detached number a letter
+// takes is the same bare word to the store.
+func (r *Runner) declarationSplitForTheRedirections(argv []string) (pre, post []string, preAt []int, dropped, ok bool) {
 	u := 0
 	if len(argv) > 1 && argv[0] == "command" {
 		u = 1
 	}
 	if argv[u] != "typeset" {
-		return nil, nil, false, false
+		return nil, nil, nil, false, false
+	}
+	valued := make([]bool, len(argv))
+	for _, at := range r.declarationOperands {
+		if at >= len(argv) {
+			continue
+		}
+		if eq := strings.IndexByte(argv[at], '='); eq > 0 && argv[at][eq-1] == '+' {
+			// `x+=5` written as an assignment word is refused by the utility
+			// as the name `x+`, and that refusal belongs behind the
+			// redirections — the store ahead would make it in front of them.
+			// The line keeps its old route. See interp/appendoperandread.go.
+			return nil, nil, nil, false, false
+		}
+		valued[at] = true
+	}
+	for _, op := range r.arrayOperands {
+		if op.at < len(argv) {
+			valued[op.at] = true
+		}
 	}
 	pre = append(make([]string, 0, len(argv)), argv[:u+1]...)
+	preAt = make([]int, len(argv))
 	i := u + 1
 	for ; i < len(argv); i++ {
 		w := argv[i]
-		if w == "--" {
+		if w == "--" || len(w) < 2 || w[0] != '-' || valued[i] {
 			break
 		}
-		if len(w) < 2 || w[0] != '-' {
-			break
-		}
-		kept, numbered, letters := lettersOfADeclarationWord(w[1:])
+		kept, letters := lettersOfADeclarationWord(w[1:])
 		if !letters {
-			return nil, nil, false, false
+			return nil, nil, nil, false, false
 		}
 		if kept != "" {
 			pre = append(pre, "-"+kept)
@@ -185,47 +203,43 @@ func (r *Runner) declarationSplitForTheRedirections(argv []string) (pre, post []
 		if len(kept) != len(w)-1 {
 			dropped = true
 		}
-		if numbered && i+1 < len(argv) && argv[i+1] != "" && allDigits(argv[i+1]) {
-			// The number is the dropped letter's own word.
-			i++
-		}
 	}
-	pre = append(pre, argv[i:]...)
 	post = slices.Clone(argv)
-	for _, at := range r.declarationOperands {
-		if at < len(post) {
-			post[at] = declarationOperandName(post[at])
+	for ; i < len(argv); i++ {
+		if !valued[i] {
+			// A bare word is left for post, which may refuse it.
+			dropped = true
+			continue
 		}
+		preAt[i] = len(pre)
+		pre = append(pre, argv[i])
+		post[i] = declarationOperandName(argv[i])
 	}
-	return pre, post, dropped, true
+	return pre, post, preAt, dropped, true
 }
 
 // lettersOfADeclarationWord reads one option word's letters, without its
-// dash: kept is the letters the store takes, numbered whether the word ends on
-// a letter that takes a number, and ok false where a letter is one neither set
-// knows.
-func lettersOfADeclarationWord(w string) (kept string, numbered, ok bool) {
+// dash: kept is the letters the store takes, and ok false where a letter is
+// one neither set knows. A digit is a number written onto its letter.
+func lettersOfADeclarationWord(w string) (kept string, ok bool) {
 	for j := 0; j < len(w); j++ {
 		ch := w[j]
 		switch {
 		case ch >= '0' && ch <= '9':
-			// A number written onto the letter in front of it.
-			continue
 		case strings.IndexByte(lettersStoredAhead, ch) >= 0:
 			kept += string(ch)
 		case strings.IndexByte(lettersBehind, ch) < 0:
-			return "", false, false
+			return "", false
 		}
-		numbered = strings.IndexByte(numberedLetters, ch) >= 0
 	}
-	return kept, numbered, true
+	return kept, true
 }
 
-// declarationOperandName is the name an operand word assigns: `x=1`, `x+=1`
-// and `a[k]=1` are `x`, `x` and `a`.
+// declarationOperandName is the name an operand word assigns: `x=1` and
+// `a[k]=1` are `x` and `a`.
 func declarationOperandName(w string) string {
 	if eq := strings.IndexByte(w, '='); eq >= 0 {
-		w = strings.TrimSuffix(w[:eq], "+")
+		w = w[:eq]
 	}
 	if br := strings.IndexByte(w, '['); br >= 0 {
 		w = w[:br]

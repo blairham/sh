@@ -44,6 +44,8 @@ func TestADeclarationIsStoredAheadOfItsRedirections(t *testing.T) {
 			`command typeset -r r=(a=1) >/nope/x; r.a=2; echo "st=$? [${r.a}]"`, "st=0 [2]\n",
 		},
 		{"a numbered letter waits", `command typeset -L 1 l=abc >/nope/x; echo "[$l]"`, "[abc]\n"},
+		// A bare word is the utility's, which never ran: nothing refuses it.
+		{"a bare word waits", `command typeset q=AB 3 >/nope/x; echo "st=$? [$q]"`, "st=1 [AB]\n"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -76,6 +78,11 @@ func TestADeclarationsStoreStandsOutsideItsRedirections(t *testing.T) {
 		},
 		{"the control, nothing redirected", `typeset c=(a=$(echo S >&2)); echo "${c.a}"`, "S\n\n"},
 		{"an integer lands behind an open", `typeset -i n=1+1 >/dev/null; typeset -p n`, "typeset -i n=2\n"},
+		{
+			"a bare word is refused behind an open",
+			`command typeset -El 3 c=1.5 2>&1; echo "st=$? [$c]"`,
+			"ksh: typeset: 3: invalid variable name\nst=1 [1.5]\n",
+		},
 		{
 			"a local lands behind an open",
 			`function f { typeset -u x=abc >/dev/null; typeset -p x; }; x=g; f; echo "$x"`,

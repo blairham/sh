@@ -634,6 +634,9 @@ func (r *Runner) evalCondBinary(x *syntax.CondBinary) (bool, error) {
 			r.traceConditionPrimary(r.traceCondOperand(left), x.Op, r.wordAsWritten(x.Y))
 			return matchAfterAFailure(x.Op, left, x.Y.Spans), nil
 		}
+		if got, ok := r.plainQuotedMatch(x, left); ok {
+			return got, nil
+		}
 		// Unquoted, the right operand is a pattern; quoted, a literal. Only
 		// the spans still know which, which is why the tree keeps a word.
 		reached := ""

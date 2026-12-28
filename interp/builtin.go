@@ -3847,32 +3847,21 @@ func (r *Runner) clearAttributes(name string) {
 	// could kill.
 }
 
-// biExport marks a name for the environment, and assigns when given a value.
+// exportLetters is the option letters `export` takes in this dialect, and
+// the status it ends at where deciding about one refused instead.
 //
-//nolint:gocognit,nestif // complexity outlier: refactor in #7907
-func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
-	// The words as written, before the loop below narrows them: an operand
-	// it drops as no name still counts against the status.
-	written := args
-	defer func() {
-		// The status a restricted refusal of an operand ends the script on,
-		// for the operands this loop declares itself. See
-		// Runner.restrictedRefusalStatus.
-		if st, ok := r.restrictedRefusalStatus(written, declareFlags{export: true, global: true}, false); ok {
-			endStatus = st
-		}
-	}()
-	// `-f` and `-n` are offered only where the dialect has them. Where it
-	// does not, each goes through the ordinary unknown-option path and gets
-	// that shell's own refusal, which in two of them ends the script.
-	letters := "p"
+// `-f` and `-n` are offered only where the dialect has them. Where it does
+// not, each goes through the ordinary unknown-option path and gets that
+// shell's own refusal, which in two of them ends the script.
+func (r *Runner) exportLetters(args []string) (letters string, code int, refused bool) {
+	letters = "p"
 	// Asked only where there is an `-n` to decide about, for the reason `-f`
 	// is below: `export A=1` is the same in all four, and refusing it over a
 	// question nothing turned on would be refusing to export anything.
 	if hasOption(args, 'n') {
 		takes := r.ask(r.sem().ExportTakesTheAttributeOff, "`export -n`")
 		if r.unspecified {
-			return 2
+			return "", 2, true
 		}
 		if takes {
 			letters += "n"
@@ -3881,7 +3870,7 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 	if hasOption(args, 'f') {
 		carries := r.ask(r.sem().ExportCarriesFunctions, "`export -f`")
 		if r.unspecified {
-			return 2
+			return "", 2, true
 		}
 		switch {
 		case carries:
@@ -3891,8 +3880,32 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 			// not the same as one that has never heard of it — and says so
 			// in different words.
 			r.diagf("%s\n", r.diag().ExportFunctionOptionRefused)
-			return 1
+			return "", 1, true
 		}
+	}
+	return letters, 0, false
+}
+
+// biExport marks a name for the environment, and assigns when given a value.
+//
+//nolint:gocognit,nestif // complexity outlier: refactor in #7907
+func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
+	// The words as written, before the loop below narrows them: an operand
+	// it drops as no name still counts against the status.
+	written := args
+	var outward outwardOperands
+	defer outward.putBackNewestFirst()
+	defer func() {
+		// The status a restricted refusal of an operand ends the script on,
+		// for the operands this loop declares itself. See
+		// Runner.restrictedRefusalStatus.
+		if st, ok := r.restrictedRefusalStatus(written, declareFlags{export: true, global: true}, false); ok {
+			endStatus = st
+		}
+	}()
+	letters, refusedAt, refused := r.exportLetters(args)
+	if refused {
+		return refusedAt
 	}
 	if code, answered := r.namesUnderAPlus(args,
 		func(d declaration) bool { return d.exported }); answered {
@@ -4060,7 +4073,9 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 		// is the axis nameOperandThroughAReference asks. `valueTarget` is the
 		// reference itself where it is not "", because setVarAs already
 		// resolves one to the element and storing the target's text would make
-		// a parameter literally called `a[1]`.
+		// a parameter literally called `a[1]`. And a reference resolving
+		// outward hands over the shell's own cell (operandResolvesOutward).
+		outward.add(r.operandResolvesOutward(name, hasValue))
 		r.literalOperandOverACycle(name)
 		if r.declarationOverACycle(name, declareFlags{}, !strings.ContainsRune(opts, 'n')) {
 			// Nothing to export, and a value is a failed write. See
@@ -9088,6 +9103,8 @@ func (r *Runner) readonlyRecordsTheCompound() bool {
 //
 //nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
 func biReadonly(r *Runner, ctx context.Context, args []string) int {
+	var outward outwardOperands
+	defer outward.putBackNewestFirst()
 	if code, answered := r.namesUnderAPlus(args,
 		func(d declaration) bool { return d.readonly }); answered {
 		return code
@@ -9337,6 +9354,9 @@ func biReadonly(r *Runner, ctx context.Context, args []string) int {
 		// The literal of `readonly -a a=(1)` is stored by the command after
 		// this loop, so its operand reaches here with no value and is known
 		// by the literal mark instead.
+		// A reference that resolves outward hands the operand the shell's own
+		// cell first. See Runner.operandResolvesOutward.
+		outward.add(r.operandResolvesOutward(name, hasValue))
 		if (hasValue || r.literalOperands[name]) && (f.array || f.assoc) {
 			r.arrayWriteOverACycle(name)
 		}

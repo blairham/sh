@@ -17793,6 +17793,12 @@ func (r *Runner) assign(ctx context.Context, a *syntax.Assign) {
 		// producer would have said. See Runner.endProducerUnsetEnded.
 		r.endProducerUnsetEnded(a.Name)
 	}
+	// An element or an array literal written through a reference that
+	// resolves outward lands on the shell's own cell, as the scalar write
+	// does. See Runner.containerWriteResolvesOutward (#7911).
+	if putBack := r.containerWriteResolvesOutward(a); putBack != nil {
+		defer putBack()
+	}
 	// A dotted name whose parent is missing, in the grammar that has dotted
 	// names, ahead of every kind of store below. See
 	// interp/dottednoparent.go.

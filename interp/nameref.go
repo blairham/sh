@@ -1831,10 +1831,52 @@ func (r *Runner) warnAboutNamerefDepth(name string) {
 // `-g` writes `[OUTER]` and sets it.
 
 // selfNameref reports whether a name is a reference aimed at its own name,
-// which is the one shape that resolves outward rather than to another name.
+// which is the one shape that resolves outward rather than to another name —
+// or a member of a cycle a function built out of its own locals, which is the
+// same shape walked the long way round (#7911).
 func (r *Runner) selfNameref(name string) bool {
 	target, ok := r.nameref[name]
-	return ok && target == name
+	return ok && (target == name || r.cycleOfAFunctionsOwn(name))
+}
+
+// cycleOfAFunctionsOwn reports whether name is a member of a reference cycle
+// every member of which a live function call has taken over.
+//
+// **Whose cycle it is decides where the write goes.** Such a cycle resolves
+// outward exactly as `local -n x=x` does, read and write alike. Measured
+// 2026-12-27 on bash 5.3.20, `-c`, five runs a row, every run identical, as
+// `x=G; g(){ declare -n x=y y=x; LINE; }; g; declare -p x`, and beside it the
+// same line after `local -n x=x` in place of the cycle:
+//
+//	x=1             the depth warning, and the global x is 1
+//	echo "[$x]"     the circular warning, and `[G]`
+//	read x <<< v    the depth warning, and the global x is v
+//	for x in q      the depth warning, the body runs, the global x is q
+//	y=1             the depth warning about y, and the global y is 1
+//
+// and every one of those rows, nineteen in all, is the self reference's row
+// line for line once the declaration's own two warnings are set aside — which
+// a self reference says and a cycle does not. At the top level the same two
+// names are a cycle that refuses the write (Runner.cycleWriteRefused).
+//
+// Every member, because one that is not the call's own is a different shape:
+// `declare -n y=x; g(){ declare -n x=y; x=1; }` writes the global x in bash
+// with nothing said, through the global y, and is not this route (#7932).
+func (r *Runner) cycleOfAFunctionsOwn(name string) bool {
+	if len(r.scopes) == 0 {
+		return false
+	}
+	if _, cycle, deep, _ := r.namerefWalkDeep(name); !cycle || deep {
+		return false
+	}
+	for n := name; ; {
+		if !r.cycleIsAFunctions(n) {
+			return false
+		}
+		if n = r.nameref[n]; n == name {
+			return true
+		}
+	}
 }
 
 // selfNamerefValue is the read: what the global cell of `name` holds, and
@@ -1889,6 +1931,12 @@ func (r *Runner) selfNamerefValue(name string) (string, bool) {
 // keeps: `typeset -n r=v; r+=X` joins `v`'s text in both shells.
 func (r *Runner) appendedOldValue(name string) string {
 	if r.selfNameref(name) {
+		if r.inBuiltin == "declare" || r.inBuiltin == "typeset" || r.inBuiltin == "local" {
+			// A declaration's append aims the reference at its own text and
+			// the word, so that text is what it joins. See
+			// Runner.declarationAimsTheReference.
+			return r.nameref[name]
+		}
 		v, _ := r.selfNamerefValue(name)
 		return v
 	}
@@ -1901,6 +1949,163 @@ func (r *Runner) appendedOldValue(name string) string {
 	}
 	old, _ := r.storedVar(name)
 	return old
+}
+
+// containerWriteResolvesOutward is the element and array-literal half of the
+// write above: the shadow over the shell's own cell comes off for the length
+// of the store, so the ordinary store writes that cell, and the function it
+// hands back puts the shadow on again with the cell's new contents saved
+// under it. It hands back nil for every other assignment, and for a self
+// reference with no shadow under it, which is the global cell itself.
+//
+// Measured 2026-12-27 on bash 5.3.20, `-c`, five runs a row, every run
+// identical, as `x=G; g(){ declare -n x=y y=x; LINE; }; g; declare -p x`,
+// and the same with `local -n x=x` in place of the cycle:
+//
+//	x[1]=z   two circular warnings, 0, `declare -a x=([0]="G" [1]="z")`
+//	x=(1 2)  one circular warning, 0, `declare -a x=([0]="1" [1]="2")`
+//
+// with the reference standing afterwards, inside the call, in both. Here the
+// element was refused as a write through an unaimed reference and the script
+// ended, and the literal took the attribute off the call's own reference and
+// wrote there (#7911). The lift is the one a `-g` array literal already
+// takes past a local; see globalStoreRunsOnTheShellsOwnCell.
+func (r *Runner) containerWriteResolvesOutward(a *syntax.Assign) func() {
+	if (a.Index == nil && !a.IsArray) || a.Name == "" || !r.selfNameref(a.Name) {
+		return nil
+	}
+	if r.outermostScopeHolding(a.Name) == nil {
+		return nil
+	}
+	r.warnAboutACycle(a.Name)
+	if a.Index != nil {
+		r.warnAboutACycle(a.Name)
+	}
+	return r.liftToTheShellsOwnCell(a.Name)
+}
+
+// declarationAimsTheReference is a declaration's value over a reference that
+// resolves outward, which **aims** the reference rather than being written
+// through it, and reports whether it was one.
+//
+// Measured 2026-12-27 on bash 5.3.20, `-c`, five runs a row, every run
+// identical, as `x=G; g(){ declare -n x=y y=x; LINE; declare -p x; }; g;
+// declare -p x`, and the same with `local -n x=x` in place of the cycle:
+//
+//	declare x=foo    two circular warnings, 0, `declare -n x="foo"`, and
+//	                 the shell's own x still G
+//	typeset x=foo, local x=foo, declare -x x=foo   the same
+//	declare x+=foo   the same, aimed at the reference's own text and foo
+//	declare x=1      two circular warnings, then `declare: `1': invalid
+//	                 variable name for name reference`, 1, and nothing moved
+//	declare -g x=foo the shell's own x is foo, nothing said (the -g route
+//	                 never comes here)
+//
+// Here every row was the write's depth warning and the value in the shell's
+// own cell (#7911). The integer letter is left as it was: `declare -i x=foo`
+// fails at 1 there with nothing said, which is a question of its own.
+func (r *Runner) declarationAimsTheReference(name, value string, form assignForm) bool {
+	if r.attrHas(name, attrInteger) {
+		return false
+	}
+	switch {
+	case form == assignedByDeclaration && (r.inBuiltin == "declare" || r.inBuiltin == "typeset"):
+	case form == assignedAnyhow && r.inBuiltin == "local":
+		// `local` stores a name it already holds by the general route.
+	default:
+		return false
+	}
+	r.warnAboutACycle(name)
+	r.warnAboutACycle(name)
+	if !r.namerefTargetIsAName(value) {
+		r.refuseNameref(r.builtinComplaintName(r.inBuiltin), r.namerefBadTargetWording(value, false))
+		r.assignFailed = true
+		return true
+	}
+	r.setNameref(name, value)
+	return true
+}
+
+// shellsOwnCellIsFrozen reports whether the cell a reference resolving
+// outward lands on is readonly.
+func (r *Runner) shellsOwnCellIsFrozen(name string) bool {
+	sc := r.outermostScopeHolding(name)
+	return sc != nil && bindingFromScope(sc, name).readonly
+}
+
+// liftToTheShellsOwnCell takes the shadow off name so the runner holds the
+// shell's own cell, and hands back what puts the shadow on again with that
+// cell's new contents saved under it — nil where no call shadowed name.
+func (r *Runner) liftToTheShellsOwnCell(name string) func() {
+	sc := r.outermostScopeHolding(name)
+	if sc == nil {
+		return nil
+	}
+	l := liftedShadow{name: name, holder: sc, held: r.captureBinding(name)}
+	r.installBinding(name, bindingFromScope(sc, name))
+	if r.isNameref(name) {
+		// The shell's own cell carried no attributes to put in place of the
+		// reference's, so the reference is taken aside by hand; held puts it
+		// back.
+		r.unsetNameref(name)
+	}
+	return func() {
+		writeBindingToScope(l.holder, l.name, r.captureBinding(l.name))
+		r.installBinding(l.name, l.held)
+	}
+}
+
+// operandResolvesOutward is an `export` or `readonly` operand naming a
+// reference that resolves outward: the attribute, and the value with it, land
+// on the shell's own cell and the call's reference is left as it was.
+// Measured 2026-12-27 on bash 5.3.20, `-c`, five runs a row, every run
+// identical, as `x=5; g(){ declare -n x=y y=x; LINE; declare -p x; }; g;
+// declare -p x`, and the same with `local -n x=x` in place of the cycle:
+//
+//	export x=1     the depth warning, the circular one, 0, the reference
+//	               still `declare -n`, and `declare -x x="1"` afterwards
+//	readonly x=1   the same with `declare -r x="1"`
+//	export x       the circular warning, 0, `declare -x x="5"`
+//	readonly x     the same with `-r`
+//	export -n x    the circular warning, 0
+//
+// Here the letter went on the call's reference (`declare -nx`) and the
+// shell's own cell came back plain (#7911). The shadow stays off until the
+// builtin returns, so what this hands back joins the builtin's list for
+// putBackNewestFirst; nil where the operand is no such reference.
+func (r *Runner) operandResolvesOutward(name string, hasValue bool) func() {
+	if !isPlainName(name) || !r.selfNameref(name) {
+		return nil
+	}
+	putBack := r.liftToTheShellsOwnCell(name)
+	if putBack == nil {
+		return nil
+	}
+	if hasValue {
+		r.warnAboutNamerefDepth(name)
+	}
+	r.warnAboutACycle(name)
+	return putBack
+}
+
+// outwardOperands is the list of what puts back each shadow an `export` or
+// `readonly` operand took off. See Runner.operandResolvesOutward.
+type outwardOperands []func()
+
+// add keeps a put-back, if there is one.
+func (o *outwardOperands) add(putBack func()) {
+	if putBack != nil {
+		*o = append(*o, putBack)
+	}
+}
+
+// putBackNewestFirst puts every shadow back in the reverse of the order it
+// was taken off.
+func (o *outwardOperands) putBackNewestFirst() {
+	for i := len(*o) - 1; i >= 0; i-- {
+		(*o)[i]()
+	}
+	*o = nil
 }
 
 // selfNamerefStore is the write, and it reports whether the value landed
@@ -1933,6 +2138,23 @@ func (r *Runner) selfNamerefStore(name, value string) bool {
 // takes here, the command list given up and the caller carrying on. See
 // refuseReadonly, whose two lines these are.
 func (r *Runner) selfNamerefAssignment(name, value string, form assignForm) {
+	if r.declarationAimsTheReference(name, value, form) {
+		return
+	}
+	if r.shellsOwnCellIsFrozen(name) {
+		// The cell the write lands on is frozen, so the write is refused as
+		// any write to it would be, after the depth warning that says where
+		// it was going: measured 2026-12-27 on bash 5.3.20, `g(){ declare -n
+		// x=y y=x; readonly x=1; x=2; echo in; }; g` is the export-style pair,
+		// then the depth warning and `x: readonly variable`, and the script
+		// ends there (#7911).
+		r.warnAboutNamerefDepth(name)
+		if putBack := r.liftToTheShellsOwnCell(name); putBack != nil {
+			r.refuseReadonly(name, form)
+			putBack()
+		}
+		return
+	}
 	if r.selfNamerefStored(name, value) {
 		return
 	}

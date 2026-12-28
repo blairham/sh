@@ -2600,6 +2600,9 @@ func (r *Runner) expandAtList(s syntax.Span, sp splitPolicy, head bool) ([]strin
 		return nil, true
 	}
 	if listed {
+		// A whole list has a value to work on where it has any element. See
+		// Runner.payOutwardValueOperator.
+		r.payOutwardValueOperator(e, "", len(elems) > 0)
 		// `set -u` refuses a subscript that named no element, and this is
 		// the path a plain `${a[9]}` takes — the scalar path's own check
 		// never sees one. See checkNounsetElement (#2911), and
@@ -2678,8 +2681,13 @@ func (r *Runner) expandAtList(s syntax.Span, sp splitPolicy, head bool) ([]strin
 				elems = nil
 			} else {
 				elems = r.positionalSliceElems(e, elems)
+				// The offset counts the subscripts of the cell the elements
+				// came from, which for a reference resolving outward is the
+				// shell's own (#7955).
+				putBack := r.liftWhereOutward(e.Name)
 				off := r.tableSliceOffset(e, r.numOf(e.Arg, e, e.Arg2))
 				elems = sliceElems(elems, r.sparseSliceOffset(e, elems, off), e, r)
+				putBack()
 			}
 		}
 		if zipsElements(e.Op) {
@@ -4551,6 +4559,7 @@ func (r *Runner) expandParam(e *syntax.ParamExpr) string {
 		r.refuseUnreadableOperand(e)
 		return ""
 	}
+	r.payOutwardValueOperator(e, value, set)
 
 	switch e.Op {
 	case syntax.ParamNone:

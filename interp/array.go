@@ -5,6 +5,7 @@ package interp
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -3346,8 +3347,51 @@ func (r *Runner) subscriptNameIsAbsent(e *syntax.ParamExpr) bool {
 // characters of the joined value into `r s t u` (#7856). A reference to a
 // scalar still slices its characters: `m=xyz; declare -n j=m; ${j[@]:1}` is
 // `yz` there.
+//
+// A reference resolving outward asks the shell's own cell, which is what its
+// read returns: measured 2026-12-27 on bash 5.3.20, `x=(ab 78); g(){ declare
+// -n x=y y=x; echo "[${x[@]:1}]"; }; g` is `[78]`, where asking the call's
+// reference found no list and sliced the joined `ab 78` into `b 78` (#7955).
 func (r *Runner) wholeSubscriptOnAScalar(e *syntax.ParamExpr) bool {
-	return r.wholeArrayIndex(e) && !r.nameIsAList(r.referencedListName(e.Name)) && !r.subscriptNameIsAbsent(e)
+	return r.wholeArrayIndex(e) && !r.nameIsAList(r.referencedListName(e.Name)) &&
+		!r.shellsOwnCellIsAList(e.Name) && !r.subscriptNameIsAbsent(e)
+}
+
+// shellsOwnCellIsAList reports whether name is a reference resolving outward
+// whose shell's own cell holds a list.
+func (r *Runner) shellsOwnCellIsAList(name string) bool {
+	list, _ := r.shellsOwnCellShape(name)
+	return list
+}
+
+// liftWhereOutward takes the shadow off name where it is a reference
+// resolving outward, and hands back what puts it on again — a function that
+// does nothing where there was no shadow to take off.
+func (r *Runner) liftWhereOutward(name string) func() {
+	if !slices.Contains(r.arithOutward.lifted, name) && r.referenceResolvesOutward(name) {
+		if putBack := r.liftToTheShellsOwnCell(name); putBack != nil {
+			return putBack
+		}
+	}
+	return func() {}
+}
+
+// shellsOwnCellShape answers, of the shell's own cell a reference resolving
+// outward lands on, whether it holds a list and whether its element 0 — the
+// value its plain name reads — is set. Both false where name is no such
+// reference.
+func (r *Runner) shellsOwnCellShape(name string) (list, zeroSet bool) {
+	if !slices.Contains(r.arithOutward.lifted, name) {
+		if !r.referenceResolvesOutward(name) {
+			return false, false
+		}
+		putBack := r.liftToTheShellsOwnCell(name)
+		if putBack == nil {
+			return false, false
+		}
+		defer putBack()
+	}
+	return r.nameIsAList(name), r.elementIsSet(name, "0", true)
 }
 
 // referencedListName is the name a reference named name reads a whole list

@@ -51,7 +51,14 @@ package interp
 // compound body assigned in front of the shadow lands on the caller's cell,
 // which is the defect #3824 was. So the store does not move.
 //
-// It does not move relative to the *utility*, that is. Relative to the
+// It does not move relative to the *utility*, that is — except that the
+// declaration for the compound's own name now runs at the operand's turn, so
+// the body is performed there, among the other operands, in the scope that
+// declaration decided; the utility behind the walk finds it stored and the
+// store after it passes it over. See interp/compoundoperandinturn.go (#8074),
+// which also records that a later scalar operand reads its members. A line
+// with a letter that walk does not take keeps the order this file describes.
+// Relative to the
 // command's **redirections** it does, in the dialect that stores a
 // declaration before opening them: there the whole declaration runs ahead of
 // them with only its container letters, which still decides the scope, and
@@ -123,10 +130,11 @@ type heldTrace struct {
 
 // holdsItsLineForACompoundOperand reports whether this command's own trace
 // line waits for its operand — which is a command carrying a compound
-// variable's body as one.
+// variable's body as one that was not performed at its turn already (see
+// interp/compoundoperandinturn.go).
 func (r *Runner) holdsItsLineForACompoundOperand() bool {
 	for _, op := range r.arrayOperands {
-		if op.assign.Members != nil {
+		if op.assign.Members != nil && !op.applied {
 			return true
 		}
 	}

@@ -229,6 +229,7 @@ func (r *Runner) walkTheLiteralOperandsLeft(
 		op.traced = op.traced || t.wasTraced(op.assign)
 		op.placed = op.placed || t.wasPlaced(op.assign)
 		op.refused = op.refused || t.wasRefused(op.assign)
+		op.applied = op.applied || t.wasApplied(op.assign)
 	}
 	return true, goesOn
 }

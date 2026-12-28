@@ -374,6 +374,9 @@ func Semantics() interp.Semantics {
 	// `P` (#3448).
 	s.CommandKeepsASpecialBuiltinsPrefix = interp.No
 	s.AssignmentPrefixPersistsAfterAFunction = interp.No
+	// `f() { local y=1; y=2 true; echo $y; }; f` prints 1 in BusyBox 1.37.0
+	// in the pinned image (#7997).
+	s.PrefixToTheCallsOwnLocalPersists = interp.No
 	s.PrefixToAFunctionIsExported = interp.Yes
 	// And a prefix in front of `local`, which persists because `local` is
 	// special here, is an ordinary assignment, as in dash. Measured

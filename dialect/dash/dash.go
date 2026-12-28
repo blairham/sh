@@ -262,6 +262,8 @@ func Semantics() interp.Semantics {
 	// difference is `command`'s (#3448).
 	s.CommandKeepsASpecialBuiltinsPrefix = interp.No
 	s.AssignmentPrefixPersistsAfterAFunction = interp.No
+	// `f() { local y=1; y=2 true; echo $y; }; f` prints 1 in 0.5.12 (#7997).
+	s.PrefixToTheCallsOwnLocalPersists = interp.No
 	s.PrefixToAFunctionIsExported = interp.Yes
 	// A prefix in front of `local`, which persists because `local` is special
 	// here, is an ordinary assignment and not a local of the function:

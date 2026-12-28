@@ -1936,6 +1936,11 @@ func Semantics() interp.Semantics {
 	// (#3448).
 	s.CommandKeepsASpecialBuiltinsPrefix = interp.Yes
 	s.AssignmentPrefixPersistsAfterAFunction = interp.Yes
+	// A prefix to a `function` body's own local, in front of a builtin or a
+	// function, is kept and exported: `function f { typeset y=1; y=2 true;
+	// typeset -p y; }; f` lists `typeset -x y=2` (#7997). See
+	// Semantics.PrefixToTheCallsOwnLocalPersists.
+	s.PrefixToTheCallsOwnLocalPersists = interp.Yes
 	s.PrefixToAFunctionIsExported = interp.No
 	// And a prefix in front of a `function`-form function belongs to the
 	// call: measured 2026-09-18, `s=base; function kf { print "[$s]"; };

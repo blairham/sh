@@ -23,7 +23,11 @@ import "strings"
 // something of the call's own: the reference itself, a local of the call, or a
 // name that is nowhere yet and would be made here.
 func (r *Runner) refusedAsALocalAimOfAGlobalsName(name, value string) bool {
-	if r.sem().GlobalNamedReferenceAimsOnlyOutward != Yes || len(r.scopes) == 0 {
+	if r.sem().GlobalNamedReferenceAimsOnlyOutward != Yes || len(r.scopes) == 0 || r.storingAKeptOwnLocalPrefix {
+		// A prefix kept over the body's own reference aims it without the
+		// refusal: measured, `x=5; function f { typeset -n x; x=x echo hi;
+		// typeset -p x; echo "in=$x"; }; f` is `hi`, `typeset -n -x x=x`,
+		// `in=5`, where `x=x :` is refused (#7997).
 		return false
 	}
 	sc := r.scopes[len(r.scopes)-1]

@@ -2610,7 +2610,13 @@ func (r *Runner) expandAtList(s syntax.Span, sp splitPolicy, head bool) ([]strin
 // listBase took as a list: elems are its elements, and every operator on a
 // list — the slice, the zip, the filters, the per-element operators, the
 // join — is applied to them here.
-func (r *Runner) listedElementFields(s syntax.Span, sp splitPolicy, head bool, e *syntax.ParamExpr, elems []string) ([]string, bool) {
+func (r *Runner) listedElementFields(
+	s syntax.Span,
+	sp splitPolicy,
+	head bool,
+	e *syntax.ParamExpr,
+	elems []string,
+) ([]string, bool) {
 	// A whole list has a value to work on where it has any element. See
 	// Runner.payOutwardValueOperator.
 	r.payOutwardValueOperator(e, "", len(elems) > 0)

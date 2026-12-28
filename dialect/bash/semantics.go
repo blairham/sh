@@ -963,6 +963,12 @@ func Semantics() interp.Semantics {
 	// 2026-12-28 on bash 5.3.20, `typeset c=$(echo A >&2) $(echo W >&2)w`
 	// writes A then W (#8100).
 	s.DeclarationPlainWordsExpandFirst = interp.No
+	// The prefix is walked ahead of the redirections, so its trace is
+	// written before they open: measured 2026-12-28 on bash 5.3.20,
+	// `set -x; v=$(echo t >&2) true 2>err` writes `++ echo t` to the
+	// original stderr and leaves err empty. Not reached; answered with
+	// the standard (#8099).
+	s.PrefixTraceStaysAheadOfTheRedirections = interp.No
 	// Whether a command's trace line waits for its redirections. See
 	// interp.Semantics.TraceLineFollowsTheRedirections (#5547).
 	s.TraceLineFollowsTheRedirections = interp.No

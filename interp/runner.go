@@ -11613,10 +11613,16 @@ func (r *Runner) openTheRedirectionsAndTakeTheRoute(
 		// Semantics.TraceLineFollowsTheRedirections.
 		outerTo := r.traceTo
 		r.traceTo = traceDest
+		// And for a substitution's child in the prefix, in the dialect that
+		// keeps it there. See interp/prefixtraceahead.go.
+		outerAhead, keptAhead := r.keepThePrefixTraceAhead(c, traceDest)
 		for _, f := range lateTrace {
 			f()
 		}
 		r.traceTo = outerTo
+		if keptAhead {
+			r.traceAheadTo = outerAhead
+		}
 	}
 	if r.redirErr {
 		// The open failed — noclobber, a missing directory, a permission.

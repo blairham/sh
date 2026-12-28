@@ -1706,6 +1706,11 @@ func Semantics() interp.Semantics {
 	// 2026-12-28 on zsh 5.9.3, `typeset c=$(echo A >&2) $(echo W >&2)w`
 	// writes A then W (#8100).
 	s.DeclarationPlainWordsExpandFirst = interp.No
+	// A prefix's trace stays where it was when the redirections open:
+	// measured 2026-12-28 on zsh 5.9.3, `set -x; v=$(echo t >&2) true
+	// 2>err` writes `+zsh:1> v=+zsh:1> echo t` to the original stderr and
+	// only `t` to err (#8099).
+	s.PrefixTraceStaysAheadOfTheRedirections = interp.Yes
 	// Whether a command's trace line waits for its redirections. See
 	// interp.Semantics.TraceLineFollowsTheRedirections (#5547).
 	s.TraceLineFollowsTheRedirections = interp.Yes

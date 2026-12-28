@@ -1274,6 +1274,21 @@ type Semantics struct {
 	// (#8100).
 	DeclarationPlainWordsExpandFirst Answer
 
+	// PrefixTraceStaysAheadOfTheRedirections keeps a traced command's
+	// prefix trace on the stream the trace had before the command's own
+	// redirections opened, where the prefix is walked behind them. That
+	// covers the line the prefix holds open and the lines a substitution's
+	// child writes there. No writes them to the redirected stream, the way
+	// the child's own output goes.
+	//
+	// Yes in zsh 5.9.3; No in dash 0.5.12, BusyBox ash and ksh93u+,
+	// measured 2026-12-28: `set -x; v=$(echo t >&2) true 2>err` writes
+	// `+zsh:1> v=+zsh:1> echo t` to the original stderr in zsh, where the
+	// others write `+ echo t` to err. bash 5.3.20 walks the prefix ahead of
+	// the redirections, so it never reaches the question, and answers No.
+	// See interp/prefixtraceahead.go (#8099).
+	PrefixTraceStaysAheadOfTheRedirections Answer
+
 	// PrefixExpandedBeforeADeclarationsOperand decides whether a command's
 	// assignment prefix is worked through **before** a declaration utility's
 	// operand is expanded, so that a substitution in a prefix value runs
@@ -40993,6 +41008,10 @@ func PosixSemantics() Semantics {
 		// assignment operand among them, which is four of the five columns
 		// (#8100).
 		DeclarationPlainWordsExpandFirst: No,
+		// The standard says nothing of where a trace line goes, so a
+		// child's trace goes where its stderr goes, which is three of the
+		// four columns that walk a prefix behind the redirections (#8099).
+		PrefixTraceStaysAheadOfTheRedirections: No,
 		// The same section puts the command's words in step 1 and the
 		// assignments in step 4, so the standard's answer is that the operand
 		// is reached first — which is what dash, the shell in the panel that
@@ -43044,6 +43063,9 @@ func CoreSemantics() Semantics {
 		// And in the order they are written, an assignment operand among
 		// them, for the same reason and in four of the five columns (#8100).
 		DeclarationPlainWordsExpandFirst: No,
+		// And a prefix's trace follows the command's redirections, which is
+		// three of the four columns that walk a prefix behind them (#8099).
+		PrefixTraceStaysAheadOfTheRedirections: No,
 		// And the operand of a declaration utility is expanded before the
 		// prefix, which is five of the seven columns and is the order the
 		// standard's own steps give — XCU 2.9.1 expands the command's words

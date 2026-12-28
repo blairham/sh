@@ -418,6 +418,10 @@ var theRoadToAPlainBuiltin = []string{
 	// one literal each, or `name=$param`, so every word behind the operand
 	// is an operand or a literal, and there is nothing to expand ahead.
 	"expandThePlainWordsAhead",
+	// A prefix's trace kept where it was while the prefix is walked behind
+	// the redirections (#8099): only a command with a prefix and redirections
+	// keeps it, and plainBuiltinShape takes a command with neither.
+	"keepThePrefixTraceAhead", "traceAheadTo",
 }
 
 // TestThePlainBuiltinRoadIsTheOneItWasCheckedAgainst fails when what

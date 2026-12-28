@@ -483,6 +483,10 @@ func Semantics() interp.Semantics {
 	// 2026-12-28 on BusyBox v1.37.0 in the pinned image, `export c=$(echo A
 	// >&2) $(echo W >&2)w` writes A then W, and `readonly` the same (#8100).
 	s.DeclarationPlainWordsExpandFirst = interp.No
+	// A prefix's trace follows the command's redirections: measured
+	// 2026-12-28 on BusyBox v1.37.0 in the pinned image, `set -x;
+	// v=$(echo t >&2) true 2>err` writes `+ echo t` to err (#8099).
+	s.PrefixTraceStaysAheadOfTheRedirections = interp.No
 	// Whether a command's trace line waits for its redirections. See
 	// interp.Semantics.TraceLineFollowsTheRedirections (#5547).
 	s.TraceLineFollowsTheRedirections = interp.Yes

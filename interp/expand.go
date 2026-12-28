@@ -9654,8 +9654,6 @@ func isPositional(s string) bool {
 // `\c` means, what a backslash before an unclaimed character does, and
 // whether a decoded NUL ends the text. All three are asked only where the
 // input reaches them.
-//
-//nolint:gocognit // complexity outlier: refactor in #7907
 func (r *Runner) expandDollarSingle(s string) string {
 	var b strings.Builder
 	for i := 0; i < len(s); {
@@ -9664,171 +9662,20 @@ func (r *Runner) expandDollarSingle(s string) string {
 			i++
 			continue
 		}
+		goesOn := true
 		switch c := s[i+1]; {
 		case c == 'x':
-			if i+2 < len(s) && s[i+2] == '{' {
-				if p := r.dollarSingleBracedHex(); bracedHexIsAnEscape(p) {
-					n, used, next := bracedHexRun(s, i+2)
-					if used > 2 && p == DollarSingleBracedHexIsACodePoint {
-						// A run past two digits is a code point in the
-						// reading that takes one, written by the shell's
-						// own encoder — the same road the undelimited
-						// escape takes there, since the braces changed
-						// where the digits end and not what they mean.
-						b.WriteString(EncodeCodePoint(n))
-						i = next
-						continue
-					}
-					// Otherwise a byte: the low eight bits of whatever the
-					// digits came to, however many there were, and a zero
-					// for no digits at all — `$'\x{}'` and `$'\x{'` are the
-					// NUL that DollarSingleNul then answers for. The brace
-					// form has that rule of its own, which is why an empty
-					// run here does not ask
-					// DollarSingleDigitlessEscapeIsAZeroByte: bash answers
-					// that No and still reads this as a zero.
-					if !r.writeDecodedByte(&b, byte(n)) {
-						return b.String()
-					}
-					i = next
-					continue
-				}
-				// Not this dialect's escape, so the `\x` has no digit after
-				// it and the braces are ordinary text. Falling through
-				// rather than deciding here keeps the two readings of a
-				// digitless escape in one place.
-			}
-			n, used := hexEscapeRun(s[i+2:], r.dollarSingleHexEveryDigit(s[i+2:]))
-			if used == 0 {
-				if !r.digitlessEscape(&b, `\x`) {
-					return b.String()
-				}
-				i += 2
-				continue
-			}
-			if used <= 2 {
-				// One or two digits are a byte in every reading, which is
-				// the road to a NUL that DollarSingleNul answers.
-				if !r.writeDecodedByte(&b, byte(n)) {
-					return b.String()
-				}
-				i += 2 + used
-				continue
-			}
-			// A longer run is a code point, in the one reading that takes
-			// one. The encoder is the shell's own — a value past the last
-			// code point is written in the extended form UTF-8 has room
-			// for rather than refused, which is measured.
-			b.WriteString(EncodeCodePoint(n))
-			i += 2 + used
+			i, goesOn = r.dollarSingleHexEscape(&b, s, i)
 		case c == 'u' || c == 'U':
-			if !r.ask(r.sem().DollarSingleUnicodeEscapes, `$'\u': a code point escape`) {
-				// A shell whose `$'…'` has no Unicode escape at all, so
-				// the backslash is before a character nothing here claims
-				// and the unknown rule decides it — the digits after it
-				// are ordinary characters of the text. bash 3.2 and
-				// BusyBox ash (#3270).
-				r.writeUnknownEscape(&b, c)
-				i += 2
-				continue
-			}
-			width := 4
-			if c == 'U' {
-				width = 8
-			}
-			n, used := scanBase(s[i+2:], 16, width)
-			if used == 0 {
-				if !r.digitlessEscape(&b, `\`+string(c)) {
-					return b.String()
-				}
-				i += 2
-				continue
-			}
-			if n == 0 {
-				if !r.writeDecodedByte(&b, 0) {
-					return b.String()
-				}
-			} else {
-				// The same reader every other site that has this escape
-				// uses, locale and all: the character, the escape written
-				// back, or a refusal — see Runner.CodePointEscapeText. It
-				// is also the core's one encoder, which WriteRune was not:
-				// a surrogate and a value past the last code point are the
-				// encoding itself in every shell that has the escape, and
-				// a rune conversion makes both a replacement character.
-				//
-				// This is the one site of the five in the **core**, and it
-				// is where the axis's third answer comes from: a shell with
-				// `$'…'` and no `\u` anywhere else writes the character
-				// whatever the locale says (#2021).
-				text, refused := r.CodePointEscapeText(n)
-				if refused {
-					// A word that was never finished, so the command it
-					// belonged to never runs. Measured 2026-09-11 under
-					// `LC_ALL=C`: `x=$'a\u00e9Z'; echo AFTER` writes the
-					// complaint, nothing else, and leaves status 1 — where
-					// the same refusal inside a builtin leaves 0.
-					r.RefuseCodePointExpanding()
-					return b.String()
-				}
-				b.WriteString(text)
-			}
-			i += 2 + used
+			i, goesOn = r.dollarSingleCodePointEscape(&b, s, i, c)
 		case c >= '0' && c <= '7':
 			n, used := scanBase(s[i+1:], 8, 3)
-			if !r.writeDecodedByte(&b, r.octalEscapeByte(n)) {
-				return b.String()
-			}
+			goesOn = r.writeDecodedByte(&b, r.octalEscapeByte(n))
 			i += 1 + used
 		case c == 'C' || c == 'M':
-			p := r.dollarSingleCaretMeta()
-			if !caretMetaIsAnEscape(p) || !caretMetaWritten(p, s, i) {
-				// A shell without them, or one whose vocabulary this
-				// spelling is not in — ksh93's `\M` is only an escape when
-				// a `-` follows it. Either way the backslash is before a
-				// character nothing here claims, and the unknown rule
-				// decides it.
-				r.writeUnknownEscape(&b, c)
-				i += 2
-				continue
-			}
-			v, next, ok := r.caretMetaEscape(p, s, i)
-			if !ok {
-				// Nothing left to make a byte out of: measured, `$'x\C'`
-				// and `$'x\M-'` are both `x` in the shell that has them,
-				// the escape producing nothing rather than the characters
-				// it was written with.
-				i = next
-				continue
-			}
-			if !r.writeDecodedByte(&b, v) {
-				return b.String()
-			}
-			i = next
+			i, goesOn = r.dollarSingleCaretMetaEscape(&b, s, i, c)
 		case c == 'c':
-			p := r.dollarSingleControl()
-			if p == DollarSingleControlAbsent {
-				// The shell has no `\c` escape, so the backslash is before a
-				// character nothing claims and the unknown rule decides it.
-				r.writeUnknownEscape(&b, c)
-				i += 2
-				continue
-			}
-			x, next, ok := r.controlArgument(p, s, i+2)
-			if !ok {
-				// Nothing left to make a control character out of. ksh93
-				// drops the escape and produces nothing; bash keeps the two
-				// characters, the way it keeps any escape it cannot read.
-				if p != DollarSingleControlToggled {
-					r.writeUnknownEscape(&b, c)
-				}
-				i += 2
-				continue
-			}
-			if !r.writeDecodedByte(&b, controlByte(p, x)) {
-				return b.String()
-			}
-			i = next
+			i, goesOn = r.dollarSingleControlEscape(&b, s, i, c)
 		default:
 			if v, ok := r.dollarSingleEscape(c); ok {
 				b.WriteByte(v)
@@ -9838,8 +9685,159 @@ func (r *Runner) expandDollarSingle(s string) string {
 			r.writeUnknownEscape(&b, c)
 			i += 2
 		}
+		if !goesOn {
+			// A decoded NUL that ends the text, or a refusal: what was
+			// decoded before it is the whole of the value.
+			return b.String()
+		}
 	}
 	return b.String()
+}
+
+// dollarSingleHexEscape decodes a `\x` escape at i for expandDollarSingle. It
+// returns where the text goes on, and false where the escape ended it.
+func (r *Runner) dollarSingleHexEscape(b *strings.Builder, s string, i int) (int, bool) {
+	if i+2 < len(s) && s[i+2] == '{' {
+		if p := r.dollarSingleBracedHex(); bracedHexIsAnEscape(p) {
+			n, used, next := bracedHexRun(s, i+2)
+			if used > 2 && p == DollarSingleBracedHexIsACodePoint {
+				// A run past two digits is a code point in the
+				// reading that takes one, written by the shell's
+				// own encoder — the same road the undelimited
+				// escape takes there, since the braces changed
+				// where the digits end and not what they mean.
+				b.WriteString(EncodeCodePoint(n))
+				return next, true
+			}
+			// Otherwise a byte: the low eight bits of whatever the
+			// digits came to, however many there were, and a zero
+			// for no digits at all — `$'\x{}'` and `$'\x{'` are the
+			// NUL that DollarSingleNul then answers for. The brace
+			// form has that rule of its own, which is why an empty
+			// run here does not ask
+			// DollarSingleDigitlessEscapeIsAZeroByte: bash answers
+			// that No and still reads this as a zero.
+			return next, r.writeDecodedByte(b, byte(n))
+		}
+		// Not this dialect's escape, so the `\x` has no digit after
+		// it and the braces are ordinary text. Falling through
+		// rather than deciding here keeps the two readings of a
+		// digitless escape in one place.
+	}
+	n, used := hexEscapeRun(s[i+2:], r.dollarSingleHexEveryDigit(s[i+2:]))
+	if used == 0 {
+		return i + 2, r.digitlessEscape(b, `\x`)
+	}
+	if used <= 2 {
+		// One or two digits are a byte in every reading, which is
+		// the road to a NUL that DollarSingleNul answers.
+		return i + 2 + used, r.writeDecodedByte(b, byte(n))
+	}
+	// A longer run is a code point, in the one reading that takes
+	// one. The encoder is the shell's own — a value past the last
+	// code point is written in the extended form UTF-8 has room
+	// for rather than refused, which is measured.
+	b.WriteString(EncodeCodePoint(n))
+	return i + 2 + used, true
+}
+
+// dollarSingleCodePointEscape decodes a `\u` or `\U` escape at i for
+// expandDollarSingle, as dollarSingleHexEscape does a `\x`.
+func (r *Runner) dollarSingleCodePointEscape(b *strings.Builder, s string, i int, c byte) (int, bool) {
+	if !r.ask(r.sem().DollarSingleUnicodeEscapes, `$'\u': a code point escape`) {
+		// A shell whose `$'…'` has no Unicode escape at all, so
+		// the backslash is before a character nothing here claims
+		// and the unknown rule decides it — the digits after it
+		// are ordinary characters of the text. bash 3.2 and
+		// BusyBox ash (#3270).
+		r.writeUnknownEscape(b, c)
+		return i + 2, true
+	}
+	width := 4
+	if c == 'U' {
+		width = 8
+	}
+	n, used := scanBase(s[i+2:], 16, width)
+	if used == 0 {
+		return i + 2, r.digitlessEscape(b, `\`+string(c))
+	}
+	if n == 0 {
+		if !r.writeDecodedByte(b, 0) {
+			return i, false
+		}
+	} else {
+		// The same reader every other site that has this escape
+		// uses, locale and all: the character, the escape written
+		// back, or a refusal — see Runner.CodePointEscapeText. It
+		// is also the core's one encoder, which WriteRune was not:
+		// a surrogate and a value past the last code point are the
+		// encoding itself in every shell that has the escape, and
+		// a rune conversion makes both a replacement character.
+		//
+		// This is the one site of the five in the **core**, and it
+		// is where the axis's third answer comes from: a shell with
+		// `$'…'` and no `\u` anywhere else writes the character
+		// whatever the locale says (#2021).
+		text, refused := r.CodePointEscapeText(n)
+		if refused {
+			// A word that was never finished, so the command it
+			// belonged to never runs. Measured 2026-09-11 under
+			// `LC_ALL=C`: `x=$'a\u00e9Z'; echo AFTER` writes the
+			// complaint, nothing else, and leaves status 1 — where
+			// the same refusal inside a builtin leaves 0.
+			r.RefuseCodePointExpanding()
+			return i, false
+		}
+		b.WriteString(text)
+	}
+	return i + 2 + used, true
+}
+
+// dollarSingleCaretMetaEscape decodes a `\C` or `\M` escape at i for
+// expandDollarSingle, as dollarSingleHexEscape does a `\x`.
+func (r *Runner) dollarSingleCaretMetaEscape(b *strings.Builder, s string, i int, c byte) (int, bool) {
+	p := r.dollarSingleCaretMeta()
+	if !caretMetaIsAnEscape(p) || !caretMetaWritten(p, s, i) {
+		// A shell without them, or one whose vocabulary this
+		// spelling is not in — ksh93's `\M` is only an escape when
+		// a `-` follows it. Either way the backslash is before a
+		// character nothing here claims, and the unknown rule
+		// decides it.
+		r.writeUnknownEscape(b, c)
+		return i + 2, true
+	}
+	v, next, ok := r.caretMetaEscape(p, s, i)
+	if !ok {
+		// Nothing left to make a byte out of: measured, `$'x\C'`
+		// and `$'x\M-'` are both `x` in the shell that has them,
+		// the escape producing nothing rather than the characters
+		// it was written with.
+		return next, true
+	}
+	return next, r.writeDecodedByte(b, v)
+}
+
+// dollarSingleControlEscape decodes a `\c` escape at i for expandDollarSingle,
+// as dollarSingleHexEscape does a `\x`.
+func (r *Runner) dollarSingleControlEscape(b *strings.Builder, s string, i int, c byte) (int, bool) {
+	p := r.dollarSingleControl()
+	if p == DollarSingleControlAbsent {
+		// The shell has no `\c` escape, so the backslash is before a
+		// character nothing claims and the unknown rule decides it.
+		r.writeUnknownEscape(b, c)
+		return i + 2, true
+	}
+	x, next, ok := r.controlArgument(p, s, i+2)
+	if !ok {
+		// Nothing left to make a control character out of. ksh93
+		// drops the escape and produces nothing; bash keeps the two
+		// characters, the way it keeps any escape it cannot read.
+		if p != DollarSingleControlToggled {
+			r.writeUnknownEscape(b, c)
+		}
+		return i + 2, true
+	}
+	return next, r.writeDecodedByte(b, controlByte(p, x))
 }
 
 // simpleEscape is the byte a one-character escape stands for, and whether the

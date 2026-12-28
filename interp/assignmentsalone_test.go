@@ -198,7 +198,10 @@ var simpleCommandsPieces = []string{
 	"runABuiltinUnderItsLinesRecords", "storeABuiltinsOperandsBehindIt", "traceThePrefixAheadOfTheRedirections",
 	"giveUpOverAFailedRedirection", "putACommandsRedirectionsBack", "finishTheWordsAndHandThemOn",
 	"runTheCommandItsWordsName", "walkAndTraceThePrefixAheadOfTheRedirections", "openTheRedirectionsAndTakeTheRoute",
-	"takeTheRouteTheWordNames",
+	"takeTheRouteTheWordNames", "resolveAnEqualsWord", "theWordsAreGivenUp", "theWordsRule",
+	"readAnAssignmentShapedWord", "takeADeclarationsOperand", "takeTheWordsAModifierAsks", "scanThePrecommands",
+	"failedUnderTheWord", "readTheWordUnder", "failedUnderTheLastWord", "matchTheHeldWords",
+	"anAssignmentOperandOfADeclaration",
 }
 
 // simpleCommandsRoad is simpleCommand's body, read from runner.go, and the

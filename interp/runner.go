@@ -10225,9 +10225,9 @@ func (r *Runner) simple(ctx context.Context, c *syntax.SimpleCmd, fired bool) er
 	return r.simpleCommand(ctx, c, fired)
 }
 
-// simpleCommand is the rest of Runner.simple.
-//
-//nolint:funlen,gocognit,nestif // complexity outlier: refactor in #7907
+// simpleCommand is the rest of Runner.simple. The steps of its walk over
+// the words that only some words take are methods of their own below it,
+// from takeADeclarationsOperand to matchTheHeldWords (#7907).
 func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired bool) error {
 	waits := r.debugTrapWaitsForTheWords(fired)
 	if !r.startSimpleCommand(ctx, fired || waits) {
@@ -10264,22 +10264,10 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	var args []*syntax.Word
 	for i, w := range c.Args {
 		// Only a word that opens with `=` can move, and asking that first
-		// keeps the brace scan below off every other word (#6496).
-		if !opensWithAnEquals(w) {
-			continue
-		}
-		// A word with braces in it is answered a name at a time, after the
-		// braces made them, unless `shfileexpansion` puts `=` first: zsh
-		// 5.9.2 writes `/bin/ls =` for `print ={ls,}` and refuses `{ls,}`
-		// with the option on (#5155).
-		if _, braced := findBraceFrom(w.Spans, cursor{0, 0}); braced && !r.shFileExpansion {
-			continue
-		}
-		if moved := r.expandEquals(w); moved != w {
-			if args == nil {
-				args = slices.Clone(c.Args)
-			}
-			args[i] = moved
+		// keeps the brace scan off every other word (#6496). See
+		// Runner.resolveAnEqualsWord.
+		if opensWithAnEquals(w) {
+			args = r.resolveAnEqualsWord(c, args, i, w)
 		}
 	}
 	if args != nil {
@@ -10287,19 +10275,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		resolved.Args = args
 		c = &resolved
 	}
-	if r.expandErr {
-		// Only what this pass just set. Testing r.ctl here as well made
-		// every *later* command in an already-abandoned script report a
-		// fresh failure of its own.
-		r.failedExpansion()
-		return nil
-	}
-	if r.declinesRmStar(c) {
-		// The person at the terminal said no, which is asked before any
-		// word is matched: `rm d/*` with no `d` is the question and not
-		// `no matches found`. See interp/rmstar.go.
-		r.status = 1
-		r.failedExpansion()
+	if r.theWordsAreGivenUp(c) {
 		return nil
 	}
 	// Sized for one field a word, which is what nearly every command line
@@ -10375,22 +10351,20 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	// On this frame for a command of up to eight words, which is nearly all
 	// of them; it is read once below and never kept.
 	var argvBefore0 [8]int
-	argvBefore := argvBefore0[:0]
 	var lexedAt, sourceClosedAt []string
 	// The words' fields, expanded and waiting for the pathname stage, and
 	// the positions whose operands wait to be read after it. On this frame
 	// for the same reason argvBefore is. See interp/pathnamestage.go.
 	var waiting0 [8]heldGlob
-	waiting := waiting0[:0]
+	var lexedFrom0 [2]int
+	held := heldWords{waiting: waiting0[:0], argvBefore: argvBefore0[:0], lexedFrom: lexedFrom0[:0]}
 	if len(c.Args) > len(waiting0) {
 		// A longer command — a `setopt` of several names is the common one —
 		// is sized once for its words rather than outgrowing the frame's
 		// eight and being copied (#6423).
-		argvBefore = make([]int, 0, len(c.Args))
-		waiting = make([]heldGlob, 0, len(c.Args))
+		held.argvBefore = make([]int, 0, len(c.Args))
+		held.waiting = make([]heldGlob, 0, len(c.Args))
 	}
-	var lexedFrom0 [2]int
-	lexedFrom := lexedFrom0[:0]
 	endGlobUnit := r.beginGlobUnit()
 	// A refusal of a pattern in the command's words is held for this
 	// command, over whatever the substitutions in its words run. See
@@ -10404,68 +10378,20 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 	statusBefore := r.failedExpansionStatus
 	// And any command's words keep a failing status, in the dialect that
 	// says so — see Semantics.FailedExpansionInACommandKeepsAFailingStatus.
-	// The rule the words are read under outside a declaration's own.
-	wordsRule := statusBefore
-	//
-	// A loop around it still ends at 1 whatever `$?` held: measured on zsh
-	// 5.9.2, `for i in 1; do (exit 6); print $((1/0)); done` exits 1, and so
-	// does a function doing the same called from a loop's body, where the
-	// function called outside one exits 6. The loop sets that as the error
-	// leaves it — see Runner.leavingALoopOnAnError.
-	if statusBefore == failedExpansionSetsTheStatus &&
-		r.sem().FailedExpansionInACommandKeepsAFailingStatus == Yes {
-		wordsRule = failedExpansionKeepsAFailingStatus
-		r.failedExpansionStatus = wordsRule
-	}
+	// The rule the words are read under outside a declaration's own. See
+	// Runner.theWordsRule.
+	wordsRule := r.theWordsRule(statusBefore)
 	failedUnder, declaredYet := statusBefore, false
 	// Whether the stage runs as the walk goes once a declaration's
 	// assignment operand is reached, rather than once at the end. See
 	// Semantics.DeclarationWordsAreMatchedInTurnFromAnAssignment.
 	matchesInTurn := r.sem().DeclarationWordsAreMatchedInTurnFromAnAssignment == Yes
-	// matchTheHeldWords runs the pathname stage over the runs held so far,
-	// word by word, stopping at the first it refuses, and moves the
-	// positions recorded while they were built to where the matches put
-	// them. Armed around each word behind the command's name alone: the
-	// stage runs no substitution, and the code a qualifier runs has a hold
-	// of its own. Under the command's own rule for a failed expansion, which
-	// is the rule once every word is expanded, whenever it runs. See
-	// interp/pathnamestage.go (#6768).
-	//
-	// The list is handed in and back rather than captured, which would
-	// move argv off this frame for every command.
-	matchTheHeldWords := func(built []string) []string {
-		rule := r.failedExpansionStatus
-		r.failedExpansionStatus = statusBefore
-		built = r.pathnameStage(built, waiting, func(list []string) {
-			r.armProgramGlob(list, modifierWords, stoppedAtCommand)
-		})
-		r.failedExpansionStatus = rule
-		for i, at := range argvBefore {
-			argvBefore[i] = shiftedBy(waiting, at)
-		}
-		kept := operandAt[:0]
-		for _, at := range operandAt {
-			if from := shiftedBy(waiting, at); cameToOneField(waiting, at) || !heldAt(waiting, at) {
-				kept = append(kept, from)
-			}
-		}
-		operandAt = kept
-		for _, from := range lexedFrom {
-			if cameToOneField(waiting, from) {
-				lexedAt = append(lexedAt, built[shiftedBy(waiting, from)])
-			}
-		}
-		// Matched, so nothing is held: a run held after this is built at a
-		// position the list already has.
-		waiting, lexedFrom = waiting[:0], lexedFrom[:0]
-		return built
-	}
 	// How many written words open the command as modifiers, so that the word
 	// at i names the command when i is no more than this. See
 	// leadingModifierWords.
 	namedAfter := r.leadingModifierWords(c.Args)
 	for i, w := range c.Args {
-		argvBefore = append(argvBefore, len(argv))
+		held.argvBefore = append(held.argvBefore, len(argv))
 		// Whether the word is written `name=…` or `name+=…`, read once: the
 		// three questions below each used to scan the word for itself.
 		// Never asked of the first word, which names the command.
@@ -10474,28 +10400,15 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 			_, _, appends, shaped := r.declarationNameSplit(w)
 			assignShaped, appendShaped = shaped && !appends, shaped && appends
 		}
-		if keepsTheStatus && r.expandErr {
-			// The word that failed was read under the rule set for it, and
-			// its failure is reported below, after the loop.
-			failedUnder = r.failedExpansionStatus
-		}
+		failedUnder = r.failedUnderTheWord(keepsTheStatus, failedUnder)
 		// From the first assignment operand on, which the two rules below
 		// read. An array-literal operand counts as one, though it is not
 		// among the words (#7005).
-		if (keepsTheStatus || matchesInTurn) && i > 0 && len(argv) > 0 && (declaredYet ||
-			(assignShaped || appendShaped || anArrayOperandIsWrittenBefore(c.Assigns, w)) &&
-				r.declarationCommand(c, argv)) {
+		if (keepsTheStatus || matchesInTurn) && i > 0 && len(argv) > 0 &&
+			(declaredYet || r.anAssignmentOperandOfADeclaration(c, w, argv, assignShaped || appendShaped)) {
 			declaredYet = true
 		}
-		if keepsTheStatus {
-			// Measured, `local $((1/0))` and `local -a $((1/0))` leave 1,
-			// and `local x=1 $((1/0))` leaves 0, and `typeset -a a=(1)
-			// *nomatch*` leaves 3 behind `(exit 3);` too.
-			r.failedExpansionStatus = wordsRule
-			if declaredYet {
-				r.failedExpansionStatus = failedExpansionKeepsTheStatus
-			}
-		}
+		r.readTheWordUnder(keepsTheStatus, declaredYet, wordsRule)
 		if r.expandErr || r.ctl == controlExit {
 			// The command is abandoned at its first failed expansion rather
 			// than diagnosing every word that would fail. Unanimous in the
@@ -10504,7 +10417,7 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 			// only `a`. Both wrote one line per bad word here.
 			break
 		}
-		if matchesInTurn && declaredYet && len(waiting) > 0 {
+		if matchesInTurn && declaredYet && len(held.waiting) > 0 {
 			// The words held so far are matched before this one is
 			// expanded, and before the operand's own value or the prefix
 			// in front of the command: zsh's order behind a declaration's
@@ -10512,7 +10425,9 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 			// unexpanded. See
 			// Semantics.DeclarationWordsAreMatchedInTurnFromAnAssignment
 			// (#7125).
-			argv = matchTheHeldWords(argv)
+			argv, operandAt, lexedAt = r.matchTheHeldWords(argv, &held, operandAt, lexedAt,
+				statusBefore, modifierWords, stoppedAtCommand)
+			held.matched()
 			if r.pathnameStageStopped() {
 				break
 			}
@@ -10536,77 +10451,14 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		// so the word is an ordinary promotion and the axis below is never
 		// reached.
 		if assignShaped {
-			declaring := len(argv) > 0 && r.declarationCommand(c, argv)
-			// `set -k` takes the word before the declaration route can,
-			// where the dialect says it reaches that far. bash's does and
-			// ksh93's does not, which is measured and is why this is asked
-			// rather than assumed — see
-			// Semantics.KeywordPromotesADeclarationsOperand. A non-declaring
-			// command never asks it.
-			if r.keywordAssignments && r.keywordPromotable(w) &&
-				(!declaring || r.ask(r.sem().KeywordPromotesADeclarationsOperand,
-					"`set -k` reaching a declaration utility's own operand")) {
-				if a := r.keywordAssign(w); a != nil {
-					promoted = append(promoted, a)
-					continue
-				}
-			}
-			if r.unspecified {
+			var step wordStep
+			argv, step = r.readAnAssignmentShapedWord(ctx, c, i, w, argv, operandWalk{
+				&operandAt, &sourceClosedAt, &promoted, &prefixHeld, &turn, &prefixStopped, &plainAhead, statusBefore,
+			})
+			if step == wordStopsTheLoop {
 				break
 			}
-			if declaring {
-				// The prefix first, in the two columns that work through it
-				// before they reach the operand. Here rather than anywhere
-				// earlier because *here* is where the word is known to be a
-				// declaration's operand at all, and an ordinary command's
-				// argument is expanded before its prefix everywhere. See
-				// interp/prefixoperandorder.go. A value there that would not
-				// expand is the prefix's failure and not this word's, so it
-				// is given up under the rule outside the declaration's words
-				// (#8066). See interp/prefixoperandfailure.go.
-				//
-				// And behind the redirections, where the dialect opens them
-				// here. See interp/declarationredirsahead.go. The plain words
-				// behind it before all of that, where the dialect expands
-				// them first. See interp/declarationplainwordsahead.go.
-				if !r.expandThePlainWordsAhead(c, argv, i, &plainAhead) {
-					break
-				}
-				if r.openTheRedirectionsAtTheOperand(ctx, c, argv) ||
-					!r.prefixAheadOfTheOperandCarriesOn(c.Assigns, argv, &prefixHeld, statusBefore) {
-					prefixStopped = true
-					break
-				}
-				// The prefix's line, still open while the operand expands.
-				// See interp/prefixoperandline.go.
-				line := r.takeThePrefixLineForTheOperand()
-				// Stored and traced as it is reached, in the column that
-				// does, with the literal operands written in front of it
-				// settled before its word expands — see
-				// interp/declarationinturn.go.
-				var on bool
-				if turn, on = r.reachOperandInTurn(ctx, c, w, argv, turn); !on && turn != nil && turn.stopped {
-					line.close(r)
-					break
-				}
-				operandAt = append(operandAt, len(argv))
-				argv = append(argv, r.expandADeclarationsAssignArg(w))
-				line.close(r)
-				argv = r.storeOperandInTurn(argv, turn, c, c.Args[i+1:])
-				if turn != nil && turn.stopped {
-					break
-				}
-				sourceClosedAt = recordASourceClosedSubscript(sourceClosedAt, w, argv)
-				continue
-			}
-			if r.operandsKeepTheirAssignments && r.sem().TheFirstUnquotedEqualsInAWordOpensATildeContext == Yes {
-				// One shell's `kshtypeset` beside its `magicequalsubst`: an
-				// assignment-shaped argument of *any* command is expanded as
-				// an assignment's value and not split. Measured 2026-10-02
-				// on zsh 5.9.2, `print -l split=$(echo maybe not)` writes one
-				// line with both options on and two with either off, and
-				// `x$(echo a b)` beside it is still two (#5155).
-				argv = append(argv, r.expandAssignArg(w))
+			if step == wordIsTaken {
 				continue
 			}
 		}
@@ -10639,33 +10491,14 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		appendOperand := appendShaped && len(argv) > 0 &&
 			r.declarationCommand(c, argv)
 		if appendOperand && r.lang().AppendAssign {
-			if r.unspecified {
-				break
-			}
 			// The appending spelling of the same operand, so the same
 			// ordering question with the same answer.
-			if !r.expandThePlainWordsAhead(c, argv, i, &plainAhead) {
-				break
-			}
-			if r.openTheRedirectionsAtTheOperand(ctx, c, argv) ||
-				!r.prefixAheadOfTheOperandCarriesOn(c.Assigns, argv, &prefixHeld, statusBefore) {
-				prefixStopped = true
-				break
-			}
-			line := r.takeThePrefixLineForTheOperand()
 			var on bool
-			if turn, on = r.reachOperandInTurn(ctx, c, w, argv, turn); !on && turn != nil && turn.stopped {
-				line.close(r)
+			if argv, on = r.takeADeclarationsOperand(ctx, c, i, w, argv, operandWalk{
+				&operandAt, &sourceClosedAt, &promoted, &prefixHeld, &turn, &prefixStopped, &plainAhead, statusBefore,
+			}); !on {
 				break
 			}
-			operandAt = append(operandAt, len(argv))
-			argv = append(argv, r.expandADeclarationsAssignArg(w))
-			line.close(r)
-			argv = r.storeOperandInTurn(argv, turn, c, c.Args[i+1:])
-			if turn != nil && turn.stopped {
-				break
-			}
-			sourceClosedAt = recordASourceClosedSubscript(sourceClosedAt, w, argv)
 			continue
 		}
 		if len(c.Redirs) > 0 && r.redirsOpenedAhead == nil && len(argv) > 0 &&
@@ -10690,10 +10523,10 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		// halves rather than before the word is read.
 		fields, kept := r.builtinDeclarationOperand(c, argv, i, w)
 		if !kept {
-			if held, ahead := plainAhead.take(i); ahead {
+			if taken, ahead := plainAhead.take(i); ahead {
 				// Expanded already, ahead of the operands. See
 				// interp/declarationplainwordsahead.go.
-				fields = held
+				fields = taken
 			} else if lit, plain := r.plainLiteralWord(w); plain {
 				// expandWordEscaped's own answer for a plain word, held in
 				// the runner's one-field scratch rather than in a slice of
@@ -10716,66 +10549,26 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		// Over fields and not over words: one word can produce several and
 		// the front of that list is what carries the modifier —
 		// `c=(noglob echo); $c a[b]c` prints the three characters.
-		if execScan.reading {
-			n := execScan.take(fields)
-			argv = append(argv, r.globFieldsUnlessSuppressed(fields[:n], true)...)
-			fields = fields[n:]
-			r.takeExecName(&execScan)
+		if execScan.reading || builtinNameNext {
+			fields, argv, noglob, builtinNameNext = r.takeTheWordsAModifierAsks(
+				fields, argv, noglob, builtinNameNext, &execScan,
+			)
 		}
-		if builtinNameNext && len(fields) > 0 {
-			builtinNameNext = false
-			noglob = noglob || r.namesNoBuiltin(fields[0])
-		}
-		for scanning && len(fields) > 0 {
-			m, ok := r.precommand(fields[0])
-			if !ok {
+		if scanning && len(fields) > 0 {
+			if m, ok := r.precommand(fields[0]); !ok {
 				scanning = false
-				break
-			}
-			if m == PrecommandNoGlob {
-				// Taken away, and not matched itself: the modifier is a
-				// word of the command line and the scan reads it before
-				// anything is a pattern.
-				noglob, sawModifier = true, true
-				fields = fields[1:]
-				continue
-			}
-			if m == PrecommandDash {
-				// Taken away too, and what it asks for is carried below:
-				// a dash on the command's argv[0], and no option scan for
-				// the modifiers behind it.
-				dash, sawModifier = true, true
-				fields = fields[1:]
-				continue
-			}
-			// It stays — it is a builtin with work of its own — and the
-			// scan carries on past a transparent one, so a modifier may
-			// stand behind it.
-			sawModifier = true
-			if m == PrecommandRedirectionForm {
-				sawRedirectionForm = true
-			}
-			argv = append(argv, r.globFieldsUnlessSuppressed(fields[:1], noglob)...)
-			modifierWords++
-			execScan.reading = !dash && r.execOptionWordsAhead(fields[0])
-			builtinNameNext = !dash && r.builtinNameWordAhead(fields[0])
-			fields = fields[1:]
-			if execScan.reading {
-				n := execScan.take(fields)
-				argv = append(argv, r.globFieldsUnlessSuppressed(fields[:n], true)...)
-				fields = fields[n:]
-				r.takeExecName(&execScan)
-			}
-			if builtinNameNext && len(fields) > 0 {
-				builtinNameNext = false
-				noglob = noglob || r.namesNoBuiltin(fields[0])
-			}
-			if m == PrecommandStopsTheScan {
-				// What follows is a command name and not a modifier, which
-				// is measured: `command builtin >f` looks `builtin` up on
-				// the filesystem and reports 127.
-				scanning, stoppedAtCommand = false, true
-				break
+			} else {
+				// The rest of the scan, from the modifier the fields open
+				// with. See Runner.scanThePrecommands.
+				var s precommandScan
+				fields, argv, s = r.scanThePrecommands(m, fields, argv, precommandScan{
+					scanning, noglob, dash, sawModifier, sawRedirectionForm,
+					stoppedAtCommand, builtinNameNext, modifierWords,
+				}, &execScan)
+				scanning, noglob, dash, sawModifier, sawRedirectionForm = s.scanning, s.globOff, s.dash,
+					s.sawModifier, s.sawRedirectionForm
+				stoppedAtCommand, builtinNameNext, modifierWords = s.stoppedAtCommand, s.builtinNameNext,
+					s.modifierWords
 			}
 		}
 		// The fields go onto the list expanded and not yet matched: the
@@ -10784,13 +10577,13 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		// before the next word is, above. Behind the command's name a
 		// refusal there may be the program's, which is what armed carries.
 		// See interp/pathnamestage.go (#6768).
-		argv, waiting = holdGlob(argv, waiting, fields, noglob, !scanning && len(argv) > modifierWords)
+		argv, held.waiting = holdGlob(argv, held.waiting, fields, noglob, !scanning && len(argv) > modifierWords)
 		// Behind a declaration's first assignment operand, a refusal of the
 		// stage leaves `$?` as any other failure there does. Measured
 		// 2026-10-30 on zsh 5.9.2 with `(exit 3);` in front: `typeset y=1
 		// *nomatch*`, `typeset y=1 z *(Z)` and `typeset y=1 a[` exit 3,
 		// `typeset *nomatch* y=1` and `typeset y *nomatch*` exit 1 (#7005).
-		waiting[len(waiting)-1].declared = keepsTheStatus && declaredYet
+		held.waiting[len(held.waiting)-1].declared = keepsTheStatus && declaredYet
 		if appendOperand && len(argv) == operandStart+1 {
 			// One field, so there is a single position to record. A word that
 			// split has none, and nothing in the panel splits one. Whether
@@ -10802,18 +10595,17 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		// operand stood outside every quoting construct. See
 		// Runner.lexedSubscriptOperands.
 		if len(argv) == operandStart+1 && wordBracketsAreLexed(w) {
-			lexedFrom = append(lexedFrom, operandStart)
+			held.lexedFrom = append(held.lexedFrom, operandStart)
 		}
 	}
-	if keepsTheStatus && r.expandErr && failedUnder == statusBefore {
-		// The last word failed and the loop ended on it.
-		failedUnder = r.failedExpansionStatus
-	}
+	failedUnder = r.failedUnderTheLastWord(keepsTheStatus, failedUnder, statusBefore)
 	r.failedExpansionStatus = statusBefore
 	// Every word is expanded, so the pathname stage runs over the list now,
 	// word by word, and stops at the first word it refuses. See
-	// matchTheHeldWords (#6768).
-	argv = matchTheHeldWords(argv)
+	// matchTheHeldWords (#6768). Nothing is held after this, so nothing is
+	// emptied.
+	argv, operandAt, lexedAt = r.matchTheHeldWords(argv, &held, operandAt, lexedAt,
+		statusBefore, modifierWords, stoppedAtCommand)
 	return r.finishTheWordsAndHandThemOn(ctx, c, written, argv, theExpandedWords{
 		failedUnder:        failedUnder,
 		statusBefore:       statusBefore,
@@ -10830,7 +10622,384 @@ func (r *Runner) simpleCommand(ctx context.Context, c *syntax.SimpleCmd, fired b
 		sourceClosedAt:     sourceClosedAt,
 		promoted:           promoted,
 		prefixStopped:      prefixStopped,
-	}, argvBefore, &prefixHeld, &turn)
+	}, held.argvBefore, &prefixHeld, &turn)
+}
+
+// The steps of simpleCommand's walk over its words that only some words
+// take: a declaration's operand, an assignment-shaped word, a precommand
+// modifier, and the pathname stage over what the walk has held. Each is
+// reached behind the check that already decided the word takes it, so a
+// plain word pays for none of them (#7907).
+
+// operandWalk is what simpleCommand keeps of the declaration's operands as
+// its walk reaches them, for the steps that store one. The pointers are to
+// simpleCommand's own variables, which it reads once the walk is over.
+type operandWalk struct {
+	operandAt      *[]int
+	sourceClosedAt *[]string
+	promoted       *[]*syntax.Assign
+	prefixHeld     *heldPrefix
+	turn           **operandsInTurn
+	prefixStopped  *bool
+	plainAhead     *plainWordsAhead
+	statusBefore   failedExpansionStatus
+}
+
+// anAssignmentOperandOfADeclaration says whether w, behind the command word
+// argv opens with, is an assignment operand of a declaration: shaped as
+// one, or an array-literal operand written before it, which is not among
+// the words (#7005).
+func (r *Runner) anAssignmentOperandOfADeclaration(
+	c *syntax.SimpleCmd, w *syntax.Word, argv []string, shaped bool,
+) bool {
+	return (shaped || anArrayOperandIsWrittenBefore(c.Assigns, w)) && r.declarationCommand(c, argv)
+}
+
+// wordStep is what a step of the walk did with the word it was given.
+type wordStep uint8
+
+const (
+	// wordGoesOn: the step left the word to the rest of the loop.
+	wordGoesOn wordStep = iota
+	// wordIsTaken: the step put the word where it goes; on to the next.
+	wordIsTaken
+	// wordStopsTheLoop: the walk is over, as a failed expansion ends it.
+	wordStopsTheLoop
+)
+
+// takeADeclarationsOperand stores w, the declaration's operand written at i,
+// as it is reached. It says whether the walk goes on, which it does not
+// where an axis asked about the word went unanswered.
+func (r *Runner) takeADeclarationsOperand(
+	ctx context.Context, c *syntax.SimpleCmd, i int, w *syntax.Word, argv []string, walk operandWalk,
+) ([]string, bool) {
+	if r.unspecified {
+		return argv, false
+	}
+	// The prefix first, in the two columns that work through it before they
+	// reach the operand. Here rather than anywhere earlier because *here* is
+	// where the word is known to be a declaration's operand at all, and an
+	// ordinary command's argument is expanded before its prefix everywhere.
+	// See interp/prefixoperandorder.go. A value there that would not expand
+	// is the prefix's failure and not this word's, so it is given up under
+	// the rule outside the declaration's words (#8066). See
+	// interp/prefixoperandfailure.go.
+	//
+	// And behind the redirections, where the dialect opens them here. See
+	// interp/declarationredirsahead.go. The plain words behind it before all
+	// of that, where the dialect expands them first. See
+	// interp/declarationplainwordsahead.go.
+	if !r.expandThePlainWordsAhead(c, argv, i, walk.plainAhead) {
+		return argv, false
+	}
+	if r.openTheRedirectionsAtTheOperand(ctx, c, argv) ||
+		!r.prefixAheadOfTheOperandCarriesOn(c.Assigns, argv, walk.prefixHeld, walk.statusBefore) {
+		*walk.prefixStopped = true
+		return argv, false
+	}
+	// The prefix's line, still open while the operand expands. See
+	// interp/prefixoperandline.go.
+	line := r.takeThePrefixLineForTheOperand()
+	// Stored and traced as it is reached, in the column that does, with the
+	// literal operands written in front of it settled before its word
+	// expands — see interp/declarationinturn.go.
+	turn, on := r.reachOperandInTurn(ctx, c, w, argv, *walk.turn)
+	*walk.turn = turn
+	if !on && turn != nil && turn.stopped {
+		line.close(r)
+		return argv, false
+	}
+	*walk.operandAt = append(*walk.operandAt, len(argv))
+	argv = append(argv, r.expandADeclarationsAssignArg(w))
+	line.close(r)
+	argv = r.storeOperandInTurn(argv, turn, c, c.Args[i+1:])
+	if turn != nil && turn.stopped {
+		return argv, false
+	}
+	*walk.sourceClosedAt = recordASourceClosedSubscript(*walk.sourceClosedAt, w, argv)
+	return argv, true
+}
+
+// readAnAssignmentShapedWord is the walk's step for w, written at i in the
+// shape `name=value`: a promotion under `set -k`, a declaration's operand,
+// or an argument expanded as an assignment's value.
+func (r *Runner) readAnAssignmentShapedWord(
+	ctx context.Context, c *syntax.SimpleCmd, i int, w *syntax.Word, argv []string, walk operandWalk,
+) ([]string, wordStep) {
+	declaring := len(argv) > 0 && r.declarationCommand(c, argv)
+	// `set -k` takes the word before the declaration route can, where the
+	// dialect says it reaches that far. bash's does and ksh93's does not,
+	// which is measured and is why this is asked rather than assumed — see
+	// Semantics.KeywordPromotesADeclarationsOperand. A non-declaring command
+	// never asks it.
+	if r.keywordAssignments && r.keywordPromotable(w) &&
+		(!declaring || r.ask(r.sem().KeywordPromotesADeclarationsOperand,
+			"`set -k` reaching a declaration utility's own operand")) {
+		if a := r.keywordAssign(w); a != nil {
+			*walk.promoted = append(*walk.promoted, a)
+			return argv, wordIsTaken
+		}
+	}
+	if r.unspecified {
+		return argv, wordStopsTheLoop
+	}
+	if declaring {
+		var on bool
+		if argv, on = r.takeADeclarationsOperand(ctx, c, i, w, argv, walk); !on {
+			return argv, wordStopsTheLoop
+		}
+		return argv, wordIsTaken
+	}
+	if r.operandsKeepTheirAssignments && r.sem().TheFirstUnquotedEqualsInAWordOpensATildeContext == Yes {
+		// One shell's `kshtypeset` beside its `magicequalsubst`: an
+		// assignment-shaped argument of *any* command is expanded as an
+		// assignment's value and not split. Measured 2026-10-02 on zsh
+		// 5.9.2, `print -l split=$(echo maybe not)` writes one line with both
+		// options on and two with either off, and `x$(echo a b)` beside it is
+		// still two (#5155).
+		return append(argv, r.expandAssignArg(w)), wordIsTaken
+	}
+	return argv, wordGoesOn
+}
+
+// resolveAnEqualsWord resolves w, the word of c written at i, which opens
+// with `=`, into args: a copy of c's words, made the first time one moves.
+func (r *Runner) resolveAnEqualsWord(c *syntax.SimpleCmd, args []*syntax.Word, i int, w *syntax.Word) []*syntax.Word {
+	// A word with braces in it is answered a name at a time, after the braces
+	// made them, unless `shfileexpansion` puts `=` first: zsh 5.9.2 writes
+	// `/bin/ls =` for `print ={ls,}` and refuses `{ls,}` with the option on
+	// (#5155).
+	if _, braced := findBraceFrom(w.Spans, cursor{0, 0}); braced && !r.shFileExpansion {
+		return args
+	}
+	if moved := r.expandEquals(w); moved != w {
+		if args == nil {
+			args = slices.Clone(c.Args)
+		}
+		args[i] = moved
+	}
+	return args
+}
+
+// theWordsAreGivenUp says whether c is given up before any of its words is
+// expanded: a `=cmd` that failed, or an `rm *` the person declined.
+func (r *Runner) theWordsAreGivenUp(c *syntax.SimpleCmd) bool {
+	if r.expandErr {
+		// Only what this pass just set. Testing r.ctl here as well made every
+		// *later* command in an already-abandoned script report a fresh
+		// failure of its own.
+		r.failedExpansion()
+		return true
+	}
+	if r.declinesRmStar(c) {
+		// The person at the terminal said no, which is asked before any word
+		// is matched: `rm d/*` with no `d` is the question and not `no
+		// matches found`. See interp/rmstar.go.
+		r.status = 1
+		r.failedExpansion()
+		return true
+	}
+	return false
+}
+
+// theWordsRule is the rule a command's words are read under outside a
+// declaration's own, statusBefore being the rule the command was reached
+// under, and puts it in force.
+func (r *Runner) theWordsRule(statusBefore failedExpansionStatus) failedExpansionStatus {
+	// A loop around it still ends at 1 whatever `$?` held: measured on zsh
+	// 5.9.2, `for i in 1; do (exit 6); print $((1/0)); done` exits 1, and so
+	// does a function doing the same called from a loop's body, where the
+	// function called outside one exits 6. The loop sets that as the error
+	// leaves it — see Runner.leavingALoopOnAnError.
+	if statusBefore == failedExpansionSetsTheStatus &&
+		r.sem().FailedExpansionInACommandKeepsAFailingStatus == Yes {
+		r.failedExpansionStatus = failedExpansionKeepsAFailingStatus
+		return failedExpansionKeepsAFailingStatus
+	}
+	return statusBefore
+}
+
+// failedUnderTheLastWord is failedUnderTheWord once the walk is over, where
+// the last word failed and the loop ended on it. Inlined.
+func (r *Runner) failedUnderTheLastWord(
+	keepsTheStatus bool, failedUnder, statusBefore failedExpansionStatus,
+) failedExpansionStatus {
+	if keepsTheStatus && r.expandErr && failedUnder == statusBefore {
+		return r.failedExpansionStatus
+	}
+	return failedUnder
+}
+
+// failedUnderTheWord is the rule a failed expansion was read under, for the
+// report after the walk: failedUnder until a word has failed, and then the
+// rule that word was read under. Inlined, and asked of every word.
+func (r *Runner) failedUnderTheWord(keepsTheStatus bool, failedUnder failedExpansionStatus) failedExpansionStatus {
+	if keepsTheStatus && r.expandErr {
+		// The word that failed was read under the rule set for it, and its
+		// failure is reported after the walk.
+		return r.failedExpansionStatus
+	}
+	return failedUnder
+}
+
+// readTheWordUnder sets the rule the next word is read under, in the dialect
+// where a failed expansion in a declaration's words leaves `$?` alone: the
+// rule outside the declaration's words, wordsRule, until its first
+// assignment operand, and from there on its own. Inlined, and asked of every
+// word.
+func (r *Runner) readTheWordUnder(keepsTheStatus, declaredYet bool, wordsRule failedExpansionStatus) {
+	if !keepsTheStatus {
+		return
+	}
+	// Measured, `local $((1/0))` and `local -a $((1/0))` leave 1, and
+	// `local x=1 $((1/0))` leaves 0, and `typeset -a a=(1) *nomatch*`
+	// leaves 3 behind `(exit 3);` too.
+	r.failedExpansionStatus = wordsRule
+	if declaredYet {
+		r.failedExpansionStatus = failedExpansionKeepsTheStatus
+	}
+}
+
+// precommandScan is what simpleCommand's scan for precommand modifiers has
+// read so far. It is the walk's own variables, gathered only for the length
+// of a scan that found a modifier: see Runner.scanThePrecommands.
+type precommandScan struct {
+	scanning, globOff, dash           bool
+	sawModifier, sawRedirectionForm   bool
+	stoppedAtCommand, builtinNameNext bool
+	modifierWords                     int
+}
+
+// scanThePrecommands carries the scan on from m, the modifier fields opens
+// with, over the fields behind it, onto argv. Only a command that opens with
+// a modifier reaches it.
+func (r *Runner) scanThePrecommands(
+	m PrecommandModifier, fields, argv []string, s precommandScan, execScan *execOptionScan,
+) ([]string, []string, precommandScan) {
+	for {
+		switch m {
+		case PrecommandNoGlob:
+			// Taken away, and not matched itself: the modifier is a word of
+			// the command line and the scan reads it before anything is a
+			// pattern.
+			s.globOff, s.sawModifier = true, true
+			fields = fields[1:]
+		case PrecommandDash:
+			// Taken away too, and what it asks for is carried below: a dash on
+			// the command's argv[0], and no option scan for the modifiers
+			// behind it.
+			s.dash, s.sawModifier = true, true
+			fields = fields[1:]
+		default:
+			// It stays — it is a builtin with work of its own — and the scan
+			// carries on past a transparent one, so a modifier may stand
+			// behind it.
+			s.sawModifier = true
+			if m == PrecommandRedirectionForm {
+				s.sawRedirectionForm = true
+			}
+			argv = append(argv, r.globFieldsUnlessSuppressed(fields[:1], s.globOff)...)
+			s.modifierWords++
+			execScan.reading = !s.dash && r.execOptionWordsAhead(fields[0])
+			s.builtinNameNext = !s.dash && r.builtinNameWordAhead(fields[0])
+			fields = fields[1:]
+			fields, argv, s.globOff, s.builtinNameNext = r.takeTheWordsAModifierAsks(
+				fields, argv, s.globOff, s.builtinNameNext, execScan,
+			)
+			if m == PrecommandStopsTheScan {
+				// What follows is a command name and not a modifier, which is
+				// measured: `command builtin >f` looks `builtin` up on the
+				// filesystem and reports 127.
+				s.scanning, s.stoppedAtCommand = false, true
+				return fields, argv, s
+			}
+		}
+		if len(fields) == 0 {
+			return fields, argv, s
+		}
+		var ok bool
+		if m, ok = r.precommand(fields[0]); !ok {
+			s.scanning = false
+			return fields, argv, s
+		}
+	}
+}
+
+// takeTheWordsAModifierAsks takes from fields what the modifier in front of
+// them asked for: the options `exec` reads before the match, onto argv
+// unmatched, and the name `builtin` was given, which says whether the words
+// behind it are matched at all.
+func (r *Runner) takeTheWordsAModifierAsks(
+	fields, argv []string, noglob, builtinNameNext bool, execScan *execOptionScan,
+) ([]string, []string, bool, bool) {
+	if execScan.reading {
+		n := execScan.take(fields)
+		argv = append(argv, r.globFieldsUnlessSuppressed(fields[:n], true)...)
+		fields = fields[n:]
+		r.takeExecName(execScan)
+	}
+	if builtinNameNext && len(fields) > 0 {
+		builtinNameNext = false
+		noglob = noglob || r.namesNoBuiltin(fields[0])
+	}
+	return fields, argv, noglob, builtinNameNext
+}
+
+// matchTheHeldWords runs the pathname stage over the runs held so far, word
+// by word, stopping at the first it refuses, and moves the positions
+// recorded while they were built to where the matches put them. Armed around
+// each word behind the command's name alone: the stage runs no
+// substitution, and the code a qualifier runs has a hold of its own. Under
+// the command's own rule for a failed expansion, statusBefore, which is the
+// rule once every word is expanded, whenever it runs. See
+// interp/pathnamestage.go (#6768).
+//
+// The list, operandAt and lexedAt are handed in and back, and what the walk
+// holds is read through h and never written through it: a slice stored
+// through a pointer is one the compiler moves off simpleCommand's frame, for
+// every command. The caller empties what is held — see heldWords.matched.
+func (r *Runner) matchTheHeldWords(
+	built []string, h *heldWords, operandAt []int, lexedAt []string,
+	statusBefore failedExpansionStatus, modifierWords int, stoppedAtCommand bool,
+) ([]string, []int, []string) {
+	waiting := h.waiting
+	rule := r.failedExpansionStatus
+	r.failedExpansionStatus = statusBefore
+	built = r.pathnameStage(built, waiting, func(list []string) {
+		r.armProgramGlob(list, modifierWords, stoppedAtCommand)
+	})
+	r.failedExpansionStatus = rule
+	argvBefore := h.argvBefore
+	for i, at := range argvBefore {
+		argvBefore[i] = shiftedBy(waiting, at)
+	}
+	kept := operandAt[:0]
+	for _, at := range operandAt {
+		if from := shiftedBy(waiting, at); cameToOneField(waiting, at) || !heldAt(waiting, at) {
+			kept = append(kept, from)
+		}
+	}
+	for _, from := range h.lexedFrom {
+		if cameToOneField(waiting, from) {
+			lexedAt = append(lexedAt, built[shiftedBy(waiting, from)])
+		}
+	}
+	return built, kept, lexedAt
+}
+
+// heldWords is what simpleCommand's walk holds for the pathname stage: the
+// runs waiting for it, how much of argv each written word found, and the
+// positions of the operands whose brackets were lexed.
+type heldWords struct {
+	waiting    []heldGlob
+	argvBefore []int
+	lexedFrom  []int
+}
+
+// matched empties what is held once the stage has run over it: a run held
+// after this is built at a position the list already has.
+func (h *heldWords) matched() {
+	h.waiting, h.lexedFrom = h.waiting[:0], h.lexedFrom[:0]
 }
 
 // theExpandedWords is what simpleCommand learned of its words on the way

@@ -4239,15 +4239,10 @@ func biExport(r *Runner, _ context.Context, args []string) (endStatus int) {
 	if r.unspecified {
 		return status
 	}
-	for _, a := range args {
+	for _, a := range r.compoundsPassedOver(args, passOver) {
 		name, value, hasValue, appends := r.declarationOperand(a)
 		// See the same variable in biReadonly.
 		var bracketed declareFlags
-		if passOver && r.compoundOperands[name] {
-			// Stored behind this store and refused by the utility behind
-			// it. See interp/declarationstoredahead.go (#8064).
-			continue
-		}
 		if r.exportRefusesACompound(name, declareFlags{
 			export: true,
 			remove: strings.ContainsRune(opts, 'n'),

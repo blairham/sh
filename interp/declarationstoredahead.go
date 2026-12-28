@@ -304,6 +304,23 @@ func (r *Runner) declarationSplitForTheRedirections(
 	return pre, post, preAt, split, true
 }
 
+// compoundsPassedOver is `export`'s operands without the compound literals
+// its store ahead passes over — stored behind the builtin, and refused by the
+// utility behind the store — or the operands as they are where passOver is
+// false.
+func (r *Runner) compoundsPassedOver(args []string, passOver bool) []string {
+	if !passOver {
+		return args
+	}
+	kept := make([]string, 0, len(args))
+	for _, a := range args {
+		if name, _, _, _ := r.declarationOperand(a); !r.compoundOperands[name] {
+			kept = append(kept, a)
+		}
+	}
+	return kept
+}
+
 // namesACompound reports whether a declaration's words name a compound an
 // export letter refuses: a compound literal operand, or a bare word naming
 // one that stands. Cheap enough to ask before anything is split: an option

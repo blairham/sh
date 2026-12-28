@@ -339,12 +339,33 @@ type syncBuffer struct {
 	mu   sync.Mutex
 	b    strings.Builder
 	seen int
+	// wrote is closed by the next Write, for a waiter that wants to be woken
+	// by the shell drawing rather than by a clock. See changes.
+	wrote chan struct{}
 }
 
 func (s *syncBuffer) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.wrote != nil {
+		close(s.wrote)
+		s.wrote = nil
+	}
 	return s.b.Write(p)
+}
+
+// changes is a channel the next Write closes.
+//
+// Take it **before** reading what the buffer holds: a write landing between
+// the read and the wait then closes the channel already in hand, so the wait
+// returns at once rather than sleeping through the one write it was for.
+func (s *syncBuffer) changes() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.wrote == nil {
+		s.wrote = make(chan struct{})
+	}
+	return s.wrote
 }
 
 func (s *syncBuffer) String() string {

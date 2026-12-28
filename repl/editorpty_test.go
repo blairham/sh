@@ -181,6 +181,35 @@ func (s *session) row(n int) string {
 	return rows[n]
 }
 
+// waitForScreen blocks until the screen shows what settled asks for, reading
+// it again each time the session writes, or fails once the deadline passes
+// with what it was waiting for and what the screen showed instead.
+//
+// A wait on a mark is not enough where the assertion reads rows *after* the
+// mark. A redraw reaches the terminal as several writes, so the mark can
+// arrive with the rest of the draw still to come: the listing's last match
+// arrived, the prompt's upper row followed, and the row under it had not been
+// written yet when the test read it (#7930). This waits on the screen state
+// the assertions read, woken by the writes themselves rather than by a clock.
+func (s *session) waitForScreen(what string, settled func(rows []string) bool) {
+	s.t.Helper()
+	deadline := time.NewTimer(20 * time.Second)
+	defer deadline.Stop()
+	for {
+		// Taken before the screen is read: see syncBuffer.changes.
+		wrote := s.screen.changes()
+		if settled(strings.Split(s.shown().styledText(), "\n")) {
+			return
+		}
+		select {
+		case <-wrote:
+		case <-deadline.C:
+			s.t.Fatalf("waiting for %s: after 20s the screen still did not show it. It showed:\n%s\nfrom the bytes %q",
+				what, s.shown().styledText(), s.screen.String())
+		}
+	}
+}
+
 // end sends ^D at a fresh prompt, which is how a session is told to stop.
 func (s *session) end() {
 	s.t.Helper()

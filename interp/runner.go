@@ -17839,8 +17839,6 @@ func (r *Runner) assignValue(a *syntax.Assign) string {
 
 // assign performs one assignment, which is three different things wearing the
 // same syntax: a scalar, a whole array, or one element of one.
-//
-//nolint:funlen,gocognit // complexity outlier: refactor in #7907
 func (r *Runner) assign(ctx context.Context, a *syntax.Assign) {
 	if chain, ok := r.elementWriteThroughAnElementReference(a); ok {
 		// `e[k]=1` with `e` aimed at `a[x]`, in the column where that is
@@ -18018,16 +18016,8 @@ func (r *Runner) assign(ctx context.Context, a *syntax.Assign) {
 		r.warnAboutACycle(a.Name)
 		r.arrayWriteOverACycle(a.Name)
 	}
-	if a.Index != nil && r.isNameref(a.Name) {
-		if _, aimed := r.namerefTarget(a.Name); !aimed {
-			if aimless, unaimed := r.unaimedReferenceBase(a.Name); unaimed {
-				r.refuseUnaimedReference(aimless, "")
-				r.fatalQuiet()
-				return
-			}
-			r.refuseNamerefAim("", assignedAlone)
-			return
-		}
+	if r.refuseAnElementOverAnUnaimedReference(a) {
+		return
 	}
 	// An element write's value, ahead of its subscript, in the dialects that
 	// expand it there — and the stores below read it from where it is put.
@@ -18048,6 +18038,9 @@ func (r *Runner) assign(ctx context.Context, a *syntax.Assign) {
 	} else if r.unspecified {
 		return
 	}
+	// The store, chosen by what the assignment is — a compound body, an
+	// array literal, an element, or a scalar — in the order the shapes are
+	// decided in.
 	switch {
 	case a.Members != nil && a.Index != nil:
 		// The body standing where one *element's* value goes, which is the
@@ -18079,22 +18072,7 @@ func (r *Runner) assign(ctx context.Context, a *syntax.Assign) {
 		// carry a body to, and the one column with the construct refuses
 		// rather than storing under the name written. See
 		// Runner.namerefCompoundBodyStore.
-		target, store := r.namerefCompoundBodyStore(a.Name)
-		if !store {
-			return
-		}
-		body := *a
-		body.Name = target
-		if base, sub, element := r.indirectElement(target); element {
-			// And a reference aimed at an **element**, where the element
-			// then holds the compound. The members land in its namespace
-			// either way — that is the member path again — so what this
-			// adds is the element's own value. See
-			// Runner.assignCompoundBodyIntoElement.
-			r.assignCompoundBodyIntoElement(ctx, &body, base, sub)
-			return
-		}
-		r.assignCompoundVariable(ctx, &body)
+		r.assignCompoundBodyThroughAReference(ctx, a)
 		return
 	case a.IsArray && a.Index != nil:
 		// An array literal *and* a subscript, which is a third thing rather
@@ -18124,44 +18102,7 @@ func (r *Runner) assign(ctx context.Context, a *syntax.Assign) {
 		// output — and a `[sub]=value` element places its value instead.
 		// `a+=(d)` adds to the end rather than to the first element, which is
 		// what makes append two operations sharing a spelling rather than one.
-		var startOver func()
-		if r.arrayLiteralStartsTheNameOver(a) {
-			// One dialect reads this spelling as a *new* name rather than as
-			// new elements for the one that is there, so the attributes go
-			// before the elements land — see
-			// Semantics.ArrayLiteralAssignmentStartsTheNameOver. Asked here,
-			// of the name the literal found, and done once the words have
-			// expanded: a literal that fails leaves the name as it was,
-			// letters and export included (#7317).
-			startOver = func() { r.clearAttributesAReCreationDrops(a.Name) }
-			if a.Operand {
-				// A declaration's own literal takes the type letters away
-				// and leaves the export alone — see
-				// interp/operandrecreates.go for why.
-				startOver = func() { r.clearTypeAttributes(a.Name) }
-			}
-		}
-		if a.Operand && !a.Append {
-			// A declaration's literal also starts the array's history over,
-			// emptied or not: measured 2026-11-02 on ksh93u+, after `e=(7);
-			// unset 'e[0]'` the line `typeset -a e=()` lists `typeset -a e`
-			// rather than `([0]=)`, and a later `e+=(z)` is `(z)` and `e=/y`
-			// lists `typeset -a e=/y` — the never-held state, where a
-			// valueless `typeset -a e` keeps the history. Only the listing,
-			// the store and the append that read attrHeldAnElement can see
-			// it, and those are one dialect's (#7393).
-			before := startOver
-			startOver = func() {
-				if before != nil {
-					before()
-				}
-				r.attrClear(a.Name, attrHeldAnElement)
-			}
-		}
-		if r.unspecified {
-			return
-		}
-		r.assignArrayLiteral(a.Name, a.Elems, a.Append, startOver)
+		r.assignBareArrayLiteral(a)
 	case len(a.Leading) > 0:
 		// A chain of subscripts — `a[1][2]=v` — where each one after the
 		// first reaches into the value the one before it named. Ahead of
@@ -18201,35 +18142,7 @@ func (r *Runner) assign(ctx context.Context, a *syntax.Assign) {
 		// `a[(r)y]=Q` replaces the element whose value is `y`, and
 		// `a[(i)nomatch]=W` appends, because `(i)` missing answers one past
 		// the last element. See Runner.flaggedAssignIndex.
-		defer r.armAssignSubscript(a).undo()
-		place, ok := r.flaggedAssignPlace(a)
-		if !ok {
-			return
-		}
-		text := subscriptSubject(a.IndexText, r.subscriptAsWritten(a.Index))
-		// Expanded where each of the three stores below used to expand it,
-		// behind the subscript and its text, and refused before any of them
-		// takes it — see the indexed branch below (#6579).
-		value := r.assignValue(a)
-		if r.assignmentGaveUp() {
-			return
-		}
-		if place.span {
-			// `(f)` over a string names the **span** of characters its line
-			// covers, and the value replaces the whole of it:
-			// `v=$'aa\nbb\ncc'; v[(f)2]=ZZ` is `aa\nZZ\ncc`. Handing the
-			// line's first character on instead would put the value inside
-			// the line — `aa\nZZbb\ncc` — which is the plausible wrong
-			// string the letter was refused by name for until now. See
-			// Runner.lineTargetSpan.
-			r.spliceCharacterSpan(a.Name, place.from, place.to, value, a.Append)
-			return
-		}
-		if a.Append {
-			r.appendArrayElem(a.Name, place.from, text, value)
-			return
-		}
-		r.setArrayElem(a.Name, place.from, text, value)
+		r.assignFlaggedElement(a)
 	case a.Index != nil:
 		// The subscript is an expression, and one that will not evaluate ends
 		// the script in every shell measured — the same complaint, worded the
@@ -18240,268 +18153,401 @@ func (r *Runner) assign(ctx context.Context, a *syntax.Assign) {
 		// Read already where a prefix walk read it in turn, and taken from
 		// there rather than expanded again. See
 		// interp/prefixsubscriptinturn.go.
-		text, ahead := r.subscriptReadAhead(a)
-		if !ahead {
-			var expanded bool
-			if text, expanded = r.indexedAssignSubscriptText(a); !expanded {
-				return
-			}
-		}
-		// What a refusal quotes back is the subscript as it was *written*,
-		// which is not the text the arithmetic reads: `i=-9; a[$i]=q` is
-		// `a[$i]: bad array subscript` in the column that names it. Only the
-		// boundary refusals take it — an expression that will not evaluate is
-		// quoted back expanded in every column (#1373).
-		subject := subscriptSubject(r.writtenIndex(a), text)
-		// The match a pattern on the right came to, in the shell that reads
-		// an assignment's value as one — read after the subscript and before
-		// the span, so the order the two are expanded in does not move, and
-		// not read at all where the option is off. See interp/globassign.go.
-		globbed := r.globbedElementValue(a)
-		if r.globbedElementIsAList(a, text, globbed) {
-			// Several names where the element holds one, so the match takes
-			// the element's place and pushes the rest along — or the target
-			// has no room for a list and is refused by name.
-			return
-		}
-		// The value, before anything evaluates the subscript: every column
-		// expands the value ahead of the subscript's arithmetic, including the
-		// one that expands the subscript's words first — `a[$(echo SUB >&2;
-		// echo 1/0)]=$(echo VAL >&2)y` writes `VAL` before the division is
-		// reported, and `i=1; a[i++]=$((i*10))` stores 10. Where the value
-		// was expanded ahead of the subscript too this reads that one. See
-		// interp/elementorder.go (#6604).
-		value := r.elementValue(a, globbed)
-		if r.assignmentGaveUp() {
-			// A value that would not expand is not stored, and the element
-			// keeps what it held — the scalar store's rule (#6544), and the
-			// same rule for every store that names a subscript. Measured
-			// 2026-10-15: `a=(1 2)` then `a[0]=$((1/0))` leaves `[1 2]` in
-			// bash 5.3.20 (`-c`, a file and `-i`) and in ksh93u+ and zsh
-			// 5.9.2 interactively, the one route where those two reach the
-			// next line; `a[5]=…`, `a[0]+=…` and a partial
-			// `a[1]=$(echo hi)$((1/0))` add nothing, and an unset name is
-			// not created. It stored the empty string, and in the dialect
-			// whose arrays start at one `a[0]=…` went on to refuse the
-			// subscript after the division had already been reported
-			// (#6579).
-			//
-			// Checked between each road's own expansion of the value and its
-			// store rather than hoisted to the top, so the order the pieces
-			// are expanded in does not move. Every sibling road asks the same
-			// question at the same point: the flagged one above, the table's
-			// keyed store, the whole-array spelling, the chain and the
-			// positional parameters.
-			return
-		}
-		// A range on the left names a span of elements rather than one, and
-		// the value is the single word that replaces the whole span:
-		// `a=(1 2 3); a[2,3]=x` is `[1][x]`. Ahead of the single-subscript
-		// reading because that one would take the pair for the arithmetic
-		// comma's right operand and write element 3, leaving element 2 in
-		// front of it — see Runner.assignSpan.
-		from, to, outcome := r.assignSpan(a, text)
-		if outcome == spanResolved && r.refuseTheHeldFreeze(a) {
-			// A frozen name, refused now that the span is evaluated —
-			// see interp/frozenorder.go.
-			return
-		}
-		switch {
-		case outcome == spanReported:
-			return
-		case outcome == spanResolved && r.spanReplacesElements(a.Name):
-			// The elements are read only after the value, which may write
-			// them.
-			elems, _ := r.arrayElemsOfTheName(a.Name)
-			r.spliceElementSpan(a.Name, subject, elems, from, to, []string{value})
-			return
-		case outcome == spanResolved && r.subscriptSplicesCharacters(a.Name):
-			// The name is holding a string, so the pair names a span of its
-			// *characters* and the value replaces the whole span:
-			// `v=abc; v[2,3]=XY` is `aXY`. Under the single-subscript reading
-			// below the pair would be the arithmetic comma's right operand and
-			// only the last character would move, which is a plausible wrong
-			// answer at status 0 — see spliceCharacterSpan for the ends.
-			if r.spanIsBelowTheFirstElement(from, to) {
-				r.fatal("%s\n", Wording(r.diag().BadArraySubscript,
-					"%[1]s[%[2]s]: bad array subscript", a.Name, subject))
-				return
-			}
-			r.spliceCharacterSpan(a.Name, from, to, value, false)
-			return
-		}
-		// The position, evaluated now or taken from the walk that evaluated
-		// it in turn. See Runner.indexedAssignPosition.
-		idx, ok := r.indexReadAhead(a)
-		if !ok {
-			if idx, ok = r.indexedAssignPosition(a, text); !ok {
-				return
-			}
-		}
-		if r.refuseTheHeldFreeze(a) {
-			// A frozen name, refused at the store: after the value, the
-			// subscript's words and its arithmetic, in the dialects that
-			// get this far. See interp/frozenorder.go (#6674).
-			return
-		}
-		// The number, for the trace that writes it — see
-		// Semantics.TraceElementSubscriptIsEvaluated. Here rather than at the
-		// store below because both the plain write and the append pass
-		// through it, and because the value is this one whichever they do.
-		r.resolvedSubscript(itoa(r.tracedElementPosition(a.Name, idx)))
-		if r.elementWriteThroughAnElementReferenceRefused(a) {
-			// `e[k]=1` with `e` aimed at `a[x]`, in the column that refuses
-			// it: the statement's refusal, which gives up the line. See
-			// interp/namerefelementwrite.go (#7367).
-			return
-		}
-		if a.Append {
-			// `a[0]+=Q` appends to element 0. Distinct from `a+=(Q)`, which
-			// adds an element after the last: the subscript is what says
-			// which of the two `+=` means.
-			r.appendArrayElem(a.Name, idx, subject, value)
-			return
-		}
-		r.setArrayElem(a.Name, idx, subject, value)
+		r.assignIndexedElement(a)
 	default:
-		value, fields, globbed := r.scalarAssignValue(a)
-		if globbed {
-			// The right-hand side was a pattern and this shell asked for it
-			// to be one. A match replaces the name outright — the kind, the
-			// value and the numeric attributes together — so none of the
-			// scalar machinery below is on its road. See
-			// interp/globassign.go.
-			r.storeGlobbedScalarAssign(a, fields)
+		r.assignScalarValue(a)
+	}
+}
+
+// refuseAnElementOverAnUnaimedReference refuses an element written through
+// a reference that points at nothing, and reports whether it did. See the
+// comment above its call in Runner.assign for the rows (#4178).
+func (r *Runner) refuseAnElementOverAnUnaimedReference(a *syntax.Assign) bool {
+	if a.Index == nil || !r.isNameref(a.Name) {
+		return false
+	}
+	if _, aimed := r.namerefTarget(a.Name); aimed {
+		return false
+	}
+	if aimless, unaimed := r.unaimedReferenceBase(a.Name); unaimed {
+		r.refuseUnaimedReference(aimless, "")
+		r.fatalQuiet()
+		return true
+	}
+	r.refuseNamerefAim("", assignedAlone)
+	return true
+}
+
+// assignScalarValue is Runner.assign's store for a plain value with no
+// subscript: a pattern's match, a compound copied by name, an append to a
+// table or an array, or the string itself.
+func (r *Runner) assignScalarValue(a *syntax.Assign) {
+	value, fields, globbed := r.scalarAssignValue(a)
+	if globbed {
+		// The right-hand side was a pattern and this shell asked for it
+		// to be one. A match replaces the name outright — the kind, the
+		// value and the numeric attributes together — so none of the
+		// scalar machinery below is on its road. See
+		// interp/globassign.go.
+		r.storeGlobbedScalarAssign(a, fields)
+		return
+	}
+	if r.assignmentGaveUp() {
+		// The value would not expand, so there is nothing to store and
+		// the name keeps what it held. Measured 2026-10-15: `x=4` then
+		// `x=$((1/0))` on the next line leaves `[4]` in bash 5.3.20
+		// (`-c`, a file and `-i`), and in zsh 5.9.2, ksh93u+ and BusyBox
+		// ash 1.38 interactively, the one route where those reach the
+		// next line; an unset name stays unset, and a partial value —
+		// `x=$(echo hi)$((1/0))` — is not stored either. Here rather
+		// than at a caller because every road ends here: the untraced
+		// list, the traced one, and the plain store's hand-off for a
+		// failed `$(( ))` all reach this store, and only the traced list
+		// used to look before it. That made `set -x` change the answer
+		// (#6544).
+		//
+		// Behind the pattern's store, which has a failure of its own to
+		// answer: a refused miss takes the name with it rather than
+		// leaving what it held. See interp/globassign.go.
+		return
+	}
+	if r.compoundAssignedFromAName(a.Name, value, a.Append) {
+		// A bare *name* on the right of an assignment whose target is
+		// already a compound copies that variable rather than storing
+		// the four characters: `c=(a=1 b=2); d=(a=9); d=c` is
+		// `typeset -C d=(a=1;b=2)` there. Only a compound source is read
+		// that way, which is why this asks and does not always take the
+		// line. See interp/compoundcopy.go.
+		return
+	}
+	if r.assocDeclared(a.Name) && a.Append {
+		// `m+=x` over a declared table asks the **same two questions**
+		// `m=x` asks — whether a scalar store over a table is refused at
+		// all, and then whether it replaces the name — rather than the
+		// array append's, which asks where the value joins. Measured
+		// 2026-09-26 on zsh 5.9.2: with `setopt ksharrays` both
+		// spellings earn `h: attempt to set associative array to scalar`
+		// and end the shell, and without it both make the name a plain
+		// scalar. Joining the element whose key is `0` is what the
+		// *writing* answer does with this spelling, and it is the only
+		// part of this that belongs to the operator.
+		if r.tableRefusesAScalarStore(a.Name) {
 			return
 		}
-		if r.assignmentGaveUp() {
-			// The value would not expand, so there is nothing to store and
-			// the name keeps what it held. Measured 2026-10-15: `x=4` then
-			// `x=$((1/0))` on the next line leaves `[4]` in bash 5.3.20
-			// (`-c`, a file and `-i`), and in zsh 5.9.2, ksh93u+ and BusyBox
-			// ash 1.38 interactively, the one route where those reach the
-			// next line; an unset name stays unset, and a partial value —
-			// `x=$(echo hi)$((1/0))` — is not stored either. Here rather
-			// than at a caller because every road ends here: the untraced
-			// list, the traced one, and the plain store's hand-off for a
-			// failed `$(( ))` all reach this store, and only the traced list
-			// used to look before it. That made `set -x` change the answer
-			// (#6544).
+		if r.scalarStoreReplacesACompound() {
+			// And the replacing answer joins **nothing**: measured,
+			// `typeset -A h=(0 pre); h+=x` is `typeset h=x` and not
+			// `prex`, where a bare `$h` reads `pre`. So this is the plain
+			// store and not the string append below — setVarAs reaches
+			// scalarOverCompound, which takes the table away and leaves
+			// the value the whole of the name, and which is the one place
+			// that deletion is written so that a reference or a namespace
+			// member resolves the same way it does for `m=x`.
 			//
-			// Behind the pattern's store, which has a failure of its own to
-			// answer: a refused miss takes the name with it rather than
-			// leaving what it held. See interp/globassign.go.
+			// Both fields are asked a second time down there, which costs
+			// nothing: Yes and No have no side effect, and neither can be
+			// the unanswered reading by the time we are here — that
+			// reading returned above and takes the join below.
+			r.setVarAs(a.Name, value, assignedAlone)
+			r.markForAllexport(a.Name)
 			return
 		}
-		if r.compoundAssignedFromAName(a.Name, value, a.Append) {
-			// A bare *name* on the right of an assignment whose target is
-			// already a compound copies that variable rather than storing
-			// the four characters: `c=(a=1 b=2); d=(a=9); d=c` is
-			// `typeset -C d=(a=1;b=2)` there. Only a compound source is read
-			// that way, which is why this asks and does not always take the
-			// line. See interp/compoundcopy.go.
+		if r.unspecified {
 			return
 		}
-		if r.assocDeclared(a.Name) && a.Append {
-			// `m+=x` over a declared table asks the **same two questions**
-			// `m=x` asks — whether a scalar store over a table is refused at
-			// all, and then whether it replaces the name — rather than the
-			// array append's, which asks where the value joins. Measured
-			// 2026-09-26 on zsh 5.9.2: with `setopt ksharrays` both
-			// spellings earn `h: attempt to set associative array to scalar`
-			// and end the shell, and without it both make the name a plain
-			// scalar. Joining the element whose key is `0` is what the
-			// *writing* answer does with this spelling, and it is the only
-			// part of this that belongs to the operator.
-			if r.tableRefusesAScalarStore(a.Name) {
-				return
-			}
-			if r.scalarStoreReplacesACompound() {
-				// And the replacing answer joins **nothing**: measured,
-				// `typeset -A h=(0 pre); h+=x` is `typeset h=x` and not
-				// `prex`, where a bare `$h` reads `pre`. So this is the plain
-				// store and not the string append below — setVarAs reaches
-				// scalarOverCompound, which takes the table away and leaves
-				// the value the whole of the name, and which is the one place
-				// that deletion is written so that a reference or a namespace
-				// member resolves the same way it does for `m=x`.
-				//
-				// Both fields are asked a second time down there, which costs
-				// nothing: Yes and No have no side effect, and neither can be
-				// the unanswered reading by the time we are here — that
-				// reading returned above and takes the join below.
-				r.setVarAs(a.Name, value, assignedAlone)
-				r.markForAllexport(a.Name)
-				return
-			}
-			if r.unspecified {
-				return
-			}
-			v, ok := r.appendedValue(a.Name, r.assocsAt(a.Name)["0"].scalar(), value)
-			if !ok {
-				return
-			}
-			r.setAssocElem(a.Name, "0", v)
+		v, ok := r.appendedValue(a.Name, r.assocsAt(a.Name)["0"].scalar(), value)
+		if !ok {
 			return
 		}
-		if old, ok := r.arraysLookup(a.Name); ok && a.Append {
-			// `a+=x` over a name holding an *array* joins the array. The
-			// lines below are the string append, and taking them would leave
-			// a plain scalar where the script built an array — see
-			// appendScalarToArray, which is also where the two answers about
-			// which element the value joins are asked.
-			//
-			// Only the append. A plain `a=x` over an array goes on to
-			// replace the name, which is #1390's question and not this one.
-			r.appendScalarToArray(a.Name, old, value)
-			return
-		}
-		lift := func() {}
-		if a.Append {
-			// `+=` is its own event. The hook is given **only the part being
-			// appended** — `p=base; p+=more` enters `p.append` with
-			// `${.sh.value}` as `more` — and rewriting it there is what makes
-			// `p` `base<more>`. Measured on ksh93u+ 2012-08-01.
-			if v, ran := r.disciplineWrite(a.Name, disciplineAppend, "", value); ran {
-				value = v
-			}
-			// And an append fires *only* that event: with a `.set` discipline
-			// and no `.append` one, `p+=more` runs nothing. The store below
-			// is the same one a plain assignment ends at, so the mark is what
-			// keeps the two events apart.
-			lift = r.suppressDiscipline(a.Name, disciplineSet)
-			// The *stored* text, which is what an append joins — see
-			// storedVar, and Semantics.CaseAttributeFoldsWhenRead for the
-			// shell where that is not what a read answers.
-			old := r.appendedOldValue(a.Name)
-			if r.isCompoundVariable(a.Name) {
-				// A compound answers a value — its whole tree as text — and
-				// it is not one a scalar append joins: measured,
-				// `c=(a=1); c+=z` is `c=z` there and not the rendering with
-				// a `z` after it. The whole-name write below then takes the
-				// members, which is the other half of the same row. See
-				// compoundVariableSubscripted for the subscripted shapes,
-				// which keep them.
-				old = ""
-			}
-			// The operator is not the whole of what `+=` means — see
-			// appendedValue. An attributed name adds here, and the string
-			// join is what is left when the name carries no attribute.
-			v, ok := r.appendedValue(a.Name, old, value)
-			if !ok {
-				lift()
-				return
-			}
+		r.setAssocElem(a.Name, "0", v)
+		return
+	}
+	if old, ok := r.arraysLookup(a.Name); ok && a.Append {
+		// `a+=x` over a name holding an *array* joins the array. The
+		// lines below are the string append, and taking them would leave
+		// a plain scalar where the script built an array — see
+		// appendScalarToArray, which is also where the two answers about
+		// which element the value joins are asked.
+		//
+		// Only the append. A plain `a=x` over an array goes on to
+		// replace the name, which is #1390's question and not this one.
+		r.appendScalarToArray(a.Name, old, value)
+		return
+	}
+	lift := func() {}
+	if a.Append {
+		// `+=` is its own event. The hook is given **only the part being
+		// appended** — `p=base; p+=more` enters `p.append` with
+		// `${.sh.value}` as `more` — and rewriting it there is what makes
+		// `p` `base<more>`. Measured on ksh93u+ 2012-08-01.
+		if v, ran := r.disciplineWrite(a.Name, disciplineAppend, "", value); ran {
 			value = v
 		}
-		// What this does to an array or a table the name is already holding
-		// is setVarAs's, through scalarOverCompound — it used to be a
-		// `delete(r.Arrays, a.Name)` written here, which made the assignment
-		// *statement* the only spelling that got it right (#1645).
-		r.setVarAs(a.Name, value, assignedAlone)
-		lift()
-		r.markForAllexport(a.Name)
+		// And an append fires *only* that event: with a `.set` discipline
+		// and no `.append` one, `p+=more` runs nothing. The store below
+		// is the same one a plain assignment ends at, so the mark is what
+		// keeps the two events apart.
+		lift = r.suppressDiscipline(a.Name, disciplineSet)
+		// The *stored* text, which is what an append joins — see
+		// storedVar, and Semantics.CaseAttributeFoldsWhenRead for the
+		// shell where that is not what a read answers.
+		old := r.appendedOldValue(a.Name)
+		if r.isCompoundVariable(a.Name) {
+			// A compound answers a value — its whole tree as text — and
+			// it is not one a scalar append joins: measured,
+			// `c=(a=1); c+=z` is `c=z` there and not the rendering with
+			// a `z` after it. The whole-name write below then takes the
+			// members, which is the other half of the same row. See
+			// compoundVariableSubscripted for the subscripted shapes,
+			// which keep them.
+			old = ""
+		}
+		// The operator is not the whole of what `+=` means — see
+		// appendedValue. An attributed name adds here, and the string
+		// join is what is left when the name carries no attribute.
+		v, ok := r.appendedValue(a.Name, old, value)
+		if !ok {
+			lift()
+			return
+		}
+		value = v
 	}
+	// What this does to an array or a table the name is already holding
+	// is setVarAs's, through scalarOverCompound — it used to be a
+	// `delete(r.Arrays, a.Name)` written here, which made the assignment
+	// *statement* the only spelling that got it right (#1645).
+	r.setVarAs(a.Name, value, assignedAlone)
+	lift()
+	r.markForAllexport(a.Name)
+}
+
+// assignCompoundBodyThroughAReference stores a compound variable's body under
+// the name written, or where a reference written there points. The comment at
+// its call in Runner.assign has the rows.
+func (r *Runner) assignCompoundBodyThroughAReference(ctx context.Context, a *syntax.Assign) {
+	target, store := r.namerefCompoundBodyStore(a.Name)
+	if !store {
+		return
+	}
+	body := *a
+	body.Name = target
+	if base, sub, element := r.indirectElement(target); element {
+		// And a reference aimed at an **element**, where the element
+		// then holds the compound. The members land in its namespace
+		// either way — that is the member path again — so what this
+		// adds is the element's own value. See
+		// Runner.assignCompoundBodyIntoElement.
+		r.assignCompoundBodyIntoElement(ctx, &body, base, sub)
+		return
+	}
+	r.assignCompoundVariable(ctx, &body)
+}
+
+// assignBareArrayLiteral is Runner.assign's store for `a=(…)` and `a+=(…)`
+// over an ordinary name, with no subscript and no reference in the way.
+func (r *Runner) assignBareArrayLiteral(a *syntax.Assign) {
+	var startOver func()
+	if r.arrayLiteralStartsTheNameOver(a) {
+		// One dialect reads this spelling as a *new* name rather than as
+		// new elements for the one that is there, so the attributes go
+		// before the elements land — see
+		// Semantics.ArrayLiteralAssignmentStartsTheNameOver. Asked here,
+		// of the name the literal found, and done once the words have
+		// expanded: a literal that fails leaves the name as it was,
+		// letters and export included (#7317).
+		startOver = func() { r.clearAttributesAReCreationDrops(a.Name) }
+		if a.Operand {
+			// A declaration's own literal takes the type letters away
+			// and leaves the export alone — see
+			// interp/operandrecreates.go for why.
+			startOver = func() { r.clearTypeAttributes(a.Name) }
+		}
+	}
+	if a.Operand && !a.Append {
+		// A declaration's literal also starts the array's history over,
+		// emptied or not: measured 2026-11-02 on ksh93u+, after `e=(7);
+		// unset 'e[0]'` the line `typeset -a e=()` lists `typeset -a e`
+		// rather than `([0]=)`, and a later `e+=(z)` is `(z)` and `e=/y`
+		// lists `typeset -a e=/y` — the never-held state, where a
+		// valueless `typeset -a e` keeps the history. Only the listing,
+		// the store and the append that read attrHeldAnElement can see
+		// it, and those are one dialect's (#7393).
+		before := startOver
+		startOver = func() {
+			if before != nil {
+				before()
+			}
+			r.attrClear(a.Name, attrHeldAnElement)
+		}
+	}
+	if r.unspecified {
+		return
+	}
+	r.assignArrayLiteral(a.Name, a.Elems, a.Append, startOver)
+}
+
+// assignFlaggedElement is Runner.assign's store for an element named by a
+// flag group rather than an expression: `a[(r)y]=Q`. See
+// Runner.flaggedAssignIndex.
+func (r *Runner) assignFlaggedElement(a *syntax.Assign) {
+	defer r.armAssignSubscript(a).undo()
+	place, ok := r.flaggedAssignPlace(a)
+	if !ok {
+		return
+	}
+	text := subscriptSubject(a.IndexText, r.subscriptAsWritten(a.Index))
+	// Expanded where each of the three stores below used to expand it,
+	// behind the subscript and its text, and refused before any of them
+	// takes it — see Runner.assignIndexedElement (#6579).
+	value := r.assignValue(a)
+	if r.assignmentGaveUp() {
+		return
+	}
+	if place.span {
+		// `(f)` over a string names the **span** of characters its line
+		// covers, and the value replaces the whole of it:
+		// `v=$'aa\nbb\ncc'; v[(f)2]=ZZ` is `aa\nZZ\ncc`. Handing the
+		// line's first character on instead would put the value inside
+		// the line — `aa\nZZbb\ncc` — which is the plausible wrong
+		// string the letter was refused by name for until now. See
+		// Runner.lineTargetSpan.
+		r.spliceCharacterSpan(a.Name, place.from, place.to, value, a.Append)
+		return
+	}
+	if a.Append {
+		r.appendArrayElem(a.Name, place.from, text, value)
+		return
+	}
+	r.setArrayElem(a.Name, place.from, text, value)
+}
+
+// assignIndexedElement is Runner.assign's store for one element named by an
+// arithmetic subscript, or a span of them named by a pair. The comment at its
+// call says what the subscript's failures cost.
+func (r *Runner) assignIndexedElement(a *syntax.Assign) {
+	text, ahead := r.subscriptReadAhead(a)
+	if !ahead {
+		var expanded bool
+		if text, expanded = r.indexedAssignSubscriptText(a); !expanded {
+			return
+		}
+	}
+	// What a refusal quotes back is the subscript as it was *written*,
+	// which is not the text the arithmetic reads: `i=-9; a[$i]=q` is
+	// `a[$i]: bad array subscript` in the column that names it. Only the
+	// boundary refusals take it — an expression that will not evaluate is
+	// quoted back expanded in every column (#1373).
+	subject := subscriptSubject(r.writtenIndex(a), text)
+	// The match a pattern on the right came to, in the shell that reads
+	// an assignment's value as one — read after the subscript and before
+	// the span, so the order the two are expanded in does not move, and
+	// not read at all where the option is off. See interp/globassign.go.
+	globbed := r.globbedElementValue(a)
+	if r.globbedElementIsAList(a, text, globbed) {
+		// Several names where the element holds one, so the match takes
+		// the element's place and pushes the rest along — or the target
+		// has no room for a list and is refused by name.
+		return
+	}
+	// The value, before anything evaluates the subscript: every column
+	// expands the value ahead of the subscript's arithmetic, including the
+	// one that expands the subscript's words first — `a[$(echo SUB >&2;
+	// echo 1/0)]=$(echo VAL >&2)y` writes `VAL` before the division is
+	// reported, and `i=1; a[i++]=$((i*10))` stores 10. Where the value
+	// was expanded ahead of the subscript too this reads that one. See
+	// interp/elementorder.go (#6604).
+	value := r.elementValue(a, globbed)
+	if r.assignmentGaveUp() {
+		// A value that would not expand is not stored, and the element
+		// keeps what it held — the scalar store's rule (#6544), and the
+		// same rule for every store that names a subscript. Measured
+		// 2026-10-15: `a=(1 2)` then `a[0]=$((1/0))` leaves `[1 2]` in
+		// bash 5.3.20 (`-c`, a file and `-i`) and in ksh93u+ and zsh
+		// 5.9.2 interactively, the one route where those two reach the
+		// next line; `a[5]=…`, `a[0]+=…` and a partial
+		// `a[1]=$(echo hi)$((1/0))` add nothing, and an unset name is
+		// not created. It stored the empty string, and in the dialect
+		// whose arrays start at one `a[0]=…` went on to refuse the
+		// subscript after the division had already been reported
+		// (#6579).
+		//
+		// Checked between each road's own expansion of the value and its
+		// store rather than hoisted to the top, so the order the pieces
+		// are expanded in does not move. Every sibling road asks the same
+		// question at the same point: the flagged one above, the table's
+		// keyed store, the whole-array spelling, the chain and the
+		// positional parameters.
+		return
+	}
+	// A range on the left names a span of elements rather than one, and
+	// the value is the single word that replaces the whole span:
+	// `a=(1 2 3); a[2,3]=x` is `[1][x]`. Ahead of the single-subscript
+	// reading because that one would take the pair for the arithmetic
+	// comma's right operand and write element 3, leaving element 2 in
+	// front of it — see Runner.assignSpan.
+	from, to, outcome := r.assignSpan(a, text)
+	if outcome == spanResolved && r.refuseTheHeldFreeze(a) {
+		// A frozen name, refused now that the span is evaluated —
+		// see interp/frozenorder.go.
+		return
+	}
+	switch {
+	case outcome == spanReported:
+		return
+	case outcome == spanResolved && r.spanReplacesElements(a.Name):
+		// The elements are read only after the value, which may write
+		// them.
+		elems, _ := r.arrayElemsOfTheName(a.Name)
+		r.spliceElementSpan(a.Name, subject, elems, from, to, []string{value})
+		return
+	case outcome == spanResolved && r.subscriptSplicesCharacters(a.Name):
+		// The name is holding a string, so the pair names a span of its
+		// *characters* and the value replaces the whole span:
+		// `v=abc; v[2,3]=XY` is `aXY`. Under the single-subscript reading
+		// below the pair would be the arithmetic comma's right operand and
+		// only the last character would move, which is a plausible wrong
+		// answer at status 0 — see spliceCharacterSpan for the ends.
+		if r.spanIsBelowTheFirstElement(from, to) {
+			r.fatal("%s\n", Wording(r.diag().BadArraySubscript,
+				"%[1]s[%[2]s]: bad array subscript", a.Name, subject))
+			return
+		}
+		r.spliceCharacterSpan(a.Name, from, to, value, false)
+		return
+	}
+	// The position, evaluated now or taken from the walk that evaluated
+	// it in turn. See Runner.indexedAssignPosition.
+	idx, ok := r.indexReadAhead(a)
+	if !ok {
+		if idx, ok = r.indexedAssignPosition(a, text); !ok {
+			return
+		}
+	}
+	if r.refuseTheHeldFreeze(a) {
+		// A frozen name, refused at the store: after the value, the
+		// subscript's words and its arithmetic, in the dialects that
+		// get this far. See interp/frozenorder.go (#6674).
+		return
+	}
+	// The number, for the trace that writes it — see
+	// Semantics.TraceElementSubscriptIsEvaluated. Here rather than at the
+	// store below because both the plain write and the append pass
+	// through it, and because the value is this one whichever they do.
+	r.resolvedSubscript(itoa(r.tracedElementPosition(a.Name, idx)))
+	if r.elementWriteThroughAnElementReferenceRefused(a) {
+		// `e[k]=1` with `e` aimed at `a[x]`, in the column that refuses
+		// it: the statement's refusal, which gives up the line. See
+		// interp/namerefelementwrite.go (#7367).
+		return
+	}
+	if a.Append {
+		// `a[0]+=Q` appends to element 0. Distinct from `a+=(Q)`, which
+		// adds an element after the last: the subscript is what says
+		// which of the two `+=` means.
+		r.appendArrayElem(a.Name, idx, subject, value)
+		return
+	}
+	r.setArrayElem(a.Name, idx, subject, value)
 }
 
 // exitStatus turns a wait error into a status.

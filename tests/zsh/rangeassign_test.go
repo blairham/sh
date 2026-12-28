@@ -183,6 +183,11 @@ func TestASubscriptRangeOnTheLeftRefuses(t *testing.T) {
 		// makes — the range reading must not swallow it and splice anyway.
 		{`a=(1 2 3); a[2,3/0]=(x y); echo after`, "zsh:1: division by zero\n"},
 		{`a=(1 2 3); a[3/0,2]=(x y); echo after`, "zsh:1: division by zero\n"},
+		// And with a plain value, where the store goes on to read the
+		// subscript as one position if the range has not already given up:
+		// the complaint is said once, not once per reading.
+		{`a=(1 2 3); a[2,3/0]=x; echo after`, "zsh:1: division by zero\n"},
+		{`a=(1 2 3); a[3/0,2]=x; echo after`, "zsh:1: division by zero\n"},
 	} {
 		out, st := answersRun(t, tc.src)
 		if out != tc.want {

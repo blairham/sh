@@ -112,6 +112,7 @@ ash   ContainerWriteThroughAReferenceNamesTheReference
 ash   CoprocEndsInAnArray
 ash   CountedReadEndsItsValueAtANul
 ash   DebugTrapFiresOnceTheWordsAreExpanded
+ash   DebugTrapFiresForEachRedirection
 ash   DebugTrapRefiresOnEnteringAFunction
 ash   DebugTrapRunsBeforeTheCommand
 ash   DebugTrapRunsInSubshells
@@ -541,6 +542,7 @@ dash  CoprocEndsInAnArray
 dash  CountedReadEndsItsValueAtANul
 dash  CountedReadStopTurnsTheNextNewlineIntoANul
 dash  DebugTrapFiresOnceTheWordsAreExpanded
+dash  DebugTrapFiresForEachRedirection
 dash  DebugTrapRefiresOnEnteringAFunction
 dash  DebugTrapRunsBeforeTheCommand
 dash  DebugTrapRunsInSubshells

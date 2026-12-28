@@ -383,9 +383,15 @@ func (r *Runner) applyRedirList(
 	}
 	defer holds.makeFirst(ctx, rs)()
 	trace := r.beginRedirTrace(rs)
+	firing := r.beginRedirFiring()
 	for i, rd := range rs {
-		// The redirection before this one has been made. See redirTrace.
+		// The redirection before this one has been made. See redirTrace,
+		// and redirFiring for the DEBUG firing that keeps the same time.
 		trace.flush()
+		if !firing.fire(ctx, r) {
+			r.redirErr = true
+			return closers, nil
+		}
 		last := i == len(rs)-1
 		// Every dialect reports a *simple* command at the line it began
 		// on — measured on a command split by backslashes, where the
@@ -602,6 +608,7 @@ func (r *Runner) applyRedirList(
 		// takes its csh reading when the word is not a number.
 		name := strings.Join(names, " ")
 		trace.hold(r, redirTracePiece(rd, name), last, false)
+		firing.hold(r, rd, name)
 
 		// `N<&M-` and `N>&M-` are the move operators: duplicate M onto N and
 		// close M, as one operator rather than as a duplication followed by a
@@ -1492,6 +1499,9 @@ func (r *Runner) applyRedirList(
 		}
 	}
 	trace.flush()
+	if !firing.fire(ctx, r) {
+		r.redirErr = true
+	}
 	return closers, nil
 }
 

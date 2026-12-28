@@ -3184,6 +3184,11 @@ func Semantics() interp.Semantics {
 	// `i=0; trap 'echo "T i=$i"' DEBUG; echo $((i+=1))` is `T i=0` (#8001).
 	// See interp.Semantics.DebugTrapFiresOnceTheWordsAreExpanded.
 	s.DebugTrapFiresOnceTheWordsAreExpanded = interp.No
+	// And once whatever the redirections: measured 2026-12-28 on 5.3.20,
+	// `trap 'echo "T[$BASH_COMMAND]" >&2' DEBUG; echo a 2>/dev/null
+	// 3>/dev/null` is the one line `T[echo a 2> /dev/null 3> /dev/null]`
+	// (#8019). See interp.Semantics.DebugTrapFiresForEachRedirection.
+	s.DebugTrapFiresForEachRedirection = interp.No
 	// The shell that keeps the parent's trap listing across every boundary
 	// but a process substitution — `(trap)`, `$(trap)`, `trap | cat` and
 	// `trap &` all print what the parent had, EXIT trap included, though a

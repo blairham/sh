@@ -188,7 +188,12 @@ func (r *Runner) declareOperand(l *declarationLine, f declareFlags, a string) (o
 // operandSubscript answers an operand that names an element, base with the
 // subscripts subs: the subscript a parenthesized value under the array letter
 // drops, an element given a value, and a subscripted operand with none.
-func (r *Runner) operandSubscript(o *declaredOperand, letters *declareFlags, base string, subs []string) (operandStep, int) {
+func (r *Runner) operandSubscript(
+	o *declaredOperand,
+	letters *declareFlags,
+	base string,
+	subs []string,
+) (operandStep, int) {
 	df := *letters
 	if o.hasValue && r.letterDropsTheSubscript(o.value, df) {
 		// The array letter is on this very line and the value is

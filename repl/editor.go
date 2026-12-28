@@ -1017,7 +1017,7 @@ func (e *editor) interrupted(prompt drawnPrompt) keyResult {
 	if e.keepsTheLineOnInterrupt(prompt) {
 		return keyHandled
 	}
-	return keyEnds(e.abandon(prompt))
+	return keyEnds("", e.abandon(prompt))
 }
 
 // endOfInputOr is end of input on an empty line, unless the session refuses
@@ -1054,7 +1054,7 @@ func (e *editor) requested(prompt drawnPrompt) keyResult {
 		e.breakRequested = false
 		quiet := e.breakQuiet
 		e.breakQuiet = false
-		return keyEnds(e.sendBreak(prompt, !quiet))
+		return keyEnds("", e.sendBreak(prompt, !quiet))
 	}
 	return keyResult{}
 }
@@ -1178,7 +1178,7 @@ func (e *editor) boundKey(c byte, prompt drawnPrompt) keyResult {
 			return keyEnds(e.accepted(prompt), nil)
 		}
 		if e.broken {
-			return keyEnds(e.giveUp(prompt))
+			return keyEnds("", e.giveUp(prompt))
 		}
 		return keyHandled
 	case claimed:
@@ -1347,7 +1347,7 @@ func (e *editor) emacsKey(c byte, prompt drawnPrompt) keyResult {
 		// on zsh 5.9.2. Anywhere else the key is ignored, as every
 		// unbound control key is.
 		if e.sendBreakOnControlG && !e.viEditing() {
-			return keyEnds(e.sendBreak(prompt, true))
+			return keyEnds("", e.sendBreak(prompt, true))
 		}
 	case ctrlUnderscore:
 		e.undo()
@@ -1472,7 +1472,7 @@ func (e *editor) typeKey(c byte, prompt drawnPrompt) keyResult {
 	if e.selfInsert != "" {
 		if ran, accept := e.runShellWidget(e.selfInsert, prompt); ran {
 			if e.broken {
-				return keyEnds(e.giveUp(prompt))
+				return keyEnds("", e.giveUp(prompt))
 			}
 			if accept {
 				// A wrapper that committed the line while handling a
@@ -1599,16 +1599,16 @@ func (e *editor) keepsTheLineOnInterrupt(prompt drawnPrompt) bool {
 // The line is discarded, not run. The newline is ours to print: the terminal
 // echoes nothing in raw mode, so without it the next prompt would land on top
 // of what was typed.
-func (e *editor) abandon(prompt drawnPrompt) (string, error) {
+func (e *editor) abandon(prompt drawnPrompt) error {
 	if e.recursive > 0 {
 		// ^C ends a recursive-edit and not the line under it, at status 1
 		// with `$KEYS` empty — measured against zsh 5.9.2 (#5899).
 		e.keyBytes = e.keyBytes[:0]
 		e.recursiveBroke = true
-		return "", ErrInterrupted
+		return ErrInterrupted
 	}
 	e.endLine(prompt, e.interrupt)
-	return "", ErrInterrupted
+	return ErrInterrupted
 }
 
 // giveUp ends a read whose widget broke on an error: a bell, and the line
@@ -1616,13 +1616,13 @@ func (e *editor) abandon(prompt drawnPrompt) (string, error) {
 // same way out of the read as ^C, because the session answers the two
 // alike, but with no interrupt mark and with the status the error left
 // rather than an interrupt's, which the shell has already set.
-func (e *editor) giveUp(prompt drawnPrompt) (string, error) {
+func (e *editor) giveUp(prompt drawnPrompt) error {
 	e.broken = false
 	if e.recursive > 0 {
 		// Inside recursive-edit, the error ends that edit and not the line.
 		e.write(e.bell())
 		e.recursiveBroke = true
-		return "", ErrBroken
+		return ErrBroken
 	}
 	// The diagnostic went out through the shell's streams and left the
 	// cursor on a row of its own, so the line is drawn there whole once
@@ -1633,7 +1633,7 @@ func (e *editor) giveUp(prompt drawnPrompt) (string, error) {
 	e.write(e.bell())
 	e.redraw(prompt)
 	e.endLine(prompt, "")
-	return "", ErrBroken
+	return ErrBroken
 }
 
 // sendBreak gives the line up the way zsh's `send-break` does: a bell, and
@@ -1644,16 +1644,16 @@ func (e *editor) giveUp(prompt drawnPrompt) (string, error) {
 // The bell is a key's: measured, `^G` rings it and `zle send-break` from a
 // widget does not, and the rest of that widget does not run either — which is
 // the shell's to stop, see dialect/zsh's callBuiltinWidget.
-func (e *editor) sendBreak(prompt drawnPrompt, bell bool) (string, error) {
+func (e *editor) sendBreak(prompt drawnPrompt, bell bool) error {
 	if bell {
 		e.write(e.bell())
 	}
 	if e.recursive > 0 {
 		e.recursiveBroke = true
-		return "", ErrBroken
+		return ErrBroken
 	}
 	e.endLine(prompt, "")
-	return "", ErrBroken
+	return ErrBroken
 }
 
 // stopped ends a read the end-of-input key ended, with the word the session

@@ -506,7 +506,14 @@ func (r *Runner) printfBFieldRefused(format string, start, end int) (int, bool) 
 // printfNoVerb ends the pass at a conversion with no conversion character,
 // the n bytes before format[i], and answers its status and how the pass
 // ended. spec is the prefix it held and unfinished the whole of it.
-func (r *Runner) printfNoVerb(b *printfWriter, mark int, format string, i, n int, spec, unfinished string, next func() (string, bool)) (int, printfPassEnd) {
+func (r *Runner) printfNoVerb(
+	b *printfWriter,
+	mark int,
+	format string,
+	i, n int,
+	spec, unfinished string,
+	next func() (string, bool),
+) (int, printfPassEnd) {
 	if spec != "" {
 		// The complaint before the close, because it is what
 		// tells the writer to let out the text in front of this
@@ -552,7 +559,13 @@ func (r *Runner) printfNoVerb(b *printfWriter, mark int, format string, i, n int
 // printfPositionalTake is how a conversion with positions reads its
 // operands: the stars in order, then the value, each from its position or
 // from the next argument in order. See PrintfPositionsPerPass.
-func printfPositionalTake(operands []string, stars []int, value int, next func() (string, bool), used, highest *int) func() (string, bool) {
+func printfPositionalTake(
+	operands []string,
+	stars []int,
+	value int,
+	next func() (string, bool),
+	used, highest *int,
+) func() (string, bool) {
 	calls := 0
 	return func() (string, bool) {
 		p := -1

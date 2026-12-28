@@ -371,7 +371,10 @@ func maskWho(clause string) (who, i int) {
 
 // maskPerms reads the permissions after an operator, from i up to the next
 // operator or the end of the clause, and answers them and where it stopped.
-func (r *Runner) maskPerms(clause string, i, allowed, conditionalExecute int) (perms, next int, fail maskFailure, ok bool) {
+func (r *Runner) maskPerms(
+	clause string,
+	i, allowed, conditionalExecute int,
+) (perms, next int, fail maskFailure, ok bool) {
 	sawCopy, sawLetter := false, false
 	for ; i < len(clause); i++ {
 		if copied, isCopy := maskCopySource(clause[i], allowed); isCopy {

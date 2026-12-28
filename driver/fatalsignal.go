@@ -672,7 +672,9 @@ func settleInterrupts() {
 //
 // And, where the kernel can say a TERM was sent that the runtime has yet to
 // have, it waits for that first, as awaitInterruptsSent does for SIGINT: see
-// interruptsent_darwin.go.
+// interruptsent_darwin.go. Linux cannot say that, but can say whether a
+// thread is still between taking one and the runtime's handler finishing
+// with it, and that is waited out too: see signalinflight_linux.go.
 func settleDeaths() {
 	if asTheWaitSettles != nil {
 		asTheWaitSettles()
@@ -692,6 +694,7 @@ func settleDeaths() {
 		}
 		grace.Stop()
 	}
+	awaitDeathsInFlight()
 	answeredSoFarFor(syscall.SIGTERM, true)
 }
 

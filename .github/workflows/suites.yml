@@ -621,7 +621,7 @@ jobs:
     # `93u+m/1.0.8` and a gate built on the shorter fragment clears exactly
     # the build it was written to catch.
     container:
-      image: ubuntu@sha256:008173c23f95b170204355c12626cb5a965d779a7e1283b09e9cffbb1bf33ca3
+      image: ubuntu@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
     timeout-minutes: 30
     steps:
       - name: What a bare image does not have

@@ -235,7 +235,7 @@ jobs:
     # covers the case none of the above can: it happening anyway, and nobody
     # noticing for a fortnight.
     container:
-      image: debian:sid-slim@sha256:ec3fa4e0b2987ae47be353f56854191e300261915470e40165b1c906d22a65db
+      image: debian:sid-slim@sha256:519babd7eb8bea95d110bfcd2c322c1a4ddb453dcba0aec454073917eec5d28a
     timeout-minutes: 30
     steps:
       # A job container starts from the image and nothing else, so what the
@@ -498,7 +498,7 @@ jobs:
     # suite is the 5.9.2 tag's own `Test/`, so the pin and the panel entry
     # have to move together or not at all.
     container:
-      image: debian:sid-slim@sha256:ec3fa4e0b2987ae47be353f56854191e300261915470e40165b1c906d22a65db
+      image: debian:sid-slim@sha256:519babd7eb8bea95d110bfcd2c322c1a4ddb453dcba0aec454073917eec5d28a
     timeout-minutes: 30
     steps:
       # The same list as the bash column plus `zsh`, which the runner's own
